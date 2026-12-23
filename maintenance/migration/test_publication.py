@@ -79,13 +79,14 @@ class MigrationPublicationTest(unittest.TestCase):
         self.assertEqual(self.fixture.requests, [])
 
     def test_migration_default_uses_local_tls_with_real_hostname(self):
+        self.assertEqual(p.ORIGIN, "https://chikaidol.cn")
         context = Mock()
         context.wrap_socket.return_value = Mock()
         with patch.object(p.socket, 'create_connection', return_value=Mock()) as dial:
-            connection = p.LocalHTTPSConnection('idol.hi-veblen.com', 443, timeout=25, context=context)
+            connection = p.LocalHTTPSConnection('chikaidol.cn', 443, timeout=25, context=context)
             connection.connect()
         dial.assert_called_once_with(('127.0.0.1', 443), 25, None)
-        self.assertEqual(context.wrap_socket.call_args.kwargs['server_hostname'], 'idol.hi-veblen.com')
+        self.assertEqual(context.wrap_socket.call_args.kwargs['server_hostname'], 'chikaidol.cn')
         self.assertEqual(p.ssl.create_default_context().verify_mode, p.ssl.CERT_REQUIRED)
         auth = self.authorization()
         with patch.object(p, 'fetch_loopback_https', side_effect=self.fixture.fetch) as local:

@@ -156,3 +156,7 @@ systemctl restart idol-console.service
 ## 验收与停止边界
 
 独立准备完成不代表已部署。目标服务器仍须核验 root 目录及服务账户、Node/SQLite、系统服务沙箱、xdb、TLS/Origin、Nginx 有效配置、缓存日志隐私与数据库/密钥权限。任何条件不满足或回滚验证失败时停止接入；不自动删除运行态、重置管理员、推送代码、收费采集或发送通知。
+
+## 公益站正式域名
+
+主域为 `chikaidol.cn`，www 保留请求路径跳转。将本目录 `idol-console.nginx.conf` 安装为 `/etc/nginx/snippets/chikaidol-console.conf`，与定义上游的 `chikaidol.cn.conf` 配套使用，勿覆盖其他域名的旧片段。首次签发时先仅配置 HTTP 验证目录，签发成功后启用完整配置。续期使用本目录的专用 service 和 timer。上线前用 `nginx -t` 检查，保留原发行目录和数据库，一并验证后台来源、反馈、静态资源与证书。
