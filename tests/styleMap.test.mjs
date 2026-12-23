@@ -198,3 +198,58 @@ test("手机默认滚页，启用后可双指缩放、续拖、取消和退出",
   assert.equal(state.view.x + state.view.width / 2, 2400);
   assert.equal(state.view.y + state.view.height / 2, 1200);
 });
+
+test("首屏投影与完整档案的地域、搜索、候选筛选逐项一致", async () => {
+  const { projectMap, dossier } = await import("../scripts/mapProjection.mjs");
+  const original = source.window.IDOL_MAP_DATA;
+  const projected = JSON.parse(JSON.stringify(projectMap(original)));
+  assert.equal(projected.groups.filter((g) => !g.mapSummary).length, 1);
+  const normal = setup(),
+    fast = setup(projected.groups);
+  for (const mode of ["active", "all"]) {
+    for (const key of [
+      "",
+      "strict_uid_match",
+      "manual_review",
+      "timeline_available",
+      "data_gap",
+    ]) {
+      for (const view of [normal, fast]) {
+        view.state.scope = mode;
+        view.state.selectedEvidenceFilters.clear();
+        if (key) view.state.selectedEvidenceFilters.add(key);
+        view.applyFilters();
+      }
+      assert.deepEqual(fast.counts(), normal.counts());
+      assert.equal(
+        fast.elements.coverageLine.textContent,
+        normal.elements.coverageLine.textContent,
+      );
+      assert.deepEqual(
+        Array.from(fast.state.visibleGroups, (g) => g.id),
+        Array.from(normal.state.visibleGroups, (g) => g.id),
+      );
+      for (const q of [
+        "vtx",
+        "深圳",
+        "北京",
+        "新",
+        "rock",
+        "偶像",
+        "上海",
+        "京",
+        "山",
+        "摇滚",
+      ])
+        assert.deepEqual(fast.search(q), normal.search(q));
+    }
+  }
+  for (const g of original.groups) {
+    const detail = dossier(g);
+    assert.equal(Object.hasOwn(detail, "strictSnapshot"), false);
+    assert.deepEqual(
+      { ...detail, strictSnapshot: g.strictSnapshot },
+      { ...g, strictSnapshot: g.strictSnapshot },
+    );
+  }
+});

@@ -242,6 +242,11 @@ function project(group) {
  * @returns {Promise<GroupCatalog>}
  */
 export async function buildGroupCatalog(root) {
+  const source = await readDisplayMap(root);
+  return validateGroups(root, source);
+}
+
+export async function readDisplayMap(root, mode = "current") {
   const input = await readFile(await ordinaryPath(root, "data.js"), "utf8");
   const match = /^\s*window\.IDOL_MAP_DATA\s*=\s*([\s\S]*?)\s*;?\s*$/u.exec(
     input,
@@ -254,16 +259,22 @@ export async function buildGroupCatalog(root) {
     source.meta.population.total !== source.groups.length
   )
     throw new Error("来源条数与清单声明不一致");
+  return {
+    ...source,
+    groups: followers.overlayCombinedFollowerObservations(
+      source.groups,
+      await readFollowerObservations(root),
+      await readScopedFollowerObservations(root),
+      new Date(),
+      mode,
+    ),
+  };
+}
+async function validateGroups(root, source) {
   const catalog = {
     schemaVersion: "idol-catalog-v1",
     archiveDate: source.meta.archiveCutoffDate,
-    groups: followers
-      .overlayCombinedFollowerObservations(
-        source.groups,
-        await readFollowerObservations(root),
-        await readScopedFollowerObservations(root),
-      )
-      .map(project),
+    groups: source.groups.map(project),
   };
   const result = model.validateCatalog(catalog);
   if (!result.valid)

@@ -1,0 +1,327 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import vm from "node:vm";
+
+const script = await readFile(new URL("../app.js", import.meta.url), "utf8");
+const source = { window: {} };
+vm.runInNewContext(
+  await readFile(new URL("../data.js", import.meta.url), "utf8"),
+  source,
+);
+const { groups, world } = source.window.IDOL_MAP_DATA;
+const group = groups.find(({ id }) => id === "g001");
+
+// 同一事件允许多个监听器，避免漏掉缩略图失败时同时执行两次回退的回归。
+function element() {
+  const handlers = new Map();
+  return {
+    children: [],
+    classList: { add() {}, remove() {}, toggle() {} },
+    addEventListener(type, listener) {
+      if (!handlers.has(type)) handlers.set(type, []);
+      handlers.get(type).push(listener);
+    },
+    emit(type, props = {}) {
+      const event = { type, target: this, stopPropagation() {}, ...props };
+      for (const listener of handlers.get(type) || []) listener(event);
+    },
+    append(...nodes) {
+      this.children.push(...nodes);
+    },
+    replaceChildren(...nodes) {
+      this.children = nodes;
+    },
+    setAttribute(name, value) {
+      this[name] = value;
+    },
+    getAttribute(name) {
+      return this[name];
+    },
+    removeAttribute(name) {
+      delete this[name];
+    },
+    closest() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width: 800, height: 400 };
+    },
+  };
+}
+
+function setup({ compact = false, preview = "thumb.webp" } = {}) {
+  const captures = new Set();
+  const frames = new Map();
+  const timers = new Map();
+  const selected = [];
+  let id = 0;
+  const schedule = (queue) => (callback) => {
+    queue.set(++id, callback);
+    return id;
+  };
+  const flush = (queue) => {
+    for (const [key, callback] of queue) {
+      queue.delete(key);
+      callback();
+    }
+  };
+  const window = Object.assign(element(), {
+    IDOL_MAP_DATA: { groups: [group], world },
+    IDOL_SITE: { mapThumbnail: () => preview },
+    matchMedia: (query) => ({
+      ...element(),
+      matches: query.includes("reduce") || compact,
+    }),
+    selected,
+  });
+  const document = Object.assign(element(), {
+    querySelector: element,
+    createElement: element,
+  });
+  // 沿用 styleMap 的入口截断方式，跑真实交互绑定和搜索，只替换详情页绘制。
+  vm.runInNewContext(
+    script.replace(
+      "  configureWorld();",
+      `
+    selectGroup = (id) => window.selected.push(id);
+    bindInteractions();
+    fitWorld(false);
+    window.map = { state, elements, formatRegionSlot };
+    return;`,
+    ),
+    {
+      window,
+      document,
+      requestAnimationFrame: schedule(frames),
+      cancelAnimationFrame: (key) => frames.delete(key),
+      setTimeout: schedule(timers),
+      clearTimeout: (key) => timers.delete(key),
+      DOMPoint: class {
+        constructor(x, y) {
+          this.x = x;
+          this.y = y;
+        }
+        matrixTransform(transform) {
+          return transform(this);
+        }
+      },
+    },
+  );
+  const { elements } = window.map;
+  const { svg } = elements;
+  Object.assign(svg, {
+    setPointerCapture: (key) => captures.add(key),
+    hasPointerCapture: (key) => captures.has(key),
+    releasePointerCapture: (key) => captures.delete(key),
+    getScreenCTM() {
+      const [left, top, width, height] = svg.viewBox.split(" ").map(Number);
+      return {
+        inverse:
+          () =>
+          ({ x, y }) => ({
+            x: left + (width * x) / 800,
+            y: top + (height * y) / 400,
+          }),
+      };
+    },
+  });
+  const node = { dataset: { id: group.id } };
+  const child = {
+    closest: (selector) => (selector === ".idol-node" ? node : null),
+  };
+  function touch(type, pointerId, clientX) {
+    svg.emit(type, {
+      target: child,
+      pointerId,
+      clientX,
+      clientY: 200,
+      button: 0,
+      pointerType: "touch",
+    });
+    if (type !== "pointerdown" && type !== "pointermove")
+      captures.delete(pointerId);
+  }
+  function wheel(deltaY, clientX, ctrlKey = false) {
+    let prevented = false;
+    svg.emit("wheel", {
+      deltaY,
+      clientX,
+      clientY: 200,
+      ctrlKey,
+      preventDefault() {
+        prevented = true;
+      },
+    });
+    return prevented;
+  }
+  return {
+    ...window.map,
+    window,
+    document,
+    selected,
+    svg,
+    child,
+    touch,
+    wheel,
+    captures,
+    frames,
+    timers,
+    flush,
+  };
+}
+
+test("点按 SVG 子节点或根捕获回送的触摸 click 均只选一次，拖动不误选且不吞虚拟点击", () => {
+  const {
+    elements,
+    svg,
+    child,
+    captures,
+    state,
+    selected,
+    touch,
+    timers,
+    flush,
+  } = setup();
+  svg.emit("click", { target: child, detail: 1 });
+  elements.mapTouch.emit("click");
+  touch("pointerdown", 7, 200);
+  assert.deepEqual([...captures], [7]);
+  touch("pointermove", 7, 204);
+  touch("pointerup", 7, 204);
+  svg.emit("lostpointercapture", { pointerId: 7 });
+  svg.emit("click", { pointerId: 7, detail: 1 });
+  svg.emit("click", { pointerId: 7, detail: 1 });
+  assert.deepEqual(selected, [group.id, group.id]);
+  touch("pointerdown", 8, 200);
+  touch("pointermove", 8, 210);
+  touch("pointerup", 8, 210);
+  svg.emit("click", { target: child, detail: 1 });
+  assert.equal(selected.length, 2);
+  assert.equal(state.dragMoved, true);
+  svg.emit("click", { target: child, detail: 0 });
+  flush(timers);
+  assert.equal(state.dragMoved, false);
+  svg.emit("click", { target: child, detail: 1 });
+  assert.equal(selected.length, 4);
+});
+
+test("双指转单指、失焦、隐藏和捕获丢失都能收尾，不串到下一次点按", () => {
+  const {
+    elements,
+    window,
+    document,
+    touch,
+    state,
+    captures,
+    frames,
+    selected,
+    svg,
+  } = setup();
+  elements.mapTouch.emit("click");
+  for (const reason of ["blur", "visibilitychange", "lostpointercapture"]) {
+    touch("pointerdown", 1, 300);
+    touch("pointerdown", 2, 500);
+    touch("pointerdown", 3, 650);
+    assert.deepEqual([...captures], [1, 2]);
+    touch("pointercancel", 2, 500);
+    touch("pointermove", 1, 330);
+    assert.ok(state.drag);
+    if (reason === "blur") window.emit(reason);
+    else if (reason === "visibilitychange") {
+      document.hidden = true;
+      document.emit(reason);
+      document.hidden = false;
+    } else touch(reason, 1, 330);
+    assert.equal(captures.size, 0);
+    assert.equal(frames.size, 0);
+    assert.equal(state.drag, null);
+    assert.equal(state.dragMoved, false);
+    svg.emit("click", { pointerId: 1, detail: 1 });
+  }
+  assert.deepEqual(selected, []);
+});
+
+test("同帧滚轮只绘制一次，保留各步锚点、限幅、反向缩放和窄屏滚页", () => {
+  const batch = setup();
+  const serial = setup();
+  const original = batch.svg.viewBox;
+  const steps = [
+    [-240, 200],
+    [-100, 600],
+    [60, 400],
+  ];
+  for (const [dy, x] of steps) {
+    assert.equal(batch.wheel(dy, x), true);
+    serial.wheel(dy, x);
+    serial.flush(serial.frames);
+  }
+  assert.equal(batch.frames.size, 1);
+  assert.equal(batch.svg.viewBox, original);
+  batch.flush(batch.frames);
+  const values = (value) => value.split(" ").map(Number);
+  const painted = values(batch.svg.viewBox);
+  const expected = values(serial.svg.viewBox);
+  // 不同帧的坐标逆变换会在浮点数最后几位产生舍入差异。
+  painted.forEach((value, i) =>
+    assert.ok(Math.abs(value - expected[i]) < 1e-8),
+  );
+  const [left, , start] = values(original);
+  const w1 = start * Math.exp(-120 * 0.0018);
+  const w2 = w1 * Math.exp(-100 * 0.0018);
+  const x = left + (start - w1) / 4 + (w1 - w2) * 0.75 + (w2 - painted[2]) / 2;
+  assert.ok(Math.abs(painted[0] - x) < 1e-8);
+  assert.ok(
+    Math.abs(batch.state.view.width - start * Math.exp(-160 * 0.0018)) < 1e-8,
+  );
+  for (let i = 0; i < 30; i++) batch.wheel(-120, 400);
+  batch.wheel(120, 400);
+  batch.flush(batch.frames);
+  assert.equal(batch.state.view.width, 560 * Math.exp(120 * 0.0018));
+  const mobile = setup({ compact: true });
+  assert.equal(mobile.wheel(-120, 400), false);
+  assert.equal(mobile.frames.size, 0);
+  assert.equal(mobile.wheel(-120, 400, true), true);
+  mobile.elements.zoomFit.emit("click");
+  assert.equal(mobile.frames.size, 0);
+  assert.equal(mobile.svg.viewBox, original);
+});
+
+test("搜索缩略图失败保留原图，原图也失败才改用首字；详情和搜索去重直辖市", () => {
+  for (const preview of ["thumb.webp", null]) {
+    const { elements, formatRegionSlot } = setup({ preview });
+    elements.searchInput.value = group.name;
+    elements.searchInput.emit("input");
+    const [avatar, copy] =
+      elements.searchResults.children[0].children[0].children;
+    const [image] = avatar.children;
+    if (preview) {
+      assert.equal(image.src, preview);
+      image.emit("error");
+      assert.equal(avatar.textContent, undefined);
+      assert.equal(avatar.children[0], image);
+    }
+    assert.equal(image.src, group.weiboAvatarPath || group.avatarPath);
+    image.emit("error");
+    assert.equal(avatar.textContent, group.initials);
+    assert.match(copy.children[1].textContent, / · 上海市 · /u);
+    assert.equal(formatRegionSlot(group, "activity"), "上海市");
+    assert.equal(
+      formatRegionSlot(
+        {
+          regionPlacement: { activity: { province: "吉林省", city: "吉林市" } },
+        },
+        "activity",
+      ),
+      "吉林省 · 吉林",
+    );
+    const activity = { province: "广东省", city: "广州市", conflict: true };
+    assert.equal(
+      formatRegionSlot({ regionPlacement: { activity } }, "activity"),
+      "广东省 · 广州（存在冲突，待人工复核）",
+    );
+  }
+});

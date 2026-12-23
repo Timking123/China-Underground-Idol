@@ -2,6 +2,7 @@ import { normalizeRegionName } from "../catalog/model";
 import { filterEvents, type EventRecord } from "./model";
 
 export type EventPeriod = "upcoming" | "past" | "all";
+export const ARCHIVE_PREVIEW_LIMIT = 5;
 
 export interface PageFilters {
   q: string;
@@ -171,6 +172,7 @@ export function selectPageEvents(
   const today = chinaToday(now);
   // 只为匹配扩充同名后缀，不改写活动原文，也不推断未知地区。
   const regionValues = (key: "province" | "city"): string[] => {
+    if (!filters[key].length) return [];
     const normalized = new Set(filters[key].map(normalizeRegionName));
     return [
       ...new Set(
@@ -199,7 +201,9 @@ export function selectPageEvents(
     )
     .sort(
       (a, b) =>
-        a.date.localeCompare(b.date) ||
+        (filters.period === "past"
+          ? b.date.localeCompare(a.date)
+          : a.date.localeCompare(b.date)) ||
         (a.startsAt || "99:99").localeCompare(b.startsAt || "99:99") ||
         a.id.localeCompare(b.id),
     );

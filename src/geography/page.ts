@@ -1,6 +1,5 @@
 import {
   defaultCatalogFilters,
-  filterCatalogGroups,
   normalizeRegionName,
   parseCatalogFilters,
   serializeCatalogFilters,
@@ -11,7 +10,7 @@ import {
 import { readCatalog } from "../catalog/runtime";
 import { element, link, required } from "../groups/dom";
 import { describeRegion } from "../groups/model";
-import { buildGeographyModel, GEOGRAPHY_DATA, uniqueGroups } from "./model";
+import { buildGeographyModel, cityResultCount, GEOGRAPHY_DATA } from "./model";
 import { GeographyMap, validCamera, type MapCamera } from "./renderer";
 import type { GeoCity, GeographyData } from "./types";
 
@@ -147,19 +146,6 @@ function options(
   select.value = value;
 }
 
-/** 城市入口与点击后的名单共用口径，包含缺省份或尚未定位的匹配团体。 */
-export function cityResultCount(
-  groups: readonly CatalogGroup[],
-  filters: CatalogFilters,
-  cityName: string,
-): number {
-  return filterCatalogGroups(uniqueGroups(groups), {
-    ...filters,
-    province: [],
-    city: [cityName],
-  }).length;
-}
-
 function groupItem(
   group: CatalogGroup,
   role: CatalogFilters["regionRole"],
@@ -289,14 +275,6 @@ export function startGeography(
 
   const render = (): void => {
     const model = buildGeographyModel(catalog.groups, state.filters, data);
-    const allRegions =
-      state.filters.province.length || state.filters.city.length
-        ? buildGeographyModel(
-            catalog.groups,
-            { ...state.filters, province: [], city: [] },
-            data,
-          )
-        : model;
     const { combined, selectedCity, selectedProvince } = selection();
     role.value = state.filters.regionRole;
     status.value = state.filters.status;
@@ -351,10 +329,10 @@ export function startGeography(
     const scope = combined ? `地区：${regions.join(" 或 ")}。` : "";
     required("geography-result-summary").textContent =
       `${scope}${state.filters.regionRole === "activity" ? "主要活动城市" : "建团城市"} · ${state.filters.status === "active" ? "档案标记存续" : "全部档案状态"}${state.filters.q ? ` · 搜索“${state.filters.q}”` : ""}${state.filters.style ? ` · 风格：${state.filters.style}` : ""}。${state.unknown ? "城市缺失、无法匹配或地区信息冲突的团体保留于此。" : `${model.locatedUniqueGroupCount} 支已定位，${model.unlocatedGroups.length} 支城市位置待核实。`}`;
-    unknown.hidden = allRegions.unlocatedGroups.length === 0;
+    unknown.hidden = model.nationwideUnlocatedGroupCount === 0;
     unknown.textContent = state.unknown
-      ? `返回全国团体（地区待核实 ${allRegions.unlocatedGroups.length} 支）`
-      : `查看地区待核实 · 全国 ${allRegions.unlocatedGroups.length} 支`;
+      ? `返回全国团体（地区待核实 ${model.nationwideUnlocatedGroupCount} 支）`
+      : `查看地区待核实 · 全国 ${model.nationwideUnlocatedGroupCount} 支`;
     unknown.setAttribute("aria-pressed", String(state.unknown));
     const cityLinks = required("geography-cities");
     cityLinks.replaceChildren();
@@ -375,11 +353,7 @@ export function startGeography(
       for (const item of data.cities.filter(
         (entry) => entry.provinceId === selectedProvince.id,
       )) {
-        const count = cityResultCount(
-          allRegions.groups,
-          state.filters,
-          item.name,
-        );
+        const count = cityResultCount(model, item.name);
         const button = element("button", `${item.name} ${count}`);
         button.type = "button";
         button.setAttribute(
@@ -394,11 +368,7 @@ export function startGeography(
       for (const name of state.filters.city) {
         const item = cityFor(name);
         if (!item) continue;
-        const count = cityResultCount(
-          allRegions.groups,
-          state.filters,
-          item.name,
-        );
+        const count = cityResultCount(model, item.name);
         const button = element("button", `${item.name} ${count} · 查看`);
         button.type = "button";
         button.addEventListener("click", () => chooseCity(item));

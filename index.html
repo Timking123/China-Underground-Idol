@@ -50,9 +50,12 @@
             <span class="signal-mark" aria-hidden="true"></span>
             <h1>地下偶像风格分布图</h1>
           </div>
-          <p class="subtitle">
-            横轴为公开粉丝量；五个主带呈现宽口径编辑风格，轴外与未判定结论在同一横轴的分类带中独立归档。严格音乐定位仅在团体详情中展示。
-          </p>
+          <details class="map-help">
+            <summary>横轴看粉丝量，纵轴看风格 · 读图说明</summary>
+            <p class="map-instructions">
+              横轴为公开粉丝量；五个主带呈现宽口径编辑风格，轴外与未判定结论在同一横轴的分类带中独立归档。严格音乐定位仅在团体详情中展示。
+            </p>
+          </details>
           <p class="freshness-line">
             历史状态截点 2026-09-01 · 追加复核／状态修订至 2026-09-05 ·
             粉丝量以各团详情所列观察时间为准
@@ -720,7 +723,7 @@
     <noscript
       >此页面需要浏览器启用 JavaScript 才能完成搜索、缩放和团体选择。</noscript
     >
-    <script src="data.js"></script>
+    <template id="offline-map-source"><script src="data.js"></script></template>
     <script src="assets/site.js"></script>
     <script src="app.js"></script>
   </body>

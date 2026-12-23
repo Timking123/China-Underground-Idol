@@ -406,6 +406,11 @@
     return normalized?.manualReview === true || hasConflict;
   }
 
+  function regionCaption(province, city, separator = " · ") {
+    if (city && province === `${city}市`) return province;
+    return `${province}${separator}${city || "城市待核实"}`;
+  }
+
   function formatRegionSlot(group, role) {
     const normalized = normalizedRegionSlot(group, role);
     if (!normalized) return "待核实（未提供该城市资料）";
@@ -416,7 +421,11 @@
     if (needsRegionManualReview(normalized)) {
       qualifiers.push("存在冲突，待人工复核");
     }
-    return `${normalized.province} · ${cityReliable ? normalized.city : "城市待核实"}${qualifiers.length ? `（${[...new Set(qualifiers)].join("；")}）` : ""}`;
+    const caption = regionCaption(
+      normalized.province,
+      cityReliable ? normalized.city : null,
+    );
+    return `${caption}${qualifiers.length ? `（${[...new Set(qualifiers)].join("；")}）` : ""}`;
   }
 
   function buildRegionCatalog(scope = "any") {
@@ -1096,7 +1105,73 @@
     );
   }
 
+  const atlas = window.IDOL_SITE?.atlas;
+  const tiles = new Map();
+  let tileTimer;
+  function loadAvatar(visual, avatarPath, previous) {
+    const thumbnail = window.IDOL_SITE?.mapThumbnail?.(avatarPath);
+    const image = svgElement("image", {
+      href: thumbnail || avatarPath,
+      x: -25,
+      y: -25,
+      width: 50,
+      height: 50,
+      class: "avatar-image",
+      "clip-path": "url(#avatar-clip)",
+      preserveAspectRatio: "xMidYMid slice",
+    });
+    image.addEventListener("error", () => {
+      if (thumbnail && image.getAttribute("href") !== avatarPath)
+        image.setAttribute("href", avatarPath);
+      else image.classList.add("is-broken");
+    });
+    if (previous)
+      image.addEventListener("load", () => previous.remove(), { once: true });
+    visual.append(image);
+  }
+  function updateAvatarResolution() {
+    if (!tiles.size) return;
+    clearTimeout(tileTimer);
+    tileTimer = setTimeout(() => {
+      const { x, y, width, height } = state.view;
+      if (
+        (elements.svg.clientWidth * 50 * (window.devicePixelRatio || 1)) /
+          width <=
+        Math.floor(atlas.side / atlas.columns)
+      )
+        return;
+      for (const [group, upgrade] of tiles) {
+        if (
+          group.x < x - 30 ||
+          group.x > x + width + 30 ||
+          group.y < y - 30 ||
+          group.y > y + height + 30 ||
+          !groupIsVisible(group)
+        )
+          continue;
+        upgrade();
+        tiles.delete(group);
+      }
+    }, 120);
+  }
   function renderNodes() {
+    if (atlas) {
+      const shared = svgElement("image", {
+        id: "map-avatar-atlas",
+        href: atlas.file,
+        width: atlas.side,
+        height: atlas.side,
+      });
+      shared.addEventListener(
+        "error",
+        () => {
+          for (const upgrade of tiles.values()) upgrade();
+          tiles.clear();
+        },
+        { once: true },
+      );
+      elements.svg.querySelector("defs").append(shared);
+    }
     const tetherFragment = document.createDocumentFragment();
     const nodeFragment = document.createDocumentFragment();
 
@@ -1147,25 +1222,31 @@
 
       const avatarPath = preferredAvatarPath(group);
       if (avatarPath) {
-        const thumbnail = window.IDOL_SITE?.mapThumbnail?.(avatarPath);
-        const image = svgElement("image", {
-          href: thumbnail || avatarPath,
-          x: -25,
-          y: -25,
-          width: 50,
-          height: 50,
-          class: "avatar-image",
-          "clip-path": "url(#avatar-clip)",
-          preserveAspectRatio: "xMidYMid slice",
-        });
-        image.addEventListener("error", () => {
-          if (thumbnail && image.getAttribute("href") !== avatarPath) {
-            image.setAttribute("href", avatarPath);
-          } else {
-            image.classList.add("is-broken");
-          }
-        });
-        visual.append(image);
+        const index = atlas?.positions[avatarPath];
+        if (Number.isInteger(index)) {
+          const tile = Math.floor(atlas.side / atlas.columns);
+          const viewport = svgElement("svg", {
+            x: -25,
+            y: -25,
+            width: 50,
+            height: 50,
+            viewBox: [
+              (index % atlas.columns) * tile + 1,
+              Math.floor(index / atlas.columns) * tile + 1,
+              tile - 2,
+              tile - 2,
+            ].join(" "),
+            overflow: "hidden",
+          });
+          viewport.append(svgElement("use", { href: "#map-avatar-atlas" }));
+          const clipped = svgElement("g", {
+            "clip-path": "url(#avatar-clip)",
+            class: "avatar-image",
+          });
+          clipped.append(viewport);
+          visual.append(clipped);
+          tiles.set(group, () => loadAvatar(visual, avatarPath, clipped));
+        } else loadAvatar(visual, avatarPath);
       }
 
       appendSvgText(visual, group.shortName || group.name, {
@@ -1175,11 +1256,6 @@
       });
       node.append(visual);
 
-      node.addEventListener("click", (event) => {
-        event.stopPropagation();
-        if (state.dragMoved) return;
-        selectGroup(group.id, { focus: true, scrollDetail: true });
-      });
       node.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -1733,8 +1809,8 @@
     );
   }
 
-  function clearCandidateEvidence() {
-    elements.candidateEvidenceState.textContent = "当前筛选无结果";
+  function clearCandidateEvidence(message) {
+    elements.candidateEvidenceState.textContent = message || "当前筛选无结果";
     elements.candidateProfileState.textContent = "—";
     elements.candidateProfileAvatar.onerror = null;
     elements.candidateProfileAvatar.hidden = true;
@@ -1743,25 +1819,26 @@
     elements.candidateProfileAvatarFallback.hidden = false;
     elements.candidateProfileAvatarState.textContent = "暂无本地候选头像";
     elements.candidateProfileAvatarNote.textContent =
-      "当前筛选范围内没有团体。";
+      message || "当前筛选范围内没有团体。";
     elements.candidateProfileGate.textContent = "—";
     elements.candidateProfileName.textContent = "—";
     elements.candidateProfileFollowers.textContent = "—";
     elements.candidateProfileObserved.textContent = "—";
-    elements.candidateProfileBio.textContent = "当前筛选范围内没有团体。";
+    elements.candidateProfileBio.textContent =
+      message || "当前筛选范围内没有团体。";
     elements.candidateProfileLink.hidden = true;
     setLink(elements.candidateProfileLink, null, "", "当前筛选无候选主页");
     elements.candidateTimelineState.textContent = "—";
     renderCandidatePostList(
       elements.candidateTimelineList,
       null,
-      "当前筛选范围内没有团体。",
+      message || "当前筛选范围内没有团体。",
     );
     elements.candidateSearchState.textContent = "—";
     renderCandidatePostList(
       elements.candidateSearchList,
       null,
-      "当前筛选范围内没有团体。",
+      message || "当前筛选范围内没有团体。",
     );
   }
 
@@ -2061,7 +2138,37 @@
     elements.nodeLayer.append(selectedNode);
     elements.selectionRing.style.transform = `translate(${group.x}px, ${group.y}px)`;
     elements.selectionRing.classList.add("is-visible");
-    updateDetails(group);
+    const panel = elements.detailPanel;
+    if (group.mapSummary) {
+      resetDetailFields("正在读取档案…");
+      elements.detailName.textContent = group.name;
+      elements.detailIndex.textContent =
+        "NO. " + String(group.sourceOrder).padStart(3, "0");
+      elements.detailHandle.textContent = group.handle || "";
+      elements.detailStatus.textContent = "读取中";
+      elements.detailNote.textContent = "正在载入公开档案…";
+      elements.profileObserved.textContent = "";
+      elements.posterLabel.textContent = group.name;
+      panel.setAttribute("aria-busy", "true");
+      window.IDOL_SITE.mapDetail(group)
+        .then((detail) => {
+          if (state.selectedId !== id) return;
+          panel.removeAttribute("aria-busy");
+          updateDetails(detail);
+        })
+        .catch(() => {
+          if (state.selectedId !== id) return;
+          panel.removeAttribute("aria-busy");
+          window.IDOL_SITE.forgetDetail(id);
+          clearCandidateEvidence("暂时无法读取档案。");
+          elements.detailStatus.textContent = "加载失败";
+          elements.detailNote.textContent =
+            "请重新选择该团体重试，或查看独立团体档案。";
+        });
+    } else {
+      panel.removeAttribute("aria-busy");
+      updateDetails(group);
+    }
     window.IDOL_SITE?.renderGroupEvents(group.id);
     const placement = normalizedStylePlacement(group);
     const editorialStyle = normalizedEditorialStyle(group);
@@ -2291,8 +2398,9 @@
       province.cities.forEach((city) => {
         const selectionKey = citySelectionKey(province.key, city.key);
         if (state.selectedCities.has(selectionKey)) {
+          const label = regionCaption(province.label, city.label);
           chips.push({
-            label: `${province.label} · ${city.label}`,
+            label: label === province.label ? `${label}（城市）` : label,
             remove: () => state.selectedCities.delete(selectionKey),
           });
         }
@@ -2361,6 +2469,10 @@
     state.selectedId = null;
     state.emptyFilterSelection = true;
     elements.selectionRing.classList.remove("is-visible");
+    elements.detailPanel.removeAttribute("aria-busy");
+    resetDetailFields();
+  }
+  function resetDetailFields(message) {
     elements.detailIndex.textContent = "FILTER / 0";
     elements.detailStatus.textContent = "筛选无结果";
     elements.detailStatus.classList.remove("is-active");
@@ -2406,7 +2518,7 @@
     ].forEach((element) => setLink(element, null, "", "当前筛选无可用链接"));
     elements.profileSupplementLink.hidden = true;
     elements.profileObserved.textContent = "当前筛选范围内没有团体。";
-    clearCandidateEvidence();
+    clearCandidateEvidence(message);
   }
 
   function applyFilters() {
@@ -2432,10 +2544,11 @@
       }
       if (visible) {
         if (group.followersKnown) visibleFollowers += 1;
-        if (group.weiboUid && group.uidConfidence === "high")
-          visibleHighUid += 1;
-        if (group.weiboUid && group.uidConfidence === "medium")
-          visibleMediumUid += 1;
+        const hasUid = group.mapSummary
+          ? group.hasWeiboUid
+          : Boolean(group.weiboUid);
+        if (hasUid && group.uidConfidence === "high") visibleHighUid += 1;
+        if (hasUid && group.uidConfidence === "medium") visibleMediumUid += 1;
         if (hasAvatar) visibleAvatars += 1;
         if (hasCover) visibleProfileCovers += 1;
       }
@@ -2536,22 +2649,16 @@
         const avatarPath = preferredAvatarPath(group);
         if (avatarPath) {
           const image = document.createElement("img");
-          const preview = window.IDOL_SITE?.mapThumbnail?.(avatarPath);
-          if (preview)
-            image.addEventListener(
-              "error",
-              () => {
-                image.src = avatarPath;
-              },
-              { once: true },
-            );
-          image.src = preview || avatarPath;
           image.alt = "";
+          const preview = window.IDOL_SITE?.mapThumbnail?.(avatarPath);
           image.addEventListener("error", () => {
-            avatar.replaceChildren(
-              document.createTextNode(group.initials || "?"),
-            );
+            if (image.getAttribute("src") !== avatarPath) {
+              image.src = avatarPath;
+            } else {
+              avatar.textContent = group.initials || "?";
+            }
           });
+          image.src = preview || avatarPath;
           avatar.append(image);
         } else {
           avatar.textContent = group.initials || "?";
@@ -2563,7 +2670,7 @@
         name.textContent = group.name;
         const handle = document.createElement("span");
         const normalizedRegion = normalizedGroupRegion(group);
-        handle.textContent = `${group.handle || "无官号"} · ${normalizedRegion.province}${normalizedRegion.city ? `／${normalizedRegion.city}` : "／城市待核实"} · ${normalizedEditorialStyle(group).displayLabel}`;
+        handle.textContent = `${group.handle || "无官号"} · ${regionCaption(normalizedRegion.province, normalizedRegion.city, "／")} · ${normalizedEditorialStyle(group).displayLabel}`;
         copy.append(name, handle);
 
         const meta = document.createElement("span");
@@ -2683,10 +2790,19 @@
     };
   }
 
-  function setView(view) {
-    state.view = clampView(view);
+  let wheelFrame = null;
+
+  function paintView() {
+    wheelFrame = null;
+    updateAvatarResolution();
     const { x, y, width, height } = state.view;
     elements.svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
+  }
+
+  function setView(view) {
+    if (wheelFrame) cancelAnimationFrame(wheelFrame.id);
+    state.view = clampView(view);
+    paintView();
   }
 
   function animateView(targetView) {
@@ -2745,37 +2861,48 @@
     animateView(target);
   }
 
-  function zoomBy(scale, anchor, animate = true) {
+  function zoomBy(scale, wheelEvent) {
+    let ratioX = 0.5;
+    let ratioY = 0.5;
+    if (wheelEvent) {
+      // 同一帧只读一次屏幕变换，逐次保留滚轮锚点和缩放边界，最后只写一次 viewBox。
+      if (!wheelFrame) {
+        const matrix = elements.svg.getScreenCTM();
+        if (!matrix) return;
+        wheelFrame = {
+          inverse: matrix.inverse(),
+          rendered: state.view,
+          id: requestAnimationFrame(paintView),
+        };
+      }
+      const { rendered, inverse } = wheelFrame;
+      const point = new DOMPoint(
+        wheelEvent.clientX,
+        wheelEvent.clientY,
+      ).matrixTransform(inverse);
+      ratioX = (point.x - rendered.x) / rendered.width;
+      ratioY = (point.y - rendered.y) / rendered.height;
+    }
     state.fitted = false;
     const current = state.view;
-    const point = anchor || {
-      x: current.x + current.width / 2,
-      y: current.y + current.height / 2,
-    };
     const newWidth = clampWidth(current.width * scale);
     const newHeight = newWidth / viewportAspect();
-    const ratioX = (point.x - current.x) / current.width;
-    const ratioY = (point.y - current.y) / current.height;
     const next = {
-      x: point.x - newWidth * ratioX,
-      y: point.y - newHeight * ratioY,
+      x: current.x + (current.width - newWidth) * ratioX,
+      y: current.y + (current.height - newHeight) * ratioY,
       width: newWidth,
       height: newHeight,
     };
-    if (animate) animateView(next);
-    else setView(next);
-  }
-
-  function svgPoint(clientX, clientY) {
-    const matrix = elements.svg.getScreenCTM();
-    if (!matrix) return null;
-    return new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+    if (wheelEvent) state.view = clampView(next);
+    else animateView(next);
   }
 
   function bindMapGestures() {
     const pointers = new Map();
     const desktopNote = elements.viewportNote.textContent;
     let pendingFrame = null;
+    let resetTimer = null;
+    let tap = null;
 
     function gesturePoint() {
       const [a, b] = pointers.values();
@@ -2829,23 +2956,49 @@
       drawGesture();
     }
 
+    function resetClick() {
+      if (resetTimer !== null) clearTimeout(resetTimer);
+      resetTimer = null;
+      tap = null;
+      state.dragMoved = false;
+    }
+
     function endGesture(event) {
-      if (!pointers.has(event.pointerId)) return;
+      const pointer = pointers.get(event.pointerId);
+      if (!pointer) return;
       flushGesture();
       pointers.delete(event.pointerId);
-      if (pointers.size) startGesture();
-      else {
-        state.drag = null;
-        elements.svg.classList.remove("is-dragging");
+      if (pointers.size) {
+        startGesture();
+        return;
+      }
+      state.drag = null;
+      elements.svg.classList.remove("is-dragging");
+      if (event.type !== "pointerup") {
+        resetClick();
+      } else if (state.dragMoved) {
+        // 仅挡住本次拖动紧随的 click，不影响后续键盘或读屏器激活。
+        resetTimer = setTimeout(resetClick, 0);
+      } else if (pointer.node) {
+        tap = { pointerId: event.pointerId, node: pointer.node };
       }
     }
 
-    function setTouchMode(active) {
-      for (const [pointerId, { target }] of pointers) {
-        if (target.hasPointerCapture(pointerId))
-          target.releasePointerCapture(pointerId);
-        endGesture({ pointerId });
+    function cancelGestures() {
+      if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+      pendingFrame = null;
+      state.drag = null;
+      elements.svg.classList.remove("is-dragging");
+      resetClick();
+      for (const pointerId of pointers.keys()) {
+        if (elements.svg.hasPointerCapture(pointerId))
+          elements.svg.releasePointerCapture(pointerId);
       }
+      pointers.clear();
+    }
+
+    function setTouchMode(active) {
+      cancelGestures();
       state.touchMode = active;
       elements.svg.classList.toggle("is-touch-active", active);
       elements.mapTouch.setAttribute("aria-pressed", String(active));
@@ -2867,7 +3020,7 @@
     setTouchMode(false);
 
     elements.svg.addEventListener("pointerdown", (event) => {
-      if (!pointers.size) state.dragMoved = false;
+      if (!pointers.size) resetClick();
       const touch = event.pointerType === "touch";
       if (touch && !state.touchMode) return;
       if (event.button !== 0 || pointers.size >= 2) return;
@@ -2875,14 +3028,13 @@
       if (!touch && node) return;
       if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
       flushGesture();
-      const target = node || elements.svg;
+      elements.svg.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, {
         x: event.clientX,
         y: event.clientY,
-        target,
+        node,
       });
       if (pointers.size > 1) state.dragMoved = true;
-      target.setPointerCapture(event.pointerId);
       startGesture();
     });
     elements.svg.addEventListener("pointermove", (event) => {
@@ -2896,6 +3048,38 @@
     for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
       elements.svg.addEventListener(name, endGesture);
     }
+    elements.svg.addEventListener("click", (event) => {
+      // 根 SVG 捕获触点后，浏览器可能把点按头像产生的 click 也投给根节点。
+      const tapped =
+        event.target === elements.svg &&
+        event.detail > 0 &&
+        (event.pointerId === undefined || event.pointerId === tap?.pointerId)
+          ? tap?.node
+          : null;
+      tap = null;
+      const node = event.target.closest(".idol-node") || tapped;
+      if (!node) return;
+      event.stopPropagation();
+      if (state.dragMoved && event.detail !== 0) return;
+      selectGroup(node.dataset.id, { focus: true, scrollDetail: true });
+    });
+    elements.svg.addEventListener(
+      "wheel",
+      (event) => {
+        if (window.matchMedia("(max-width: 860px)").matches && !event.ctrlKey)
+          return;
+        event.preventDefault();
+        if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+        flushGesture();
+        const scale = Math.exp(
+          Math.min(120, Math.max(-120, event.deltaY)) * 0.0018,
+        );
+        zoomBy(scale, event);
+        if (pointers.size) startGesture();
+      },
+      { passive: false },
+    );
+    return cancelGestures;
   }
 
   function bindInteractions() {
@@ -2995,24 +3179,11 @@
     elements.zoomIn.addEventListener("click", () => zoomBy(0.72));
     elements.zoomOut.addEventListener("click", () => zoomBy(1.38));
     elements.zoomFit.addEventListener("click", () => fitWorld(true));
-    elements.svg.addEventListener(
-      "wheel",
-      (event) => {
-        if (window.matchMedia("(max-width: 860px)").matches && !event.ctrlKey)
-          return;
-        event.preventDefault();
-        if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
-        const anchor = svgPoint(event.clientX, event.clientY);
-        if (!anchor) return;
-        const scale = Math.exp(
-          Math.min(120, Math.max(-120, event.deltaY)) * 0.0018,
-        );
-        zoomBy(scale, anchor, false);
-      },
-      { passive: false },
-    );
-
-    bindMapGestures();
+    const cancelGestures = bindMapGestures();
+    window.addEventListener("blur", cancelGestures);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) cancelGestures();
+    });
 
     window.addEventListener("resize", () => {
       window.clearTimeout(bindInteractions.resizeTimer);
@@ -3085,15 +3256,15 @@
   renderBands();
   renderAxes();
   renderNodes();
-  renderRegionTree();
-  renderRegionChips();
   renderApiCoverage();
   bindInteractions();
-  applyScope("active");
   window.requestIdleCallback?.(prepareSearchIndex);
   requestAnimationFrame(() => {
     fitWorld(false);
     if (applyGroupDeepLink()) return;
+    renderRegionTree();
+    renderRegionChips();
+    applyScope("active");
     const preferred =
       data.groups.find((group) => group.name === "惑星VORTEX") ||
       data.groups.find((group) => group.isActive);

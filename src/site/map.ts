@@ -77,15 +77,151 @@ function detailPreview(path: string): string | null {
     ? detailPaths[path]
     : null;
 }
-declare const __MAP_THUMBNAILS__: Readonly<Record<string, string>>;
+declare const __MAP_ATLAS__: {
+  file: string;
+  side: number;
+  columns: number;
+  positions: Record<string, number>;
+} | null;
+declare const __MAP_PREVIEW__: string;
+declare const __AVATAR_PATHS__: Readonly<Record<string, string>>;
+const atlas = typeof __MAP_ATLAS__ === "undefined" ? null : __MAP_ATLAS__;
 const thumbnails =
-  typeof __MAP_THUMBNAILS__ === "undefined" ? null : __MAP_THUMBNAILS__;
+  typeof __AVATAR_PATHS__ === "undefined" ? null : __AVATAR_PATHS__;
 function mapThumbnail(path: string): string | null {
   return thumbnails && Object.hasOwn(thumbnails, path)
     ? thumbnails[path]
     : null;
 }
 
+interface MapGroup {
+  id: string;
+  name?: string;
+  x?: number;
+  y?: number;
+  mapSummary?: boolean;
+  mapDigest?: string;
+  strictSnapshot?: unknown;
+  sourceOrder?: number;
+}
+type MapData = { groups: MapGroup[] };
+const detailCache = new Map<string, Promise<MapGroup>>();
+let offlineArchive: Promise<Map<string, MapGroup>> | undefined;
+function fullArchive() {
+  if (!offlineArchive)
+    offlineArchive = new Promise<Map<string, MapGroup>>((resolve, reject) => {
+      const original = window as unknown as { IDOL_MAP_DATA: MapData };
+      const preview = original.IDOL_MAP_DATA;
+      const fallback = document
+        .querySelector<HTMLTemplateElement>("#offline-map-source")
+        ?.content.querySelector("script");
+      if (fallback?.getAttribute("src") !== "data.js") {
+        reject(new Error("离线源缺失"));
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "data.js";
+      const timer = window.setTimeout(() => {
+        script.remove();
+        reject(new Error("档案读取超时"));
+      }, 15000);
+      script.onerror = () => {
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error("档案读取失败"));
+      };
+      script.onload = () => {
+        clearTimeout(timer);
+        script.remove();
+        const full = original.IDOL_MAP_DATA;
+        original.IDOL_MAP_DATA = preview;
+        try {
+          if (full === preview) throw Error("档案数据不完整");
+          const complete = overlayCombinedFollowerObservations(
+            full.groups,
+            followerDataset,
+            scopedFollowerDataset,
+            new Date(),
+            "archive",
+          );
+          resolve(new Map(complete.map((group) => [group.id, group])));
+        } catch (error) {
+          reject(error);
+        }
+      };
+      document.head.append(script);
+    }).catch((error) => {
+      offlineArchive = undefined;
+      throw error;
+    });
+  return offlineArchive;
+}
+function mapDetail(group: MapGroup): Promise<MapGroup> {
+  if (!/^g\d{3,8}$/.test(group.id))
+    return Promise.reject(new Error("团体编号无效"));
+  const cached = detailCache.get(group.id);
+  if (cached) return cached;
+  function matches(detail?: MapGroup): detail is MapGroup {
+    return (
+      !!detail &&
+      !detail.mapSummary &&
+      detail.sourceOrder === group.sourceOrder &&
+      Number.isInteger(detail.sourceOrder) &&
+      detail.id === group.id &&
+      detail.name === group.name &&
+      detail.x === group.x &&
+      detail.y === group.y
+    );
+  }
+  const request = (async () => {
+    async function intact(detail: MapGroup) {
+      const bytes = new TextEncoder().encode(JSON.stringify(detail));
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      return (
+        Array.from(new Uint8Array(hash), (n) =>
+          n.toString(16).padStart(2, "0"),
+        ).join("") === group.mapDigest
+      );
+    }
+    if (location.protocol !== "file:" && globalThis.crypto?.subtle) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch(
+          "assets/page-data/groups/" + group.id + ".json",
+          { credentials: "omit", signal: controller.signal },
+        );
+        if (response.ok) {
+          const record = await response.json();
+          if (
+            record?.schemaVersion === "idol-group-page-v1" &&
+            matches(record.mapDetail) &&
+            (await intact(record.mapDetail))
+          )
+            return record.mapDetail as MapGroup;
+        }
+      } catch {
+        /* 分包临时不可用时回到同站完整公开档案。 */
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const detail = (await fullArchive()).get(group.id);
+    if (!matches(detail)) throw Error("团体版本不一致");
+    const checked = { ...detail };
+    delete checked.strictSnapshot;
+    if (globalThis.crypto?.subtle && !(await intact(checked))) {
+      offlineArchive = undefined;
+      throw Error("档案已更新，请刷新页面。");
+    }
+    return checked;
+  })().catch((error) => {
+    detailCache.delete(group.id);
+    throw error;
+  });
+  detailCache.set(group.id, request);
+  return request;
+}
 // 源数据和团体数组在同一页内不变。切换档案时复用校验结果，日期仍实时计算。
 let lastGroups: { id: string }[] | undefined;
 let checked: ReturnType<typeof validateEventDataset> | undefined;
@@ -152,6 +288,9 @@ export function renderGroupEvents(groupId: string): void {
 declare global {
   interface Window {
     IDOL_SITE: {
+      atlas: typeof atlas;
+      mapDetail: typeof mapDetail;
+      forgetDetail: (id: string) => void;
       detailPreview: typeof detailPreview;
       mapThumbnail: typeof mapThumbnail;
       parseGroupLink: typeof parseGroupLink;
@@ -182,8 +321,15 @@ if (typeof window !== "undefined") {
     } catch {
       holder.IDOL_FOLLOWER_LAYER_ERROR = true;
     }
+  } else if (typeof __MAP_PREVIEW__ !== "undefined") {
+    holder.IDOL_MAP_DATA = JSON.parse(__MAP_PREVIEW__);
   }
   window.IDOL_SITE = {
+    atlas,
+    mapDetail,
+    forgetDetail: (id) => {
+      detailCache.delete(id);
+    },
     mapThumbnail,
     detailPreview,
     parseGroupLink,

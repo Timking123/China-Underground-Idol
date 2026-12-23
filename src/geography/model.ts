@@ -243,6 +243,11 @@ export function aggregateCityGroups(
     .sort((a, b) => a.city.id.localeCompare(b.city.id));
 }
 
+/** 与城市入口点击时的名单共用规范名，包括缺省份或尚未定位的匹配团体。 */
+export function cityResultCount(model: GeographyModel, name: string): number {
+  return model.cityResultCounts.get(normalizeRegionName(name)) ?? 0;
+}
+
 /** 共用公开索引的筛选语义；不读取原始候选、IP 或成员位置。 */
 export function buildGeographyModel(
   groups: readonly CatalogGroup[],
@@ -257,16 +262,26 @@ export function buildGeographyModel(
       : matched;
   const locations: GroupLocation[] = [];
   const unlocatedGroups: UnlocatedGroup[] = [];
+  const selected = matched === nationwide ? null : new Set(matched);
+  const cityResultCounts = new Map<string, number>();
+  let nationwideUnlocatedGroupCount = 0;
   // 同一批档案中相同的省市只解析一次，仍区分缺省份、同名市和冲突记录。
   const resolved = new Map<string, ReturnType<typeof resolveCatalogRegion>>();
-  for (const group of matched) {
+  for (const group of nationwide) {
     const region = group[filters.regionRole];
+    // 城市入口按档案城市筛选，省市冲突的记录仍在名单中，但不能上图。
+    if (region.city) {
+      const name = normalizeRegionName(region.city);
+      cityResultCounts.set(name, (cityResultCounts.get(name) ?? 0) + 1);
+    }
     const key = JSON.stringify([region.province, region.city]);
     let location = resolved.get(key);
     if (!location) {
       location = resolveCatalogRegion(region, data);
       resolved.set(key, location);
     }
+    if (!location.city) nationwideUnlocatedGroupCount++;
+    if (selected && !selected.has(group)) continue;
     if (location.city) locations.push({ group, city: location.city });
     else unlocatedGroups.push({ group, reason: location.reason });
   }
@@ -276,6 +291,8 @@ export function buildGeographyModel(
     cityGroups,
     unlocatedGroups,
     nationwideUniqueGroupCount: nationwide.length,
+    nationwideUnlocatedGroupCount,
+    cityResultCounts,
     locatedUniqueGroupCount: new Set(locations.map(({ group }) => group.id))
       .size,
     locationOccurrenceCount: cityGroups.reduce(

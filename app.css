@@ -2046,3 +2046,37 @@ input:focus-visible,
     transform: none;
   }
 }
+
+/* 首页先保留三条常用路径，口径说明可就地展开。 */
+.map-help { margin-top: 8px; color: var(--text-soft); font-size: 14px; line-height: 1.5; }
+.map-help summary { cursor: pointer; width: fit-content; }
+.map-help summary:hover { color: var(--text); }
+.app-shell .site-shortcuts a { color: var(--text); font-weight: 650; text-decoration: none; }
+.app-shell .site-shortcuts a::after { content: " ↗"; margin-left: 6px; color: var(--accent-hot); }
+.app-shell .site-shortcuts a:hover { text-decoration: underline; }
+@media (max-width: 520px) {
+ .app-shell .site-shortcuts { gap: 0 6px; padding-inline: 12px; }
+ .app-shell .site-shortcuts a { font-size: 13px; }
+ .app-shell .site-shortcuts a::after { margin-left: 3px; }
+ .archive-code { font-size: 10px; letter-spacing: .02em; }
+ .topbar { padding: 12px 14px; gap: 12px; }
+ .map-help { margin-top: 4px; }
+ .freshness-line { margin-top: 4px; line-height: 1.45; }
+ .map-workspace { padding-top: 12px; }
+ .legend { gap: 6px 12px; padding-top: 8px; }
+ .legend span { font-size: 12px; }
+}
+@media (max-width: 350px) {
+ .app-shell .site-shortcuts a::after { display: none; }
+}
+
+.map-help .map-instructions { margin: 8px 0; white-space: normal; line-height: 1.7; max-width: 52em; }
+@media (max-width: 520px) {
+ .identity-block .archive-code, .map-heading-row .section-kicker { display: none; }
+ .topbar .identity-block { min-width: 0; }
+ .map-workspace .map-heading-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+ .map-heading-row #map-heading { font-size: 18px; }
+ .map-heading-row .coverage-line { margin: 0; font-size: 12px; }
+ .map-workspace .chart-tools { padding: 6px 0; }
+ .map-workspace .site-evidence-details { margin: 4px 0; }
+}

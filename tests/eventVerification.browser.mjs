@@ -80,6 +80,7 @@ try {
   await page.goto(`${base}/events.html`);
   await page.locator(".events-entry").first().waitFor();
   assert.equal(await page.locator(".events-entry").count(), 45);
+  assert.equal(await page.locator(".events-detail-body").count(), 0);
   assert.match(
     await page.locator("#events-verification-summary").textContent(),
     /核心安排已核验 3 场.*部分核验 6 场.*36 场/u,
@@ -212,12 +213,38 @@ try {
     true,
   );
   const history = page.locator("#events-empty-history");
+  assert.equal(await page.locator("#events-list .events-entry").count(), 0);
+  assert.equal(await page.locator("#events-archive .events-entry").count(), 5);
+  assert.equal(await page.locator("#events-export").isDisabled(), true);
+  assert.equal(await page.locator("#events-empty-reset").isHidden(), true);
+  assert.equal(
+    await page
+      .locator('#events-filters button[type="reset"]')
+      .getAttribute("hidden"),
+    "",
+  );
+  const recentDates = await page
+    .locator("#events-archive time")
+    .evaluateAll((dates) => dates.map((date) => date.dateTime));
+  assert.deepEqual(recentDates, [...recentDates].sort().reverse());
+  assert.ok(
+    (await page.locator("#events-archive .events-entry").allInnerTexts()).every(
+      (text) => text.includes("日期已过 · 历史归档"),
+    ),
+  );
   assert.ok(
     await history.evaluate(
       (node) => node.getBoundingClientRect().bottom <= window.innerHeight,
     ),
   );
   await history.click();
+  assert.equal(await page.locator("#events-archive").isHidden(), true);
+  assert.deepEqual(
+    await page
+      .locator("#events-list time")
+      .evaluateAll((dates) => dates.slice(0, 5).map((date) => date.dateTime)),
+    recentDates,
+  );
   assert.ok((await page.locator(".events-entry").count()) > 0);
   assert.equal(
     await page.locator("#events-verification-summary").isVisible(),

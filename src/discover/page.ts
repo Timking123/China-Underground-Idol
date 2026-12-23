@@ -364,7 +364,7 @@ export function renderDiscovery(
   setStatus(
     "discover-city-status",
     cities.length
-      ? "来自已知主要活动城市与活动记录，未标注地域的资料仍可在完整档案查找。"
+      ? "按存续团体数与已收录演出数之和排列，演出含历史记录。"
       : "尚无可核实的城市入口，请在完整档案浏览或补充资料。",
   );
   for (const city of cities) {

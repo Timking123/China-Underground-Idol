@@ -158,11 +158,22 @@ export async function runBrowserChecks(
         ),
       "真实档案末场之后，城市页不把历史演出列为近期",
     );
+    const archived = await page.locator("#city-archive li").allInnerTexts();
+    check(
+      archived.length > 0 &&
+        archived.length <= 5 &&
+        archived.every(
+          (text) =>
+            text.includes("深圳") && text.includes("日期已过 · 历史归档"),
+        ),
+      "城市近期无场时独立展示本城最近归档，不借用其他城市记录",
+    );
     await page.locator('#city-upcoming a[href*="period=past"]').click();
     await page.locator('#city-content[aria-busy="false"]').waitFor();
     check(
-      (await page.locator("#city-upcoming li").count()) > 0,
-      "空态仍可查看历史演出",
+      (await page.locator("#city-upcoming li").count()) > 0 &&
+        (await page.locator("#city-archive").count()) === 0,
+      "历史筛选正常显示，归档预览不重复",
     );
     await page.goto(`${base}/discover.html`);
     check(
@@ -181,6 +192,16 @@ export async function runBrowserChecks(
                   .getBoundingClientRect().right,
           )),
       "桌面无近期演出时，城市入口接在右栏日程下方",
+    );
+    check(
+      (await page.locator(".discover-city-name").first().innerText()) ===
+        "上海" &&
+        (await page
+          .locator(".discover-lead-copy .discover-region")
+          .evaluate(
+            (node) => node.getBoundingClientRect().bottom <= window.innerHeight,
+          )),
+      "桌面发现页优先展示收录丰富的城市，主推团体名称和城市完整可见",
     );
     await page.clock.setFixedTime(archiveTime);
     await page.goto(`${base}/discover.html`);

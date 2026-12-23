@@ -1,7 +1,8 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildGroupCatalog } from "./groupCatalog.mjs";
+import { dossier } from "./mapProjection.mjs";
+import { buildGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { readEventAssets } from "./eventAssets.mjs";
 import { validateMedia } from "./validateMedia.mjs";
 import { writePublicFile } from "./mediaFiles.mjs";
@@ -175,7 +176,7 @@ export function renderEvent(event, dataset, manifest, baseUrl, verification) {
 /** 仅写 outputRoot 内的精确文件；旧 HTML 与脚本均不修改。 */
 export async function generatePrerender(
   root,
-  { outputRoot = root, baseUrl = "https://chikaidol.cn/" } = {},
+  { outputRoot = root, baseUrl = "https://chikaidol.cn/", archive } = {},
 ) {
   if (!external(baseUrl) || new URL(baseUrl).search || new URL(baseUrl).hash)
     throw new Error("规范站点地址必须为无查询与锚点的 HTTP(S) 地址");
@@ -185,6 +186,8 @@ export async function generatePrerender(
     readEventAssets(root),
     validateMedia(root),
   ]);
+  const mapArchive = archive ?? (await readDisplayMap(root, "archive"));
+  const mapById = new Map(mapArchive.groups.map((g) => [g.id, g]));
   const verification = await readVerification(root, dataset.events);
   await mkdir(outputRoot, { recursive: true });
   const files = [];
@@ -201,6 +204,7 @@ export async function generatePrerender(
       `assets/page-data/groups/${group.id}.json`,
       JSON.stringify({
         schemaVersion: "idol-group-page-v1",
+        mapDetail: dossier(mapById.get(group.id)),
         catalog: { ...catalog, groups: [group] },
         events: {
           ...dataset,

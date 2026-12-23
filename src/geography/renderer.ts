@@ -20,44 +20,42 @@ export interface MapCluster {
   count: number;
 }
 
-/** 屏幕空间聚合；聚合数字按团体 ID 去重，不累加各城市数量。 */
+/** 全国视图按底图实际投影比例缩小间距，放大时逐渐恢复，热区直径至少 40px。 */
+export function clusterDistance(projectionScale: number, zoom: number): number {
+  return Math.min(56, Math.max(40, (projectionScale * Math.sqrt(zoom)) / 8));
+}
+
+/** 团体多的城市先占用真实坐标，避免连续合并时重心漂移，跨区吞掉下一座城市。 */
 export function clusterScreenCities(
   points: readonly ScreenCity[],
   distance = 56,
 ): MapCluster[] {
-  const clusters: MapCluster[] = points.map(({ x, y, entry }) => ({
-    x,
-    y,
-    cities: [entry],
-    count: entry.count,
-  }));
-  // 合并后重新检查距离，避免两个 44px 触控点的命中区域互相重叠。
-  let merged = true;
-  while (merged) {
-    merged = false;
-    outer: for (let a = 0; a < clusters.length; a++) {
-      for (let b = a + 1; b < clusters.length; b++) {
-        const left = clusters[a];
-        const right = clusters[b];
-        if (Math.hypot(left.x - right.x, left.y - right.y) >= distance)
-          continue;
-        const size = left.cities.length + right.cities.length;
-        left.x =
-          (left.x * left.cities.length + right.x * right.cities.length) / size;
-        left.y =
-          (left.y * left.cities.length + right.y * right.cities.length) / size;
-        left.cities.push(...right.cities);
-        clusters.splice(b, 1);
-        merged = true;
-        break outer;
-      }
+  const clusters: MapCluster[] = [];
+  const candidates = [...points].sort((a, b) => b.entry.count - a.entry.count);
+  const remaining: ScreenCity[] = [];
+  const squared = (a: ScreenCity, b: MapCluster) =>
+    (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+  for (const point of candidates) {
+    if (clusters.some((other) => squared(point, other) < distance ** 2)) {
+      remaining.push(point);
+      continue;
     }
+    const { x, y, entry } = point;
+    clusters.push({ x, y, cities: [entry], count: entry.count });
+  }
+  // 所有点位确定后再选最近的一个，避免按档案顺序归入更远的城市。
+  for (const point of remaining) {
+    const nearest = clusters.reduce((a, b) =>
+      squared(point, a) <= squared(point, b) ? a : b,
+    );
+    nearest.cities.push(point.entry);
   }
   for (const cluster of clusters) {
-    if (cluster.cities.length > 1)
-      cluster.count = new Set(
-        cluster.cities.flatMap((city) => city.groups.map((group) => group.id)),
-      ).size;
+    if (cluster.cities.length === 1) continue;
+    const groups = new Set<string>();
+    for (const city of cluster.cities)
+      for (const group of city.groups) groups.add(group.id);
+    cluster.count = groups.size;
   }
   return clusters;
 }
@@ -152,8 +150,18 @@ export class GeographyMap {
   private width = 0;
   private height = 0;
   private readonly centroids = new Map<string, [number, number]>();
+  private readonly fits = new Map<string, MapCamera>();
   private camera: MapCamera = { longitude: 105, latitude: 35, zoom: 1 };
   private entries: CityGroup[] = [];
+  private projected: ScreenCity[] = [];
+  private layoutZoom = 0;
+  private readonly placed: {
+    node: SVGGraphicsElement;
+    x: number;
+    y: number;
+    visible: boolean;
+  }[] = [];
+  private frame: number | undefined;
   private provinceId = "";
   private cityId = "";
   private shift: [number, number] = [0, 0];
@@ -225,6 +233,7 @@ export class GeographyMap {
     this.width = width;
     this.height = height;
     this.centroids.clear();
+    this.fits.clear();
     this.svg.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
     this.projection.fitExtent(
       [
@@ -236,7 +245,19 @@ export class GeographyMap {
     [...this.land.children].forEach((node, i) =>
       node.setAttribute("d", this.path(this.basemap.features[i]) ?? ""),
     );
+    this.projectCities();
     this.draw();
+  }
+
+  private projectCities(): void {
+    this.layoutZoom = 0;
+    this.projected = this.entries.flatMap((entry) => {
+      const point = this.projection([
+        entry.city.longitude,
+        entry.city.latitude,
+      ]);
+      return point ? [{ x: point[0], y: point[1], entry }] : [];
+    });
   }
 
   update(
@@ -247,6 +268,7 @@ export class GeographyMap {
   ): void {
     this.suppressClickUntil = 0;
     this.entries = entries;
+    this.projectCities();
     this.provinceId = provinceId;
     this.cityId = cityId;
     for (const node of this.land.children) {
@@ -288,6 +310,11 @@ export class GeographyMap {
       });
       return;
     }
+    const cached = this.fits.get(provinceId);
+    if (cached) {
+      this.setCamera(cached);
+      return;
+    }
     const features = this.basemap.features.filter(
       (feature) => feature.properties.provinceId === provinceId,
     );
@@ -311,7 +338,9 @@ export class GeographyMap {
             ),
           )
         : 1;
-    this.setCamera({ longitude: center[0], latitude: center[1], zoom });
+    const camera = { longitude: center[0], latitude: center[1], zoom };
+    this.fits.set(provinceId, camera);
+    this.setCamera(camera);
   }
 
   zoom(
@@ -335,11 +364,21 @@ export class GeographyMap {
       (this.height / 2 - offset[1]) / zoom,
     ]);
     if (!center) return;
-    this.setCamera({
+    const camera = {
       longitude: Math.max(60, Math.min(150, center[0])),
       latitude: Math.max(-10, Math.min(65, center[1])),
       zoom,
-    });
+    };
+    if (!validCamera(camera)) return;
+    clearTimeout(this.timer);
+    this.camera = camera;
+    // 同帧多次滚轮或方向键仍以最新镜头为基准，只合并绘制。
+    this.shift = offset;
+    if (this.frame === undefined)
+      this.frame = requestAnimationFrame(() => {
+        this.frame = undefined;
+        this.draw();
+      });
   }
 
   private queueCamera(): void {
@@ -358,10 +397,35 @@ export class GeographyMap {
       this.width / 2 - center[0] * k,
       this.height / 2 - center[1] * k,
     ];
-    this.land.setAttribute(
-      "transform",
-      `translate(${this.shift[0]},${this.shift[1]}) scale(${k})`,
-    );
+    const translate = `translate(${this.shift[0]},${this.shift[1]})`;
+    this.land.setAttribute("transform", `${translate} scale(${k})`);
+    this.markers.setAttribute("transform", translate);
+    this.labels.setAttribute("transform", translate);
+    // 平移不改变点间距离，复用当前缩放级别的聚合、标签和事件监听器。
+    if (this.layoutZoom !== k) {
+      this.layout(k);
+      this.layoutZoom = k;
+    }
+    for (const item of this.placed) {
+      const x = item.x + this.shift[0];
+      const y = item.y + this.shift[1];
+      const label = item.node.parentNode === this.labels;
+      const pad = label ? 30 : 0;
+      const visible =
+        x >= pad &&
+        x <= this.width - pad &&
+        y >= (label ? 70 : 0) &&
+        y <= this.height - pad;
+      if (visible === item.visible) continue;
+      if (!visible && document.activeElement === item.node)
+        this.svg.focus({ preventScroll: true });
+      item.node.style.display = visible ? "" : "none";
+      item.visible = visible;
+    }
+  }
+
+  private layout(k: number): void {
+    this.placed.length = 0;
     // 地理补充点恒为 6px，不能随镜头放大成虚构岛形或团体点。
     this.basemap.features.forEach((feature, index) => {
       if (feature.geometry.type === "Point")
@@ -370,19 +434,13 @@ export class GeographyMap {
           this.path.pointRadius(3 / k)(feature) ?? "",
         );
     });
-    const points = this.entries.flatMap((entry) => {
-      const point = this.projection([
-        entry.city.longitude,
-        entry.city.latitude,
-      ]);
-      if (!point) return [];
-      const x = point[0] * k + this.shift[0];
-      const y = point[1] * k + this.shift[1];
-      return x < -30 || y < -30 || x > this.width + 30 || y > this.height + 30
-        ? []
-        : [{ x, y, entry }];
-    });
-    const clusters = clusterScreenCities(points);
+    const points = this.projected.map(({ x, y, entry }) => ({
+      x: x * k,
+      y: y * k,
+      entry,
+    }));
+    const distance = clusterDistance(this.projection.scale(), k);
+    const clusters = clusterScreenCities(points, distance);
     const focused = document.activeElement?.getAttribute("data-cluster");
     this.markers.replaceChildren();
     for (const cluster of clusters) {
@@ -394,7 +452,7 @@ export class GeographyMap {
         .join("|");
       const title = single
         ? `${city.name}，${cluster.count} 支团体，查看名单`
-        : `${cluster.cities.length} 个城市，${cluster.count} 支团体，${this.camera.zoom >= 32 ? "选择城市" : "放大展开"}`;
+        : `${k >= 32 ? "" : city.name + "等 "}${cluster.cities.length} 个城市，${cluster.count} 支团体，${k >= 32 ? "选择城市" : "放大展开"}`;
       const marker = svgNode("g", {
         class: "geography-marker",
         transform: `translate(${cluster.x},${cluster.y})`,
@@ -405,7 +463,10 @@ export class GeographyMap {
         "data-selected": String(single && city.id === this.cityId),
         "aria-pressed": String(single && city.id === this.cityId),
       });
-      const circle = svgNode("circle", { r: "22" });
+      const circle = svgNode("circle", {
+        r: String(Math.min(22, distance / 2)),
+        "pointer-events": "fill",
+      });
       const count = svgNode("text");
       count.textContent = String(cluster.count);
       const label = svgNode("title");
@@ -417,19 +478,14 @@ export class GeographyMap {
         if (single) this.options.onCity(city);
         else if (this.camera.zoom >= 32) this.options.onCluster(cluster.cities);
         else {
-          const center = this.projection.invert?.([
-            (cluster.x - this.shift[0]) / k,
-            (cluster.y - this.shift[1]) / k,
-          ]);
-          if (center)
-            this.setCamera(
-              {
-                longitude: center[0],
-                latitude: center[1],
-                zoom: Math.min(32, this.camera.zoom * 3),
-              },
-              true,
-            );
+          this.setCamera(
+            {
+              longitude: city.longitude,
+              latitude: city.latitude,
+              zoom: Math.min(32, this.camera.zoom * 3),
+            },
+            true,
+          );
         }
       };
       marker.addEventListener("click", () => activate(true));
@@ -440,6 +496,12 @@ export class GeographyMap {
         }
       });
       this.markers.append(marker);
+      this.placed.push({
+        node: marker,
+        x: cluster.x,
+        y: cluster.y,
+        visible: true,
+      });
       if (key === focused) marker.focus({ preventScroll: true });
     }
     this.labels.replaceChildren();
@@ -461,17 +523,9 @@ export class GeographyMap {
           this.centroids.set(id, centroid);
         }
         const [px, py] = centroid;
-        const x = px * k + this.shift[0];
-        const y = py * k + this.shift[1];
-        if (
-          !Number.isFinite(x) ||
-          !Number.isFinite(y) ||
-          x < 30 ||
-          x > this.width - 30 ||
-          y < 70 ||
-          y > this.height - 30
-        )
-          continue;
+        const x = px * k;
+        const y = py * k;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
         if (
           clusters.some(
             (cluster) => Math.hypot(cluster.x - x, cluster.y - y) < 65,
@@ -485,6 +539,7 @@ export class GeographyMap {
         });
         label.textContent = feature.properties.name;
         this.labels.append(label);
+        this.placed.push({ node: label, x, y, visible: true });
       }
     }
     for (const cluster of clusters) {
@@ -505,6 +560,12 @@ export class GeographyMap {
       });
       label.textContent = cluster.cities[0].city.name;
       this.labels.append(label);
+      this.placed.push({
+        node: label,
+        x: cluster.x,
+        y: cluster.y + 39,
+        visible: true,
+      });
     }
     const scale = document.getElementById("geography-scale");
     if (scale)
@@ -670,6 +731,7 @@ export class GeographyMap {
 
   destroy(): void {
     clearTimeout(this.timer);
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.svg.remove();
   }

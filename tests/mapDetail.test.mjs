@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import { projectMap, dossier } from "../scripts/mapProjection.mjs";
+import { readDisplayMap } from "../scripts/groupCatalog.mjs";
+const root = new URL("../", import.meta.url);
+const original = await readFile(new URL("data.js", root), "utf8");
+const archive = await readDisplayMap(fileURLToPath(root), "archive");
+const summary = projectMap(archive).groups.find((g) => g.mapSummary);
+const group = dossier(archive.groups.find((g) => g.id === summary.id));
+const built = await build({
+  entryPoints: [fileURLToPath(new URL("src/site/map.ts", root))],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  write: false,
+});
+function scenario(mode) {
+  let requests = 0,
+    sources = 0;
+  const window = {
+    setTimeout: (fn, ms) => setTimeout(fn, ms === 5000 ? 10 : 1000),
+  };
+  const document = {
+    querySelector: () => ({
+      content: { querySelector: () => ({ getAttribute: () => "data.js" }) },
+    }),
+    createElement: () => ({ remove() {} }),
+    head: {
+      append(script) {
+        sources++;
+        globalThis.queueMicrotask(() => {
+          if (mode === "retry" && sources === 1) {
+            script.onerror();
+            return;
+          }
+          vm.runInNewContext(original, { window });
+          script.onload();
+        });
+      },
+    },
+  };
+  const context = {
+    window,
+    document,
+    AbortController,
+    crypto: globalThis.crypto,
+    TextEncoder,
+    structuredClone: globalThis.structuredClone,
+    clearTimeout,
+    location: { protocol: mode === "offline" ? "file:" : "https:" },
+    fetch: async (_url, { signal }) => {
+      requests++;
+      return {
+        ok: true,
+        json: async () => {
+          if (mode === "timeout")
+            return new Promise((_, reject) =>
+              signal.addEventListener("abort", () => reject(Error("timeout"))),
+            );
+          return {
+            schemaVersion: "idol-group-page-v1",
+            mapDetail:
+              mode === "ok"
+                ? group
+                : { ...group, secondaryTags: { broken: true } },
+          };
+        },
+      };
+    },
+  };
+  vm.runInNewContext(built.outputFiles[0].text, context);
+  return {
+    load: () => window.IDOL_SITE.mapDetail(summary),
+    counts: () => [requests, sources],
+  };
+}
+test("分包需匹配档案内容，损坏或正文超时后读取整档，成功复用、失败可重试", async () => {
+  for (const mode of ["ok", "broken", "timeout", "offline", "retry"]) {
+    const s = scenario(mode);
+    if (mode === "retry") await assert.rejects(s.load(), /档案读取失败/);
+    const [a, b] = await Promise.all([s.load(), s.load()]);
+    assert.equal(JSON.stringify(a), JSON.stringify(group), mode);
+    assert.equal(a, b);
+    assert.deepEqual(
+      s.counts(),
+      mode === "ok"
+        ? [1, 0]
+        : mode === "offline"
+          ? [0, 1]
+          : mode === "retry"
+            ? [2, 2]
+            : [1, 1],
+      mode,
+    );
+  }
+});

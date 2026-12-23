@@ -140,6 +140,87 @@ footer a {
   text-align: left;
 }
 
+.discover-page .discover-visual {
+  max-height: clamp(192px, 100svh - 530px, 380px);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+@media (max-width: 700px) {
+  .discover-page .discover-visual {
+    max-height: clamp(164px, 100svh - 620px, 320px);
+  }
+}
+
+.city-page :is(.city-header, .city-section) {
+  padding-block: 16px;
+}
+
+.city-page .city-section h2 {
+  margin-bottom: 8px;
+}
+
+#city-archive .city-note {
+  margin-block: 4px;
+}
+
+#city-archive .city-event-row {
+  padding-block: 12px;
+}
+
+.city-page .city-archive-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+.events-verification-intro:has(#events-verification-summary[hidden]) {
+  padding-block: 0;
+}
+
+.events-verification-intro:has(#events-verification-summary[hidden])
+  .events-verification-title {
+  display: none;
+}
+
+.events-results:has(#events-archive:not([hidden]))
+  .events-results-top
+  > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.events-results:has(#events-archive:not([hidden])) .events-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-block: 12px 20px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent-hot);
+}
+
+.events-results:has(#events-archive:not([hidden])) .events-empty :is(a, p) {
+  margin: 0;
+}
+
+#events-archive .events-entry {
+  padding-block: 14px;
+}
+
+#events-archive .events-help {
+  margin: 4px 0 12px;
+}
+
+.events-page .events-header {
+  padding-block: 8px 12px;
+}
+.events-page .events-code {
+  margin-block: 4px 8px;
+}
+
 @media (max-width: 680px) {
   .site-nav {
     display: grid;

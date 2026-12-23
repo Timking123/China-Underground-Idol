@@ -10,7 +10,29 @@ interface ImageEntry {
   height: number;
   variants: Variant[];
 }
-const images: Record<string, ImageEntry> = data;
+// 普通开发环境保留可审阅的完整变体表。发布时每张图只存一次内容标识。
+declare const __IMAGE_INDEX__: Record<
+  string,
+  [number, number, string, ...number[]]
+>;
+const compressed =
+  typeof __IMAGE_INDEX__ === "undefined" ? null : __IMAGE_INDEX__;
+const images: Record<string, ImageEntry> =
+  typeof __IMAGE_INDEX__ === "undefined" ? data : Object.create(null);
+function imageFor(src: string) {
+  if (Object.hasOwn(images, src)) return images[src];
+  if (!compressed || !Object.hasOwn(compressed, src)) return;
+  const [width, height, hash, ...sizes] = compressed[src];
+  return (images[src] = {
+    width,
+    height,
+    variants: sizes.map((size) => ({
+      width: size,
+      height: Math.max(1, Math.round((height * size) / width)),
+      src: `assets/media-optimized/${hash}-${size}.webp`,
+    })),
+  });
+}
 
 /** prefix 用于目录下的静态页；外链与尚无变体的图片原样降级。 */
 export function responsiveImage(
@@ -25,7 +47,7 @@ export function responsiveImage(
 } {
   const prefix = options.prefix ?? "";
   const original = src.startsWith("assets/") ? `${prefix}${src}` : src;
-  const entry = images[src];
+  const entry = imageFor(src);
   if (!entry?.variants.length) return { src: original };
   const target = { avatar: 96, card: 320, detail: 640 }[options.kind];
   const selected =

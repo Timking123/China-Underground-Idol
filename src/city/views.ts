@@ -6,13 +6,15 @@ import { eventUrl, groupUrl } from "../discover/model";
 import { followButton } from "../preferences/browser";
 import { presentedEventField } from "./eventPresentation";
 
-export function eventRow(event: EventRecord): HTMLElement {
+export function eventRow(event: EventRecord, today?: string): HTMLElement {
   const item = element("li", "", "city-event-row");
   const date = element("time", event.date);
   date.dateTime = event.date;
   const copy = element("div");
   const title = element("h3");
   title.append(link(event.title, eventUrl(event)));
+  if (today && event.date < today)
+    copy.append(element("span", "日期已过 · 历史归档", "city-archive-label"));
   copy.append(
     title,
     element(
@@ -57,12 +59,13 @@ export function appendEvents(
   root: HTMLElement,
   events: EventRecord[],
   empty: string,
+  today?: string,
 ): void {
   if (!events.length) {
     root.append(element("p", empty, "city-note"));
     return;
   }
   const list = element("ul", "", "city-list");
-  events.forEach((event) => list.append(eventRow(event)));
+  events.forEach((event) => list.append(eventRow(event, today)));
   root.append(list);
 }

@@ -127,6 +127,24 @@ test("已知主要活动城市与活动城市并集，不把建团地或场馆�
   );
 });
 
+test("城市按存续团体与全部演出之和降序，同分先看存续团数再按中文名排序", () => {
+  const groups = ["安阳", "北京", "深圳", "深圳市", "上海", "上海市"].map(
+    (city, index) => group(String(index), { activity: { city } }),
+  );
+  groups.push(group("old", { isActive: false, activity: { city: "安阳" } }));
+  const events = [
+    event("e-one", "2026-09-07", { city: "上海" }),
+    event("e-two", "2026-09-08", { city: "武汉" }),
+    event("e-three", "2026-09-10", { city: "武汉市" }),
+  ];
+  assert.deepEqual(
+    discoveryCities(groups.reverse(), events, now, normalize).map(
+      (city) => city.name,
+    ),
+    ["上海", "深圳", "武汉", "安阳", "北京"],
+  );
+});
+
 test("缺失城市不会生成虚构入口，空资料保持空列表", () => {
   assert.deepEqual(
     discoveryCities(

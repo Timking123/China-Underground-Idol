@@ -197,6 +197,29 @@ test("日程按日期和开演时间排序且不修改原始数组", () => {
   assert.deepEqual(events, before);
 });
 
+test("历史按日期倒序，同日仍按开演时间排列，筛选与 UTC+8 截点保持独立", () => {
+  const records = [
+    fixture({ id: "e-older", date: "2026-09-05" }),
+    fixture({ id: "e-unknown" }),
+    fixture({ id: "e-earlier", startsAt: "12:00", status: "cancelled" }),
+    fixture({ id: "e-later", startsAt: "20:00", status: "postponed" }),
+    fixture({ id: "e-today", date: "2026-09-07" }),
+    fixture({ id: "e-other", city: "广州" }),
+  ];
+  const now = new Date("2026-09-06T16:00:00Z");
+  const filters = { ...page.emptyFilters(), city: ["深圳"], period: "past" };
+  assert.deepEqual(
+    page.selectPageEvents(records, filters, now).map((item) => item.id),
+    ["e-earlier", "e-later", "e-unknown", "e-older"],
+  );
+  assert.deepEqual(
+    page
+      .selectPageEvents(records, { ...filters, period: "upcoming" }, now)
+      .map((item) => item.id),
+    ["e-today"],
+  );
+});
+
 test("月历按周一排列，覆盖闰年、跨年与边界", () => {
   const dates = page.monthDates("2024-02");
   assert.deepEqual(dates.slice(0, 4), [null, null, null, "2024-02-01"]);

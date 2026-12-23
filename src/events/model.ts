@@ -375,6 +375,7 @@ export function filterEvents(
       !(event.city !== null && city.includes(event.city))
     )
       return false;
+    if (!terms.length) return true;
     const haystack = normalize(
       [
         event.title,

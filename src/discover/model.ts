@@ -75,8 +75,13 @@ export function discoveryCities(
       else city.pastCount += 1;
     }
   }
-  return [...cities.values()].sort((a, b) =>
-    a.name.localeCompare(b.name, "zh-CN"),
+  const score = (city: DiscoveryCity) =>
+    city.groupCount + city.upcomingCount + city.pastCount;
+  return [...cities.values()].sort(
+    (a, b) =>
+      score(b) - score(a) ||
+      b.groupCount - a.groupCount ||
+      a.name.localeCompare(b.name, "zh-CN"),
   );
 }
 

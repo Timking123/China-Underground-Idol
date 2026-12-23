@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { geoContains } from "d3-geo";
+import { geoContains, geoMercator } from "d3-geo";
+import { fileURLToPath } from "node:url";
+import { buildGroupCatalog } from "../scripts/groupCatalog.mjs";
 
 const compiled = await build({
-  entryPoints: [
-    new URL("../src/geography/page.ts", import.meta.url).pathname.replace(
-      /^\/([A-Za-z]:)/u,
-      "$1",
-    ),
-  ],
+  stdin: {
+    contents: 'export * from "./page"; export * from "./model";',
+    resolveDir: fileURLToPath(new URL("../src/geography/", import.meta.url)),
+  },
   bundle: true,
   write: false,
   platform: "node",
@@ -125,25 +125,30 @@ test("城市入口计数与去掉父省后的名单一致，缺省份和省市�
     "province",
     "广东",
   );
-  assert.equal(page.cityResultCount(groups, provinceState.filters, "深圳"), 2);
+  const province = page.buildGeographyModel(
+    groups,
+    provinceState.filters,
+    data,
+  );
+  assert.equal(page.cityResultCount(province, "深圳"), 2);
+  assert.equal(province.groups.length, 0);
+  assert.equal(province.nationwideUnlocatedGroupCount, 1);
+  assert.equal(province.unlocatedGroups.length, 0);
   const cityState = page.selectGeographyRegion(provinceState, "city", "深圳");
-  assert.equal(page.cityResultCount(groups, cityState.filters, "深圳"), 2);
-  assert.equal(
-    page.cityResultCount([...groups, groups[0]], cityState.filters, "深圳市"),
-    2,
-  );
-  assert.equal(
-    page.cityResultCount(groups, { ...cityState.filters, q: "g002" }, "深圳"),
-    1,
-  );
-  assert.equal(
-    page.cityResultCount(
-      groups,
-      { ...cityState.filters, regionRole: "founding" },
-      "深圳",
-    ),
-    0,
-  );
+  for (const [filters, expected] of [
+    [{}, 2],
+    [{ q: "g002" }, 1],
+    [{ regionRole: "founding" }, 0],
+  ]) {
+    const result = page.buildGeographyModel(
+      [...groups, groups[0]],
+      { ...cityState.filters, ...filters },
+      data,
+    );
+    assert.equal(result.groups.length, expected);
+    assert.equal(page.cityResultCount(result, "深圳市"), expected);
+    assert.equal(page.cityResultCount(result, "广州"), 0);
+  }
 });
 
 test("未定位入口与地区互斥，搜索和状态继续保留", () => {
@@ -234,6 +239,98 @@ test("聚合点间距不重叠，保持单城列表，不修改输入", () => {
     for (const b of clusters)
       if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 56);
   assert.equal(JSON.stringify(input), before);
+});
+
+test("真实全国投影保留四大片区，各自可点，所有团体只计一次", async () => {
+  const source = await buildGroupCatalog(
+    fileURLToPath(new URL("../", import.meta.url)),
+  );
+  const model = page.buildGeographyModel(
+    source.groups,
+    page.defaultGeographyState().filters,
+  );
+  const map = renderer.orientBasemap(page.GEOGRAPHY_DATA.basemap);
+  // 手机视口 320/375/390/480 扣掉左右留白和边框，另覆盖横向、桌面。
+  for (const [width, height] of [
+    [286, 378],
+    [341, 378],
+    [356, 378],
+    [446, 378],
+    [640, 470],
+    [796, 618],
+  ]) {
+    const projection = geoMercator().fitExtent(
+      [
+        [24, 70],
+        [width - 24, height - 42],
+      ],
+      map,
+    );
+    const points = model.cityGroups.map((entry) => {
+      const [x, y] = projection([entry.city.longitude, entry.city.latitude]);
+      return { x, y, entry };
+    });
+    const distance = renderer.clusterDistance(projection.scale(), 1);
+    const clusters = renderer.clusterScreenCities(points, distance);
+    const regions = ["上海市", "北京市", "广州市", "成都市"];
+    for (const name of regions) {
+      const center = points.find((point) => point.entry.city.name === name);
+      const cluster = clusters.find((item) =>
+        item.cities.includes(center.entry),
+      );
+      assert.deepEqual(
+        [cluster.x, cluster.y],
+        [center.x, center.y],
+        `${width} ${name}`,
+      );
+      assert.equal(
+        cluster.cities.filter((e) => regions.includes(e.city.name)).length,
+        1,
+      );
+    }
+    for (const a of clusters)
+      for (const b of clusters)
+        if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 40);
+    assert.equal(
+      clusters.reduce((sum, c) => sum + c.count, 0),
+      238,
+    );
+    assert.equal(new Set(clusters.flatMap((c) => c.cities)).size, 28);
+    if (width === 356) {
+      assert.ok(distance < 56);
+      const atMax = renderer.clusterDistance(projection.scale(), 32);
+      const nearby = page.GEOGRAPHY_DATA.cities
+        .filter((city) => ["香港", "深圳市"].includes(city.name))
+        .map((city) => {
+          const [x, y] = projection([city.longitude, city.latitude]);
+          return { x: x * 32, y: y * 32, entry: cityEntry(city.id, [city.id]) };
+        });
+      assert.equal(
+        renderer.clusterScreenCities(nearby, atMax)[0].cities.length,
+        2,
+      );
+    }
+  }
+});
+
+test("相邻小城归最近的可点城市，不能通过中间城市链合并大城市", () => {
+  const points = [
+    { x: 33, y: 0, entry: cityEntry("小城", ["4"]) },
+    { x: 0, y: 0, entry: cityEntry("甲", ["1", "2", "3"]) },
+    { x: 50, y: 0, entry: cityEntry("乙", ["4", "5"]) },
+  ];
+  const clusters = renderer.clusterScreenCities(points, 40);
+  assert.deepEqual(
+    clusters.map((c) => [c.x, c.count]),
+    [
+      [0, 3],
+      [50, 2],
+    ],
+  );
+  assert.deepEqual(
+    clusters[1].cities.map((e) => e.city.id),
+    ["乙", "小城"],
+  );
 });
 
 test("球面环向适配不篡改来源几何，线状边界保持不变", () => {

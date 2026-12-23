@@ -73,6 +73,9 @@ export interface GeographyModel {
   unlocatedGroups: UnlocatedGroup[];
   /** 保留搜索、状态与地域口径，仅去掉省市条件。 */
   nationwideUniqueGroupCount: number;
+  nationwideUnlocatedGroupCount: number;
+  /** 按档案城市规范名统计全国匹配团体，和城市入口的名单口径一致。 */
+  cityResultCounts: ReadonlyMap<string, number>;
   locatedUniqueGroupCount: number;
   /** 当前筛选结果中，各城市团体去重计数之和。 */
   locationOccurrenceCount: number;

@@ -37,9 +37,7 @@
       <header class="events-header">
         <p class="events-code">CN-IDOL / EVENT ARCHIVE</p>
         <h1>活动日历<span aria-hidden="true"> / LIVE</span></h1>
-        <p class="events-coverage">
-          部分收录 · 出发前请核对官宣 · 中国当地时间（UTC+8）
-        </p>
+        <p class="events-coverage">部分收录 · 请核对官宣 · 中国时间（UTC+8）</p>
       </header>
 
       <main id="events-app">
@@ -150,7 +148,7 @@
               </details>
               <div class="events-filter-actions">
                 <button type="submit" class="events-primary">应用筛选</button>
-                <button type="reset">清除筛选</button>
+                <button type="reset" hidden>清除筛选</button>
               </div>
             </details>
           </div>
@@ -225,11 +223,13 @@
           <p id="events-list-caption" class="events-list-caption"></p>
           <div id="events-list"></div>
           <div id="events-empty" class="events-empty" hidden>
-            <h3>暂无符合条件的已收录活动</h3>
+            <h3 id="events-empty-heading">暂无符合条件的已收录活动</h3>
             <p id="events-empty-reason">
               尚未收录不代表没有活动。试试其他日期或地区，也可补充可靠官宣。
             </p>
-            <button id="events-empty-reset" type="button">清除筛选</button>
+            <button id="events-empty-reset" type="button" hidden>
+              清除筛选
+            </button>
             <button id="events-empty-history" type="button">
               查看历史活动
             </button>
@@ -237,6 +237,17 @@
               >补充活动资料</a
             >
           </div>
+          <section
+            id="events-archive"
+            aria-labelledby="events-archive-heading"
+            hidden
+          >
+            <h2 id="events-archive-heading">最近归档</h2>
+            <p class="events-help">
+              原定日期已结束，不代表实际举办，不计入近期或下载。
+            </p>
+            <div id="events-archive-list"></div>
+          </section>
           <noscript
             ><p>
               活动筛选需要启用

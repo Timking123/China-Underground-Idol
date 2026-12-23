@@ -4,7 +4,9 @@ import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { readEventAssets } from "./eventAssets.mjs";
-import { writeGroupCatalog } from "./groupCatalog.mjs";
+import { readAtlas } from "./mapAtlas.mjs";
+import { projectMap } from "./mapProjection.mjs";
+import { writeGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { entryPoints as candidates, publicFiles } from "./siteManifest.mjs";
 import { writePublicArtifactManifest } from "./publicArtifacts.mjs";
 
@@ -39,10 +41,18 @@ export async function buildSite(
   const { generateFeeds } = await import("./generateSubscriptions.mjs");
   const media = await validateMedia(root);
   // 复用已经通过来源与内容校验的小尺寸头像。图中所有节点共用一次下载。
-  const thumbnails = Object.create(null);
+  const atlas = await readAtlas(root, media.manifest);
+  const archive = await readDisplayMap(root, "archive");
+  const compactImages = Object.create(null);
   const avatarPaths = Object.create(null);
   const detailPaths = Object.create(null);
   for (const [source, image] of Object.entries(media.manifest.images)) {
+    compactImages[source] = [
+      image.width,
+      image.height,
+      image.sha256.slice(0, 20),
+      ...image.variants.map((variant) => variant.width),
+    ];
     const detail = image.variants.at(-1);
     if (detail && detail.bytes < image.bytes) detailPaths[source] = detail.src;
     if (
@@ -57,9 +67,8 @@ export async function buildSite(
     if (bytes.length !== variant.bytes || sha256(bytes) !== variant.sha256)
       throw new Error("头像变体在构建中发生变化");
     avatarPaths[source] = variant.src;
-    thumbnails[source] = "data:image/webp;base64," + bytes.toString("base64");
   }
-  const pages = await generatePrerender(root, { outputRoot: root });
+  const pages = await generatePrerender(root, { outputRoot: root, archive });
   const feeds = await generateFeeds(root, { outputRoot: root });
   await build({
     absWorkingDir: root,
@@ -74,19 +83,34 @@ export async function buildSite(
     sourcemap: false,
     minify: true,
     define: {
+      __IMAGE_INDEX__: JSON.stringify(compactImages),
       __AVATAR_PATHS__: JSON.stringify(avatarPaths),
       __DETAIL_PATHS__: JSON.stringify(detailPaths),
-      __MAP_THUMBNAILS__: JSON.stringify(thumbnails),
+      __MAP_ATLAS__: JSON.stringify(atlas),
+      __MAP_PREVIEW__: JSON.stringify(JSON.stringify(projectMap(archive))),
       __PUBLIC_METRICS_PAGES__: JSON.stringify(
         pages.files
           .filter((name) => name.endsWith(".html"))
           .map((name) => `/${name}`),
       ),
     },
+    // 发布产物使用上方已核验的紧凑索引，避免打包器保留同一份原始 JSON。
+    plugins: [
+      {
+        name: "compact-image-index",
+        setup(builder) {
+          builder.onLoad(
+            { filter: /[\\/]src[\\/]media[\\/]variants\.json$/ },
+            () => ({ loader: "json", contents: "{}" }),
+          );
+        },
+      },
+    ],
     logLevel: "info",
   });
   await writePublicArtifactManifest(root, [
     ...media.files,
+    ...(atlas ? [atlas.file] : []),
     ...pages.files,
     ...feeds.files,
   ]);

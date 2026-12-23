@@ -1,7 +1,13 @@
 import { normalizeRegionName } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
-import { chinaToday, weekendDates } from "../events/navigation";
+import {
+  ARCHIVE_PREVIEW_LIMIT,
+  chinaToday,
+  emptyFilters,
+  selectPageEvents,
+  weekendDates,
+} from "../events/navigation";
 import eventInput from "../../data/events.v1.json";
 import { discoveryEvents, eventUrl } from "../discover/model";
 import { element, link, required } from "../groups/dom";
@@ -79,12 +85,15 @@ export function mountCityPage(): void {
     (event) => event.city && normalizeRegionName(event.city) === city,
   );
   const selectedPeriod = cityPeriod(location.search);
+  const today = chinaToday(now);
+  const main = element("div", "", "city-primary");
   const agenda = section(
     { upcoming: "近期演出", weekend: "本周末演出", past: "历史演出" }[
       selectedPeriod
     ],
     "city-upcoming",
   );
+  main.append(agenda);
   const tabs = element("nav", "", "city-agenda-tabs");
   tabs.setAttribute("aria-label", "城市演出时间范围");
   for (const [period, title] of [
@@ -117,33 +126,46 @@ export function mountCityPage(): void {
         "city-note",
       ),
     );
-  else if (selectedPeriod === "past") {
-    const today = chinaToday(now);
+  else {
+    const past = () =>
+      selectPageEvents(localEvents, { ...emptyFilters(), period: "past" }, now);
+    const entries =
+      selectedPeriod === "past"
+        ? past().slice(0, 20)
+        : selectedPeriod === "weekend"
+          ? localEvents
+              .filter(
+                (event) => event.date >= range.from && event.date <= range.to,
+              )
+              .sort((a, b) => a.date.localeCompare(b.date))
+          : discoveryEvents(localEvents, now, 20);
     appendEvents(
       agenda,
-      localEvents
-        .filter((event) => event.date < today)
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 20),
-      "尚未收录本城历史演出。",
+      entries,
+      {
+        past: "尚未收录本城历史演出。",
+        weekend: "尚未收录本周末活动，继续留意官方公告。",
+        upcoming: "尚未收录本城近期演出，这不代表没有活动。",
+      }[selectedPeriod],
+      today,
     );
-  } else
-    appendEvents(
-      agenda,
-      selectedPeriod === "weekend"
-        ? localEvents
-            .filter(
-              (event) => event.date >= range.from && event.date <= range.to,
-            )
-            .sort((a, b) => a.date.localeCompare(b.date))
-        : discoveryEvents(localEvents, now, 20),
-      selectedPeriod === "weekend"
-        ? "尚未收录本周末活动，继续留意官方公告。"
-        : "尚未收录本城近期演出；这不代表没有活动。可查看历史记录或补充官宣。",
-    );
+    if (
+      selectedPeriod === "upcoming" &&
+      !entries.length &&
+      localEvents.length
+    ) {
+      const recent = past().slice(0, ARCHIVE_PREVIEW_LIMIT);
+      const archive = section(`最近归档 · ${recent.length} 场`, "city-archive");
+      archive.append(
+        element("p", "原定日期已结束，不代表活动实际举办。", "city-note"),
+      );
+      appendEvents(archive, recent, "", today);
+      main.append(archive);
+    }
+  }
   agenda.append(
     link(
-      "完整城市日程（含历史）",
+      "查看本城全部日程",
       `events.html?${new URLSearchParams({ city, period: "all" })}`,
     ),
   );
@@ -191,7 +213,7 @@ export function mountCityPage(): void {
       element("p", venue.address),
       element(
         "p",
-        `活动日期 ${venue.event.date}${venue.event.date < chinaToday(now) ? " · 历史记录" : ""}`,
+        `活动日期 ${venue.event.date}${venue.event.date < today ? " · 历史记录" : ""}`,
       ),
       link("查看活动与来源", eventUrl(venue.event)),
     );
@@ -218,8 +240,6 @@ export function mountCityPage(): void {
       `contribute.html?${new URLSearchParams({ page: "city", kind: "error", city })}`,
     ),
   );
-  const main = element("div", "", "city-primary");
-  main.append(agenda);
   aside.append(venues, guide);
   root.append(main, aside);
   bindFollowButtons();
