@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync, lstatSync } from "node:fs";
 import path from "node:path";
@@ -47,6 +47,7 @@ export interface Session {
 /** 私人载荷全部加密；查询所需的地址/访客标签使用独立密钥 HMAC。 */
 export class ConsoleStore {
   readonly db: DatabaseSync;
+  private readonly statements = new Map<string, StatementSync>();
   readonly vault: Vault;
   readonly filename: string;
   constructor(
@@ -156,20 +157,28 @@ export class ConsoleStore {
     }
   }
   close(): void {
+    this.statements.clear();
     this.db.close();
   }
+  // 仅缓存调用处固定的热点语句，地址、标签和私人载荷均通过绑定参数传入。
+  private statement(sql: string): StatementSync {
+    let prepared = this.statements.get(sql);
+    if (!prepared) {
+      prepared = this.db.prepare(sql);
+      this.statements.set(sql, prepared);
+    }
+    return prepared;
+  }
   get<T>(bucket: string, id: string): T | null {
-    const row = this.db
-      .prepare("SELECT payload FROM records WHERE bucket=? AND id=?")
-      .get(bucket, id) as { payload: string } | undefined;
+    const row = this.statement(
+      "SELECT payload FROM records WHERE bucket=? AND id=?",
+    ).get(bucket, id) as { payload: string } | undefined;
     return row ? this.vault.open<T>(`${bucket}/${id}`, row.payload) : null;
   }
   put(bucket: string, id: string, value: unknown, now: number): void {
-    this.db
-      .prepare(
-        "INSERT INTO records(bucket,id,created_at,updated_at,payload) VALUES (?,?,?,?,?) ON CONFLICT(bucket,id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload",
-      )
-      .run(bucket, id, now, now, this.vault.seal(`${bucket}/${id}`, value));
+    this.statement(
+      "INSERT INTO records(bucket,id,created_at,updated_at,payload) VALUES (?,?,?,?,?) ON CONFLICT(bucket,id) DO UPDATE SET updated_at=excluded.updated_at,payload=excluded.payload",
+    ).run(bucket, id, now, now, this.vault.seal(`${bucket}/${id}`, value));
     if (bucket === "feedback") {
       const feedback = value as Feedback;
       this.db
@@ -263,11 +272,9 @@ export class ConsoleStore {
   ): boolean {
     const tag = this.vault.tag(scope, identity);
     return (
-      this.db
-        .prepare(
-          "INSERT INTO limits VALUES (?,?,1) ON CONFLICT(tag) DO UPDATE SET count=CASE WHEN expires<=? THEN 1 ELSE count+1 END,expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END WHERE expires<=? OR count<? RETURNING count",
-        )
-        .get(tag, now + windowMs, now, now, now, maximum) !== undefined
+      this.statement(
+        "INSERT INTO limits VALUES (?,?,1) ON CONFLICT(tag) DO UPDATE SET count=CASE WHEN expires<=? THEN 1 ELSE count+1 END,expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END WHERE expires<=? OR count<? RETURNING count",
+      ).get(tag, now + windowMs, now, now, now, maximum) !== undefined
     );
   }
   createFeedback(input: FeedbackInput, ip: string, now: number): Feedback {
@@ -324,24 +331,22 @@ export class ConsoleStore {
       `${day}/${visit.ip}/${userAgent}`,
     );
     this.transaction(() => {
-      if (this.db.prepare("SELECT 1 FROM visits WHERE id=?").get(visit.id))
+      if (this.statement("SELECT 1 FROM visits WHERE id=?").get(visit.id))
         return;
-      const newIp = !this.db
-        .prepare("SELECT 1 FROM visits WHERE day=? AND ip_tag=? LIMIT 1")
-        .get(day, ipTag);
-      const newVisitor = !this.db
-        .prepare("SELECT 1 FROM visits WHERE day=? AND visitor_tag=? LIMIT 1")
-        .get(day, visitorTag);
-      this.db
-        .prepare("INSERT INTO visits VALUES (?,?,?,?,?,?)")
-        .run(
-          visit.id,
-          visit.createdAt,
-          day,
-          ipTag,
-          visitorTag,
-          this.vault.seal(`visits/${visit.id}`, visit),
-        );
+      const newIp = !this.statement(
+        "SELECT 1 FROM visits WHERE day=? AND ip_tag=? LIMIT 1",
+      ).get(day, ipTag);
+      const newVisitor = !this.statement(
+        "SELECT 1 FROM visits WHERE day=? AND visitor_tag=? LIMIT 1",
+      ).get(day, visitorTag);
+      this.statement("INSERT INTO visits VALUES (?,?,?,?,?,?)").run(
+        visit.id,
+        visit.createdAt,
+        day,
+        ipTag,
+        visitorTag,
+        this.vault.seal(`visits/${visit.id}`, visit),
+      );
       const daily = this.get<DailyStat>("daily", day) ?? {
         day,
         pv: 0,

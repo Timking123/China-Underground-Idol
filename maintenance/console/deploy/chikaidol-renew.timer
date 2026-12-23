@@ -1,0 +1,11 @@
+[Unit]
+Description=每天两次检查地偶公益站 HTTPS 证书
+
+[Timer]
+OnCalendar=*-*-* 03,15:15:00
+RandomizedDelaySec=15min
+Persistent=true
+Unit=chikaidol-renew.service
+
+[Install]
+WantedBy=timers.target

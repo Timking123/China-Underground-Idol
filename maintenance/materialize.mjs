@@ -143,8 +143,8 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/weeklyProviderCapability.ts",
     sha256: "3a2989f5d91dff0834e94a03bc6a315d67edb22fa81ede6fb3948fb2af55be2b",
     packagedSha256:
-      "3a2989f5d91dff0834e94a03bc6a315d67edb22fa81ede6fb3948fb2af55be2b",
-    bytes: 5306,
+      "a1792709556ff3c6a38b1a0d584d0fd56329a7b98997d6b7cd7c1e87f6138778",
+    bytes: 6127,
   },
   {
     path: "maintenance/runtime/private/src/weeklyReconciliation.ts",
@@ -152,8 +152,8 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/weeklyReconciliation.ts",
     sha256: "cfd43e64b6c9d07ff69a5125bb868f76ce67a52b0bdcbaca55e346963b6e04b8",
     packagedSha256:
-      "057a60826d98edf139914ed2c198e6e5c3b00e9906b3a0f56671a452258f7522",
-    bytes: 12244,
+      "e3bc663f583a2e14bea894bf4d3748612dd971caca473a44232f4b7a94988a1f",
+    bytes: 38530,
   },
   {
     path: "maintenance/runtime/private/src/weeklyRuntime.ts",
@@ -161,8 +161,8 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/weeklyRuntime.ts",
     sha256: "866310f5a85c16031381af635a766f5530e87dfd851732657d470b5aa541ea4e",
     packagedSha256:
-      "1d2e789467cde91a5e2060809c0dcabc466012ea2857c5dc0dfa72aaa7323961",
-    bytes: 47360,
+      "a21df1511b33b4ed69616ac7bbff94b78f797aa38169b4eceee7be6af517a722",
+    bytes: 63133,
   },
   {
     path: "maintenance/runtime/private/src/weeklyRuntimeAdapter.ts",
@@ -188,8 +188,8 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/weeklyScope.ts",
     sha256: "e60c51e6a067d68b360e104a923724309ebc9a97923844b8121243c6411344ae",
     packagedSha256:
-      "e60c51e6a067d68b360e104a923724309ebc9a97923844b8121243c6411344ae",
-    bytes: 16773,
+      "8f1bd1673aa82891c38ac138b13d7f7b6217c719c30e25699f7525a0567fa47a",
+    bytes: 16958,
   },
   {
     path: "maintenance/runtime/private/tests/eventCandidates.test.mjs",
@@ -269,8 +269,8 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/tests/weeklyProviderCapability.test.mjs",
     sha256: "0cc65a8c91b192e817f2a9f8be1c88048e9104d64fdfe96173c9fec108f0d709",
     packagedSha256:
-      "0cc65a8c91b192e817f2a9f8be1c88048e9104d64fdfe96173c9fec108f0d709",
-    bytes: 16018,
+      "f494648962b6be67021e432cdeefdf5ae4fffa8b75524a28ebf50aac408a2c9c",
+    bytes: 17032,
   },
   {
     path: "maintenance/runtime/private/tests/weeklyReconciliation.test.mjs",

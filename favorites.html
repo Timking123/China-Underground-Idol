@@ -24,17 +24,17 @@
   </head>
   <body class="city-page">
     <a class="skip-link" href="#favorites-content">跳至主要内容</a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html">发现</a>
+      <a href="groups.html">团体</a>
+      <a href="events.html">演出</a>
+      <a href="geography.html">全国地图</a>
+      <a href="index.html">风格图</a>
+      <a href="guide.html">观演指南</a>
+      <a href="city.html">城市</a>
+      <a href="favorites.html" aria-current="page">我的关注</a>
+    </nav>
     <div class="city-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html">发现</a>
-        <a href="groups.html">团体</a>
-        <a href="events.html">演出</a>
-        <a href="geography.html">全国地图</a>
-        <a href="index.html">风格图</a>
-        <a href="guide.html">观演指南</a>
-        <a href="city.html">城市</a>
-        <a href="favorites.html" aria-current="page">我的关注</a>
-      </nav>
       <header class="city-header">
         <p class="city-kicker">CN-IDOL / FOLLOWING</p>
         <h1 id="favorites-title" tabindex="-1">我的关注</h1>
@@ -53,12 +53,24 @@
           ><button type="button" id="favorites-confirm-no">保留关注</button>
         </div>
       </header>
-      <main id="favorites-content" aria-busy="true">
+      <main id="favorites-content" tabindex="-1" aria-busy="true">
         <p role="status">正在读取本地关注…</p>
       </main>
       <footer class="city-footer">
         <p>公益资料整理 · 收录不完整，不是实时或完整日程。</p>
-        <a href="contribute.html">投稿与纠错</a>
+        <nav class="site-footer-links" aria-label="辅助导航">
+          <a href="contribute.html">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
+          <a href="about.html">关于本站</a>
+        </nav>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
       <noscript
         >请启用 JavaScript 以读取我的关注；也可<a href="groups.html"

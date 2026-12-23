@@ -20,14 +20,14 @@
   </head>
   <body class="content-page guide-page">
     <a class="skip-link" href="#content-main">跳至正文</a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html">发现</a><a href="groups.html">团体</a
+      ><a href="events.html">演出</a><a href="geography.html">全国地图</a
+      ><a href="index.html">风格图</a
+      ><a href="guide.html" aria-current="page">观演指南</a>
+      <a href="city.html">城市</a><a href="favorites.html">我的关注</a>
+    </nav>
     <div class="content-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html">发现</a><a href="groups.html">团体</a
-        ><a href="events.html">演出</a><a href="geography.html">全国地图</a
-        ><a href="index.html">风格图</a
-        ><a href="guide.html" aria-current="page">观演指南</a>
-        <a href="city.html">城市</a><a href="favorites.html">我的关注</a>
-      </nav>
       <header class="content-header">
         <p class="content-kicker">CN-IDOL / FIELD GUIDE</p>
         <h1>地下偶像观演指南</h1>
@@ -36,24 +36,27 @@
       </header>
       <main id="content-main" tabindex="-1">
         <div class="content-layout">
-          <nav class="content-toc" aria-label="指南目录">
-            <a href="#quickstart">01 / 出发速查</a>
-            <a href="#culture">02 / 什么是地偶</a>
-            <a href="#announcement">03 / 情报与购票</a>
-            <a href="#prepare">04 / 入场准备</a>
-            <a href="#etiquette">05 / 站位与拍摄</a>
-            <a href="#calls">06 / 应援词与动作</a>
-            <a href="#flow">07 / 特典会怎么参加</a>
-            <a href="#connection">08 / 粉丝与偶像</a>
-            <a href="#lifecycle">09 / 从披露到卒业</a>
-            <a href="#styles">10 / 音乐与风格</a>
-            <a href="#history">11 / 文化的来路</a>
-            <a href="#changes">12 / 退改与交付</a>
-            <a href="#help">13 / 不适与求助</a>
-            <a href="#abroad">14 / 境外观演</a>
-            <a href="#faq">15 / 常见问答</a>
-            <a href="#sources">16 / 全部来源</a>
-          </nav>
+          <details id="guide-toc" class="guide-toc" tabindex="-1">
+            <summary>指南目录 · 16 章</summary>
+            <nav class="content-toc" aria-label="指南目录">
+              <a href="#quickstart">01 / 出发速查</a>
+              <a href="#culture">02 / 什么是地偶</a>
+              <a href="#announcement">03 / 情报与购票</a>
+              <a href="#prepare">04 / 入场准备</a>
+              <a href="#etiquette">05 / 站位与拍摄</a>
+              <a href="#calls">06 / 应援词与动作</a>
+              <a href="#flow">07 / 特典会怎么参加</a>
+              <a href="#connection">08 / 粉丝与偶像</a>
+              <a href="#lifecycle">09 / 从披露到卒业</a>
+              <a href="#styles">10 / 音乐与风格</a>
+              <a href="#history">11 / 文化的来路</a>
+              <a href="#changes">12 / 退改与交付</a>
+              <a href="#help">13 / 不适与求助</a>
+              <a href="#abroad">14 / 境外观演</a>
+              <a href="#faq">15 / 常见问答</a>
+              <a href="#sources">16 / 全部来源</a>
+            </nav>
+          </details>
           <article class="content-article">
             <div class="guide-intro">
               <p>
@@ -98,6 +101,7 @@
                   把门票、交通、吃喝、特典和返程都算进去。离场时没花完，也很好。
                 </li>
               </ul>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="culture">
               <h2><span class="content-number">02</span>地下偶像到底是什么</h2>
@@ -155,6 +159,7 @@
                   ></span
                 >
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="announcement">
               <h2>
@@ -282,8 +287,12 @@
               <p>
                 下面是专门用来读表的<strong>虚构例子</strong>，不对应任何真实活动：
               </p>
+              <p class="guide-scroll-hint" id="guide-scroll-hint">
+                左右滑动或按方向键查看完整时间表。
+              </p>
               <div
                 class="guide-table"
+                aria-describedby="guide-scroll-hint"
                 role="region"
                 aria-label="虚构活动时间表"
                 tabindex="0"
@@ -435,6 +444,7 @@
               <p>
                 票紧张时，先确认官方是否开放转赠、转票或实名信息修改。截图不一定能入场，付款也不能让一张不允许转让的票自动生效。涉及个人原因退票、演出变更或诈骗，见后面的退改与求助部分。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="prepare">
               <h2><span class="content-number">04</span>入场前把自己照顾好</h2>
@@ -479,6 +489,7 @@
               <p>
                 预算最好在到场前想好：<strong>门票＋交通／住宿＋吃喝＋特典／周边＋回程余量</strong>。想拍几张、愿意花多少钱，可以写在手机里。现场气氛、满赠或“还差一张就集满”都容易让人多买，生活费和必须保留的回程钱先留住。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="etiquette">
               <h2>
@@ -560,6 +571,7 @@
                 <strong>返图</strong
                 >通常是拍摄后分享或交付照片；<strong>直拍</strong>往往指围绕某位成员连续拍摄的舞台视频；<strong>站子</strong>是持续整理或发布相关内容的粉丝账号。拥有设备或粉丝账号，不会自动得到媒体、后台或摄影区资格。发布别人的图之前找原作者确认，原帖写了禁止二改、转载或商用，就不要擅自忽略。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="calls">
               <h2>
@@ -754,6 +766,7 @@
                   ></span
                 >
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="flow">
               <h2><span class="content-number">07</span>特典会从买券到离场</h2>
@@ -987,6 +1000,7 @@
               <p>
                 聊天不必编出一个精彩话题。可以说刚才哪首歌让你想再听一次，也可以让对方知道你的称呼和今天第一次来。别索要住址、私人联系方式、恋爱经历，不强迫对方回答性问题，不借玩笑贬低外貌、身体或其他成员。对你不舒服的话题，你也可以结束交流；消费不要求你忍受羞辱或骚扰。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="connection">
               <h2>
@@ -1219,6 +1233,7 @@
               <p>
                 如果需要反馈问题，写清时间、场次、自己直接经历的行为和诉求，保留原始证据。把可核实的事实、自己的感受、他人转述分开。现场冲突交工作人员，涉嫌违法的情况通过相应渠道处理；公开传播私生活和围攻账号，通常只会让事实更难厘清。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="lifecycle">
               <h2>
@@ -1309,6 +1324,7 @@
                   ></span
                 >
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="styles">
               <h2>
@@ -1368,6 +1384,7 @@
                   ></span
                 >
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="history">
               <h2>
@@ -1592,6 +1609,7 @@
                   ></span
                 >
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="changes">
               <h2>
@@ -1678,6 +1696,7 @@
               <p>
                 本站的资料纠错入口可以帮助修正旧排期，但不是购票客服或退款受理方。购票、退款、报警和站内纠错，各找对应渠道，别让一个环节的等待拖住另一个必须及时处理的问题。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="help">
               <h2>
@@ -1741,6 +1760,7 @@
               <p>
                 个人物品遗失，及时联系场地与主办，说明时间、区域和物品特征，公开寻物不要展示能解锁账号的票码、证件号或钥匙细节。丢失付款设备或证件时，另外处理账户保护、挂失等事项，不能只等群里的回复。本站邮箱用于资料反馈，无法提供现场即时救助。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="abroad">
               <h2>
@@ -1796,6 +1816,7 @@
                 <strong>当地要求。</strong>
                 入境、活动资格、饮酒年龄、交通和紧急联络按目的地现行规定另查。本文的中国内地法律段落不适用于境外，海外案例也只供比较，没有汇总成一套跨国通用场规。
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="faq">
               <h2>
@@ -1851,6 +1872,7 @@
                   如果关系到花钱和入场，直接问卖票或卖券的一方，让它用普通话写清楚。纯聊天用语可以问使用者，也可以交叉看词典。新梗常在小圈子里先流传，词典没收录并不奇怪，照字面猜服务内容才容易出错。
                 </p>
               </details>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
             <section class="content-section" id="sources">
               <h2><span class="content-number">16</span>全部来源与核验说明</h2>
@@ -2601,18 +2623,30 @@
                 >
                 · <a href="#ref-55-1">返回正文首次引用</a>
               </p>
+              <a class="guide-back" href="#guide-toc">↑ 返回目录</a>
             </section>
           </article>
         </div>
       </main>
       <footer class="content-footer">
         <p>独立公益资料整理 · 收录不完整，信息请回到原始来源核对。</p>
-        <a href="contribute.html?page=guide">补充资料或提出纠错</a>
-        <a href="about.html">关于本站</a>
+        <nav class="site-footer-links" aria-label="辅助导航">
+          <a href="contribute.html?page=guide">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
+          <a href="about.html">关于本站</a>
+        </nav>
         <p class="site-static-index">
           <a href="groups/index.html">团体静态索引</a> ·
           <a href="events/index.html">演出静态索引</a>
         </p>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
     </div>
   </body>

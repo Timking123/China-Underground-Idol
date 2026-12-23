@@ -7,6 +7,7 @@ import {
   writeFileSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
   readFileSync,
   linkSync,
 } from "node:fs";
@@ -14,13 +15,14 @@ import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer as createNetServer } from "node:net";
 import { ConsoleStore } from "../store.ts";
 import { hashPassword } from "../crypto.ts";
 import { createConsoleServer } from "../server.ts";
 import { createSiteFileResolver } from "../security.ts";
+import { createGeoLocator } from "../geo.ts";
 
 const origin = "http://127.0.0.1";
 const password = "合成发行路径回归专用密码-20260917";
@@ -127,6 +129,177 @@ async function launch(t, fixture) {
   const base = `http://127.0.0.1:${server.address().port}`;
   return { server, api: await client(base), base };
 }
+
+function pageview(base, page = "/") {
+  return fetch(base + "/api/v1/pageviews", {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ id: randomUUID(), path: page }),
+  });
+}
+
+test("并发动态统计共享清单，回切、等长改写、硬链接和清单漂移均重新判定", async (t) => {
+  const f = await setup(t);
+  const page = "groups/g001.html";
+  const manifest = "assets/public-artifacts.v1.json";
+  const a = path.join(f.releases, "A");
+  const b = path.join(f.releases, "B");
+  const writeManifest = (folder, body) => {
+    const filename = path.join(folder, manifest);
+    writeFileSync(
+      filename,
+      JSON.stringify({
+        schemaVersion: "idol-public-artifacts-v1",
+        files: [
+          {
+            path: page,
+            bytes: body.length,
+            sha256: createHash("sha256").update(body).digest("hex"),
+          },
+        ],
+      }),
+    );
+    utimesSync(filename, 1e9, 1e9);
+  };
+  for (const release of [a, b]) {
+    mkdirSync(path.join(release, "groups"));
+    writeFileSync(path.join(release, page), "AAAA");
+    writeManifest(release, release === a ? "AAAA" : "BBBB");
+  }
+  const { base } = await launch(t, f);
+  const request = async () => (await pageview(base, "/" + page)).status;
+  const original = fsPromises.readFile;
+  let reads = 0;
+  const mock = t.mock.method(fsPromises, "readFile", async (file, ...args) => {
+    if (path.basename(file) === path.basename(manifest)) reads++;
+    return original(file, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(
+      await Promise.all(Array.from({ length: 8 }, request)),
+      Array(8).fill(200),
+    );
+    assert.equal(reads, 1);
+    const html = path.join(a, page);
+    writeFileSync(html, "CCCC");
+    utimesSync(html, 1e9, 1e9);
+    assert.equal(await request(), 400);
+    assert.equal((await fetch(base + "/" + page)).status, 404);
+    writeFileSync(html, "AAAA");
+    assert.equal(await request(), 200);
+    assert.equal(reads, 1);
+    writeManifest(a, "CCCC");
+    assert.equal(await request(), 400);
+    writeManifest(a, "AAAA");
+    assert.equal(await request(), 200);
+    f.switchTo(b);
+    assert.equal(await request(), 400);
+    f.switchTo(a);
+    assert.equal(await request(), 200);
+    linkSync(html, path.join(f.data, "linked.html"));
+    assert.equal(await request(), 400);
+    assert.equal(
+      f.store.db.prepare("SELECT count(*) AS n FROM visits").get().n,
+      11,
+    );
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("公开统计占满可用槽位仍可进入后台，会话可用且限额继续生效", async (t) => {
+  const f = await setup(t);
+  const full = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let entered = 0;
+  f.options.geo.locate = async () => {
+    if (++entered === 30) full.resolve(true);
+    await release.promise;
+    return { country: "测试", province: "未知", city: "未知" };
+  };
+  const { base, api } = await launch(t, f);
+  const pending = Array.from({ length: 30 }, () => pageview(base));
+  try {
+    assert.equal(await Promise.race([full.promise, ...pending]), true);
+    assert.equal((await pageview(base)).status, 503);
+    assert.equal((await fetch(base + "/admin/")).status, 200);
+    assert.equal((await api("/api/v1/admin/session")).status, 200);
+  } finally {
+    release.resolve();
+    const responses = await Promise.all(pending);
+    assert.ok(responses.every((response) => response.status === 200));
+  }
+  for (let i = 0; i < 30; i++) assert.equal((await pageview(base)).status, 200);
+  assert.equal((await pageview(base)).status, 429);
+  assert.equal((await api("/api/v1/admin/session")).status, 200);
+});
+
+test("地域库启动时验证并读入 IPv4/IPv6，查询不依赖原文件，关闭后不再返回地域", async (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), "idol-geo-test-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  // 每个合成 XDB 仅有一个向量条目和一个覆盖全范围的匹配段。
+  for (const [version, prefix, country] of [
+    [4, 0xc000, "甲"],
+    [6, 0x2001, "乙"],
+  ]) {
+    const width = version === 4 ? 4 : 16;
+    const pointer = 256 + 65536 * 8;
+    const text = Buffer.from(country + "|省|市");
+    const offset = pointer + width * 2 + 6;
+    const db = Buffer.alloc(offset + text.length);
+    db.writeUInt16LE(3, 0);
+    db.writeUInt16LE(version, 16);
+    db.writeUInt16LE(4, 18);
+    for (const position of [8, 12, 256 + prefix * 8, 260 + prefix * 8])
+      db.writeUInt32LE(pointer, position);
+    db.fill(255, pointer + width, pointer + width * 2);
+    db.writeUInt16LE(text.length, offset - 6);
+    db.writeUInt32LE(offset, offset - 4);
+    text.copy(db, offset);
+    writeFileSync(path.join(folder, "ip2region_v" + version + ".xdb"), db);
+  }
+  const geo = createGeoLocator(folder);
+  try {
+    assert.equal(geo.ready, true);
+    for (const version of [4, 6])
+      writeFileSync(path.join(folder, "ip2region_v" + version + ".xdb"), "");
+    const results = await Promise.all(
+      ["192.0.2.1", "2001:db8::1", "127.0.0.1", "198.51.100.2"].map((ip) =>
+        geo.locate(ip),
+      ),
+    );
+    assert.deepEqual(
+      results.map((region) => region.country),
+      ["甲", "乙", "本地网络", "未知"],
+    );
+  } finally {
+    geo.close();
+  }
+  assert.equal((await geo.locate("192.0.2.1")).country, "未知");
+});
+
+test("登录入口和管理工作台各自页脚均提供安全的备案链接", () => {
+  const html = readFileSync(
+    new URL("../public/index.html", import.meta.url),
+    "utf8",
+  );
+  const footers = [
+    ...html.matchAll(
+      /<footer class="(login|console)-footer">([\s\S]*?)<\/footer>/gu,
+    ),
+  ];
+  assert.deepEqual(
+    footers.map((match) => match[1]),
+    ["login", "console"],
+  );
+  for (const [, , body] of footers)
+    assert.match(
+      body,
+      /<a\s+href="https:\/\/beian\.miit\.gov\.cn\/"\s+target="_blank"\s+rel="noopener noreferrer"\s*>粤ICP备2026186202号-2<\/a\s*>/u,
+    );
+});
 
 test("同一HTTP服务随current A→B→A切换，catalog/system/devStatic读取一致", async (t) => {
   const fixture = await setup(t);

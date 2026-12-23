@@ -91,11 +91,28 @@ export function assertStorageIsolation(
   }
 }
 
-/** 发布目录由运维管理；每次请求固定一个具体 release，后续读取不再经过 current。 */
 export function createSiteFileResolver(
   siteDirectory: string,
   protectedPaths: string[],
 ): (relativeFile: string) => Promise<string> {
+  const pin = createSiteReleaseResolver(siteDirectory, protectedPaths);
+  return async (relativeFile) => {
+    const resolve = await pin();
+    return (await resolve(relativeFile)).filename;
+  };
+}
+
+export interface SiteFile {
+  filename: string;
+  size: number;
+  revision: string;
+}
+
+/** 先固定具体发行目录，清单与成员文件都从同一版本解析。 */
+export function createSiteReleaseResolver(
+  siteDirectory: string,
+  protectedPaths: string[],
+) {
   const configured = path.resolve(siteDirectory);
   const initial = realpathSync(configured);
   const allowedRoot = path.dirname(initial);
@@ -112,22 +129,33 @@ export function createSiteFileResolver(
       throw new Error("公开发行路径超出允许范围");
   };
   assertPublic(initial);
-  return async (relativeFile: string): Promise<string> => {
-    // 该参数仅由服务器固定路由/静态白名单提供，不接受任意 HTTP 文件路径。
-    if (
-      path.isAbsolute(relativeFile) ||
-      relativeFile.split(/[\\/]/u).includes("..")
-    )
-      throw new Error("公开文件路径不正确");
+  return async () => {
     const release = await realpath(configured);
     assertPublic(release);
-    const filename = await realpath(path.join(release, relativeFile));
-    if (!inside(release, filename) || filename === release)
-      throw new Error("公开文件不得链接至发行目录之外");
-    assertPublic(filename);
-    const info = await lstat(filename);
-    if (!info.isFile() || info.nlink !== 1)
-      throw new Error("公开文件必须是普通独占文件");
-    return filename;
+    return async (relativeFile: string): Promise<SiteFile> => {
+      // 该参数仅由服务器固定路由/静态白名单提供，不接受任意 HTTP 文件路径。
+      if (
+        path.isAbsolute(relativeFile) ||
+        relativeFile.split(/[\\/]/u).includes("..")
+      )
+        throw new Error("公开文件路径不正确");
+      const filename = await realpath(path.join(release, relativeFile));
+      if (!inside(release, filename) || filename === release)
+        throw new Error("公开文件不得链接至发行目录之外");
+      assertPublic(filename);
+      const info = await lstat(filename, { bigint: true });
+      if (!info.isFile() || info.nlink !== 1n)
+        throw new Error("公开文件必须是普通独占文件");
+      const revision = [
+        release,
+        filename,
+        info.dev,
+        info.ino,
+        info.size,
+        info.mtimeNs,
+        info.ctimeNs,
+      ].join("\0");
+      return { filename, size: Number(info.size), revision };
+    };
   };
 }

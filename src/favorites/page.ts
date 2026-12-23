@@ -38,29 +38,37 @@ export function mountFavoritesPage(): void {
     required("favorites-storage").textContent = storageMessage();
     const total = state.group.length + state.city.length + state.event.length;
     required("favorites-count").textContent = `${total} / 500 项关注`;
-    required<HTMLButtonElement>("favorites-clear").disabled = total === 0;
+    const clear = required<HTMLButtonElement>("favorites-clear");
+    clear.disabled = total === 0;
+    clear.hidden = total === 0;
     if (!total) {
+      required("favorites-confirm").hidden = true;
       const empty = section("还没有关注", "favorites-empty");
       empty.append(
         element(
           "p",
-          "在团体、城市或演出旁点击关注，就能在这里整理与你有关的日程。",
+          "在团体、城市或演出旁点「＋ 关注」，就能在这里查看相关日程。",
+          "city-note",
         ),
-        link("发现团体与现场", "discover.html"),
+        link("找团体", "groups.html"),
+        link("选城市", "city.html"),
+        link("查演出", "events.html"),
       );
       root.append(empty);
-    } else {
-      const upcoming = section("与你有关的近期演出", "favorites-upcoming");
-      if (checked.valid)
-        appendEvents(
-          upcoming,
-          followedEvents(records, state, chinaToday(), normalizeRegionName),
-          "尚未收录与你关注对象相关的近期演出。这不表示他们没有活动。",
-        );
-      else
-        upcoming.append(element("p", "活动资料暂时无法读取，原有关注仍保留。"));
-      root.append(upcoming);
+      if (focus?.type)
+        required("favorites-title").focus({ preventScroll: true });
+      return;
     }
+    const upcoming = section("与你有关的近期演出", "favorites-upcoming");
+    if (checked.valid)
+      appendEvents(
+        upcoming,
+        followedEvents(records, state, chinaToday(), normalizeRegionName),
+        "尚未收录与你关注对象相关的近期演出。这不表示他们没有活动。",
+      );
+    else
+      upcoming.append(element("p", "活动资料暂时无法读取，原有关注仍保留。"));
+    root.append(upcoming);
     const cities = section("关注的城市", "favorites-cities");
     const cityList = element("ul", "", "city-list");
     for (const city of state.city) {

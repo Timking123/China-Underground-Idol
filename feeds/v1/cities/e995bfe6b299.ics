@@ -27,8 +27,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:长沙
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-4aa1bfed01450eca30
- c1d5ffacc99bb7
+URL:https://chikaidol.cn/events.html?period=all#e-board-4aa1bfed01450eca30c
+ 1d5ffacc99bb7
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-838cb7df53e4e8517cf2664b777b03d8@idol-events.local
@@ -54,7 +54,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:长沙
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-838cb7df53e4e8517c
- f2664b777b03d8
+URL:https://chikaidol.cn/events.html?period=all#e-board-838cb7df53e4e8517cf
+ 2664b777b03d8
 END:VEVENT
 END:VCALENDAR

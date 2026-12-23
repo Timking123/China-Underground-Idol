@@ -32,8 +32,8 @@ DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
 LOCATION:深圳 · 九序音乐中心
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-2e9f681e2395d65815
- 254ba85c7f9c75
+URL:https://chikaidol.cn/events.html?period=all#e-board-2e9f681e2395d658152
+ 54ba85c7f9c75
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-59fcedfaa933507f9b61492f6767b310@idol-events.local
@@ -60,7 +60,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:深圳
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-59fcedfaa933507f9b
- 61492f6767b310
+URL:https://chikaidol.cn/events.html?period=all#e-board-59fcedfaa933507f9b6
+ 1492f6767b310
 END:VEVENT
 END:VCALENDAR

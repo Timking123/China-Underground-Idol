@@ -22,16 +22,16 @@
   </head>
   <body class="geography-page">
     <a class="skip-link" href="#geography-results-heading">跳至团体名单</a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html">发现</a>
+      <a href="groups.html">团体</a>
+      <a href="events.html">演出</a>
+      <a href="geography.html" aria-current="page">全国地图</a>
+      <a href="index.html">风格图</a>
+      <a href="guide.html">观演指南</a>
+      <a href="city.html">城市</a><a href="favorites.html">我的关注</a>
+    </nav>
     <div class="geography-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html">发现</a>
-        <a href="groups.html">团体</a>
-        <a href="events.html">演出</a>
-        <a href="geography.html" aria-current="page">全国地图</a>
-        <a href="index.html">风格图</a>
-        <a href="guide.html">观演指南</a>
-        <a href="city.html">城市</a><a href="favorites.html">我的关注</a>
-      </nav>
       <header class="geography-header">
         <div>
           <p class="geography-code">CN-IDOL / GEOGRAPHY</p>
@@ -81,6 +81,7 @@
               <option value="">全部城市</option>
             </select></label
           >
+          <button id="geography-reset" type="button">重置筛选</button>
         </form>
         <p
           id="geography-notice"
@@ -99,7 +100,6 @@
                 <button id="geography-parent" type="button" hidden>
                   返回省份
                 </button>
-                <button id="geography-reset" type="button">重置全国</button>
               </div>
             </div>
             <div
@@ -204,7 +204,7 @@
             <div id="geography-empty" class="geography-empty" hidden>
               <h3>尚未收录</h3>
               <p>当前条件下尚未收录团体资料，可调整筛选或补充可靠来源。</p>
-              <a href="contribute.html?page=geography&amp;kind=group"
+              <a href="contribute.html?page=geography&amp;kind=submission"
                 >补充团体资料</a
               >
             </div>
@@ -228,14 +228,23 @@
       </main>
       <footer class="geography-footer">
         <p>非官方公益资料整理 · 已收录范围不完整，状态以档案来源为准。</p>
-        <div>
-          <a href="about.html">关于与来源说明</a
-          ><a href="contribute.html?page=geography&amp;kind=error">投稿纠错</a>
-        </div>
+        <nav class="site-footer-links" aria-label="辅助导航">
+          <a href="contribute.html?page=geography&amp;kind=error">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
+          <a href="about.html">关于本站</a>
+        </nav>
         <p class="site-static-index">
           <a href="groups/index.html">团体静态索引</a> ·
           <a href="events/index.html">演出静态索引</a>
         </p>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
     </div>
   </body>

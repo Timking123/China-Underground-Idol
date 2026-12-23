@@ -13,6 +13,7 @@ import {
   describeRegion,
   describeStyle,
   displayDate,
+  groupHistoryLink,
   paginateGroups,
   parseGroupListSearch,
   prepareGroupListSubmission,
@@ -198,13 +199,20 @@ export function mountGroupsPage(): void {
       `${filters.status === "active" ? "存续" : "含历史"} · ${roleText}${regionsText ? ` · ${regionsText}` : ""}${filters.style ? ` · ${filters.style}` : ""}`;
     if (!visible.total) {
       const empty = element("section", "", "groups-empty");
-      empty.append(element("h2", "没有符合条件的已收录团体"));
-      empty.append(
-        element(
-          "p",
-          "这不代表当地没有团体。可以减少筛选条件，或补充可核实的官号资料。",
-        ),
-      );
+      const history = groupHistoryLink(filters, sort, catalog);
+      if (history)
+        empty.append(
+          element("h2", "没有符合条件的存续团体"),
+          link(`查看 ${history.count} 条匹配的历史档案`, history.href),
+        );
+      else
+        empty.append(
+          element("h2", "没有符合条件的已收录团体"),
+          element(
+            "p",
+            "这不代表当地没有团体。可以减少筛选条件，或补充可核实的官号资料。",
+          ),
+        );
       const reset = element("button", "清除筛选", "groups-primary");
       reset.type = "button";
       reset.addEventListener("click", () => {

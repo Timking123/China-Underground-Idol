@@ -24,17 +24,17 @@
   </head>
   <body class="feeds-page updates-page">
     <a class="skip-link" href="#updates-heading">跳至更新动态</a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html">发现</a><a href="groups.html">团体</a
+      ><a href="events.html">演出</a><a href="geography.html">全国地图</a
+      ><a href="index.html">风格图</a><a href="guide.html">观演指南</a
+      ><a href="city.html">城市</a><a href="favorites.html">我的关注</a>
+    </nav>
     <div class="feeds-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html">发现</a><a href="groups.html">团体</a
-        ><a href="events.html">演出</a><a href="geography.html">全国地图</a
-        ><a href="index.html">风格图</a><a href="guide.html">观演指南</a
-        ><a href="city.html">城市</a><a href="favorites.html">我的关注</a>
-      </nav>
       <main id="updates-app">
         <header class="feeds-header">
           <p class="feeds-code">CN-IDOL / CHANGE LOG</p>
-          <h1 id="updates-heading">每一次修订，都有来处</h1>
+          <h1 id="updates-heading" tabindex="-1">每一次修订，都有来处</h1>
           <p>
             查看实际记录的资料变化，展开前后差异与公开来源。这里的记录时间不等于演出发生时间。
           </p>
@@ -53,7 +53,7 @@
         <noscript
           ><p class="feeds-notice">
             此页需要 JavaScript 展示修订差异；可直接查看
-            <a href="data/updates.v1.json">公开更新记录</a>。
+            <a href="events/index.html">演出静态档案</a>。
           </p></noscript
         >
         <section
@@ -67,7 +67,9 @@
           <p id="updates-empty-copy">
             更新记录从本次启用开始保留。已有资料不补记为刚刚新增，有真实变更后才会显示在这里。
           </p>
-          <a class="feeds-text-link" href="events.html">查看已收录演出 →</a>
+          <a class="feeds-text-link" href="events.html?period=all"
+            >查看已收录演出 →</a
+          >
         </section>
         <ol
           id="updates-list"
@@ -81,8 +83,20 @@
         </p>
       </main>
       <footer class="feeds-footer">
-        地下偶像资料档案 · 时间以中国当地时间 UTC+8 显示 ·
-        <a href="subscriptions.html">获取日历订阅</a>
+        地下偶像资料档案 · 时间以中国当地时间 UTC+8 显示
+        <nav class="site-footer-links" aria-label="辅助导航">
+          <a href="contribute.html">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html" aria-current="page">更新动态</a>
+          <a href="about.html">关于本站</a>
+        </nav>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
     </div>
   </body>

@@ -27,8 +27,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:成都
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-2145df5bb3861e05c9
- 8974f9d6fc0981
+URL:https://chikaidol.cn/events.html?period=all#e-board-2145df5bb3861e05c98
+ 974f9d6fc0981
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-453d742130d8263c322fbbe7ddab1902@idol-events.local
@@ -54,8 +54,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:成都
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-453d742130d8263c32
- 2fbbe7ddab1902
+URL:https://chikaidol.cn/events.html?period=all#e-board-453d742130d8263c322
+ fbbe7ddab1902
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-ca9fff245e523da8c9b3d5a4e64e0ec2@idol-events.local
@@ -81,8 +81,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:成都
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-ca9fff245e523da8c9
- b3d5a4e64e0ec2
+URL:https://chikaidol.cn/events.html?period=all#e-board-ca9fff245e523da8c9b
+ 3d5a4e64e0ec2
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-f401fa2b658d7a8b055b2356e4373642@idol-events.local
@@ -108,8 +108,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:成都
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-f401fa2b658d7a8b05
- 5b2356e4373642
+URL:https://chikaidol.cn/events.html?period=all#e-board-f401fa2b658d7a8b055
+ b2356e4373642
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-fbd806637bb6502d08f5c2f78c776bf9@idol-events.local
@@ -135,7 +135,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:成都
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-fbd806637bb6502d08
- f5c2f78c776bf9
+URL:https://chikaidol.cn/events.html?period=all#e-board-fbd806637bb6502d08f
+ 5c2f78c776bf9
 END:VEVENT
 END:VCALENDAR

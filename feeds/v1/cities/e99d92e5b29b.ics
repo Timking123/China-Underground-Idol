@@ -27,8 +27,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:青岛
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-2ce940bb475ecee7eb
- 80156dced45997
+URL:https://chikaidol.cn/events.html?period=all#e-board-2ce940bb475ecee7eb8
+ 0156dced45997
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-4e29082af36c442fcdf16f3aadb4b43c@idol-events.local
@@ -54,8 +54,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:青岛
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-4e29082af36c442fcd
- f16f3aadb4b43c
+URL:https://chikaidol.cn/events.html?period=all#e-board-4e29082af36c442fcdf
+ 16f3aadb4b43c
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-58436af71cea799a7ccaaf9b928bad16@idol-events.local
@@ -82,8 +82,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:青岛
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-58436af71cea799a7c
- caaf9b928bad16
+URL:https://chikaidol.cn/events.html?period=all#e-board-58436af71cea799a7cc
+ aaf9b928bad16
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-6f2f861f87ebfd82ecf378bcb16eea70@idol-events.local
@@ -109,8 +109,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:青岛
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-6f2f861f87ebfd82ec
- f378bcb16eea70
+URL:https://chikaidol.cn/events.html?period=all#e-board-6f2f861f87ebfd82ecf
+ 378bcb16eea70
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-841233594710c39da264f9557003ea3e@idol-events.local
@@ -137,7 +137,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:青岛
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-841233594710c39da2
- 64f9557003ea3e
+URL:https://chikaidol.cn/events.html?period=all#e-board-841233594710c39da26
+ 4f9557003ea3e
 END:VEVENT
 END:VCALENDAR

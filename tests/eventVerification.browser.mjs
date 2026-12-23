@@ -74,7 +74,8 @@ try {
     locale: "zh-CN",
   });
   const page = await context.newPage();
-  await page.clock.setFixedTime(new Date("2026-09-19T01:00:00Z"));
+  const archiveTime = new Date("2026-09-19T01:00:00Z");
+  await page.clock.setFixedTime(archiveTime);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${base}/events.html`);
   await page.locator(".events-entry").first().waitFor();
@@ -199,6 +200,33 @@ try {
   findings.push(
     "375px：展开详情及长来源可换行，无水平溢出；减少动画设置生效。",
   );
+  await page.clock.setFixedTime(new Date("2026-10-18T01:00:00Z"));
+  await page.goto(`${base}/events.html`);
+  assert.equal(await page.locator("#events-empty").isVisible(), true);
+  assert.equal(
+    await page.locator("#events-verification-summary").isHidden(),
+    true,
+  );
+  assert.equal(
+    await page.locator(".events-verification-help summary").isVisible(),
+    true,
+  );
+  const history = page.locator("#events-empty-history");
+  assert.ok(
+    await history.evaluate(
+      (node) => node.getBoundingClientRect().bottom <= window.innerHeight,
+    ),
+  );
+  await history.click();
+  assert.ok((await page.locator(".events-entry").count()) > 0);
+  assert.equal(
+    await page.locator("#events-verification-summary").isVisible(),
+    true,
+  );
+  findings.push(
+    "收录末场之后不显示重复零计数，核验说明可达，切换历史恢复核验统计。",
+  );
+  await page.clock.setFixedTime(archiveTime);
   const blocked = await browser.newContext({
     viewport: { width: 375, height: 812 },
   });
@@ -210,6 +238,7 @@ try {
     }),
   );
   const blockedPage = await blocked.newPage();
+  await blockedPage.clock.setFixedTime(archiveTime);
   await blockedPage.goto(`${base}/events.html`);
   await blockedPage.locator(".events-entry").first().waitFor();
   await blockedPage.locator("button[data-follow-type=event]").first().click();
@@ -252,6 +281,16 @@ try {
     0,
   );
   assert.equal(await page.locator("[data-verification=verified]").count(), 0);
+  await page.goto(`${base}/events.html?q=不存在的演出检索词`);
+  assert.equal(await page.locator("#events-empty").isVisible(), true);
+  assert.equal(
+    await page.locator("#events-verification-summary").isVisible(),
+    true,
+  );
+  assert.match(
+    await page.locator("#events-verification-summary").textContent(),
+    /核验补充资料暂不可用/u,
+  );
   findings.push("损坏核验层：主档仍可浏览，明确降级，地图与确认徽标全部关闭。");
   // 合成状态只进入内存测试包，不进入正式活动数据或共享资产。
   const stamp = "2026-09-18T12:00:00Z";

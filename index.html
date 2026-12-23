@@ -20,15 +20,20 @@
   <body>
     <a class="skip-link" href="#map-heading">跳至分布图</a>
 
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html">发现</a>
+      <a href="groups.html">团体</a>
+      <a href="events.html">演出</a>
+      <a href="geography.html">全国地图</a>
+      <a href="index.html" aria-current="page">风格图</a>
+      <a href="guide.html">观演指南</a>
+      <a href="city.html">城市</a><a href="favorites.html">我的关注</a>
+    </nav>
     <div class="app-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html">发现</a>
-        <a href="groups.html">团体</a>
-        <a href="events.html">演出</a>
-        <a href="geography.html">全国地图</a>
-        <a href="index.html" aria-current="page">风格图</a>
-        <a href="guide.html">观演指南</a>
-        <a href="city.html">城市</a><a href="favorites.html">我的关注</a>
+      <nav class="site-shortcuts" aria-label="资料导航">
+        <a href="discover.html">按城市找现场</a>
+        <a href="groups.html">查团体名录</a>
+        <a href="guide.html">看观演指南</a>
       </nav>
       <p
         id="group-link-status"
@@ -174,6 +179,9 @@
               全部 <span id="scope-total-count">399</span>
             </button>
           </div>
+          <button class="tool-button" id="reset-filters" type="button">
+            重置筛选
+          </button>
         </div>
       </header>
 
@@ -253,6 +261,15 @@
               拖动画布 · 滚轮或按钮缩放 · 点击头像查看档案
             </p>
             <div class="zoom-controls">
+              <button
+                id="map-touch"
+                class="tool-button"
+                type="button"
+                aria-pressed="false"
+                aria-controls="idol-map"
+              >
+                拖动地图
+              </button>
               <button
                 id="zoom-out"
                 class="tool-button"
@@ -651,10 +668,12 @@
       </main>
 
       <footer class="method-strip" aria-label="资料口径、联系与免责声明">
-        <div class="site-footer-links">
+        <nav class="site-footer-links" aria-label="辅助导航">
           <a href="contribute.html">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
           <a href="about.html">关于本站</a>
-        </div>
+        </nav>
         <p>
           <strong>口径：</strong><span id="method-total-count">399</span>
           个官号全部进入数据集，默认显示
@@ -688,6 +707,13 @@
           <a href="groups/index.html">团体静态索引</a> ·
           <a href="events/index.html">演出静态索引</a>
         </p>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
     </div>
 

@@ -24,7 +24,7 @@ export function parseGroupLink(
   if (values.length === 0) return { state: "none" };
   if (
     values.length !== 1 ||
-    !/^g\d{3}$/.test(values[0]) ||
+    !/^g\d{3,8}$/.test(values[0]) ||
     !knownGroupIds.has(values[0])
   ) {
     return { state: "invalid" };
@@ -69,6 +69,26 @@ export function getGroupActivitySummary(
   };
 }
 
+declare const __DETAIL_PATHS__: Readonly<Record<string, string>>;
+const detailPaths =
+  typeof __DETAIL_PATHS__ === "undefined" ? null : __DETAIL_PATHS__;
+function detailPreview(path: string): string | null {
+  return detailPaths && Object.hasOwn(detailPaths, path)
+    ? detailPaths[path]
+    : null;
+}
+declare const __MAP_THUMBNAILS__: Readonly<Record<string, string>>;
+const thumbnails =
+  typeof __MAP_THUMBNAILS__ === "undefined" ? null : __MAP_THUMBNAILS__;
+function mapThumbnail(path: string): string | null {
+  return thumbnails && Object.hasOwn(thumbnails, path)
+    ? thumbnails[path]
+    : null;
+}
+
+// 源数据和团体数组在同一页内不变。切换档案时复用校验结果，日期仍实时计算。
+let lastGroups: { id: string }[] | undefined;
+let checked: ReturnType<typeof validateEventDataset> | undefined;
 export function renderGroupEvents(groupId: string): void {
   const section = document.querySelector<HTMLElement>("#group-events");
   const link = document.querySelector<HTMLAnchorElement>("#group-events-link");
@@ -91,10 +111,14 @@ export function renderGroupEvents(groupId: string): void {
   const groups = (
     window as unknown as { IDOL_MAP_DATA?: { groups?: { id: string }[] } }
   ).IDOL_MAP_DATA?.groups;
-  const validation = validateEventDataset(
-    rawDataset,
-    groups?.map((group) => group.id) ?? [],
-  );
+  if (!checked || lastGroups !== groups) {
+    checked = validateEventDataset(
+      rawDataset,
+      groups?.map((group) => group.id) ?? [],
+    );
+    lastGroups = groups;
+  }
+  const validation = checked;
   if (!validation.valid) {
     summary.textContent =
       "活动资料校验失败，暂时不能显示摘要；请进入活动日历查看状态。";
@@ -115,7 +139,7 @@ export function renderGroupEvents(groupId: string): void {
   for (const event of result.upcoming) {
     const item = document.createElement("li");
     const eventLink = document.createElement("a");
-    eventLink.href = `${groupEventsHref(groupId)}#${encodeURIComponent(event.id)}`;
+    eventLink.href = `${groupEventsHref(groupId)}&period=all#${encodeURIComponent(event.id)}`;
     eventLink.textContent = `${event.date} · ${event.title}`;
     const note = document.createElement("p");
     note.textContent = `${statuses[event.status]} · ${event.startsAt ? `开演 ${event.startsAt}（UTC+8）` : "开演时间待公布"}`;
@@ -128,6 +152,8 @@ export function renderGroupEvents(groupId: string): void {
 declare global {
   interface Window {
     IDOL_SITE: {
+      detailPreview: typeof detailPreview;
+      mapThumbnail: typeof mapThumbnail;
       parseGroupLink: typeof parseGroupLink;
       groupEventsHref: typeof groupEventsHref;
       renderGroupEvents: typeof renderGroupEvents;
@@ -157,5 +183,11 @@ if (typeof window !== "undefined") {
       holder.IDOL_FOLLOWER_LAYER_ERROR = true;
     }
   }
-  window.IDOL_SITE = { parseGroupLink, groupEventsHref, renderGroupEvents };
+  window.IDOL_SITE = {
+    mapThumbnail,
+    detailPreview,
+    parseGroupLink,
+    groupEventsHref,
+    renderGroupEvents,
+  };
 }

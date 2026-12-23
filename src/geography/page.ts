@@ -1,5 +1,6 @@
 import {
   defaultCatalogFilters,
+  filterCatalogGroups,
   normalizeRegionName,
   parseCatalogFilters,
   serializeCatalogFilters,
@@ -10,10 +11,13 @@ import {
 import { readCatalog } from "../catalog/runtime";
 import { element, link, required } from "../groups/dom";
 import { describeRegion } from "../groups/model";
-import { buildGeographyModel, GEOGRAPHY_DATA } from "./model";
+import { buildGeographyModel, GEOGRAPHY_DATA, uniqueGroups } from "./model";
 import { GeographyMap, validCamera, type MapCamera } from "./renderer";
 import type { GeoCity, GeographyData } from "./types";
 
+declare const __AVATAR_PATHS__: Readonly<Record<string, string>>;
+const avatarPaths =
+  typeof __AVATAR_PATHS__ === "undefined" ? null : __AVATAR_PATHS__;
 export interface GeographyState {
   filters: CatalogFilters;
   unknown: boolean;
@@ -148,13 +152,12 @@ export function cityResultCount(
   groups: readonly CatalogGroup[],
   filters: CatalogFilters,
   cityName: string,
-  data: GeographyData,
 ): number {
-  return buildGeographyModel(
-    groups,
-    { ...filters, province: [], city: [cityName] },
-    data,
-  ).groups.length;
+  return filterCatalogGroups(uniqueGroups(groups), {
+    ...filters,
+    province: [],
+    city: [cityName],
+  }).length;
 }
 
 function groupItem(
@@ -176,8 +179,19 @@ function groupItem(
     img.height = 52;
     img.loading = "lazy";
     img.decoding = "async";
-    img.src = group.avatar.src;
+    const original = group.avatar.src;
+    const variant =
+      avatarPaths && Object.hasOwn(avatarPaths, original)
+        ? avatarPaths[original]
+        : null;
+    let fallback = !variant;
+    img.src = variant || original;
     img.addEventListener("error", () => {
+      if (!fallback) {
+        fallback = true;
+        img.src = original;
+        return;
+      }
       img.hidden = true;
     });
     avatar.append(img);
@@ -202,6 +216,11 @@ export function startGeography(
   catalog: GroupCatalog,
   data: GeographyData = GEOGRAPHY_DATA,
 ): void {
+  const profileCities = new Set(
+    catalog.groups
+      .map((group) => normalizeRegionName(group.activity.city || ""))
+      .filter(Boolean),
+  );
   const query = required<HTMLInputElement>("geography-query");
   const role = required<HTMLSelectElement>("geography-role");
   const status = required<HTMLSelectElement>("geography-status");
@@ -256,10 +275,11 @@ export function startGeography(
     }
   };
 
-  const showList = (): void => {
-    list.replaceChildren(
+  const showList = (from = 0): void => {
+    if (!from) list.replaceChildren();
+    list.append(
       ...displayed
-        .slice(0, visibleCount)
+        .slice(from, visibleCount)
         .map((group) => groupItem(group, state.filters.regionRole)),
     );
     more.hidden = displayed.length <= visibleCount;
@@ -267,15 +287,17 @@ export function startGeography(
     required("geography-empty").hidden = displayed.length !== 0;
   };
 
-  const render = (fit: boolean): void => {
+  const render = (): void => {
     const model = buildGeographyModel(catalog.groups, state.filters, data);
-    const allRegions = buildGeographyModel(
-      catalog.groups,
-      { ...state.filters, province: [], city: [] },
-      data,
-    );
+    const allRegions =
+      state.filters.province.length || state.filters.city.length
+        ? buildGeographyModel(
+            catalog.groups,
+            { ...state.filters, province: [], city: [] },
+            data,
+          )
+        : model;
     const { combined, selectedCity, selectedProvince } = selection();
-    query.value = state.filters.q;
     role.value = state.filters.regionRole;
     status.value = state.filters.status;
     const combinedOption = combined
@@ -336,16 +358,27 @@ export function startGeography(
     unknown.setAttribute("aria-pressed", String(state.unknown));
     const cityLinks = required("geography-cities");
     cityLinks.replaceChildren();
+    if (
+      !state.unknown &&
+      selectedCity &&
+      profileCities.has(normalizeRegionName(selectedCity.name))
+    ) {
+      cityLinks.append(
+        link(
+          "进入" + selectedCity.name + "城市页 →",
+          "city.html?" + new URLSearchParams({ city: selectedCity.name }),
+        ),
+      );
+    }
     if (!state.unknown && selectedProvince) {
       // 省内城市入口包含零记录城市，选择后明确呈现“尚未收录”。
       for (const item of data.cities.filter(
         (entry) => entry.provinceId === selectedProvince.id,
       )) {
         const count = cityResultCount(
-          catalog.groups,
+          allRegions.groups,
           state.filters,
           item.name,
-          data,
         );
         const button = element("button", `${item.name} ${count}`);
         button.type = "button";
@@ -362,10 +395,9 @@ export function startGeography(
         const item = cityFor(name);
         if (!item) continue;
         const count = cityResultCount(
-          catalog.groups,
+          allRegions.groups,
           state.filters,
           item.name,
-          data,
         );
         const button = element("button", `${item.name} ${count} · 查看`);
         button.type = "button";
@@ -377,12 +409,9 @@ export function startGeography(
       state.unknown ? [] : model.cityGroups,
       selectedProvince?.id ?? "",
       selectedCity?.id ?? "",
+      state.camera,
     );
-    if (map && fit) {
-      if (state.camera) map.setCamera(state.camera);
-      else map.fit(selectedProvince?.id, selectedCity);
-      state.camera = map.getCamera();
-    }
+    if (map) state.camera = map.getCamera();
     showList();
   };
 
@@ -390,7 +419,7 @@ export function startGeography(
     state = next;
     visibleCount = 24;
     notice.hidden = true;
-    render(true);
+    render();
     writeUrl();
   };
   const chooseCity = (item: GeoCity): void =>
@@ -440,18 +469,21 @@ export function startGeography(
   const restore = (): void => {
     const parsed = parseGeographySearch(window.location.search, catalog, data);
     state = parsed.state;
+    // 地区、口径和镜头变化保留未提交的输入，历史导航恢复链接中的查询。
+    query.value = state.filters.q;
     visibleCount = 24;
     notice.hidden = !parsed.ignored;
     notice.textContent =
       "链接中有无法识别或互相冲突的条件，已忽略这些条件；下方显示实际应用的筛选。";
-    render(true);
+    render();
   };
   window.addEventListener("popstate", restore);
   required<HTMLFormElement>("geography-filters").addEventListener(
     "submit",
     (event) => {
       event.preventDefault();
-      apply({ ...state, filters: { ...state.filters, q: query.value.trim() } });
+      query.value = query.value.trim();
+      apply({ ...state, filters: { ...state.filters, q: query.value } });
     },
   );
   role.addEventListener("change", () =>
@@ -496,9 +528,10 @@ export function startGeography(
   unknown.addEventListener("click", () =>
     apply(selectGeographyRegion(state, state.unknown ? "national" : "unknown")),
   );
-  required("geography-reset").addEventListener("click", () =>
-    apply(defaultGeographyState()),
-  );
+  required("geography-reset").addEventListener("click", () => {
+    query.value = "";
+    apply(defaultGeographyState());
+  });
   required("geography-parent").addEventListener("click", () => {
     const parent = selection().selectedProvince;
     apply(
@@ -514,14 +547,16 @@ export function startGeography(
     map?.zoom(1 / 1.5),
   );
   required("geography-fit").addEventListener("click", () => {
-    state.camera = null;
-    render(true);
+    if (!map) return;
+    const { selectedProvince, selectedCity } = selection();
+    map.fit(selectedProvince?.id, selectedCity);
+    state.camera = map.getCamera();
     writeUrl();
   });
   more.addEventListener("click", () => {
     const previous = visibleCount;
     visibleCount += 24;
-    showList();
+    showList(previous);
     list.children[previous]?.querySelector("a")?.focus({ preventScroll: true });
   });
   required("geography-archive").textContent =

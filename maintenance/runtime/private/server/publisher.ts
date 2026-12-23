@@ -23,7 +23,7 @@ import {
 } from "./publicArtifacts.ts";
 
 const BASE = "/srv/china-underground-idol";
-const CONFIG = "/etc/nginx/sites-available/idol.hi-veblen.com.conf";
+const CONFIG = "/etc/nginx/sites-available/chikaidol.cn.conf";
 const INPUTS = new Set([
   "data/events.v1.json",
   "data/follower-observations.v2.json",

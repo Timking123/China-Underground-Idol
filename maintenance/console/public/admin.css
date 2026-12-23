@@ -410,10 +410,14 @@ main {
 .view[aria-busy="true"] {
   opacity: 0.65;
 }
+.login-footer,
 .console-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
+}
+.console-footer {
   color: var(--quiet);
   font-size: 11px;
   margin-top: 35px;
@@ -881,11 +885,13 @@ td button {
   font-size: 11px;
   color: var(--quiet);
 }
-.back-site {
+.login-footer,
+.console-footer a {
   color: var(--muted);
   font-size: 12px;
 }
-.back-site:hover {
+.login-footer a:hover,
+.console-footer a:hover {
   color: var(--accent);
 }
 @media (hover: hover) {

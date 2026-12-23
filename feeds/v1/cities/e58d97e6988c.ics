@@ -27,8 +27,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:南昌
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-3041951a357117d75e
- 76dcf179f49674
+URL:https://chikaidol.cn/events.html?period=all#e-board-3041951a357117d75e7
+ 6dcf179f49674
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-ad04450724bf2e63e7054d9ff72342ce@idol-events.local
@@ -54,7 +54,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:南昌
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-ad04450724bf2e63e7
- 054d9ff72342ce
+URL:https://chikaidol.cn/events.html?period=all#e-board-ad04450724bf2e63e70
+ 54d9ff72342ce
 END:VEVENT
 END:VCALENDAR

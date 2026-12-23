@@ -132,7 +132,16 @@ export function parseFilters(
       : "upcoming";
   for (const key of params.keys()) {
     if (
-      !["q", "from", "to", "group", "province", "city", "period"].includes(key)
+      ![
+        "q",
+        "from",
+        "to",
+        "group",
+        "province",
+        "city",
+        "period",
+        "event",
+      ].includes(key)
     )
       ignored = true;
   }
@@ -210,11 +219,19 @@ export function resolveEventLocation(
   const parsed = parseFilters(search, options);
   let id = "";
   let invalidAnchor = false;
-  try {
-    if (hash.length > 256) invalidAnchor = true;
-    else id = decodeURIComponent(hash.replace(/^#/u, ""));
-  } catch {
-    invalidAnchor = true;
+  // 旧订阅日历将活动 ID 写入查询串；显式页内锚点始终优先。
+  if (hash) {
+    try {
+      if (hash.length > 256) invalidAnchor = true;
+      else id = decodeURIComponent(hash.replace(/^#/u, ""));
+    } catch {
+      invalidAnchor = true;
+    }
+  } else if (search.length <= 8192) {
+    const ids = new URLSearchParams(search).getAll("event");
+    if (ids.length === 1 && ids[0]?.startsWith("e-") && ids[0].length <= 255)
+      id = ids[0];
+    else if (ids.length) invalidAnchor = true;
   }
   const anchor = /^e-[a-z0-9-]+$/u.test(id)
     ? (events.find((event) => event.id === id) ?? null)

@@ -47,14 +47,17 @@ export function clusterScreenCities(
         left.y =
           (left.y * left.cities.length + right.y * right.cities.length) / size;
         left.cities.push(...right.cities);
-        left.count = new Set(
-          left.cities.flatMap((city) => city.groups.map((group) => group.id)),
-        ).size;
         clusters.splice(b, 1);
         merged = true;
         break outer;
       }
     }
+  }
+  for (const cluster of clusters) {
+    if (cluster.cities.length > 1)
+      cluster.count = new Set(
+        cluster.cities.flatMap((city) => city.groups.map((group) => group.id)),
+      ).size;
   }
   return clusters;
 }
@@ -146,8 +149,9 @@ export class GeographyMap {
   private readonly path = geoPath(this.projection);
   private readonly basemap: GeoBasemap;
   private readonly observer: ResizeObserver;
-  private width = 800;
-  private height = 600;
+  private width = 0;
+  private height = 0;
+  private readonly centroids = new Map<string, [number, number]>();
   private camera: MapCamera = { longitude: 105, latitude: 35, zoom: 1 };
   private entries: CityGroup[] = [];
   private provinceId = "";
@@ -204,16 +208,23 @@ export class GeographyMap {
       this.land.append(node);
     }
     this.resize();
-    this.fit();
     this.observer = new window.ResizeObserver(() => this.resize());
     this.observer.observe(host);
     this.bindGestures();
   }
 
   private resize(): void {
-    this.width = this.host.clientWidth;
-    this.height = this.host.clientHeight;
-    if (this.width < 1 || this.height < 1) return;
+    const width = this.host.clientWidth;
+    const height = this.host.clientHeight;
+    if (
+      width < 1 ||
+      height < 1 ||
+      (width === this.width && height === this.height)
+    )
+      return;
+    this.width = width;
+    this.height = height;
+    this.centroids.clear();
     this.svg.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
     this.projection.fitExtent(
       [
@@ -228,7 +239,12 @@ export class GeographyMap {
     this.draw();
   }
 
-  update(entries: CityGroup[], provinceId: string, cityId: string): void {
+  update(
+    entries: CityGroup[],
+    provinceId: string,
+    cityId: string,
+    camera: MapCamera | null,
+  ): void {
     this.suppressClickUntil = 0;
     this.entries = entries;
     this.provinceId = provinceId;
@@ -243,7 +259,12 @@ export class GeographyMap {
         ),
       );
     }
-    this.draw();
+    if (camera) this.setCamera(camera);
+    else
+      this.fit(
+        provinceId,
+        this.data.cities.find((city) => city.id === cityId),
+      );
   }
 
   getCamera(): MapCamera {
@@ -433,7 +454,13 @@ export class GeographyMap {
         )
           continue;
         named.add(id);
-        const [px, py] = this.path.centroid(feature);
+        // 平移和缩放只改变屏幕变换，底图重投影时才需重新计算质心。
+        let centroid = this.centroids.get(id);
+        if (!centroid) {
+          centroid = this.path.centroid(feature);
+          this.centroids.set(id, centroid);
+        }
+        const [px, py] = centroid;
         const x = px * k + this.shift[0];
         const y = py * k + this.shift[1];
         if (

@@ -143,7 +143,7 @@ try {
       if (label === "prerender") {
         assert.equal(
           await page.locator("link[rel=canonical]").getAttribute("href"),
-          "https://idol.hi-veblen.com/groups/g001.html",
+          "https://chikaidol.cn/groups/g001.html",
         );
         await page.keyboard.press("Tab");
         assert.equal(

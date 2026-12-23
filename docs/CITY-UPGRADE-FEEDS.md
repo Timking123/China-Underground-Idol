@@ -9,7 +9,7 @@
 - 状态源：`data/feed-state.v1.json`、`data/updates.v1.json`，首轮由 D 初始化，后续仅完整审核发行流程推进；访问请求、预览和普通 build 不修改它们。
 - 静态目录：`feeds/v1/manifest.json` 显式列出每个 `path`；团体 `feeds/v1/groups/<gID>.ics`；城市 `feeds/v1/cities/<规范城市 UTF-8 小写十六进制>.ics`。目录与版本固定，名称修改不会更换团体地址。
 - `generateFeeds(rootDir, { outputRoot = rootDir })` / `buildSubscriptionArtifacts({rootDir,outputRoot})` 返回 `{files,manifest}`。文件白名单只采用返回的精确路径，不能用递归通配公开目录。空范围也生成有效 VCALENDAR。
-- 主域名沿用 `https://idol.hi-veblen.com/`；页面复制地址按当前 HTTP(S) 来源计算，本机预览链接保留本机端口。不以本机 HTTP 可读推断手机可订阅。
+- 主域名沿用 `https://chikaidol.cn/`；页面复制地址按当前 HTTP(S) 来源计算，本机预览链接保留本机端口。不以本机 HTTP 可读推断手机可订阅。
 
 ## 稳定修订与日历语义
 

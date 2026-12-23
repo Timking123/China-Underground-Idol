@@ -32,6 +32,15 @@ try {
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
   assert.equal(initialLinks.length, 24);
   assert.equal(new Set(initialLinks).size, 24);
+  const firstItem = await page
+    .locator("#geography-group-list li")
+    .first()
+    .elementHandle();
+  await page.locator("#geography-more").click();
+  assert.equal(await page.locator("#geography-group-list li").count(), 48);
+  assert.equal(await firstItem.evaluate((node) => node.isConnected), true);
+  await firstItem.dispose();
+  results.push("加载更多只追加新团体，保留前一批名单节点");
   assert.equal((await page.locator(".geography-province").count()) > 20, true);
   const options = await page
     .locator("#geography-province option")
@@ -40,6 +49,8 @@ try {
     );
   const gd = options.find((entry) => /广东/u.test(entry.label));
   assert.ok(gd, "完整字典应有广东省");
+  const draft = page.locator("#geography-query");
+  await draft.fill("未提交的团名");
   await page.locator("#geography-province").selectOption(gd.value);
   assert.match(new URL(page.url()).searchParams.get("province"), /广东/u);
   const provinceUrl = page.url();
@@ -51,6 +62,8 @@ try {
   const sz = cities.find((entry) => /深圳/u.test(entry.label));
   assert.ok(sz);
   await page.locator("#geography-city").selectOption(sz.value);
+  assert.equal(await draft.inputValue(), "未提交的团名");
+  assert.equal(new URL(page.url()).searchParams.has("q"), false);
   assert.equal(new URL(page.url()).searchParams.has("province"), false);
   assert.match(new URL(page.url()).searchParams.get("city"), /深圳/u);
   assert.match(
@@ -65,12 +78,30 @@ try {
   );
   await page.goBack();
   assert.equal(page.url(), provinceUrl);
+  assert.equal(await draft.inputValue(), "");
   assert.equal(await page.locator("#geography-city").inputValue(), "");
   await page.locator("#geography-city").selectOption(sz.value);
   await page.locator("#geography-parent").click();
   assert.match(new URL(page.url()).searchParams.get("province"), /广东/u);
   assert.equal(new URL(page.url()).searchParams.has("city"), false);
   results.push("广东→深圳仅匹配深圳；浏览器后退恢复广东");
+
+  await draft.fill("  未提交的团名  ");
+  await page.locator("#geography-role").selectOption("founding");
+  await page.locator("#geography-status").selectOption("all");
+  await page.locator("#geography-fit").click();
+  assert.equal(await draft.inputValue(), "  未提交的团名  ");
+  assert.equal(new URL(page.url()).searchParams.has("q"), false);
+  await draft.press("Enter");
+  assert.equal(new URL(page.url()).searchParams.get("q"), "未提交的团名");
+  assert.equal(await draft.inputValue(), "未提交的团名");
+  await draft.fill("另一份未提交的草稿");
+  await page.locator("#geography-reset").click();
+  assert.equal(await draft.inputValue(), "");
+  assert.equal(new URL(page.url()).searchParams.has("q"), false);
+  results.push(
+    "省市、口径、状态与适合区域保留未提交词，搜索、历史和重置同步草稿",
+  );
 
   await page.goto(`${base}/geography.html?province=广东&city=深圳`);
   assert.equal(

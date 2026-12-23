@@ -16,7 +16,7 @@
 
 ## C → F 接口
 
-`scripts/prerender.mjs` 导出 `generatePrerender(root, { outputRoot = root, baseUrl = "https://idol.hi-veblen.com/" })`，返回 `{ files, counts }`。所有产物为精确相对路径；构建失败不进入发行。默认域名沿用现有文档，不代表已经部署。本轮生成 399 个团体详情、114 个活动详情、2 个静态索引，连同单页数据和 CSS 共 916 个文件。
+`scripts/prerender.mjs` 导出 `generatePrerender(root, { outputRoot = root, baseUrl = "https://chikaidol.cn/" })`，返回 `{ files, counts }`。所有产物为精确相对路径；构建失败不进入发行。默认域名沿用现有文档，不代表已经部署。本轮生成 399 个团体详情、114 个活动详情、2 个静态索引，连同单页数据和 CSS 共 916 个文件。
 
 | 路径                                       | 契约                                                                                     |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------- |

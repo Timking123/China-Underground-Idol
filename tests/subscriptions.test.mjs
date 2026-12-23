@@ -9,12 +9,14 @@ import {
   buildFeedManifest,
   feedPath,
   foldIcsLine,
+  requestedFeedId,
   validateFeedState,
 } from "../src/subscriptions/model.ts";
 import { buildCalendarIcs } from "../src/events/model.ts";
 import {
   formatUpdateValue,
   selectUpdates,
+  withdrawnEventIds,
   validateUpdates,
 } from "../src/updates/model.ts";
 /* global structuredClone */
@@ -70,6 +72,21 @@ const revise = (prior, events, extra = {}) =>
   });
 const unfold = (text) => text.replace(/\r\n[ \t]/gu, "");
 
+test("城市订阅兼容旧参数和市名后缀，正式范围优先且不覆盖团体", () => {
+  for (const [query, expected] of [
+    ["?city=深圳", "深圳"],
+    ["?city=深圳市", "深圳"],
+    ["?type=city&id=深圳&city=上海", "深圳"],
+    ["?type=group&id=g001&city=深圳", "g001"],
+    ["?type=group&city=深圳", null],
+    ["?city=深圳&city=上海", ""],
+    ["?city=深圳%0A", ""],
+    ["?type=city&id=&city=上海", ""],
+    ["", null],
+  ])
+    assert.equal(requestedFeedId(new URLSearchParams(query)), expected);
+});
+
 test("修订结果与调用方输入隔离，后续编辑不会污染已生成的基线", () => {
   const input = dataset();
   const generated = initial(input);
@@ -117,6 +134,12 @@ test("初次启用不伪造历史；相同数据跨构建、重复候选逐字�
   );
   assert.deepEqual(two, one);
   const first = buildSubscriptionIcs(GROUP, one.state);
+  assert.ok(
+    unfold(first).includes(
+      "\r\nURL:https://chikaidol.cn/events.html?period=all#e-test-one\r\n",
+    ),
+  );
+  validateFeedLedger(one.state, one.history);
   assert.equal(buildSubscriptionIcs(GROUP, two.state), first);
   assert.match(first, /DTSTAMP:20260919T020000Z/u);
   assert.match(first, /SEQUENCE:0/u);
@@ -233,6 +256,7 @@ test("来源或记录缺席只产生撤下变更，保留UID且不伪造取消",
   const withdrawn = revise(old, dataset([]));
   const ics = unfold(buildSubscriptionIcs(GROUP, withdrawn.state));
   assert.equal(withdrawn.history.entries[0].kind, "withdrawn");
+  assert.doesNotMatch(ics, /^URL:/mu);
   assert.match(ics, /UID:e-test-one@idol-events.local/u);
   assert.match(ics, /来源缺席不等于取消/u);
   assert(!ics.includes("STATUS:CANCELLED"));
@@ -346,4 +370,12 @@ test("候选时间倒退、哈希改写、修订缺失与恶意来源均失败�
   invalid.records[0].snapshot.event.sources[0].url =
     "https://example.org/\r\nATTACH:bad";
   assert.throws(() => validateFeedState(invalid), /快照/u);
+});
+
+test("撤下影响所有旧修订，恢复后重新可达，不受展示次序影响", () => {
+  const changed = { eventId: "e-one", sequence: 1, kind: "changed" };
+  const down = { ...changed, sequence: 2, kind: "withdrawn" };
+  const back = { ...changed, sequence: 3, kind: "restored" };
+  assert.deepEqual([...withdrawnEventIds([down, changed])], ["e-one"]);
+  assert.equal(withdrawnEventIds([back, changed, down]).size, 0);
 });

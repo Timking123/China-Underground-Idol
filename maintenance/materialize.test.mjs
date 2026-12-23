@@ -104,7 +104,31 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
     ).length,
     8,
   );
+  // 跨周采集降耗只改变发行内容，保留首次迁移来源指纹。
+  const weeklyUpgrade = new Map(
+    Object.entries({
+      "maintenance/runtime/private/src/weeklyProviderCapability.ts": [
+        "3a2989f5d91dff0834e94a03bc6a315d67edb22fa81ede6fb3948fb2af55be2b",
+        "a1792709556ff3c6a38b1a0d584d0fd56329a7b98997d6b7cd7c1e87f6138778",
+      ],
+      "maintenance/runtime/private/src/weeklyScope.ts": [
+        "e60c51e6a067d68b360e104a923724309ebc9a97923844b8121243c6411344ae",
+        "8f1bd1673aa82891c38ac138b13d7f7b6217c719c30e25699f7525a0567fa47a",
+      ],
+      "maintenance/runtime/private/tests/weeklyProviderCapability.test.mjs": [
+        "0cc65a8c91b192e817f2a9f8be1c88048e9104d64fdfe96173c9fec108f0d709",
+        "f494648962b6be67021e432cdeefdf5ae4fffa8b75524a28ebf50aac408a2c9c",
+      ],
+    }),
+  );
   for (const entry of SOURCE_PROVENANCE) {
+    if (weeklyUpgrade.has(entry.path)) {
+      assert.deepEqual(
+        [entry.sha256, entry.packagedSha256],
+        weeklyUpgrade.get(entry.path),
+      );
+      continue;
+    }
     assert.match(entry.sha256, /^[a-f0-9]{64}$/u);
     assert.match(entry.packagedSha256, /^[a-f0-9]{64}$/u);
     if (entry.path === "maintenance/runtime/private/tests/pipeline.test.mjs") {

@@ -23,17 +23,17 @@
   </head>
   <body class="events-page">
     <a class="skip-link" href="#events-heading">跳至活动日程</a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html">发现</a>
+      <a href="groups.html">团体</a>
+      <a href="events.html" aria-current="page">演出</a>
+      <a href="geography.html">全国地图</a>
+      <a href="index.html">风格图</a>
+      <a href="guide.html">观演指南</a>
+      <a href="city.html">城市</a>
+      <a href="favorites.html">我的关注</a>
+    </nav>
     <div class="events-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html">发现</a>
-        <a href="groups.html">团体</a>
-        <a href="events.html" aria-current="page">演出</a>
-        <a href="geography.html">全国地图</a>
-        <a href="index.html">风格图</a>
-        <a href="guide.html">观演指南</a>
-        <a href="city.html">城市</a>
-        <a href="favorites.html">我的关注</a>
-      </nav>
       <header class="events-header">
         <p class="events-code">CN-IDOL / EVENT ARCHIVE</p>
         <h1>活动日历<span aria-hidden="true"> / LIVE</span></h1>
@@ -141,7 +141,7 @@
                   省市多选 <span id="events-region-count">不限地区</span>
                 </summary>
                 <p class="events-help">
-                  省和市可以混选，满足任一地区即可。例如“广东省＋桂林市”；再与日期、团体和关键词共同筛选。这里只列出已收录活动的地区。
+                  省和市可以混选，满足任一地区即可。例如“广东省＋桂林市”；再与日期、团体和关键词共同筛选。团体主要活动地中尚无演出记录的城市会单独列出。
                 </p>
                 <div
                   id="events-region-options"
@@ -191,6 +191,7 @@
               <button id="events-export" type="button" disabled>
                 下载 ICS
               </button>
+              <a href="subscriptions.html">日历订阅</a>
             </div>
           </div>
           <div id="events-calendar" hidden>
@@ -232,7 +233,9 @@
             <button id="events-empty-history" type="button">
               查看历史活动
             </button>
-            <a href="contribute.html">补充活动资料</a>
+            <a href="contribute.html?page=events&amp;kind=event"
+              >补充活动资料</a
+            >
           </div>
           <noscript
             ><p>
@@ -257,9 +260,20 @@
             >获取固定链接。取消与延期请核对最新官宣，刷新频率由日历客户端决定。
           </p>
         </details>
-        公益资料整理 · 非官方日程 ·
-        <a href="about.html">收录边界与来源说明</a> ·
-        <a href="contribute.html">投稿纠错</a>
+        公益资料整理 · 非官方日程
+        <nav class="site-footer-links" aria-label="辅助导航">
+          <a href="contribute.html?page=events&amp;kind=error">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
+          <a href="about.html">关于本站</a>
+        </nav>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
     </div>
   </body>

@@ -7,9 +7,6 @@
   margin: 0 auto;
   padding: 0 28px;
 }
-.groups-shell > .site-nav {
-  padding-inline: 0;
-}
 .groups-page h1,
 .groups-page h2,
 .groups-page h3 {
@@ -86,6 +83,9 @@
 .groups-search-row input {
   flex: 1;
   min-width: 0;
+}
+.groups-search-row input::placeholder {
+  color: var(--text-soft);
 }
 .groups-filter-details {
   border-bottom: 1px solid var(--line);
@@ -235,6 +235,13 @@
 .groups-tag-history {
   background: var(--accent-soft);
   color: var(--accent-hot);
+}
+.groups-card .groups-tag {
+  margin-inline-end: 12px;
+  vertical-align: middle;
+}
+.groups-card .follow-button {
+  vertical-align: middle;
 }
 .groups-avatar {
   position: relative;
@@ -513,15 +520,6 @@
 @media (max-width: 640px) {
   .groups-shell {
     padding: 0 16px;
-  }
-  .groups-shell > .site-nav {
-    gap: 2px 0;
-    padding-block: 8px;
-  }
-  .groups-shell > .site-nav a {
-    padding-inline: 10px;
-    min-height: 44px;
-    font-size: 14px;
   }
   .groups-header {
     padding: 20px 0 16px;

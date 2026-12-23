@@ -27,8 +27,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:海口
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-1ee7e25b1559e67480
- 4ff911881d25b6
+URL:https://chikaidol.cn/events.html?period=all#e-board-1ee7e25b1559e674804
+ ff911881d25b6
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-3b037fa385ec698fdf6efc0f66f0ac38@idol-events.local
@@ -54,7 +54,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:海口
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-3b037fa385ec698fdf
- 6efc0f66f0ac38
+URL:https://chikaidol.cn/events.html?period=all#e-board-3b037fa385ec698fdf6
+ efc0f66f0ac38
 END:VEVENT
 END:VCALENDAR

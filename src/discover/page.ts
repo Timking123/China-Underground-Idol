@@ -303,6 +303,25 @@ export function renderDiscovery(
     now,
     normalizeRegionName,
   );
+  const selectedCity = cities.find((city) => city.name === activeCity);
+  const historical =
+    activeCity &&
+    !selectedCity &&
+    catalog.data.groups.some(
+      (group) =>
+        !group.isActive &&
+        group.activity.city &&
+        normalizeRegionName(group.activity.city) === activeCity,
+    );
+  for (const period of ["all", "past"]) {
+    const link = document.getElementById("discover-" + period + "-dates");
+    if (link instanceof HTMLAnchorElement) {
+      const params = new URLSearchParams({ period });
+      if (activeCity && (selectedCity || historical))
+        params.set("city", activeCity);
+      link.href = "events.html?" + params;
+    }
+  }
   const select = document.getElementById(
     "discover-active-city",
   ) as HTMLSelectElement | null;
@@ -316,8 +335,12 @@ export function renderDiscovery(
       option.value = city.name;
       select.append(option);
     }
-    if (activeCity && !cities.some((city) => city.name === activeCity)) {
-      const missing = element("option", "", `${activeCity}（资料暂不可用）`);
+    if (activeCity && !selectedCity) {
+      const missing = element(
+        "option",
+        "",
+        `${activeCity}（${historical ? "历史档案" : "资料暂不可用"}）`,
+      );
       missing.value = activeCity;
       select.append(missing);
     }
@@ -328,6 +351,16 @@ export function renderDiscovery(
     context.textContent = activeCity
       ? `正在查看 ${activeCity} · 仅记住你主动选择的城市`
       : "正在查看全国 · 可主动选择常看城市";
+  if (context && activeCity && !chosen.length && (selectedCity || historical))
+    context.append(
+      " ",
+      link(
+        "查看城市档案",
+        selectedCity
+          ? cityUrl(selectedCity)
+          : `city.html?${new URLSearchParams({ city: activeCity })}`,
+      ),
+    );
   setStatus(
     "discover-city-status",
     cities.length

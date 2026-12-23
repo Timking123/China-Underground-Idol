@@ -120,7 +120,17 @@ function activitySection(
       `events.html?group=${encodeURIComponent(group.id)}&period=all`,
     ),
   );
-  actions.append(link("第一次观演指南", "guide.html"));
+  const subscription =
+    "subscriptions.html?" +
+    new URLSearchParams({ type: "group", id: group.id });
+  actions.append(
+    link("订阅本团日程", subscription),
+    link("第一次观演指南", "guide.html"),
+  );
+  const footerSubscription = document.querySelector<HTMLAnchorElement>(
+    'footer a[href^="subscriptions.html"]',
+  );
+  if (footerSubscription) footerSubscription.href = subscription;
   section.append(actions);
   return section;
 }

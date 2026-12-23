@@ -23,18 +23,18 @@
   </head>
   <body class="groups-page">
     <a class="skip-link" href="#group-main">跳至团体档案</a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html">发现</a
+      ><a href="groups.html" aria-current="page">团体</a
+      ><a href="events.html">演出</a><a href="geography.html">全国地图</a
+      ><a href="index.html">风格图</a><a href="guide.html">观演指南</a
+      ><a href="city.html">城市</a><a href="favorites.html">我的关注</a>
+    </nav>
     <div class="groups-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html">发现</a
-        ><a href="groups.html" aria-current="page">团体</a
-        ><a href="events.html">演出</a><a href="geography.html">全国地图</a
-        ><a href="index.html">风格图</a><a href="guide.html">观演指南</a
-        ><a href="city.html">城市</a><a href="favorites.html">我的关注</a>
-      </nav>
       <div class="groups-breadcrumb">
         <a href="groups.html">← 团体列表</a><span>GROUP DOSSIER</span>
       </div>
-      <main id="group-main" aria-busy="true">
+      <main id="group-main" tabindex="-1" aria-busy="true">
         <h1 class="groups-detail-loading">正在打开团体档案…</h1>
         <p class="groups-help">若资料未能显示，请重新打开页面。</p>
       </main>
@@ -46,8 +46,19 @@
       >
       <footer class="groups-footer">
         <p>独立公益资料整理 · 非官方档案</p>
-        <a href="contribute.html">投稿纠错</a
-        ><a href="about.html">关于与资料口径</a>
+        <nav class="site-footer-links" aria-label="辅助导航">
+          <a href="contribute.html">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
+          <a href="about.html">关于本站</a>
+        </nav>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
     </div>
   </body>

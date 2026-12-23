@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 
 // Node 22.13+ 原生去类型；无需把测试构建产物写入公开仓库。
@@ -8,7 +7,6 @@ const source = await readFile(
   new URL("../src/content/contribute.ts", import.meta.url),
   "utf8",
 );
-const moduleUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString("base64")}`;
 const {
   buildMailDraft,
   copyDraft,
@@ -16,7 +14,7 @@ const {
   FIELD_LIMITS,
   MAILTO_MAX_LENGTH,
   parseContributionContext,
-} = await import(moduleUrl);
+} = await import("../src/content/contribute.ts");
 const valid = {
   kind: "error",
   target: "测试团体",
@@ -144,11 +142,16 @@ test("页面无脚本时禁用表单，普通脚本支持文件离线打开", as
 });
 
 const contextGroups = [
-  { id: "g001", name: "测试团体" },
+  { id: "g001", name: "测试团体", activity: { city: "深圳市" } },
   { id: "g303", name: "历史团体" },
 ];
 const contextEvents = [
-  { id: "e-known", title: "测试演出", performers: [{ groupId: "g001" }] },
+  {
+    id: "e-known",
+    title: "测试演出",
+    city: "广州",
+    performers: [{ groupId: "g001" }],
+  },
 ];
 const parseContext = (
   search,
@@ -172,8 +175,55 @@ test("纠错入口从已核实 ID 重建本站来源并保留历史团体", () =
   assert.deepEqual(parseContext(""), { state: "none" });
 });
 
+test("城市纠错只预填已收录的活动城市，并从规范城市名重建站内链接", () => {
+  for (const city of ["深圳", "广州"]) {
+    const result = parseContext(`?page=city&kind=error&city=${city}市`);
+    const pageLink = `city.html?city=${encodeURIComponent(city)}`;
+    assert.deepEqual(result, {
+      state: "valid",
+      kind: "error",
+      target: `${city} · 城市现场`,
+      pageLink,
+      source: `https://idol.example.org/archive/${pageLink}`,
+    });
+  }
+});
+
+test("地图和演出页的实际投稿与纠错链接均带入正确的页面、模板和回跳", async () => {
+  for (const [page, label, kind] of [
+    ["geography", "全国地图", "submission"],
+    ["events", "演出", "event"],
+  ]) {
+    const html = await readFile(
+      new URL(`../${page}.html`, import.meta.url),
+      "utf8",
+    );
+    const contexts = [
+      ...html.matchAll(/href="contribute\.html(\?[^"]*)"/gu),
+    ].map(([, search]) => parseContext(search.replaceAll("&amp;", "&")));
+    for (const template of [kind, "error"])
+      assert.ok(
+        contexts.some(
+          (context) =>
+            context.state === "valid" &&
+            context.kind === template &&
+            context.target === label &&
+            context.pageLink === `${page}.html`,
+        ),
+      );
+  }
+});
+
 test("畸形、重复、未知、超长与不相关 ID 不预填任何字段", () => {
   for (const search of [
+    "?page=city&city=未知",
+    "?page=city&city=深圳&city=广州",
+    "?page=city&city=深圳&group=g001",
+    "?page=city&event=e-known",
+    "?page=geography&city=深圳",
+    "?page=city&city=%0A深圳",
+    "?page=city&city=深圳%2520",
+    "?page=city&city=//evil.org",
     "?group=g999",
     "?group=g001&group=g001",
     "?page=group&page=events",

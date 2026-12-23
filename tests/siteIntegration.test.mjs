@@ -16,7 +16,7 @@ const compiled = await build({
 const site = await import(
   `data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`
 );
-const ids = new Set(["g001", "g123", "g303", "g399"]);
+const ids = new Set(["g001", "g123", "g303", "g399", "g12345678"]);
 
 test("已收录团体深链与历史 ID 可解析", () => {
   for (const groupId of ids)

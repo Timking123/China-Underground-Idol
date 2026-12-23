@@ -411,6 +411,35 @@ function probeState() {
   globalThis.WEEKLY_PROVIDER_PROBE = state;
   return state;
 }
+test("按未查账号提前拒绝不足的预算或余额，达到保底仍取齐三份管理证据", async () => {
+  try {
+    for (const [budgetCredits, doctor, me, calls] of [
+      [74, 4075, 4075, 0],
+      ["auto", 4074, 4075, 1],
+      [75, 4075, 4074, 2],
+      ["auto", 4075, 4075, 3],
+    ]) {
+      const state = probeState();
+      state.responses[0].payload.service_status.balance = doctor;
+      state.responses[1].payload.service_status.balance = me;
+      const probe = productionProbe.collectCurrentWeeklyProviderCapability({
+        pendingAccounts: 25,
+        budgetCredits,
+      });
+      if (calls < 3)
+        await assert.rejects(probe, /weekly_budget_or_reserve_exceeded/);
+      else assert.equal((await probe).capability.balance, 4075);
+      assert.deepEqual(
+        state.commands,
+        Object.values(WEEKLY_MANAGEMENT_COMMANDS).slice(0, calls),
+      );
+      assert.equal(state.resolves, calls ? 1 : 0);
+    }
+  } finally {
+    delete globalThis.WEEKLY_PROVIDER_PROBE;
+  }
+});
+
 test("真实生产函数的离线替身：固定价目前置、仅三管理、失败零业务、凭据投影与拒绝外部evidence", async () => {
   try {
     for (const condition of ["missing", "stale", "future", "unknown"]) {

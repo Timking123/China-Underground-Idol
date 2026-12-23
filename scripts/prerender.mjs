@@ -85,7 +85,7 @@ function documentHtml({
     .map(([label, href]) => anchor(label, `../${href}`))
     .join(
       "",
-    )}</nav><main id="main">${body}</main><footer><p>独立公益资料整理 · 非官方档案</p>${anchor("投稿纠错", "../contribute.html")} · ${anchor("关于资料口径", "../about.html")} · ${anchor("更新动态", "../updates.html")}</footer></div><script src="../assets/metrics.js" defer></script></body></html>\n`;
+    )}</nav><main id="main">${body}</main><footer><p>独立公益资料整理 · 非官方档案</p>${anchor("投稿纠错", "../contribute.html")} · ${anchor("关于资料口径", "../about.html")} · ${anchor("更新动态", "../updates.html")}<p><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026186202号-2</a></p></footer></div><script src="../assets/metrics.js" defer></script></body></html>\n`;
 }
 
 export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
@@ -175,7 +175,7 @@ export function renderEvent(event, dataset, manifest, baseUrl, verification) {
 /** 仅写 outputRoot 内的精确文件；旧 HTML 与脚本均不修改。 */
 export async function generatePrerender(
   root,
-  { outputRoot = root, baseUrl = "https://idol.hi-veblen.com/" } = {},
+  { outputRoot = root, baseUrl = "https://chikaidol.cn/" } = {},
 ) {
   if (!external(baseUrl) || new URL(baseUrl).search || new URL(baseUrl).hash)
     throw new Error("规范站点地址必须为无查询与锚点的 HTTP(S) 地址");

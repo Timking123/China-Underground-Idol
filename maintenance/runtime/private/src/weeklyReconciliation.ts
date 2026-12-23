@@ -831,6 +831,26 @@ export function prepareRecurringWeeklyReconciliation(
       ),
     "recurring_plan_population_mismatch",
   );
+  // 复用尾批由账本重放另验原始证据，本期账单只计连续实查前缀。
+  let requestedAccounts = expectedTargets.length;
+  const tail = plan.recoveredTail;
+  if (tail !== undefined) {
+    requireState(
+      keys(tail, ["slotId", "snapshotSha256", "batchCount"]) &&
+        plan.slot.trigger === "scheduled" &&
+        typeof tail.slotId === "string" &&
+        /^scheduled-\d{4}-\d{2}-\d{2}$/u.test(tail.slotId) &&
+        tail.slotId < slotId &&
+        typeof tail.snapshotSha256 === "string" &&
+        /^[a-f0-9]{64}$/u.test(tail.snapshotSha256) &&
+        Number.isSafeInteger(tail.batchCount) &&
+        Number(tail.batchCount) > 0 &&
+        Number(tail.batchCount) <= planBatches.length - batches.length,
+      "recurring_recovered_tail_mismatch",
+    );
+    for (const reused of planBatches.slice(-Number(tail.batchCount)))
+      requestedAccounts -= reused.uids.length;
+  }
   const usageIds: string[] = [],
     ledgerIds: string[] = [];
   const guards = new Set<string>();
@@ -978,7 +998,7 @@ export function prepareRecurringWeeklyReconciliation(
       }));
     if (!guards.has(guardSha)) {
       requireState(
-        guard.pendingAccounts === expectedTargets.length - processedAccounts &&
+        guard.pendingAccounts === requestedAccounts - processedAccounts &&
           Date.parse(capability.observedAt) >= previousObserved &&
           (balance === undefined ||
             recurringCreditMicros(capability.balance) === balance),

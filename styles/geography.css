@@ -1,13 +1,14 @@
 .geography-page {
   background: var(--canvas);
 }
+.geography-page .skip-link {
+  color: var(--canvas);
+  background: var(--accent-hot);
+}
 .geography-shell {
   max-width: 1600px;
   margin: 0 auto;
   padding: 0 32px;
-}
-.geography-shell > .site-nav {
-  padding-inline: 0;
 }
 .geography-header {
   display: flex;
@@ -37,7 +38,8 @@
 }
 .geography-filters {
   display: grid;
-  grid-template-columns: minmax(220px, 1.7fr) repeat(4, minmax(120px, 1fr));
+  grid-template-columns: minmax(220px, 1.7fr) repeat(4, minmax(120px, 1fr)) auto;
+  align-items: end;
   gap: 12px;
   padding: 16px;
   background: var(--surface-1);
@@ -192,7 +194,7 @@
   outline: none;
 }
 .geography-marker circle {
-  fill: var(--accent);
+  fill: var(--accent-hot);
   stroke: var(--canvas);
   stroke-width: 2;
 }
@@ -202,14 +204,11 @@
   stroke-width: 3;
 }
 .geography-marker text {
-  fill: var(--text);
+  fill: var(--canvas);
   font: 600 14px var(--font-body);
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
-}
-.geography-marker[data-selected="true"] text {
-  fill: var(--canvas);
 }
 .geography-marker:focus-visible circle {
   stroke: var(--focus);
@@ -235,6 +234,7 @@
 }
 .geography-map-controls button {
   background: var(--surface-2);
+  border-color: var(--text-soft);
 }
 .geography-map-controls button:first-child,
 .geography-map-controls button:nth-child(2) {
@@ -474,7 +474,8 @@
   .geography-filters {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .geography-search {
+  .geography-search,
+  #geography-reset {
     grid-column: 1 / -1;
   }
   .geography-workspace {
@@ -525,9 +526,6 @@
   }
   .geography-map-controls button {
     padding-inline: 8px;
-  }
-  .geography-shell > .site-nav a {
-    font-size: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

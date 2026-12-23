@@ -1,3 +1,6 @@
+import { normalizeRegionName } from "../catalog/model.ts";
+import { citySelection, knownCityNames } from "../city/model.ts";
+
 export const CONTACT_EMAIL = "1243222867@QQ.com";
 export const MAILTO_MAX_LENGTH = 1800;
 export const FIELD_LIMITS = {
@@ -70,6 +73,8 @@ const PAGE_LABELS = {
   groups: "团体列表",
   group: "团体档案",
   events: "演出",
+  geography: "全国地图",
+  city: "城市现场",
   guide: "观演指南",
   about: "关于本站",
 } as const;
@@ -84,10 +89,15 @@ function containsControl(value: string): boolean {
 /** 参数仅用于寻找已收录公开对象；任何无效参数都回到手动填写。 */
 export function parseContributionContext(
   search: string,
-  groups: readonly { id: string; name: string }[],
+  groups: readonly {
+    id: string;
+    name: string;
+    activity?: { city: string | null };
+  }[],
   events: readonly {
     id: string;
     title: string;
+    city?: string | null;
     performers: readonly { groupId: string | null }[];
   }[],
   locationHref: string,
@@ -104,7 +114,7 @@ export function parseContributionContext(
   if ([...params].length === 0) return { state: "none" };
   for (const [key, value] of params) {
     if (
-      !["group", "event", "page", "kind"].includes(key) ||
+      !["group", "event", "page", "kind", "city"].includes(key) ||
       params.getAll(key).length !== 1 ||
       !value ||
       value.length > 160 ||
@@ -128,7 +138,12 @@ export function parseContributionContext(
   const page =
     params.get("page") ?? (event ? "events" : group ? "group" : null);
   const kind = params.get("kind") ?? "error";
+  const city = params.has("city")
+    ? citySelection(search, knownCityNames(groups, events), normalizeRegionName)
+    : null;
   if (
+    (params.has("city") && (page !== "city" || !city)) ||
+    ((page === "city" || page === "geography") && (group || event)) ||
     (page && !Object.hasOwn(PAGE_LABELS, page)) ||
     !Object.hasOwn(TEMPLATES, kind)
   )
@@ -136,12 +151,14 @@ export function parseContributionContext(
   const target = [
     group?.name,
     event?.title,
+    city,
     page ? PAGE_LABELS[page as keyof typeof PAGE_LABELS] : null,
   ]
     .filter(Boolean)
     .join(" · ");
   if (target.length > FIELD_LIMITS.target) return invalid;
   let pageLink = page ? `${page}.html` : "";
+  if (city) pageLink += `?${new URLSearchParams({ city })}`;
   if (page && group && ["index", "group", "events"].includes(page))
     pageLink += `?group=${encodeURIComponent(group.id)}`;
   if (page === "events" && event)

@@ -13,6 +13,9 @@
   const prefersReducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   );
+  const touchControls = window.matchMedia(
+    "(max-width: 860px), (any-pointer: coarse)",
+  );
   const groupsById = new Map(data.groups.map((group) => [group.id, group]));
   const activeGroupCount = data.groups.filter((group) => group.isActive).length;
   const nodeElements = new Map();
@@ -60,6 +63,8 @@
     zoomIn: document.querySelector("#zoom-in"),
     zoomOut: document.querySelector("#zoom-out"),
     zoomFit: document.querySelector("#zoom-fit"),
+    mapTouch: document.querySelector("#map-touch"),
+    viewportNote: document.querySelector("#viewport-note"),
     detailPanel: document.querySelector("#detail-panel"),
     detailIndex: document.querySelector("#detail-index"),
     detailStatus: document.querySelector("#detail-status"),
@@ -139,18 +144,51 @@
     selectedProvinces: new Set(),
     selectedCities: new Set(),
     selectedEvidenceFilters: new Set(),
+    visibleGroups: new Set(data.groups),
     expandedProvinces: new Set(),
     selectedId: null,
     emptyFilterSelection: false,
     searchMatches: [],
     activeSearchIndex: -1,
     animationFrame: null,
+    aspect: null,
     view: { x: 0, y: 0, width: data.world.width, height: data.world.height },
+    fitted: true,
+    touchMode: false,
     drag: null,
     dragMoved: false,
   };
+  // 页面使用同一份静态快照。地域、证据和素材可用性只在建表时解析。
+  const regionKeys = new Map();
+  const categories = elements.evidenceFilterButtons.map(
+    (button) => button.dataset.evidenceFilter,
+  );
+  const filterRows = data.groups.map((group) => {
+    const founding = normalizedRegionSlot(group, "founding");
+    const activity = normalizedRegionSlot(group, "activity");
+    const any = [founding, activity].filter(Boolean);
+    const region = normalizedGroupRegion(group);
+    return {
+      group,
+      region,
+      regions: {
+        any: any.length ? any : [region],
+        founding: founding ? [founding] : [],
+        activity: activity ? [activity] : [],
+      },
+      evidence: categories.filter((key) =>
+        groupMatchesEvidenceCategory(group, key),
+      ),
+      hasAvatar: Boolean(preferredAvatarPath(group)),
+      hasCover: Boolean(
+        safeAssetPath(group.profileCoverPath, "profile-covers"),
+      ),
+    };
+  });
   const allRegionCatalog = buildRegionCatalog("any");
+  const regionCatalogs = new Map([["any", allRegionCatalog]]);
   let regionCatalog = allRegionCatalog;
+  let searchIndex;
 
   function svgElement(tagName, attributes = {}) {
     const element = document.createElementNS(SVG_NS, tagName);
@@ -202,13 +240,17 @@
   }
 
   function regionKey(value) {
-    return String(value || "")
+    const raw = String(value || "");
+    if (regionKeys.has(raw)) return regionKeys.get(raw);
+    const key = raw
       .normalize("NFKC")
       .trim()
       .replace(/(?:壮族|回族|维吾尔)自治区$/u, "")
       .replace(/(?:特别行政区|自治区|省|市)$/u, "")
       .replace(/\s+/g, "")
       .toLocaleLowerCase("zh-CN");
+    regionKeys.set(raw, key);
+    return key;
   }
 
   function regionResolutionState(group) {
@@ -330,15 +372,6 @@
     return slot ? normalizedPlacement(slot) : null;
   }
 
-  function scopedGroupRegions(group, scope = state.regionScope) {
-    const roles = scope === "any" ? ["founding", "activity"] : [scope];
-    const slots = roles
-      .map((role) => normalizedRegionSlot(group, role))
-      .filter(Boolean);
-    if (slots.length > 0) return slots;
-    return scope === "any" ? [normalizedGroupRegion(group)] : [];
-  }
-
   function regionResolutionLabel(normalized) {
     const stateValue = normalized.resolutionState;
     const labels = {
@@ -411,10 +444,10 @@
       return province.cities.get(key);
     };
 
-    data.groups.forEach((group) => {
+    filterRows.forEach(({ regions }) => {
       const seenProvinces = new Set();
       const seenCities = new Set();
-      scopedGroupRegions(group, scope).forEach((normalized) => {
+      regions[scope].forEach((normalized) => {
         if (!reliableNormalizedProvince(normalized)) return;
         const province = ensureProvince(normalized.province);
         if (!seenProvinces.has(province.key)) {
@@ -771,28 +804,8 @@
     return false;
   }
 
-  function bigramScore(query, candidate) {
-    if (query.length < 2) return 0;
-    const queryBigrams = new Set();
-    const candidateBigrams = new Set();
-    for (let index = 0; index < query.length - 1; index += 1) {
-      queryBigrams.add(query.slice(index, index + 2));
-    }
-    for (let index = 0; index < candidate.length - 1; index += 1) {
-      candidateBigrams.add(candidate.slice(index, index + 2));
-    }
-    let overlap = 0;
-    queryBigrams.forEach((bigram) => {
-      if (candidateBigrams.has(bigram)) overlap += 1;
-    });
-    return overlap / queryBigrams.size;
-  }
-
-  function scoreCandidate(group, rawQuery) {
-    const query = normalizeSearch(rawQuery);
-    if (!query) return 0;
-    const normalizedRegion = normalizedGroupRegion(group);
-    const fields = [
+  function searchFields(group, region) {
+    return [
       group.name,
       group.handle,
       group.handleKey,
@@ -805,34 +818,111 @@
       group.editorialStyle?.evidenceSummary,
       group.stylePlacement?.label,
       group.stylePlacement?.lane,
-      normalizedRegion.province,
-      normalizedRegion.city,
+      region.province,
+      region.city,
       ...(group.secondaryTags || []),
       ...(group.publicReview?.aliases || []),
-    ]
-      .filter(Boolean)
-      .map(normalizeSearch);
+    ].filter(Boolean);
+  }
 
-    let bestScore = 0;
-    fields.forEach((candidate, fieldIndex) => {
-      if (!candidate) return;
-      const primaryBonus = fieldIndex < 3 ? 40 : 0;
-      let score = 0;
-      if (candidate === query) {
-        score = 1000;
-      } else if (candidate.startsWith(query)) {
-        score = 820 - Math.min(candidate.length - query.length, 80);
-      } else if (candidate.includes(query)) {
-        score = 650 - candidate.indexOf(query) * 4;
-      } else {
-        const similarity = bigramScore(query, candidate);
-        if (similarity >= 0.34) score = 330 + similarity * 180;
-        if (isSubsequence(query, candidate))
-          score = Math.max(score, 260 - candidate.length);
-      }
-      if (score > 0) bestScore = Math.max(bestScore, score + primaryBonus);
+  function prepareSearchIndex() {
+    if (searchIndex) return;
+    const normalized = new Map();
+    const entries = new Map();
+    filterRows.forEach(({ group, region }, index) => {
+      searchFields(group, region).forEach((field, position) => {
+        if (!normalized.has(field))
+          normalized.set(field, normalizeSearch(field));
+        const text = normalized.get(field);
+        if (!text) return;
+        if (!entries.has(text)) entries.set(text, []);
+        // 同一团体的重复字段只保留最早出现的权重。前三项按过滤空值后的原顺序计算。
+        const targets = entries.get(text);
+        if (targets.at(-1)?.index !== index) {
+          targets.push({ index, bonus: position < 3 ? 40 : 0 });
+        }
+      });
     });
-    return bestScore;
+    // 旧规则的子序列必含首字，模糊匹配则可能只含中间的相邻字对。
+    // 两类命中取并集，仍按 UTF-16 切分字对，兼容原有的补充平面字符。
+    searchIndex = new Map();
+    for (const [text, targets] of entries) {
+      const entry = { text, targets };
+      const tokens = new Set();
+      for (let i = 0; i < text.length; i += 1) {
+        tokens.add(text[i]);
+        if (i > 0) tokens.add(text.slice(i - 1, i + 1));
+      }
+      for (const token of tokens) {
+        if (!searchIndex.has(token)) searchIndex.set(token, []);
+        searchIndex.get(token).push(entry);
+      }
+    }
+  }
+
+  function scoreCandidate(candidate, query, similarity) {
+    if (candidate === query) return 1000;
+    const offset = candidate.indexOf(query);
+    if (offset === 0)
+      return 820 - Math.min(candidate.length - query.length, 80);
+    if (offset > 0) return 650 - offset * 4;
+    if (query.length === 1) return 0;
+    if (similarity >= 0.34) return 330 + similarity * 180;
+    if (candidate.length >= query.length && isSubsequence(query, candidate))
+      return 260 - candidate.length;
+    return 0;
+  }
+
+  function searchGroups(rawQuery) {
+    const query = normalizeSearch(rawQuery);
+    if (!query) return [];
+    prepareSearchIndex();
+    const candidates = new Set(searchIndex.get(query[0]));
+    const similarities = new Map();
+    // 两字查询若未直接命中，唯一的字对也必然不命中。
+    if (query.length > 2) {
+      const bigrams = new Set();
+      for (let i = 1; i < query.length; i += 1) {
+        bigrams.add(query.slice(i - 1, i + 1));
+      }
+      const overlaps = new Map();
+      for (const pair of bigrams) {
+        for (const entry of searchIndex.get(pair) || []) {
+          overlaps.set(entry, (overlaps.get(entry) || 0) + 1);
+        }
+      }
+      for (const [entry, count] of overlaps) {
+        const similarity = count / bigrams.size;
+        if (similarity < 0.34) continue;
+        candidates.add(entry);
+        similarities.set(entry, similarity);
+      }
+    }
+    const scores = new Float64Array(data.groups.length);
+    for (const entry of candidates) {
+      const score = scoreCandidate(
+        entry.text,
+        query,
+        similarities.get(entry) || 0,
+      );
+      if (score <= 0) continue;
+      for (const { index, bonus } of entry.targets) {
+        scores[index] = Math.max(scores[index], score + bonus);
+      }
+    }
+    const matches = [];
+    data.groups.forEach((group, index) => {
+      if (scores[index] && groupIsVisible(group)) {
+        matches.push({ group, score: scores[index] });
+      }
+    });
+    return matches
+      .sort(
+        (a, b) =>
+          b.score - a.score || a.group.sourceOrder - b.group.sourceOrder,
+      )
+      .slice(0, 10)
+      .map((entry) => entry.group);
   }
 
   function bandPlacementKind(band) {
@@ -1057,8 +1147,9 @@
 
       const avatarPath = preferredAvatarPath(group);
       if (avatarPath) {
+        const thumbnail = window.IDOL_SITE?.mapThumbnail?.(avatarPath);
         const image = svgElement("image", {
-          href: avatarPath,
+          href: thumbnail || avatarPath,
           x: -25,
           y: -25,
           width: 50,
@@ -1067,7 +1158,13 @@
           "clip-path": "url(#avatar-clip)",
           preserveAspectRatio: "xMidYMid slice",
         });
-        image.addEventListener("error", () => image.classList.add("is-broken"));
+        image.addEventListener("error", () => {
+          if (thumbnail && image.getAttribute("href") !== avatarPath) {
+            image.setAttribute("href", avatarPath);
+          } else {
+            image.classList.add("is-broken");
+          }
+        });
         visual.append(image);
       }
 
@@ -1390,11 +1487,18 @@
         `当前图像来源（${sourceKind(candidate.sourceUrl)}） ↗`,
         "暂无图像来源",
       );
+      const preview = window.IDOL_SITE?.detailPreview?.(candidate.path);
+      let useOriginal = !preview;
       elements.detailPoster.onerror = () => {
+        if (!useOriginal) {
+          useOriginal = true;
+          elements.detailPoster.src = candidate.path;
+          return;
+        }
         candidateIndex += 1;
         showCandidate();
       };
-      elements.detailPoster.src = candidate.path;
+      elements.detailPoster.src = preview || candidate.path;
     };
     showCandidate();
   }
@@ -1983,9 +2087,8 @@
     return state.selectedProvinces.size + state.selectedCities.size;
   }
 
-  function groupMatchesRegion(group) {
-    if (selectedRegionCount() === 0) return true;
-    return scopedGroupRegions(group).some(
+  function groupMatchesRegion(regions) {
+    return regions[state.regionScope].some(
       (normalized) =>
         state.selectedProvinces.has(normalized.provinceKey) ||
         (reliableNormalizedCity(normalized) &&
@@ -2046,29 +2149,20 @@
     return false;
   }
 
-  function groupMatchesEvidenceFilters(group) {
-    if (state.selectedEvidenceFilters.size === 0) return true;
-    return [...state.selectedEvidenceFilters].some((category) =>
-      groupMatchesEvidenceCategory(group, category),
-    );
-  }
-
-  function renderEvidenceFilterControls() {
+  function renderEvidenceFilterControls(counts) {
     elements.evidenceFilterButtons.forEach((button) => {
       const category = button.dataset.evidenceFilter;
       const selected = state.selectedEvidenceFilters.has(category);
       button.setAttribute("aria-pressed", String(selected));
-      const count = data.groups.filter(
-        (group) =>
-          groupMatchesBaseFilters(group) &&
-          groupMatchesEvidenceCategory(group, category),
-      ).length;
       const countElement = button.querySelector("[data-filter-count]");
-      if (countElement) countElement.textContent = String(count);
+      if (countElement)
+        countElement.textContent = String(counts[category] || 0);
     });
     elements.clearEvidenceFilter.hidden =
       state.selectedEvidenceFilters.size === 0;
+  }
 
+  function renderApiCoverage() {
     const profileCount = data.groups.filter(
       (group) =>
         candidateSummaries(candidateEvidenceFor(group).profile).length > 0,
@@ -2092,14 +2186,8 @@
     elements.apiCoverageLine.textContent = `微博 API 候选层 · 缓存快照／非实时 · 档案 ${profileCount} 团 · 本地头像 ${avatarMaterialCount} 团 · 官号动态 ${timelineCount} 团 · 搜索线索 ${searchCount} 团 · 不改写主档与图上坐标`;
   }
 
-  function groupMatchesBaseFilters(group) {
-    return (
-      (state.scope === "all" || group.isActive) && groupMatchesRegion(group)
-    );
-  }
-
   function groupIsVisible(group) {
-    return groupMatchesBaseFilters(group) && groupMatchesEvidenceFilters(group);
+    return state.visibleGroups.has(group);
   }
 
   function renderRegionTree() {
@@ -2244,7 +2332,9 @@
   function applyRegionScope(scope) {
     if (!["any", "founding", "activity"].includes(scope)) return;
     state.regionScope = scope;
-    regionCatalog = buildRegionCatalog(scope);
+    if (!regionCatalogs.has(scope))
+      regionCatalogs.set(scope, buildRegionCatalog(scope));
+    regionCatalog = regionCatalogs.get(scope);
     elements.regionScopeInputs.forEach((input) => {
       input.checked = input.value === scope;
     });
@@ -2320,38 +2410,49 @@
   }
 
   function applyFilters() {
-    renderEvidenceFilterControls();
-    const visibleGroups = [];
-    data.groups.forEach((group) => {
-      const visible = groupIsVisible(group);
-      if (visible) visibleGroups.push(group);
+    const regionCount = selectedRegionCount();
+    const evidenceFilterCount = state.selectedEvidenceFilters.size;
+    const counts = Object.create(null);
+    let visibleFollowers = 0;
+    let visibleHighUid = 0;
+    let visibleMediumUid = 0;
+    let visibleAvatars = 0;
+    let visibleProfileCovers = 0;
+    filterRows.forEach(({ group, regions, evidence, hasAvatar, hasCover }) => {
+      const inScope =
+        (state.scope === "all" || group.isActive) &&
+        (!regionCount || groupMatchesRegion(regions));
+      let visible = inScope && !evidenceFilterCount;
+      if (inScope) {
+        // 资料按钮显示地域和存续口径的基数，不受其他资料勾选影响。
+        for (const category of evidence) {
+          counts[category] = (counts[category] || 0) + 1;
+          if (state.selectedEvidenceFilters.has(category)) visible = true;
+        }
+      }
+      if (visible) {
+        if (group.followersKnown) visibleFollowers += 1;
+        if (group.weiboUid && group.uidConfidence === "high")
+          visibleHighUid += 1;
+        if (group.weiboUid && group.uidConfidence === "medium")
+          visibleMediumUid += 1;
+        if (hasAvatar) visibleAvatars += 1;
+        if (hasCover) visibleProfileCovers += 1;
+      }
+      if (visible === groupIsVisible(group)) return;
+      if (visible) state.visibleGroups.add(group);
+      else state.visibleGroups.delete(group);
       nodeElements.get(group.id)?.classList.toggle("is-filtered", !visible);
       tetherElements.get(group.id)?.classList.toggle("is-filtered", !visible);
     });
 
-    const visibleCount = visibleGroups.length;
-    const visibleFollowers = visibleGroups.filter(
-      (group) => group.followersKnown,
-    ).length;
-    const visibleHighUid = visibleGroups.filter(
-      (group) => group.weiboUid && group.uidConfidence === "high",
-    ).length;
-    const visibleMediumUid = visibleGroups.filter(
-      (group) => group.weiboUid && group.uidConfidence === "medium",
-    ).length;
-    const visibleAvatars = visibleGroups.filter((group) =>
-      preferredAvatarPath(group),
-    ).length;
-    const visibleProfileCovers = visibleGroups.filter((group) =>
-      safeAssetPath(group.profileCoverPath, "profile-covers"),
-    ).length;
-    const evidenceFilterCount = state.selectedEvidenceFilters.size;
+    renderEvidenceFilterControls(counts);
+    const visibleCount = state.visibleGroups.size;
     elements.publicCoverageLine.textContent = `已显示 ${visibleCount}/${data.groups.length} 条团体档案${evidenceFilterCount ? ` · 已选 ${evidenceFilterCount} 项资料条件` : ""}`;
     elements.evidenceSelectionNote.textContent = evidenceFilterCount
       ? `（已选 ${evidenceFilterCount} 项）`
       : "";
     elements.coverageLine.textContent = `已显示 ${visibleCount}/${data.groups.length}${evidenceFilterCount ? ` · 资料筛选 ${evidenceFilterCount} 项` : ""} · 当前粉丝量 ${visibleFollowers}（UID 高置信 ${visibleHighUid} / 中置信 ${visibleMediumUid}） · 头像 ${visibleAvatars} · 官号背景 ${visibleProfileCovers}`;
-    const regionCount = selectedRegionCount();
     const regionScopeLabel = {
       any: "任一",
       founding: "建团城市",
@@ -2384,7 +2485,7 @@
     }
   }
 
-  function applyScope(scope) {
+  function applyScope(scope, refresh = true) {
     state.scope = scope;
     elements.scopeButtons.forEach((button) => {
       button.setAttribute(
@@ -2393,7 +2494,7 @@
       );
     });
 
-    applyFilters();
+    if (refresh) applyFilters();
   }
 
   function renderSearchResults(query, { open = true } = {}) {
@@ -2404,15 +2505,7 @@
       return;
     }
 
-    state.searchMatches = data.groups
-      .map((group) => ({ group, score: scoreCandidate(group, trimmedQuery) }))
-      .filter((entry) => entry.score > 0 && groupIsVisible(entry.group))
-      .sort(
-        (a, b) =>
-          b.score - a.score || a.group.sourceOrder - b.group.sourceOrder,
-      )
-      .slice(0, 10)
-      .map((entry) => entry.group);
+    state.searchMatches = searchGroups(trimmedQuery);
     state.activeSearchIndex = state.searchMatches.length > 0 ? 0 : -1;
     elements.searchResults.replaceChildren();
 
@@ -2443,7 +2536,16 @@
         const avatarPath = preferredAvatarPath(group);
         if (avatarPath) {
           const image = document.createElement("img");
-          image.src = avatarPath;
+          const preview = window.IDOL_SITE?.mapThumbnail?.(avatarPath);
+          if (preview)
+            image.addEventListener(
+              "error",
+              () => {
+                image.src = avatarPath;
+              },
+              { once: true },
+            );
+          image.src = preview || avatarPath;
           image.alt = "";
           image.addEventListener("error", () => {
             avatar.replaceChildren(
@@ -2525,10 +2627,13 @@
   }
 
   function viewportAspect() {
+    if (state.aspect) return state.aspect;
     const rectangle = elements.svg.getBoundingClientRect();
-    return rectangle.width > 0 && rectangle.height > 0
-      ? rectangle.width / rectangle.height
-      : data.world.width / data.world.height;
+    if (rectangle.width > 0 && rectangle.height > 0) {
+      state.aspect = rectangle.width / rectangle.height;
+      return state.aspect;
+    }
+    return data.world.width / data.world.height;
   }
 
   function fitRectangle(rectangle) {
@@ -2548,20 +2653,22 @@
     };
   }
 
-  function clampView(view) {
-    const margin = 420;
-    const minWidth = 560;
-    const aspect = viewportAspect();
+  const viewMargin = 420;
+  function clampWidth(width) {
     const maxWidth = Math.max(
-      data.world.width + margin * 2,
-      (data.world.height + margin * 2) * aspect,
+      data.world.width + viewMargin * 2,
+      (data.world.height + viewMargin * 2) * viewportAspect(),
     );
-    const width = Math.min(maxWidth, Math.max(minWidth, view.width));
-    const height = width / aspect;
-    const minX = -margin;
-    const maxX = data.world.width + margin - width;
-    const minY = -margin;
-    const maxY = data.world.height + margin - height;
+    return Math.min(maxWidth, Math.max(560, width));
+  }
+
+  function clampView(view) {
+    const width = clampWidth(view.width);
+    const height = width / viewportAspect();
+    const minX = -viewMargin;
+    const maxX = data.world.width + viewMargin - width;
+    const minY = -viewMargin;
+    const maxY = data.world.height + viewMargin - height;
     return {
       x:
         maxX < minX
@@ -2604,12 +2711,13 @@
         width: start.width + (target.width - start.width) * eased,
         height: start.height + (target.height - start.height) * eased,
       });
-      if (progress < 1) state.animationFrame = requestAnimationFrame(frame);
+      state.animationFrame = progress < 1 ? requestAnimationFrame(frame) : null;
     };
     state.animationFrame = requestAnimationFrame(frame);
   }
 
   function fitWorld(animate = true) {
+    state.fitted = true;
     const target = fitRectangle({
       x: -120,
       y: -100,
@@ -2617,41 +2725,177 @@
       height: data.world.height + 200,
     });
     if (animate) animateView(target);
-    else setView(target);
+    else {
+      if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+      setView(target);
+    }
   }
 
   function focusGroup(group) {
+    state.fitted = false;
+    const compact = window.matchMedia("(max-width: 860px)").matches;
+    const width = compact ? 600 : 1080;
+    const height = compact ? 320 : 660;
     const target = fitRectangle({
-      x: group.x - 540,
-      y: group.y - 330,
-      width: 1080,
-      height: 660,
+      x: group.x - width / 2,
+      y: group.y - height / 2,
+      width,
+      height,
     });
     animateView(target);
   }
 
-  function zoomBy(scale, anchor) {
+  function zoomBy(scale, anchor, animate = true) {
+    state.fitted = false;
     const current = state.view;
     const point = anchor || {
       x: current.x + current.width / 2,
       y: current.y + current.height / 2,
     };
-    const newWidth = current.width * scale;
-    const newHeight = current.height * scale;
+    const newWidth = clampWidth(current.width * scale);
+    const newHeight = newWidth / viewportAspect();
     const ratioX = (point.x - current.x) / current.width;
     const ratioY = (point.y - current.y) / current.height;
-    animateView({
+    const next = {
       x: point.x - newWidth * ratioX,
       y: point.y - newHeight * ratioY,
       width: newWidth,
       height: newHeight,
-    });
+    };
+    if (animate) animateView(next);
+    else setView(next);
   }
 
   function svgPoint(clientX, clientY) {
     const matrix = elements.svg.getScreenCTM();
     if (!matrix) return null;
     return new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+  }
+
+  function bindMapGestures() {
+    const pointers = new Map();
+    const desktopNote = elements.viewportNote.textContent;
+    let pendingFrame = null;
+
+    function gesturePoint() {
+      const [a, b] = pointers.values();
+      if (!b) return { x: a.x, y: a.y, distance: 0 };
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      };
+    }
+
+    function startGesture() {
+      state.drag = {
+        ...gesturePoint(),
+        rectangle: elements.svg.getBoundingClientRect(),
+        view: state.view,
+      };
+      elements.svg.classList.add("is-dragging");
+    }
+
+    function drawGesture() {
+      pendingFrame = null;
+      const { x, y, distance, rectangle, view } = state.drag;
+      const next = gesturePoint();
+      if (!state.dragMoved && Math.hypot(next.x - x, next.y - y) <= 4) return;
+      state.dragMoved = true;
+      state.fitted = false;
+      const scale = distance ? distance / next.distance : 1;
+      const width = clampWidth(view.width * scale);
+      const height = width / viewportAspect();
+      // 双指中心下的地图坐标随手指一起移动，达到缩放边界后也不漂移。
+      setView({
+        x:
+          view.x +
+          ((x - rectangle.left) * view.width -
+            (next.x - rectangle.left) * width) /
+            rectangle.width,
+        y:
+          view.y +
+          ((y - rectangle.top) * view.height -
+            (next.y - rectangle.top) * height) /
+            rectangle.height,
+        width,
+        height,
+      });
+    }
+
+    function flushGesture() {
+      if (pendingFrame === null) return;
+      cancelAnimationFrame(pendingFrame);
+      drawGesture();
+    }
+
+    function endGesture(event) {
+      if (!pointers.has(event.pointerId)) return;
+      flushGesture();
+      pointers.delete(event.pointerId);
+      if (pointers.size) startGesture();
+      else {
+        state.drag = null;
+        elements.svg.classList.remove("is-dragging");
+      }
+    }
+
+    function setTouchMode(active) {
+      for (const [pointerId, { target }] of pointers) {
+        if (target.hasPointerCapture(pointerId))
+          target.releasePointerCapture(pointerId);
+        endGesture({ pointerId });
+      }
+      state.touchMode = active;
+      elements.svg.classList.toggle("is-touch-active", active);
+      elements.mapTouch.setAttribute("aria-pressed", String(active));
+      elements.mapTouch.textContent = active ? "退出拖动" : "拖动地图";
+      elements.viewportNote.textContent = !touchControls.matches
+        ? desktopNote
+        : active
+          ? "单指拖动地图 · 双指缩放 · 退出拖动后可滚动页面"
+          : "单指滚动页面 · 点头像看档案 · 开启拖动可双指缩放";
+    }
+
+    elements.mapTouch.addEventListener("click", () =>
+      setTouchMode(!state.touchMode),
+    );
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && state.touchMode) setTouchMode(false);
+    });
+    touchControls.addEventListener("change", () => setTouchMode(false));
+    setTouchMode(false);
+
+    elements.svg.addEventListener("pointerdown", (event) => {
+      if (!pointers.size) state.dragMoved = false;
+      const touch = event.pointerType === "touch";
+      if (touch && !state.touchMode) return;
+      if (event.button !== 0 || pointers.size >= 2) return;
+      const node = event.target.closest(".idol-node");
+      if (!touch && node) return;
+      if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+      flushGesture();
+      const target = node || elements.svg;
+      pointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+        target,
+      });
+      if (pointers.size > 1) state.dragMoved = true;
+      target.setPointerCapture(event.pointerId);
+      startGesture();
+    });
+    elements.svg.addEventListener("pointermove", (event) => {
+      const pointer = pointers.get(event.pointerId);
+      if (!pointer) return;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (pendingFrame === null)
+        pendingFrame = requestAnimationFrame(drawGesture);
+    });
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      elements.svg.addEventListener(name, endGesture);
+    }
   }
 
   function bindInteractions() {
@@ -2663,6 +2907,7 @@
       renderSearchResults(elements.searchInput.value),
     );
     elements.searchInput.addEventListener("focus", () => {
+      prepareSearchIndex();
       if (elements.searchInput.value.trim())
         renderSearchResults(elements.searchInput.value);
     });
@@ -2679,6 +2924,18 @@
       } else if (event.key === "Escape") {
         closeSearchResults();
       }
+    });
+    document.querySelector("#reset-filters")?.addEventListener("click", () => {
+      elements.searchInput.value = "";
+      elements.clearSearch.hidden = true;
+      closeSearchResults();
+      setRegionPopover(false);
+      state.selectedProvinces.clear();
+      state.selectedCities.clear();
+      state.selectedEvidenceFilters.clear();
+      state.expandedProvinces.clear();
+      applyScope("active", false);
+      applyRegionScope("any");
     });
     elements.clearSearch.addEventListener("click", () => {
       elements.searchInput.value = "";
@@ -2750,70 +3007,26 @@
         const scale = Math.exp(
           Math.min(120, Math.max(-120, event.deltaY)) * 0.0018,
         );
-        const current = state.view;
-        const newWidth = current.width * scale;
-        const newHeight = current.height * scale;
-        const ratioX = (anchor.x - current.x) / current.width;
-        const ratioY = (anchor.y - current.y) / current.height;
-        setView({
-          x: anchor.x - newWidth * ratioX,
-          y: anchor.y - newHeight * ratioY,
-          width: newWidth,
-          height: newHeight,
-        });
+        zoomBy(scale, anchor, false);
       },
       { passive: false },
     );
 
-    elements.svg.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || event.target.closest(".idol-node")) return;
-      if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
-      state.drag = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        view: { ...state.view },
-      };
-      state.dragMoved = false;
-      elements.svg.setPointerCapture(event.pointerId);
-      elements.svg.classList.add("is-dragging");
-    });
-    elements.svg.addEventListener("pointermove", (event) => {
-      if (!state.drag || state.drag.pointerId !== event.pointerId) return;
-      const rectangle = elements.svg.getBoundingClientRect();
-      const deltaX = event.clientX - state.drag.startX;
-      const deltaY = event.clientY - state.drag.startY;
-      if (Math.hypot(deltaX, deltaY) > 4) state.dragMoved = true;
-      setView({
-        x:
-          state.drag.view.x -
-          (deltaX / rectangle.width) * state.drag.view.width,
-        y:
-          state.drag.view.y -
-          (deltaY / rectangle.height) * state.drag.view.height,
-        width: state.drag.view.width,
-        height: state.drag.view.height,
-      });
-    });
-    const endDrag = (event) => {
-      if (!state.drag || state.drag.pointerId !== event.pointerId) return;
-      if (elements.svg.hasPointerCapture(event.pointerId))
-        elements.svg.releasePointerCapture(event.pointerId);
-      state.drag = null;
-      elements.svg.classList.remove("is-dragging");
-      window.setTimeout(() => {
-        state.dragMoved = false;
-      }, 0);
-    };
-    elements.svg.addEventListener("pointerup", endDrag);
-    elements.svg.addEventListener("pointercancel", endDrag);
+    bindMapGestures();
 
     window.addEventListener("resize", () => {
       window.clearTimeout(bindInteractions.resizeTimer);
-      bindInteractions.resizeTimer = window.setTimeout(
-        () => setView(state.view),
-        90,
-      );
+      bindInteractions.resizeTimer = window.setTimeout(() => {
+        state.aspect = null;
+        if (state.fitted) fitWorld(false);
+        else {
+          const height = state.view.width / viewportAspect();
+          setView({
+            ...state.view,
+            y: state.view.y + (state.view.height - height) / 2,
+          });
+        }
+      }, 90);
     });
   }
 
@@ -2874,9 +3087,10 @@
   renderNodes();
   renderRegionTree();
   renderRegionChips();
-  renderEvidenceFilterControls();
+  renderApiCoverage();
   bindInteractions();
   applyScope("active");
+  window.requestIdleCallback?.(prepareSearchIndex);
   requestAnimationFrame(() => {
     fitWorld(false);
     if (applyGroupDeepLink()) return;

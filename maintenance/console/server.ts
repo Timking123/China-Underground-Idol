@@ -24,7 +24,7 @@ import {
   type Session,
 } from "./store.ts";
 import { hashPassword, verifyPassword } from "./crypto.ts";
-import { createSiteFileResolver } from "./security.ts";
+import { createSiteReleaseResolver, type SiteFile } from "./security.ts";
 import {
   editorialBaseline,
   editorialDetail,
@@ -140,9 +140,26 @@ function browserInfo(agent: string): { browser: string; device: string } {
   };
 }
 
+async function loadManifest(
+  resolve: (name: string) => Promise<SiteFile>,
+  file: SiteFile,
+) {
+  const bytes = await readFile(file.filename);
+  if (
+    bytes.length !== file.size ||
+    (await resolve(artifactManifestPath)).revision !== file.revision
+  )
+    throw new Error("读取时发行清单已改变");
+  const manifest = validateArtifactManifest(JSON.parse(bytes.toString("utf8")));
+  return {
+    entries: new Map(manifest.files.map((entry) => [entry.path, entry])),
+    verified: new Map<string, Buffer>(),
+  };
+}
+
 export function createConsoleServer(options: ServerOptions) {
-  const resolveSiteFile = options.siteDirectory
-    ? createSiteFileResolver(options.siteDirectory, [
+  const pinRelease = options.siteDirectory
+    ? createSiteReleaseResolver(options.siteDirectory, [
         path.dirname(options.store.filename),
         options.adminDirectory,
         ...(options.keyFile ? [path.dirname(options.keyFile)] : []),
@@ -150,30 +167,50 @@ export function createConsoleServer(options: ServerOptions) {
     : undefined;
   const publicFile = async (relativeFile: string): Promise<string> => {
     try {
-      if (!resolveSiteFile) throw new Error("未配置公开目录");
-      return await resolveSiteFile(relativeFile);
+      if (!pinRelease) throw new Error("未配置公开目录");
+      const resolve = await pinRelease();
+      return (await resolve(relativeFile)).filename;
     } catch {
       throw new HttpError(503, "公开资料目录不可用");
     }
   };
   const { store, geo } = options;
+  // 只保留一份已完整校验的清单，同一版本的并发首访共享读取。失败允许下次重试。
+  let cached:
+    { revision: string; pending: ReturnType<typeof loadManifest> } | undefined;
   const generatedFile = async (name: string): Promise<Buffer | null> => {
-    if (!isGeneratedPublicPath(name)) return null;
+    if (!pinRelease || !isGeneratedPublicPath(name)) return null;
     try {
-      const manifestFile = await publicFile(artifactManifestPath);
-      if ((await stat(manifestFile)).size > 2 * 1024 * 1024) return null;
-      const manifest = validateArtifactManifest(
-        JSON.parse(await readFile(manifestFile, "utf8")),
-      );
-      const entry = manifest.files.find((item) => item.path === name);
+      const resolve = await pinRelease();
+      const file = await resolve(artifactManifestPath);
+      if (file.size > 2 * 1024 * 1024) return null;
+      if (cached?.revision !== file.revision) {
+        const pending = loadManifest(resolve, file);
+        cached = { revision: file.revision, pending };
+        void pending.catch(() => {
+          if (cached?.pending === pending) cached = undefined;
+        });
+      }
+      const { entries, verified } = await cached.pending;
+      const entry = entries.get(name);
       if (!entry) return null;
-      const filename = await publicFile(name);
-      if ((await stat(filename)).size !== entry.bytes) return null;
+      const { filename, size } = await resolve(name);
+      if (size !== entry.bytes) return null;
       const bytes = await readFile(filename);
-      return bytes.length === entry.bytes &&
-        createHash("sha256").update(bytes).digest("hex") === entry.sha256
-        ? bytes
-        : null;
+      // 逐字节比对当前文件，防止原地等长替换或回拨 mtime 绕过哈希。仅缓存小页面，最多 4 MiB。
+      if (verified.get(name)?.equals(bytes)) return bytes;
+      if (
+        bytes.length !== entry.bytes ||
+        createHash("sha256").update(bytes).digest("hex") !== entry.sha256
+      )
+        return null;
+      if (
+        name.endsWith(".html") &&
+        bytes.length <= 32 * 1024 &&
+        verified.size < 128
+      )
+        verified.set(name, bytes);
+      return bytes;
     } catch {
       return null;
     }
@@ -210,6 +247,7 @@ export function createConsoleServer(options: ServerOptions) {
   const bootTime = performance.now();
   let loginBusy = 0;
   let inflight = 0;
+  let publicInflight = 0;
   const sessionFor = (
     request: IncomingMessage,
   ): { id: string; value: Session } => {
@@ -274,6 +312,7 @@ export function createConsoleServer(options: ServerOptions) {
       reply(response, 503, null, "服务繁忙，请稍后重试");
       return;
     }
+    let publicRequest = false;
     void (async () => {
       let route: URL;
       try {
@@ -282,6 +321,16 @@ export function createConsoleServer(options: ServerOptions) {
         throw new HttpError(400, "请求路径不正确");
       }
       const method = request.method ?? "GET";
+      // 总数仍为 32，公开流量不得占用最后两个管理槽位。
+      if (
+        !route.pathname.startsWith("/api/v1/admin/") &&
+        route.pathname !== "/admin" &&
+        !route.pathname.startsWith("/admin/")
+      ) {
+        publicRequest = true;
+        if (++publicInflight > 30)
+          throw new HttpError(503, "服务繁忙，请稍后重试");
+      }
       if (method === "GET" && ["/admin", "/admin/"].includes(route.pathname))
         return sendFile(
           response,
@@ -330,9 +379,13 @@ export function createConsoleServer(options: ServerOptions) {
       if (!route.pathname.startsWith("/api/v1/"))
         throw new HttpError(404, "页面不存在");
       const ip = requestIp(request, options.trustedProxy);
+      // 仅合并同步计数；IP 拒绝时全局配额照常消耗，不跨异步请求持有写锁。
       if (
-        !store.allow("api-global", "all", 1200, 60000, now()) ||
-        !store.allow("api-ip", ip, 180, 60000, now())
+        !store.transaction(
+          () =>
+            store.allow("api-global", "all", 1200, 60000, now()) &&
+            store.allow("api-ip", ip, 180, 60000, now()),
+        )
       )
         throw new HttpError(429, "请求过于频繁，请稍后再试");
       if (method === "GET" && route.pathname === "/api/v1/public-config") {
@@ -769,6 +822,7 @@ export function createConsoleServer(options: ServerOptions) {
         }
       })
       .finally(() => {
+        if (publicRequest) publicInflight--;
         inflight--;
       });
   });

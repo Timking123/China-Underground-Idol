@@ -151,7 +151,7 @@ test("城市入口统一进入保留城市参数的专页", () => {
   );
   assert.equal(
     cityUrl({ name: "上海", groupCount: 0, upcomingCount: 0, pastCount: 1 }),
-    "city.html?city=%E4%B8%8A%E6%B5%B7",
+    "city.html?city=%E4%B8%8A%E6%B5%B7&period=past",
   );
 });
 

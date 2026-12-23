@@ -78,13 +78,13 @@ test("团体静态正文、独立标题、规范链接和旧 URL 不依赖 JS", 
     catalog,
     dataset,
     manifest,
-    "https://idol.hi-veblen.com/",
+    "https://chikaidol.cn/",
   );
   assert.match(html, /<h1>档案 &lt;测试&gt;<\/h1>/);
   assert.match(html, /<title>档案 &lt;测试&gt; · 团体档案<\/title>/);
   assert.match(
     html,
-    /rel="canonical" href="https:\/\/idol.hi-veblen.com\/groups\/g001.html"/,
+    /rel="canonical" href="https:\/\/chikaidol.cn\/groups\/g001.html"/,
   );
   assert.match(html, /group.html\?group=g001/);
   assert.match(html, /href="..\/events\/e-real-123.html"/);
@@ -94,12 +94,7 @@ test("团体静态正文、独立标题、规范链接和旧 URL 不依赖 JS", 
 });
 
 test("活动静态页保留取消、未知时刻、完整说明和来源", () => {
-  const html = renderEvent(
-    event,
-    dataset,
-    manifest,
-    "https://idol.hi-veblen.com/",
-  );
+  const html = renderEvent(event, dataset, manifest, "https://chikaidol.cn/");
   assert.match(html, /已取消/);
   assert.match(html, /<dt>开演<\/dt><dd>尚未核实<\/dd>/);
   assert.match(html, /原始说明\n完整正文/);
@@ -220,7 +215,7 @@ test("零阵容有明确空态，未知时刻不伪装尚未公布", () => {
     { ...event, performers: [] },
     dataset,
     manifest,
-    "https://idol.hi-veblen.com/",
+    "https://chikaidol.cn/",
   );
   assert.match(html, /尚未收录可核对的出演阵容/);
   assert.match(html, /<dt>入场<\/dt><dd>尚未核实<\/dd>/);

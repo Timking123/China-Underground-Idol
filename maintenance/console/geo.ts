@@ -1,11 +1,19 @@
-import { existsSync, openSync, closeSync } from "node:fs";
+import { existsSync, openSync, closeSync, fstatSync } from "node:fs";
 import path from "node:path";
 import { isIP } from "node:net";
 import {
   IPv4,
   IPv6,
+  HeaderInfoLength,
+  VectorIndexRows,
+  VectorIndexCols,
+  VectorIndexSize,
+  loadContent,
+  loadHeader,
+  loadVectorIndex,
+  newWithBuffer,
   newWithVectorIndex,
-  loadVectorIndexFromFile,
+  versionFromHeader,
   verify,
 } from "ip2region.js";
 import type { Region } from "../../src/admin/contracts.ts";
@@ -27,33 +35,40 @@ export function createGeoLocator(directory?: string): GeoLocator {
     return { ready: false, locate: async () => ({ ...unknown }), close() {} };
   const searchers: ReturnType<typeof newWithVectorIndex>[] = [];
   try {
-    for (const file of files) {
+    for (const [index, file] of files.entries()) {
+      const version = index === 0 ? IPv4 : IPv6;
       // 官方 verifyFromFile 在抛错时不会关闭 fd，这里显式保证失败释放。
       const fd = openSync(file, "r");
       try {
         verify(fd);
+        const size = fstatSync(fd).size;
+        if (
+          size <
+            HeaderInfoLength +
+              VectorIndexRows * VectorIndexCols * VectorIndexSize ||
+          versionFromHeader(loadHeader(fd)) !== version
+        )
+          throw new Error("IP 地区库索引不完整或版本不匹配");
+        // 正常库直接从已验证的描述符载入。超大库沿用向量索引，避免挤占后台内存。
+        searchers.push(
+          size <= 64 * 1024 * 1024
+            ? newWithBuffer(version, loadContent(fd))
+            : newWithVectorIndex(version, file, loadVectorIndex(fd)),
+        );
       } finally {
         closeSync(fd);
       }
     }
-    searchers.push(
-      newWithVectorIndex(IPv4, files[0], loadVectorIndexFromFile(files[0])),
-    );
-    searchers.push(
-      newWithVectorIndex(IPv6, files[1], loadVectorIndexFromFile(files[1])),
-    );
   } catch {
     for (const searcher of searchers) searcher.close();
     console.error("IP 地区库不可用，访问地区将显示未知");
     return { ready: false, locate: async () => ({ ...unknown }), close() {} };
   }
-  // 官方文件查询对象复用内部缓冲；逐次串行查询，避免并发 IO 覆盖缓冲。
-  let queue: Promise<unknown> = Promise.resolve();
   let closed = false;
   return {
     ready: true,
-    locate(ip) {
-      const pending = queue.then(async () => {
+    async locate(ip) {
+      try {
         if (closed) return { ...unknown };
         if (
           /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/u.test(
@@ -72,14 +87,15 @@ export function createGeoLocator(directory?: string): GeoLocator {
           province: clean(parts[1]),
           city: clean(parts[2]),
         };
-      });
-      queue = pending.catch(() => undefined);
-      return pending.catch(() => ({ ...unknown }));
+      } catch {
+        return { ...unknown };
+      }
     },
     close() {
       if (closed) return;
       closed = true;
       for (const searcher of searchers) searcher.close();
+      searchers.length = 0;
     },
   };
 }

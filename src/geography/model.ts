@@ -176,7 +176,7 @@ export function isValidCoordinate(
   );
 }
 
-function uniqueGroups(groups: readonly CatalogGroup[]): CatalogGroup[] {
+export function uniqueGroups(groups: readonly CatalogGroup[]): CatalogGroup[] {
   return [...new Map(groups.map((group) => [group.id, group])).values()];
 }
 
@@ -251,15 +251,22 @@ export function buildGeographyModel(
 ): GeographyModel {
   const unique = uniqueGroups(groups);
   const matched = filterCatalogGroups(unique, filters);
-  const nationwide = filterCatalogGroups(unique, {
-    ...filters,
-    province: [],
-    city: [],
-  });
+  const nationwide =
+    filters.province.length || filters.city.length
+      ? filterCatalogGroups(unique, { ...filters, province: [], city: [] })
+      : matched;
   const locations: GroupLocation[] = [];
   const unlocatedGroups: UnlocatedGroup[] = [];
+  // 同一批档案中相同的省市只解析一次，仍区分缺省份、同名市和冲突记录。
+  const resolved = new Map<string, ReturnType<typeof resolveCatalogRegion>>();
   for (const group of matched) {
-    const location = resolveCatalogRegion(group[filters.regionRole], data);
+    const region = group[filters.regionRole];
+    const key = JSON.stringify([region.province, region.city]);
+    let location = resolved.get(key);
+    if (!location) {
+      location = resolveCatalogRegion(region, data);
+      resolved.set(key, location);
+    }
     if (location.city) locations.push({ group, city: location.city });
     else unlocatedGroups.push({ group, reason: location.reason });
   }

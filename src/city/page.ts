@@ -3,14 +3,20 @@ import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
 import { chinaToday, weekendDates } from "../events/navigation";
 import eventInput from "../../data/events.v1.json";
-import { discoveryCities, discoveryEvents, eventUrl } from "../discover/model";
+import { discoveryEvents, eventUrl } from "../discover/model";
 import { element, link, required } from "../groups/dom";
 import {
   bindFollowButtons,
   followButton,
   getPreferences,
 } from "../preferences/browser";
-import { cityGroups, citySelection, cityVenues, cityPeriod } from "./model";
+import {
+  cityGroups,
+  citySelection,
+  cityVenues,
+  cityPeriod,
+  knownCityNames,
+} from "./model";
 import { appendEvents, groupRow, section } from "./views";
 
 export function mountCityPage(): void {
@@ -34,22 +40,13 @@ export function mountCityPage(): void {
   );
   const events = checked.valid ? checked.data.events : [];
   const now = new Date();
-  const cities = discoveryCities(
-    catalog.data.groups,
-    events,
-    now,
-    normalizeRegionName,
-  );
-  const city = citySelection(
-    location.search,
-    cities.map((item) => item.name),
-    normalizeRegionName,
-  );
+  const cities = knownCityNames(catalog.data.groups, events);
+  const city = citySelection(location.search, cities, normalizeRegionName);
   const chooser = required<HTMLFormElement>("city-picker");
   const select = required<HTMLSelectElement>("city-select");
   for (const item of cities) {
-    const option = element("option", item.name);
-    option.value = item.name;
+    const option = element("option", item);
+    option.value = item;
     select.append(option);
   }
   if (city) select.value = city;
@@ -73,14 +70,19 @@ export function mountCityPage(): void {
   document.title = `${city} · 城市现场 · 地下偶像资料档案`;
   required("city-actions").append(
     followButton("city", city, city),
-    link("城市日历订阅", `subscriptions.html?${new URLSearchParams({ city })}`),
+    link(
+      "城市日历订阅",
+      `subscriptions.html?${new URLSearchParams({ type: "city", id: city })}`,
+    ),
   );
   const localEvents = events.filter(
     (event) => event.city && normalizeRegionName(event.city) === city,
   );
-  const weekendSelected = cityPeriod(location.search) === "weekend";
+  const selectedPeriod = cityPeriod(location.search);
   const agenda = section(
-    weekendSelected ? "本周末演出" : "近期演出",
+    { upcoming: "近期演出", weekend: "本周末演出", past: "历史演出" }[
+      selectedPeriod
+    ],
     "city-upcoming",
   );
   const tabs = element("nav", "", "city-agenda-tabs");
@@ -88,18 +90,18 @@ export function mountCityPage(): void {
   for (const [period, title] of [
     ["upcoming", "近期"],
     ["weekend", "本周末"],
+    ["past", "历史"],
   ]) {
     const tab = link(
       title,
       `city.html?${new URLSearchParams({ city, period })}#city-upcoming`,
     );
-    if (period === (weekendSelected ? "weekend" : "upcoming"))
-      tab.setAttribute("aria-current", "page");
+    if (period === selectedPeriod) tab.setAttribute("aria-current", "page");
     tabs.append(tab);
   }
   agenda.append(tabs);
   const range = weekendDates(now);
-  if (weekendSelected)
+  if (selectedPeriod === "weekend")
     agenda.append(
       element(
         "p",
@@ -115,17 +117,27 @@ export function mountCityPage(): void {
         "city-note",
       ),
     );
-  else
+  else if (selectedPeriod === "past") {
+    const today = chinaToday(now);
     appendEvents(
       agenda,
-      weekendSelected
+      localEvents
+        .filter((event) => event.date < today)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 20),
+      "尚未收录本城历史演出。",
+    );
+  } else
+    appendEvents(
+      agenda,
+      selectedPeriod === "weekend"
         ? localEvents
             .filter(
               (event) => event.date >= range.from && event.date <= range.to,
             )
             .sort((a, b) => a.date.localeCompare(b.date))
         : discoveryEvents(localEvents, now, 20),
-      weekendSelected
+      selectedPeriod === "weekend"
         ? "尚未收录本周末活动，继续留意官方公告。"
         : "尚未收录本城近期演出；这不代表没有活动。可查看历史记录或补充官宣。",
     );
@@ -148,6 +160,21 @@ export function mountCityPage(): void {
       ? groupList
       : element("p", "尚未收录主要活动地为本城的存续团体。"),
   );
+  const history = cityGroups(
+    catalog.data.groups,
+    city,
+    normalizeRegionName,
+    "historical",
+  );
+  const aside = element("div", "", "city-secondary");
+  aside.append(groups);
+  if (history.length) {
+    const archives = section("历史团体档案", "city-group-history");
+    const rows = element("ul", "", "city-list");
+    history.forEach((group) => rows.append(groupRow(group)));
+    archives.append(rows);
+    aside.append(archives);
+  }
   const venues = section("有来源的场馆记录", "city-venues");
   venues.append(
     element(
@@ -193,8 +220,7 @@ export function mountCityPage(): void {
   );
   const main = element("div", "", "city-primary");
   main.append(agenda);
-  const aside = element("div", "", "city-secondary");
-  aside.append(groups, venues, guide);
+  aside.append(venues, guide);
   root.append(main, aside);
   bindFollowButtons();
 }

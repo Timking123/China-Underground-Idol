@@ -75,6 +75,36 @@ const budgetFilters = (q) => ({
   style: "",
 });
 
+test("仅匹配历史团体时提供保留搜索条件的入口，默认仍只查存续", () => {
+  const initial = model.parseGroupListSearch(
+    "?q=测试团g303&sort=followers",
+    catalog,
+  );
+  assert.equal(initial.filters.status, "active");
+  const link = model.groupHistoryLink(initial.filters, initial.sort, catalog);
+  assert.equal(link.count, 1);
+  const url = new URL(link.href, "https://example.test/");
+  assert.equal(url.pathname, "/groups.html");
+  const restored = model.parseGroupListSearch(url.search, catalog);
+  assert.deepEqual(restored.filters, { ...initial.filters, status: "all" });
+  assert.equal(restored.sort, "followers");
+  assert.equal(initial.filters.status, "active");
+  for (const patch of [
+    { q: "未收录" },
+    { q: "测试团g001" },
+    { status: "all" },
+    { city: ["深圳市"] },
+  ])
+    assert.equal(
+      model.groupHistoryLink(
+        { ...initial.filters, ...patch },
+        initial.sort,
+        catalog,
+      ),
+      null,
+    );
+});
+
 test("列表初始渲染有界，最后一页不重复或遗漏条目", () => {
   const records = Array.from({ length: 399 }, (_, i) => i);
   const first = model.paginateGroups(records, 1);

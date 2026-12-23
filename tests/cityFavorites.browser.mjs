@@ -19,6 +19,9 @@ export async function runBrowserChecks(
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
+  // 按实际收录范围分别验证档案日与末场之后，避免依赖测试机当天。
+  const archiveTime = new Date("2026-09-19T01:00:00Z");
+  await page.clock.setFixedTime(archiveTime);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const screenshot = async (name) =>
@@ -134,6 +137,52 @@ export async function runBrowserChecks(
       await page.locator("#favorites-empty").isVisible(),
       "确认清空进入空态",
     );
+    check(
+      (await page.locator("#favorites-content section").count()) === 1 &&
+        (await page.locator("#favorites-empty a").count()) === 3 &&
+        (await page.locator("#favorites-clear").isHidden()),
+      "空关注只保留一次引导，并可分别前往团体、城市和演出",
+    );
+    await page.clock.setFixedTime(new Date("2026-10-18T01:00:00Z"));
+    await page.locator('#favorites-empty a[href="city.html"]').click();
+    await page.locator('#city-content[aria-busy="false"]').waitFor();
+    check(
+      await page.locator("#city-picker").isVisible(),
+      "关注空态可直达城市选择",
+    );
+    await page.goto(`${base}/city.html?city=深圳`);
+    check(
+      (await page.locator("#city-upcoming li").count()) === 0 &&
+        (await page.locator("#city-upcoming").innerText()).includes(
+          "尚未收录本城近期演出",
+        ),
+      "真实档案末场之后，城市页不把历史演出列为近期",
+    );
+    await page.locator('#city-upcoming a[href*="period=past"]').click();
+    await page.locator('#city-content[aria-busy="false"]').waitFor();
+    check(
+      (await page.locator("#city-upcoming li").count()) > 0,
+      "空态仍可查看历史演出",
+    );
+    await page.goto(`${base}/discover.html`);
+    check(
+      (await page.locator("#discover-agenda article").count()) === 0 &&
+        (await page.locator("#discover-event-status").innerText()).includes(
+          "尚未收录近期活动",
+        ) &&
+        (await page
+          .locator(".discover-cities")
+          .evaluate(
+            (node) =>
+              node.getBoundingClientRect().top < window.innerHeight &&
+              node.getBoundingClientRect().left >
+                document
+                  .querySelector(".discover-groups")
+                  .getBoundingClientRect().right,
+          )),
+      "桌面无近期演出时，城市入口接在右栏日程下方",
+    );
+    await page.clock.setFixedTime(archiveTime);
     await page.goto(`${base}/discover.html`);
     await page.locator("#discover-active-city").selectOption("深圳");
     await page.getByRole("button", { name: "记住选择" }).click();
@@ -145,6 +194,17 @@ export async function runBrowserChecks(
     await page.setViewportSize({ width: 375, height: 900 });
     check(await noOverflow(), "发现375无横向溢出");
     await screenshot("discover-375.png");
+    await page.locator(".discover-events-jump").click();
+    check(
+      await page
+        .locator("#discover-events-heading")
+        .evaluate(
+          (node) =>
+            node === document.activeElement &&
+            node.getBoundingClientRect().top < window.innerHeight,
+        ),
+      "手机首屏跳转到近期演出并转移焦点",
+    );
     await page.goto(`${base}/city.html?city=深圳`);
     check(await noOverflow(), "城市375无横向溢出");
     await screenshot("city-375.png");
@@ -162,6 +222,14 @@ export async function runBrowserChecks(
     await page.goto(`${base}/favorites.html`);
     check(await noOverflow(), "关注375无横向溢出");
     await screenshot("favorites-375.png");
+    await page.locator("#favorites-cities button").press("Enter");
+    check(
+      (await page.locator("#favorites-empty").isVisible()) &&
+        (await page
+          .locator("#favorites-title")
+          .evaluate((node) => node === document.activeElement)),
+      "移除最后一项关注后，焦点回到标题",
+    );
     await page.evaluate(() =>
       window.localStorage.setItem("idol.preferences.v1", "{broken"),
     );
@@ -196,6 +264,17 @@ export async function runBrowserChecks(
     const first = page
       .locator("#groups-results button[data-follow-type=group]")
       .first();
+    check(
+      await first.evaluate((button) => {
+        const tag = button
+          .closest(".groups-card")
+          .querySelector(".groups-tag")
+          .getBoundingClientRect();
+        const action = button.getBoundingClientRect();
+        return action.left - tag.right >= 8 || action.top - tag.bottom >= 8;
+      }),
+      "团体状态标签与关注按钮有独立间距",
+    );
     await first.click();
     check(
       (await first.getAttribute("aria-pressed")) === "true",

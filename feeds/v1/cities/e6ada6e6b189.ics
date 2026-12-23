@@ -28,8 +28,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:武汉
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-493a10f0fe6ccd86a6
- a544f3591f697d
+URL:https://chikaidol.cn/events.html?period=all#e-board-493a10f0fe6ccd86a6a
+ 544f3591f697d
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-d5172e56274007f7c85c2136fe6d9d6b@idol-events.local
@@ -63,8 +63,8 @@ LOCATION:武汉 · Beach No.11 · 武汉市硚口区解放大道632号武
  汉K11购物艺术中心6层
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-d5172e56274007f7c8
- 5c2136fe6d9d6b
+URL:https://chikaidol.cn/events.html?period=all#e-board-d5172e56274007f7c85
+ c2136fe6d9d6b
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-f60f8f34a0d01faa183613447cc8b366@idol-events.local
@@ -90,7 +90,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:武汉
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-f60f8f34a0d01faa18
- 3613447cc8b366
+URL:https://chikaidol.cn/events.html?period=all#e-board-f60f8f34a0d01faa183
+ 613447cc8b366
 END:VEVENT
 END:VCALENDAR

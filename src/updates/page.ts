@@ -1,8 +1,10 @@
 import rawUpdates from "../../data/updates.v1.json";
+import { eventUrl } from "../discover/model";
 import { getPreferences, storageMessage } from "../preferences/browser";
 import {
   formatUpdateValue,
   selectUpdates,
+  withdrawnEventIds,
   updateFieldLabel,
   validateUpdates,
   type UpdateEntry,
@@ -33,7 +35,7 @@ const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
   hour12: false,
 });
 
-function renderEntry(entry: UpdateEntry): HTMLLIElement {
+function renderEntry(entry: UpdateEntry, withdrawn: boolean): HTMLLIElement {
   const row = node("li", "", "updates-entry");
   const time = node(
     "time",
@@ -56,9 +58,12 @@ function renderEntry(entry: UpdateEntry): HTMLLIElement {
     ),
   );
   const title = node("h2");
-  const link = node("a", entry.title);
-  link.href = `events.html?event=${encodeURIComponent(entry.eventId)}`;
-  title.append(link);
+  if (withdrawn) title.textContent = entry.title;
+  else {
+    const link = node("a", entry.title);
+    link.href = eventUrl({ id: entry.eventId });
+    title.append(link);
+  }
   content.append(
     title,
     node("p", entry.reason),
@@ -114,6 +119,7 @@ function start(): void {
   const status = element("updates-status");
   try {
     const data = validateUpdates(rawUpdates);
+    const unavailable = withdrawnEventIds(data.entries);
     const store = getPreferences();
     const following = element<HTMLInputElement>("updates-following");
     following.checked =
@@ -127,7 +133,9 @@ function start(): void {
         following.checked,
       );
       element("updates-list").replaceChildren(
-        ...entries.slice(0, limit).map(renderEntry),
+        ...entries
+          .slice(0, limit)
+          .map((entry) => renderEntry(entry, unavailable.has(entry.eventId))),
       );
       element("updates-empty").hidden = entries.length !== 0;
       element("updates-empty-heading").textContent =

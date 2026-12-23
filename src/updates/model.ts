@@ -34,6 +34,22 @@ export interface FollowSelection {
   events: readonly string[];
 }
 
+/** 旧修订同样指向当前档案。撤下后不展示失效链接，恢复后重新可达。 */
+export function withdrawnEventIds(
+  entries: readonly UpdateEntry[],
+): Set<string> {
+  const latest = new Map<string, UpdateEntry>();
+  for (const entry of entries) {
+    const last = latest.get(entry.eventId);
+    if (!last || entry.sequence > last.sequence)
+      latest.set(entry.eventId, entry);
+  }
+  return new Set(
+    [...latest.values()]
+      .filter((entry) => entry.kind === "withdrawn")
+      .map((entry) => entry.eventId),
+  );
+}
 export function matchesFollowing(
   entry: UpdateEntry,
   followed: FollowSelection,

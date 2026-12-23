@@ -90,5 +90,8 @@ export function eventUrl(event: Pick<EventRecord, "id">): string {
 }
 
 export function cityUrl(city: DiscoveryCity): string {
-  return `city.html?${new URLSearchParams({ city: city.name })}`;
+  const params = new URLSearchParams({ city: city.name });
+  if (!city.groupCount && !city.upcomingCount && city.pastCount)
+    params.set("period", "past");
+  return `city.html?${params}`;
 }

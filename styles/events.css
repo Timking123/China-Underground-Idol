@@ -515,20 +515,40 @@
   .events-filter-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .events-search {
-    grid-column: 1 / -1;
-  }
   .events-filter-fields > label:last-child {
     grid-column: 1 / -1;
   }
 }
 @media (max-width: 520px) {
   .events-shell {
+    padding-top: 0;
     padding-left: max(16px, env(safe-area-inset-left));
     padding-right: max(16px, env(safe-area-inset-right));
   }
   .events-header h1 span {
     font-size: 22px;
+  }
+  .events-verification-intro {
+    font-size: 14px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  .events-verification-intro:has(#events-verification-summary[hidden]) {
+    padding-block: 0;
+  }
+  .events-verification-intro:has(#events-verification-summary[hidden])
+    .events-verification-title {
+    display: none;
+  }
+  .events-verification-help summary {
+    font-size: 14px;
+    padding-block: 10px;
+  }
+  .events-search {
+    min-width: 0;
+  }
+  .events-quick-actions button {
+    padding-inline: 8px;
   }
   .events-filters {
     padding: 12px;
@@ -539,6 +559,20 @@
   .events-results-top {
     flex-wrap: wrap;
     gap: 10px;
+  }
+  #events-calendar[hidden] + .events-list-caption:has(+ #events-list:empty) {
+    display: none;
+  }
+  .events-empty {
+    margin-top: 12px;
+    padding: 16px 12px;
+  }
+  .events-empty h3,
+  .events-empty p {
+    margin: 0 0 8px;
+  }
+  .events-empty p {
+    font-size: 14px;
   }
   .events-entry {
     grid-template-columns: 68px minmax(0, 1fr);

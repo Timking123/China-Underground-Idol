@@ -115,7 +115,7 @@ async function health() {
         action: "configure_credentials",
       });
   }
-  const response = await fetch("https://idol.hi-veblen.com/manifest.sha256", {
+  const response = await fetch("https://chikaidol.cn/manifest.sha256", {
     redirect: "error",
     signal: AbortSignal.timeout(20_000),
     headers: { "Cache-Control": "no-cache" },

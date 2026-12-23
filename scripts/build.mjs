@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
@@ -34,9 +35,30 @@ export async function buildSite(
   await writeGroupCatalog(root);
   // 生成器不访问网络、不推进业务修订；缺失生成器不能生成半套发布包。
   const { generatePrerender } = await import("./prerender.mjs");
-  const { validateMedia } = await import("./validateMedia.mjs");
+  const { validateMedia, sha256 } = await import("./validateMedia.mjs");
   const { generateFeeds } = await import("./generateSubscriptions.mjs");
   const media = await validateMedia(root);
+  // 复用已经通过来源与内容校验的小尺寸头像。图中所有节点共用一次下载。
+  const thumbnails = Object.create(null);
+  const avatarPaths = Object.create(null);
+  const detailPaths = Object.create(null);
+  for (const [source, image] of Object.entries(media.manifest.images)) {
+    const detail = image.variants.at(-1);
+    if (detail && detail.bytes < image.bytes) detailPaths[source] = detail.src;
+    if (
+      !/^assets\/(?:avatars|weibo-avatars|weibo-api-avatar-candidates)\//u.test(
+        source,
+      )
+    )
+      continue;
+    const variant = image.variants[0];
+    if (!variant || variant.width > 96) continue;
+    const bytes = await readFile(path.join(root, variant.src));
+    if (bytes.length !== variant.bytes || sha256(bytes) !== variant.sha256)
+      throw new Error("头像变体在构建中发生变化");
+    avatarPaths[source] = variant.src;
+    thumbnails[source] = "data:image/webp;base64," + bytes.toString("base64");
+  }
   const pages = await generatePrerender(root, { outputRoot: root });
   const feeds = await generateFeeds(root, { outputRoot: root });
   await build({
@@ -52,6 +74,9 @@ export async function buildSite(
     sourcemap: false,
     minify: true,
     define: {
+      __AVATAR_PATHS__: JSON.stringify(avatarPaths),
+      __DETAIL_PATHS__: JSON.stringify(detailPaths),
+      __MAP_THUMBNAILS__: JSON.stringify(thumbnails),
       __PUBLIC_METRICS_PAGES__: JSON.stringify(
         pages.files
           .filter((name) => name.endsWith(".html"))

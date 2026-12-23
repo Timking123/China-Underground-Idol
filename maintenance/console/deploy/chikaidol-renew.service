@@ -1,0 +1,8 @@
+[Unit]
+Description=续期地偶公益站 HTTPS 证书
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/hollow-crown-certbot/bin/certbot renew --cert-name chikaidol.cn --non-interactive --quiet --no-random-sleep-on-renew --no-directory-hooks --deploy-hook "/usr/sbin/nginx -t && /usr/bin/systemctl reload nginx"

@@ -1,5 +1,6 @@
 import {
   defaultCatalogFilters,
+  filterCatalogGroups,
   parseCatalogFilters,
   serializeCatalogFilters,
   type CatalogFilters,
@@ -102,6 +103,24 @@ export function prepareGroupListSubmission(
     sort: restored.sort,
     search,
   };
+}
+
+/** 仅在存续结果为空时调用，保留搜索词、地域、风格和排序。 */
+export function groupHistoryLink(
+  filters: CatalogFilters,
+  sort: GroupListSort,
+  catalog: GroupCatalog,
+) {
+  if (filters.status !== "active") return null;
+  const candidate = prepareGroupListSubmission(
+    { ...filters, status: "all" },
+    sort,
+    catalog,
+  );
+  if (!candidate.valid) return null;
+  const matches = filterCatalogGroups(catalog.groups, candidate.filters);
+  if (!matches.length || matches.some((group) => group.isActive)) return null;
+  return { href: `groups.html${candidate.search}`, count: matches.length };
 }
 
 /** 按已记录账号观察值排序，未知值置后；相同值保留原归档顺序。 */

@@ -70,6 +70,24 @@ const fixture = (overrides) => ({
   ...overrides,
 });
 
+test("有团体而无演出的城市保留完整日程筛选，不展示其他城市的记录", () => {
+  const events = [fixture({})];
+  const { options, emptyCities } = page.eventRegionOptions(events, [
+    { id: "g001", name: "测试团体", activity: { city: "深圳" } },
+    { id: "g002", name: "历史团体", activity: { city: "太原市" } },
+  ]);
+  assert.deepEqual(emptyCities, ["太原"]);
+  assert.deepEqual([...options.cities], ["深圳市", "太原"]);
+  const parsed = page.parseFilters("?city=太原&period=all", options);
+  assert.equal(parsed.ignored, false);
+  assert.deepEqual(parsed.filters.city, ["太原"]);
+  assert.deepEqual(page.selectPageEvents(events, parsed.filters), []);
+  assert.deepEqual(
+    page.parseFilters(page.serializeFilters(parsed.filters), options),
+    parsed,
+  );
+});
+
 test("URL 保留省市混选并去重，序列化可往返", () => {
   const parsed = page.parseFilters(
     "?province=广东省&city=桂林市&city=桂林市&group=g303&q=LIVE&from=2026-09-01&to=2026-09-30",

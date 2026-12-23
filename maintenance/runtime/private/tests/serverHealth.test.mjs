@@ -70,7 +70,7 @@ function runHealth({ names, receipts }) {
     const RealDate = Date;
     globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : ['${NOW}'])); } };
     globalThis.fetch = async (url) => {
-      if (url !== 'https://idol.hi-veblen.com/manifest.sha256') throw new Error('network_forbidden');
+      if (url !== 'https://chikaidol.cn/manifest.sha256') throw new Error('network_forbidden');
       console.log('TEST_MANIFEST');
       return new Response(('a'.repeat(64) + '  index.html\\n').repeat(20));
     };

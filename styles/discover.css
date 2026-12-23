@@ -32,9 +32,6 @@
   margin: 0 auto;
   padding: 0 32px;
 }
-.discover-shell > .site-nav {
-  padding-inline: 0;
-}
 .discover-header {
   display: flex;
   justify-content: space-between;
@@ -53,6 +50,9 @@
   margin: 0;
   font: 600 34px/1.15 var(--font-display);
   letter-spacing: -0.022em;
+}
+.discover-events-jump {
+  display: none;
 }
 .discover-search {
   display: flex;
@@ -98,6 +98,41 @@
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 44px;
   padding-top: 24px;
+}
+@media (min-width: 701px) {
+  /* 没有近期场次时，城市入口紧接日程，继续保留空态与资料日期。 */
+  .discover-shell main:has(#discover-agenda:empty) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: clamp(28px, 3vw, 44px);
+    align-items: start;
+  }
+  .discover-shell
+    main:has(#discover-agenda:empty)
+    > :is(form, aside, noscript) {
+    grid-column: 1 / -1;
+  }
+  .discover-content:has(#discover-agenda:empty) {
+    display: contents;
+  }
+  .discover-content:has(#discover-agenda:empty) .discover-groups {
+    grid-row: span 2;
+    padding-top: 24px;
+  }
+  .discover-events:has(#discover-agenda:empty) {
+    padding-top: 24px;
+  }
+  .discover-content:has(#discover-agenda:empty) + .discover-cities {
+    margin-top: 20px;
+    padding-top: 16px;
+  }
+  .discover-content:has(#discover-agenda:empty)
+    + .discover-cities
+    .discover-city-list {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
 }
 .discover-section-heading {
   display: flex;
@@ -168,9 +203,6 @@
   font-size: 12px;
   color: var(--text-soft);
   line-height: 1.65;
-}
-.discover-source-link {
-  min-height: 32px;
 }
 .discover-lead-copy {
   padding: 12px 0 16px;
@@ -310,9 +342,6 @@
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-.discover-performer-link {
-  min-height: 32px;
-}
 .discover-event-body > .discover-link {
   font-size: 14px;
 }
@@ -427,15 +456,6 @@
   .discover-shell {
     padding-inline: 16px;
   }
-  .discover-shell > .site-nav {
-    gap: 0 4px;
-    padding-block: 8px;
-  }
-  .discover-shell > .site-nav a {
-    min-height: 44px;
-    padding: 6px 10px;
-    font-size: 14px;
-  }
   .discover-header {
     display: block;
     padding: 16px 0;
@@ -443,9 +463,38 @@
   .discover-header h1 {
     font-size: 28px;
   }
+  .discover-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 8px;
+  }
+  .discover-events-jump {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 14px;
+    color: var(--accent-hot);
+    text-underline-offset: 4px;
+  }
   .discover-search {
     width: 100%;
-    margin-top: 16px;
+    margin-top: 8px;
+  }
+  .discover-city-preference {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .discover-city-preference :is(button, select) {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .discover-city-preference span {
+    grid-column: 1 / -1;
+    line-height: 1.6;
   }
   .discover-content {
     display: block;

@@ -38,7 +38,7 @@ async function harness(count = 125) {
     probes: 0,
     inputs: 0,
     requests: [],
-    partial: true,
+    partialRequests: new Set([0, 1]),
   };
   const now = () => new Date(state.time);
   const runtime = await createSyntheticWeeklyRuntime({
@@ -77,7 +77,7 @@ async function harness(count = 125) {
       const startedAt = now().toISOString();
       state.time += 20;
       state.balance -= uids.length * 3;
-      const partial = state.partial && state.requests.length < 2;
+      const partial = state.partialRequests.has(state.requests.length);
       state.requests.push({
         uids: [...uids],
         startedAt,
@@ -105,7 +105,7 @@ async function harness(count = 125) {
   return { root, source, state, now, runtime };
 }
 
-function accounting(h) {
+function accounting(h, offset = 0) {
   const createdAt = (row) =>
     new Date(
       Math.floor(Date.parse(row.observedAt) / 1000) * 1000,
@@ -120,7 +120,7 @@ function accounting(h) {
       usage: "https://open.weibo.com/cli/api/me/usage-logs?limit=20",
       page: "https://open.weibo.com/cli/logs",
     },
-    ledger: h.state.requests.map((row, index) => ({
+    ledger: h.state.requests.slice(offset).map((row, index) => ({
       id: String(5000 + index),
       source_id: `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
       createdAt: createdAt(row),
@@ -131,7 +131,7 @@ function accounting(h) {
       sourceType: "api_call",
       accountMatched: true,
     })),
-    usage: h.state.requests.map((row, index) => ({
+    usage: h.state.requests.slice(offset).map((row, index) => ({
       id: String(8000 + index),
       createdAt: createdAt(row),
       method: "GET",
@@ -351,8 +351,36 @@ test("跨周核账暂断恢复后只续旧槽 pending，再执行当前槽；原
   });
   assert.equal(current.status, "complete", current.blocker);
   assert.equal(current.slotId, CURRENT);
-  assert.equal(current.requests, 3);
-  assert.equal(h.state.requests.length, 6);
+  assert.equal(current.requests, 2);
+  assert.equal(current.cachedBatches, 1);
+  assert.equal(current.plan.recoveredTail.slotId, OLD);
+  assert.equal(current.plan.recoveredTail.batchCount, 1);
+  assert.equal(current.snapshot.candidates.length, 125);
+  assert.deepEqual(
+    h.state.requests.map((row) => row.uids.length),
+    [50, 50, 25, 50, 50],
+  );
+  // 旧版两次各查 125 条；本周已观测的 25 条整批沿用原时间、请求键、路径与哈希。
+  assert.equal(24000 - h.state.balance, 225 * 3);
+  assert.deepEqual(
+    current.snapshot.candidates.slice(-25),
+    inspection.snapshot.candidates.slice(-25),
+  );
+  assert.deepEqual(
+    current.snapshot.responseReferences.at(-1),
+    inspection.snapshot.responseReferences.at(-1),
+  );
+  const probes = h.state.probes;
+  const replayCurrent = await h.runtime.run({
+    trigger: "scheduled",
+    live: true,
+    budgetCredits: "auto",
+    expectedSlot: CURRENT,
+  });
+  assert.deepEqual(replayCurrent.snapshot, current.snapshot);
+  assert.equal(replayCurrent.requests, 0);
+  assert.equal(h.state.probes, probes);
+  assert.equal(h.state.requests.length, 5);
   const currentApplication = await application.run({
     slotId: CURRENT,
     apply: true,
@@ -368,6 +396,73 @@ test("跨周核账暂断恢复后只续旧槽 pending，再执行当前槽；原
       (row) => row.slotId === CURRENT,
     ),
   );
+});
+
+test("跨周复用两批，实查前缀出现部分缺失仍按当期账单闭合，旧批不再收费", async () => {
+  const h = await harness();
+  h.state.partialRequests = new Set([0, 3]);
+  const live = { trigger: "scheduled", live: true, budgetCredits: "auto" };
+  assert.equal(
+    (await h.runtime.run(live)).blocker,
+    "incomplete_weekly_response",
+  );
+  h.state.time = Date.parse("2026-09-18T00:00:00+08:00");
+  await h.runtime.reconcileRecurring(OLD, accounting(h));
+  const previous = await h.runtime.run({
+    ...live,
+    resumeSlot: OLD,
+    expectedSlot: OLD,
+  });
+  assert.equal(previous.status, "complete", previous.blocker);
+  h.state.balance = 4150;
+  const current = await collectWeeklyWithRecovery(CURRENT, {
+    run: (enabled) =>
+      h.runtime.run({ ...live, live: enabled, expectedSlot: CURRENT }),
+    refreshPrice: async () => {},
+    reconcile: (slot) => h.runtime.reconcileRecurring(slot, accounting(h, 3)),
+  });
+  assert.equal(current.status, "complete", current.blocker);
+  assert.equal(current.requests, 1);
+  assert.equal(current.reconciledBatches, 1);
+  assert.equal(current.plan.recoveredTail.batchCount, 2);
+  assert.equal(current.snapshot.unavailableProfiles.length, 1);
+  assert.equal(current.snapshot.candidates.length, 124);
+  assert.equal(h.state.balance, 4000);
+  assert.equal(h.state.requests.length, 4);
+  assert.deepEqual(
+    current.snapshot.candidates.slice(-75),
+    previous.snapshot.candidates.slice(-75),
+  );
+  const inspected = await h.runtime.inspect(CURRENT);
+  assert.deepEqual(inspected.snapshot, current.snapshot);
+});
+
+test("同周旧槽续采后来源已变，不能以相同 UID 复用旧观测", async () => {
+  const h = await harness(75);
+  h.state.partialRequests = new Set([0]);
+  const live = { trigger: "scheduled", live: true, budgetCredits: "auto" };
+  assert.equal(
+    (await h.runtime.run(live)).blocker,
+    "incomplete_weekly_response",
+  );
+  h.state.time = Date.parse("2026-09-18T00:00:00+08:00");
+  await h.runtime.reconcileRecurring(OLD, accounting(h));
+  const previous = await h.runtime.run({
+    ...live,
+    resumeSlot: OLD,
+    expectedSlot: OLD,
+  });
+  assert.equal(previous.status, "complete", previous.blocker);
+  h.source.model.display.groups[0].name = "变更后的显示名称";
+  const current = await h.runtime.run({
+    ...live,
+    live: false,
+    expectedSlot: CURRENT,
+  });
+  assert.equal(current.status, "planned", current.blocker);
+  assert.equal(current.cachedBatches, 0);
+  assert.equal(current.pendingBatches, 2);
+  assert.equal(current.plan.recoveredTail, undefined);
 });
 
 test("resume 要求已有 scheduled 计划与精确 pin，未来或手动槽零读取、探测与收费", async () => {
@@ -470,9 +565,10 @@ async function serverFixture() {
   return { stageRoot, stateRoot, add };
 }
 
-test("server 从最早既存失败槽恢复，未来槽与未知失败仍挡在收费前", async () => {
+test("server 从最早既存失败槽恢复，未来槽与未知失败仍挡在收费前", async (t) => {
   const h = await serverFixture();
   const now = new Date("2026-09-18T00:00:00+08:00");
+  t.mock.timers.enable({ apis: ["Date"], now });
   assert.equal(
     await preflight.selectWeeklyRunId(h.stateRoot, now),
     "weekly-2026-09-18",
@@ -578,6 +674,7 @@ test("跨周 pending 仍受余额保底与当前身份源冻结检查限制", as
     assert.equal(result.status, "blocked");
     assert.equal(result.requests, 0);
     assert.equal(h.state.requests.length, 1);
+    assert.equal(h.state.probes, variant === "balance" ? 2 : 1);
     assert.match(
       result.blocker,
       variant === "balance"
@@ -592,6 +689,10 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
   for (const existingPending of [false, true]) {
     // 真实 runner 与采集编排，模块边界全部替换为内存依赖；不访问固定服务器根。
     const stubs = {
+      "/server/maintenanceControl.ts": `
+        export const readMaintenanceControl = () => ({ paused: false, code: 'maintenance_enabled' });
+        export const assertMaintenanceEnabled = () => {};
+      `,
       "/server/state.ts": `
         let pending = ${existingPending};
         export const privateDirectory = async () => {};

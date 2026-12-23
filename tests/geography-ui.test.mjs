@@ -125,14 +125,24 @@ test("城市入口计数与去掉父省后的名单一致，缺省份和省市�
     "province",
     "广东",
   );
+  assert.equal(page.cityResultCount(groups, provinceState.filters, "深圳"), 2);
+  const cityState = page.selectGeographyRegion(provinceState, "city", "深圳");
+  assert.equal(page.cityResultCount(groups, cityState.filters, "深圳"), 2);
   assert.equal(
-    page.cityResultCount(groups, provinceState.filters, "深圳", data),
+    page.cityResultCount([...groups, groups[0]], cityState.filters, "深圳市"),
     2,
   );
-  const cityState = page.selectGeographyRegion(provinceState, "city", "深圳");
   assert.equal(
-    page.cityResultCount(groups, cityState.filters, "深圳", data),
-    2,
+    page.cityResultCount(groups, { ...cityState.filters, q: "g002" }, "深圳"),
+    1,
+  );
+  assert.equal(
+    page.cityResultCount(
+      groups,
+      { ...cityState.filters, regionRole: "founding" },
+      "深圳",
+    ),
+    0,
   );
 });
 

@@ -1,5 +1,6 @@
 import { normalizeRegionName, type GroupCatalog } from "../catalog/model.ts";
 import { validateEventDataset, type EventRecord } from "../events/model.ts";
+import { eventUrl } from "../discover/model.ts";
 
 export interface FeedVerification {
   outcome: "unverified" | "partial" | "verified";
@@ -36,6 +37,25 @@ export interface FeedManifestEntry extends FeedScope {
 export interface FeedManifest {
   schemaVersion: "idol-feed-manifest-v1";
   feeds: FeedManifestEntry[];
+}
+
+/** 旧版城市专页仅传 city，已有正式范围 ID 时以它为准。 */
+export function requestedFeedId(params: URLSearchParams): string | null {
+  const city = params.get("type") !== "group";
+  const key = city && !params.has("id") ? "city" : "id";
+  const ids = params.getAll(key);
+  if (!ids.length) return null;
+  if (
+    ids.length !== 1 ||
+    !ids[0] ||
+    ids[0].length > 160 ||
+    Array.from(ids[0]).some(
+      (character) =>
+        character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+    )
+  )
+    return "";
+  return city ? normalizeRegionName(ids[0]) : ids[0];
 }
 
 export const VERIFICATION_FIELDS = [
@@ -359,7 +379,7 @@ export function buildSubscriptionIcs(
       `LOCATION:${escapeIcsText([event.city, event.venue, event.address].filter(Boolean).join(" · "))}`,
       `STATUS:${status}`,
       "TRANSP:TRANSPARENT",
-      `URL:https://idol.hi-veblen.com/events.html?event=${encodeURIComponent(event.id)}`,
+      ...(withdrawn ? [] : [`URL:https://chikaidol.cn/${eventUrl(event)}`]),
       "END:VEVENT",
     );
   }

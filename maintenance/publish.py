@@ -18,8 +18,8 @@ import urllib.request
 import uuid
 
 BASE = Path("/srv/china-underground-idol")
-CONFIG = Path("/etc/nginx/sites-available/idol.hi-veblen.com.conf")
-ORIGIN = "https://idol.hi-veblen.com"
+CONFIG = Path("/etc/nginx/sites-available/chikaidol.cn.conf")
+ORIGIN = "https://chikaidol.cn"
 CONTROL = Path("/etc/china-underground-idol/maintenance-control.json")
 MIGRATION_APPROVAL = Path("/root/idol-migration-tools-20260923/publication-approval.json")
 REQUIRED = frozenset([
@@ -232,7 +232,7 @@ class LocalHTTPSConnection(http.client.HTTPSConnection):
 
 
 def fetch_loopback_https(name, release):
-    connection = LocalHTTPSConnection("idol.hi-veblen.com", 443, timeout=25, context=ssl.create_default_context())
+    connection = LocalHTTPSConnection("chikaidol.cn", 443, timeout=25, context=ssl.create_default_context())
     try:
         connection.request("GET", f"/{name}?deployment={release}", headers={"Cache-Control": "no-cache"})
         response = connection.getresponse()

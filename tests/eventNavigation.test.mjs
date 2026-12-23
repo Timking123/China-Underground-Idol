@@ -174,6 +174,61 @@ test("历史 hash 与冲突筛选仍可到达真实活动，并明确提示调�
   assert.equal(visible.filters.period, "upcoming");
 });
 
+test("旧日历 event 查询定位历史记录，保留其他有效条件，显式锚点优先", () => {
+  const query = "?event=e-fixture-past";
+  const legacy = nav.resolveEventLocation(query, "", options, events, now);
+  assert.equal(legacy.anchor.id, "e-fixture-past");
+  assert.equal(legacy.adjusted, true);
+  assert.equal(legacy.ignored, false);
+  assert.equal(legacy.filters.period, "all");
+  const compatible = nav.resolveEventLocation(
+    `${query}&city=深圳&period=past`,
+    "",
+    options,
+    events,
+    now,
+  );
+  assert.equal(compatible.adjusted, false);
+  assert.deepEqual(compatible.filters.city, ["深圳市"]);
+  for (const [hash, id, invalid] of [
+    ["#e-fixture-today", "e-fixture-today", false],
+    ["#events-heading", null, false],
+    ["#e-unknown", null, true],
+    ["#%E0%A4%A", null, true],
+  ]) {
+    const target = nav.resolveEventLocation(query, hash, options, events, now);
+    assert.equal(target.anchor?.id ?? null, id);
+    assert.equal(target.invalidAnchor, invalid);
+    assert.equal(target.adjusted, false);
+  }
+});
+
+test("旧日历中的空、重复、未知及恶意标识无法覆盖城市与日期筛选", () => {
+  for (const value of [
+    "",
+    "e-missing",
+    "invalid",
+    "e-fixture-past&event=e-fixture-today",
+    "%E0%A4%A",
+    "e-fixture-past%00",
+    "%2565-fixture-past",
+    "e-" + "x".repeat(258),
+  ]) {
+    const result = nav.resolveEventLocation(
+      `?city=深圳&period=past&event=${value}`,
+      "",
+      options,
+      events,
+      now,
+    );
+    assert.equal(result.anchor, null);
+    assert.equal(result.invalidAnchor, true);
+    assert.equal(result.adjusted, false);
+    assert.deepEqual(result.filters.city, ["深圳市"]);
+    assert.equal(result.filters.period, "past");
+  }
+});
+
 test("未知和恶意 hash 不能构造活动，普通页内锚点不误报", () => {
   for (const hash of [
     "#e-no-such-event",

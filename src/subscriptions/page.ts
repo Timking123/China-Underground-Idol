@@ -5,6 +5,7 @@ import {
   buildFeedManifest,
   buildSubscriptionIcs,
   recordsForScope,
+  requestedFeedId,
   validateFeedState,
   type FeedManifestEntry,
 } from "./model";
@@ -35,7 +36,7 @@ function start(): void {
     type.value = params.get("type") === "group" ? "group" : "city";
     following.checked = params.get("following") === "1";
     let selected: FeedManifestEntry | undefined;
-    let desired = params.get("id");
+    let desired = requestedFeedId(params);
     const renderSelection = (): void => {
       selected = manifest.feeds.find(
         (feed) => feed.type === type.value && feed.id === range.value,
@@ -80,7 +81,6 @@ function start(): void {
     };
     const renderOptions = (): void => {
       const saved = desired ?? range.value;
-      desired = null;
       const prefs = store.read();
       const related = (feed: FeedManifestEntry): boolean =>
         (feed.type === "group" && prefs.group.includes(feed.id)) ||
@@ -101,6 +101,12 @@ function start(): void {
       );
       range.disabled = options.length === 0;
       if (options.some((feed) => feed.id === saved)) range.value = saved;
+      else if (desired !== null) range.selectedIndex = -1;
+      status.hidden = desired === null || range.selectedIndex !== -1;
+      if (!status.hidden)
+        status.textContent =
+          "链接中的订阅范围未收录或不在当前筛选中，请重新选择。";
+      desired = null;
       element("feed-range-state").textContent = options.length
         ? `${options.length} 个可选${type.value === "city" ? "城市" : "团体"}。尚未收录演出的范围也有固定地址。`
         : "尚未关注此类范围，或当前范围尚未收录。";
@@ -109,7 +115,10 @@ function start(): void {
     };
     type.addEventListener("change", renderOptions);
     following.addEventListener("change", renderOptions);
-    range.addEventListener("change", renderSelection);
+    range.addEventListener("change", () => {
+      status.hidden = true;
+      renderSelection();
+    });
     store.subscribe(renderOptions);
     element("feed-copy").addEventListener("click", () => {
       if (!selected || !isHttp) return;
@@ -143,14 +152,6 @@ function start(): void {
         "已请求下载 ICS 文件。手动导入不会自动跟随以后修订。";
     });
     renderOptions();
-    if (
-      params.has("id") &&
-      !manifest.feeds.some(
-        (feed) => feed.id === params.get("id") && feed.type === type.value,
-      )
-    )
-      status.textContent = "链接中的订阅范围未收录，已显示可用范围。";
-    else status.hidden = true;
     element("feeds-workspace").hidden = false;
   } catch {
     status.textContent =

@@ -1,10 +1,26 @@
-import type { CatalogGroup } from "../catalog/model";
+import { normalizeRegionName, type CatalogGroup } from "../catalog/model.ts";
 import type { EventRecord } from "../events/model";
 
-export function cityPeriod(search: string): "upcoming" | "weekend" {
+/** 城市专页也承接历史团体档案，只认主要活动地与演出记录。 */
+export function knownCityNames(
+  groups: readonly { activity?: { city: string | null } }[],
+  events: readonly { city?: string | null }[],
+): string[] {
+  const cities = [
+    ...groups.map((group) => group.activity?.city),
+    ...events.map((event) => event.city),
+  ]
+    .filter((city): city is string => Boolean(city))
+    .map(normalizeRegionName)
+    .filter(Boolean);
+  return [...new Set(cities)].sort((a, b) => a.localeCompare(b, "zh-CN"));
+}
+
+export function cityPeriod(search: string): "upcoming" | "weekend" | "past" {
   const values = new URLSearchParams(search).getAll("period");
-  return values.length === 1 && values[0] === "weekend"
-    ? "weekend"
+  return values.length === 1 &&
+    (values[0] === "weekend" || values[0] === "past")
+    ? values[0]
     : "upcoming";
 }
 
@@ -48,10 +64,11 @@ export function cityGroups(
   groups: readonly CatalogGroup[],
   city: string,
   normalize: (value: string) => string,
+  status: "active" | "historical" = "active",
 ): CatalogGroup[] {
   return groups.filter(
     (group) =>
-      group.isActive &&
+      group.isActive === (status === "active") &&
       group.activity.city &&
       normalize(group.activity.city) === city,
   );

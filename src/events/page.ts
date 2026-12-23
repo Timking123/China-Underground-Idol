@@ -3,6 +3,8 @@ import rawVerificationDataset from "../../data/event-verifications.v1.json";
 import { bindFollowButtons, followButton } from "../preferences/browser";
 import { readCatalog } from "../catalog/runtime";
 import { normalizeRegionName } from "../catalog/model";
+import { knownCityNames } from "../city/model";
+import { eventUrl } from "../discover/model";
 import {
   buildCalendarIcs,
   getEventTemporalState,
@@ -52,6 +54,7 @@ export {
 export interface GroupReference {
   id: string;
   name: string;
+  activity?: { city: string | null };
 }
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
@@ -145,8 +148,7 @@ function uniqueRegions(values: string[]): string[] {
   return [...regions.values()];
 }
 
-export function formatVerificationTime(timestamp: string): string {
-  return new Intl.DateTimeFormat("zh-CN", {
+const verificationTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai",
     year: "numeric",
     month: "2-digit",
@@ -154,7 +156,8 @@ export function formatVerificationTime(timestamp: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  }).format(new Date(timestamp));
+  });
+export function formatVerificationTime(timestamp: string): string { return verificationTimeFormatter.format(new Date(timestamp));
 }
 
 function eventEntry(
@@ -231,7 +234,7 @@ function eventEntry(
   const navigation = buildVenueNavigationUrl(event, verification);
   if (navigation) actions.append(externalLink(navigation, "查看场馆地图 ↗"));
   const permalink = element("a", "这场活动的链接");
-  permalink.href = `events.html#${encodeURIComponent(event.id)}`;
+  permalink.href = eventUrl(event);
   actions.append(permalink);
   body.append(actions);
   const details = element("details", "", "events-detail");
@@ -365,6 +368,29 @@ function eventEntry(
   return article;
 }
 
+export function eventRegionOptions(
+  events: readonly EventRecord[],
+  groups: readonly GroupReference[],
+) {
+  const cities = uniqueRegions(
+    events.flatMap((event) => (event.city ? [event.city] : [])),
+  );
+  const recorded = new Set(cities.map(normalizeRegionName));
+  const emptyCities = knownCityNames(groups, []).filter(
+    (city) => !recorded.has(city),
+  );
+  const options: FilterOptions = {
+    groupIds: new Set(groups.map((item) => item.id)),
+    provinces: new Set(
+      uniqueRegions(
+        events.flatMap((event) => (event.province ? [event.province] : [])),
+      ),
+    ),
+    cities: new Set([...cities, ...emptyCities]),
+  };
+  return { options, emptyCities };
+}
+
 export function mountEventsPage(
   dataset: EventDataset,
   groups: GroupReference[],
@@ -387,21 +413,7 @@ export function mountEventsPage(
   const grid = required("events-month-grid");
   const exportButton = required<HTMLButtonElement>("events-export");
   const regionRoot = required("events-region-options");
-  const options: FilterOptions = {
-    groupIds: new Set(groups.map((item) => item.id)),
-    provinces: new Set(
-      uniqueRegions(
-        dataset.events.flatMap((item) =>
-          item.province ? [item.province] : [],
-        ),
-      ),
-    ),
-    cities: new Set(
-      uniqueRegions(
-        dataset.events.flatMap((item) => (item.city ? [item.city] : [])),
-      ),
-    ),
-  };
+  const { options, emptyCities } = eventRegionOptions(dataset.events, groups);
   for (const city of [...options.cities].sort((a, b) =>
     a.localeCompare(b, "zh-CN"),
   )) {
@@ -417,6 +429,8 @@ export function mountEventsPage(
     group.append(option);
   }
   const regions = new Map<string, Set<string>>();
+  if (emptyCities.length)
+    regions.set("尚无演出记录的城市", new Set(emptyCities));
   for (const event of dataset.events) {
     const province =
       [...options.provinces].find(
@@ -636,16 +650,24 @@ export function mountEventsPage(
       "events-verification-summary",
     );
     if (verificationStatus) {
-      const count = (outcome: EventVerificationRecord["outcome"]): number =>
-        matches.filter(
-          (event) =>
-            verificationDataset &&
-            getEventVerification(verificationDataset, event.id)?.outcome ===
-              outcome,
-        ).length;
-      verificationStatus.textContent = verificationDataset
-        ? `核心安排已核验 ${count("verified")} 场 · 部分核验 ${count("partial")} 场 · 待核实或无本轮记录 ${matches.length - count("verified") - count("partial")} 场`
-        : "核验补充资料暂不可用。可继续浏览已收录线索，核验标记与地图导航暂不可用。";
+      verificationStatus.hidden = Boolean(
+        verificationDataset && !matches.length,
+      );
+      if (verificationDataset) {
+        let verified = 0;
+        let partial = 0;
+        for (const event of matches) {
+          const outcome = getEventVerification(
+            verificationDataset,
+            event.id,
+          )?.outcome;
+          if (outcome === "verified") verified++;
+          if (outcome === "partial") partial++;
+        }
+        verificationStatus.textContent = `核心安排已核验 ${verified} 场 · 部分核验 ${partial} 场 · 待核实或无本轮记录 ${matches.length - verified - partial} 场`;
+      } else
+        verificationStatus.textContent =
+          "核验补充资料暂不可用。可继续浏览已收录线索，核验标记与地图导航暂不可用。";
     }
     required("events-empty").hidden = visible.length > 0;
     required("events-empty-reason").textContent =
@@ -653,8 +675,13 @@ export function mountEventsPage(
         ? "当前日期或月份暂无结果。可切换月份、显示整月，或切回日程查看全部筛选结果。"
         : "尚未收录不代表没有活动。试试其他日期或城市，也可补充可靠官宣。";
     required("events-empty-history").hidden =
+      visible.length > 0 ||
       filters.period === "past" ||
-      !dataset.events.some((event) => event.date < today);
+      !selectPageEvents(
+        dataset.events,
+        { ...filters, period: "past", from: "", to: "" },
+        at,
+      ).length;
   };
   const resetMonth = (): void => {
     today = chinaToday(readNow());

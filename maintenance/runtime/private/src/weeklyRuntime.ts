@@ -76,7 +76,10 @@ interface Driver {
   now: () => Date;
   wait: (ms: number) => Promise<void>;
   inputs: () => Promise<WeeklyInputs>;
-  capability: () => Promise<CapabilityBundle>;
+  capability: (request: {
+    pendingAccounts: number;
+    budgetCredits: number | "auto";
+  }) => Promise<CapabilityBundle>;
   queryProfiles: (uids: string[]) => Promise<WeeklyRawResponse>;
   legacyAudit: () => Promise<LegacyWeeklyAudit>;
 }
@@ -297,11 +300,23 @@ function planFromRun(run: CompleteRun, mode: Mode): WeeklyPlan {
     saved.slot,
     saved.scope.frozenAt,
   );
+  // 跨周引用来自账本，不从输入伪造；auditLedger 另用原快照、实查批次重建。
+  if (saved.recoveredTail !== undefined)
+    rebuilt.recoveredTail = saved.recoveredTail;
   requireState(
     same(saved, rebuilt) && saved.slot.id === run.runId,
     "saved_weekly_plan_mismatch",
   );
   return rebuilt;
+}
+function assertFrozenInputs(plan: WeeklyPlan, inputs: WeeklyInputs): void {
+  const rebuilt = buildWeeklyRuntimePlan(
+    inputs,
+    plan.slot,
+    plan.scope.frozenAt,
+  );
+  if (plan.recoveredTail) rebuilt.recoveredTail = plan.recoveredTail;
+  requireState(same(rebuilt, plan), "frozen_weekly_scope_changed");
 }
 async function allRuns(
   store: PipelineStore,
@@ -414,7 +429,7 @@ function createSnapshot(
     if (success.receipt.observedAt > observedThrough)
       observedThrough = success.receipt.observedAt;
     responseReferences.push({
-      requestKey: batch.key,
+      requestKey: success.attempt.requestKey,
       attemptSha256: success.attemptSha256,
       responseSha256: success.responseSha256,
       receiptSha256: success.receiptSha256,
@@ -460,9 +475,9 @@ function createSnapshot(
         followersObservedAt: success.receipt.observedAt,
         displayNameCandidate: profile.displayName,
         sourceUrl: `https://weibo.com/u/${profile.uid}`,
-        requestKey: batch.key,
+        requestKey: success.attempt.requestKey,
         responseSha256: success.responseSha256,
-        responsePath: `runs/weekly-responses/${batchId(plan.slot.id, batch.key)}/files/response.json`,
+        responsePath: `runs/weekly-responses/${batchId(success.attempt.slotId, success.attempt.requestKey)}/files/response.json`,
       });
     }
   }
@@ -511,18 +526,69 @@ function createSnapshot(
   };
 }
 
+interface WeeklyLedger {
+  plans: Map<string, WeeklyPlan>;
+  hits: Map<string, Map<string, Success>>;
+  completed: Map<string, WeeklySnapshot>;
+  latestResponse: string | null;
+}
+
+/** 仅限已完成的旧周期在本周实查的连续成功尾批，给当期核账留下连续的实查前缀。 */
+function recoveredTail(
+  plan: WeeklyPlan,
+  ledger: WeeklyLedger,
+  sourceId: string,
+) {
+  const source = ledger.plans.get(sourceId);
+  const snapshot = ledger.completed.get(sourceId);
+  if (
+    !source ||
+    !snapshot ||
+    plan.slot.trigger !== "scheduled" ||
+    source.slot.trigger !== "scheduled" ||
+    sourceId >= plan.slot.id ||
+    plan.blockers.length ||
+    source.blockers.length ||
+    plan.scope.sourceSha256 !== source.scope.sourceSha256 ||
+    plan.batches.length !== source.batches.length
+  )
+    return;
+  const batches = new Map<string, Success>();
+  const hits = ledger.hits.get(sourceId)!;
+  for (let i = plan.batches.length - 1; i >= 0; i--) {
+    const batch = plan.batches[i];
+    const hit = hits.get(source.batches[i].key);
+    if (
+      !hit ||
+      hit.reconciliation ||
+      hit.attempt.slotId !== sourceId ||
+      hit.receipt.outcome !== "success" ||
+      Date.parse(hit.attempt.startedAt) < Date.parse(plan.slot.startsAt) ||
+      Date.parse(hit.receipt.observedAt) > Date.parse(plan.scope.frozenAt) ||
+      !same(hit.attempt.uids, batch.uids) ||
+      !same(hit.attempt.groupIds, batch.groupIds)
+    )
+      break;
+    batches.set(batch.key, hit);
+  }
+  if (!batches.size) return;
+  return {
+    batches,
+    reference: {
+      slotId: sourceId,
+      snapshotSha256: weeklyObjectHash(snapshot),
+      batchCount: batches.size,
+    },
+  };
+}
+
 /** 全局扫描所有运行及孤立产物；失败账不会因换周或换名单而被忽略。 */
 async function auditLedger(
   store: PipelineStore,
   driver: Driver,
   recoverCollection: string | null = null,
   proposedReconciliation?: { record: WeeklyReconciliation; proofBytes: Buffer },
-): Promise<{
-  plans: Map<string, WeeklyPlan>;
-  hits: Map<string, Map<string, Success>>;
-  completed: Map<string, WeeklySnapshot>;
-  latestResponse: string | null;
-}> {
+): Promise<WeeklyLedger> {
   try {
     const names = await readdir(resolve(store.storeRoot, "runs"));
     requireState(
@@ -807,10 +873,29 @@ async function auditLedger(
         );
   }
   const completed = new Map<string, WeeklySnapshot>();
-  for (const [id, run] of runs.get("weekly-collections")!) {
-    const plan = plans.get(id);
+  const ledger = { plans, hits, completed, latestResponse };
+  const collections = runs.get("weekly-collections")!;
+  for (const id of collections.keys())
+    requireState(plans.has(id), "orphan_weekly_snapshot");
+  // 按槽顺序先验来源快照，再合并引用。实际请求顺序、间隔、核账仍只看实查记录。
+  for (const id of [...plans.keys()].sort()) {
+    const plan = plans.get(id)!;
+    if (plan.recoveredTail !== undefined) {
+      const tail = recoveredTail(plan, ledger, plan.recoveredTail?.slotId);
+      requireState(
+        tail && same(tail.reference, plan.recoveredTail),
+        "weekly_recovered_tail_mismatch",
+      );
+      const received = hits.get(id)!;
+      for (const [key, hit] of tail.batches) {
+        requireState(!received.has(key), "weekly_recovered_batch_requeried");
+        received.set(key, hit);
+      }
+    }
+    const run = collections.get(id);
+    if (!run) continue;
     requireState(
-      plan && same(Object.keys(run.files), ["snapshot.json"]),
+      same(Object.keys(run.files), ["snapshot.json"]),
       "orphan_weekly_snapshot",
     );
     const expected = createSnapshot(plan, hits.get(id)!);
@@ -823,7 +908,7 @@ async function auditLedger(
     requireState(same(saved, expected), "weekly_snapshot_content_mismatch");
     completed.set(id, expected);
   }
-  return { plans, hits, completed, latestResponse };
+  return ledger;
 }
 
 /** 只读既有归档内容；调用期间持有同一周更锁，阻止合作写入者改变账本。 */
@@ -1378,19 +1463,32 @@ async function execute(
       );
       const saved = ledger.plans.get(slot.id);
       const inputs = recoveredPlan ? undefined : await driver.inputs();
-      plan =
-        recoveredPlan ??
-        buildWeeklyRuntimePlan(
-          inputs!,
-          slot,
-          saved?.scope.frozenAt ?? driver.now().toISOString(),
-        );
-      if (saved) requireState(same(plan, saved), "frozen_weekly_scope_changed");
-      else {
+      if (saved) {
+        plan = saved;
+        if (recoveredPlan)
+          requireState(
+            same(recoveredPlan, saved),
+            "frozen_weekly_scope_changed",
+          );
+        else assertFrozenInputs(saved, inputs!);
+      } else {
         requireState(
           !options.recoverCollection && options.resumeSlot === undefined,
           "weekly_recovery_plan_missing",
         );
+        plan = buildWeeklyRuntimePlan(
+          inputs!,
+          slot,
+          driver.now().toISOString(),
+        );
+        const previous = [...ledger.completed.keys()]
+          .filter((id) => id < slot.id)
+          .sort()
+          .at(-1);
+        if (previous) {
+          const tail = recoveredTail(plan, ledger, previous);
+          if (tail) plan.recoveredTail = tail.reference;
+        }
         const sourceFiles = Object.fromEntries(
           Object.entries(inputs!.files).map(([name, bytes]) => [
             `sources/${name}`,
@@ -1450,6 +1548,8 @@ async function execute(
           pendingBatches: 0,
         };
       }
+      if (pending.length && options.resumeSlot)
+        assertFrozenInputs(plan, await driver.inputs());
       if (!options.live)
         return {
           status: "planned",
@@ -1461,17 +1561,20 @@ async function execute(
           pendingBatches,
         };
       if (pending.length) {
-        const bundle = await driver.capability();
+        const pendingAccounts = pending.reduce(
+          (sum, batch) => sum + batch.uids.length,
+          0,
+        );
+        const bundle = await driver.capability({
+          pendingAccounts,
+          budgetCredits: options.budgetCredits ?? 0,
+        });
         const checkedAt = driver.now().toISOString();
         requireState(
           !ledger.latestResponse ||
             Date.parse(bundle.capability.observedAt) >=
               Date.parse(ledger.latestResponse),
           "weekly_balance_predates_previous_response",
-        );
-        const pendingAccounts = pending.reduce(
-          (sum, batch) => sum + batch.uids.length,
-          0,
         );
         const budget = weeklyBudget(
           bundle.capability,
@@ -1561,14 +1664,7 @@ async function execute(
             legacyAudit.status === "clear",
             "legacy_weekly_ledger_blocked",
           );
-          const freshInputs = await driver.inputs();
-          requireState(
-            same(
-              buildWeeklyRuntimePlan(freshInputs, slot, plan.scope.frozenAt),
-              plan,
-            ),
-            "frozen_weekly_scope_changed",
-          );
+          assertFrozenInputs(plan, await driver.inputs());
           requireState(
             cachedBatches + requests < plan.maximumBatches,
             "weekly_business_batch_limit",

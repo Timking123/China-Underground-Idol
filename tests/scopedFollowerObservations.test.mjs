@@ -821,7 +821,7 @@ test("构建缺失 v2 在普通及 partial 模式先拒绝，partial 仍可暂�
                             ? "writePublicArtifactManifest"
                             : "writeGroupCatalog";
               return {
-                contents: `export async function ${name}(input) { globalThis.SCOPED_FOLLOWER_BUILD_CALLS.push({name: ${JSON.stringify(name)}, input}); return {files: []}; }`,
+                contents: `export async function ${name}(input) { globalThis.SCOPED_FOLLOWER_BUILD_CALLS.push({name: ${JSON.stringify(name)}, input}); return {files: [], manifest: { images: {} }}; }`,
                 loader: "js",
               };
             },

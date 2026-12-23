@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readStageFile } from "./pipeline.ts";
 import { object, requireState } from "./sourceRegistry.ts";
-import { WEEKLY_ARCHIVE, WEEKLY_STAGE } from "./weeklyScope.ts";
+import { WEEKLY_ARCHIVE, WEEKLY_LIMITS, WEEKLY_STAGE } from "./weeklyScope.ts";
 import {
   parseWeeklyProviderPrice,
   parseWeeklyManagementEvidence,
@@ -99,8 +99,11 @@ function runManagement(
   });
 }
 
-/** 固定价目路径、固定三个管理查询；无调用者证据注入、业务请求或自动重试。 */
-export async function collectCurrentWeeklyProviderCapability(): Promise<{
+/** 成功时固定三个管理查询；已确定经费不足就提前停止，完整费用守卫仍由运行器校验。 */
+export async function collectCurrentWeeklyProviderCapability(request?: {
+  pendingAccounts: number;
+  budgetCredits: number | "auto";
+}): Promise<{
   capability: WeeklyCapability;
   files: Record<string, Buffer>;
 }> {
@@ -119,6 +122,19 @@ export async function collectCurrentWeeklyProviderCapability(): Promise<{
     throw error;
   }
   const price = parseWeeklyProviderPrice(priceBytes, new Date());
+  const maximumCredits = request
+    ? request.pendingAccounts * Number(price.target.pricePerUnit)
+    : 0;
+  if (request)
+    requireState(
+      Number.isSafeInteger(request.pendingAccounts) &&
+        request.pendingAccounts > 0 &&
+        Number.isSafeInteger(maximumCredits) &&
+        (request.budgetCredits === "auto" ||
+          (Number.isFinite(request.budgetCredits) &&
+            request.budgetCredits >= maximumCredits)),
+      "weekly_budget_or_reserve_exceeded",
+    );
   // 必须先完成价目新鲜度校验，再加载和调用管理依赖；不使用旧恒阻塞 probe。
   const helpers = (await import(
     pathToFileURL(resolve(WEEKLY_ARCHIVE, "tools/collect_weibo_official.mjs"))
@@ -156,11 +172,17 @@ export async function collectCurrentWeeklyProviderCapability(): Promise<{
       projection,
     });
     const proof = parseWeeklyManagementEvidence(bytes, kind, new Date());
-    if (kind !== "command")
+    if (kind !== "command") {
       requireState(
         proof.projection.accountScopeHash === price.accountScopeHash,
         "provider_account_scope_mismatch",
       );
+      const service = proof.projection.service_status as { balance: number };
+      requireState(
+        service.balance - maximumCredits >= WEEKLY_LIMITS.reserveCredits,
+        "weekly_budget_or_reserve_exceeded",
+      );
+    }
     files[WEEKLY_PROVIDER_FILES[kind]] = bytes;
   }
   return {

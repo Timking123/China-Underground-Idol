@@ -84,6 +84,12 @@ export interface WeeklyPlan {
   maximumAccounts: number;
   maximumBatches: number;
   blockers: string[];
+  /** 跨周续采时已在本周完整观测的连续尾批，绑定原始快照。 */
+  recoveredTail?: {
+    slotId: string;
+    snapshotSha256: string;
+    batchCount: number;
+  };
 }
 export interface WeeklyInputs {
   files: Record<string, Buffer>;

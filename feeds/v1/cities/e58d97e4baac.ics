@@ -27,8 +27,8 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:南京
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-6e56c30a96f8e2190f
- c091210afb2268
+URL:https://chikaidol.cn/events.html?period=all#e-board-6e56c30a96f8e2190fc
+ 091210afb2268
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-932097791b90d0835096b203a6fda4ca@idol-events.local
@@ -54,7 +54,7 @@ DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
 LOCATION:南京
 STATUS:TENTATIVE
 TRANSP:TRANSPARENT
-URL:https://idol.hi-veblen.com/events.html?event=e-board-932097791b90d08350
- 96b203a6fda4ca
+URL:https://chikaidol.cn/events.html?period=all#e-board-932097791b90d083509
+ 6b203a6fda4ca
 END:VEVENT
 END:VCALENDAR

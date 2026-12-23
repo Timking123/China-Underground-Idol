@@ -23,21 +23,26 @@
   </head>
   <body class="discover-page">
     <a class="skip-link" href="#discover-groups-heading">跳至团体与演出</a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="discover.html" aria-current="page">发现</a>
+      <a href="groups.html">团体</a>
+      <a href="events.html">演出</a>
+      <a href="geography.html">全国地图</a>
+      <a href="index.html">风格图</a>
+      <a href="guide.html">观演指南</a>
+      <a href="city.html">城市</a>
+      <a href="favorites.html">我的关注</a>
+    </nav>
     <div class="discover-shell">
-      <nav class="site-nav" aria-label="主导航">
-        <a href="discover.html" aria-current="page">发现</a>
-        <a href="groups.html">团体</a>
-        <a href="events.html">演出</a>
-        <a href="geography.html">全国地图</a>
-        <a href="index.html">风格图</a>
-        <a href="guide.html">观演指南</a>
-        <a href="city.html">城市</a>
-        <a href="favorites.html">我的关注</a>
-      </nav>
       <header class="discover-header">
         <div>
           <p class="discover-code">CN-IDOL / DISCOVER</p>
-          <h1>发现团体与现场</h1>
+          <div class="discover-title-row">
+            <h1>发现团体与现场</h1>
+            <a class="discover-events-jump" href="#discover-events-heading"
+              >看演出 ↓</a
+            >
+          </div>
         </div>
         <form
           class="discover-search"
@@ -76,7 +81,9 @@
             aria-labelledby="discover-groups-heading"
           >
             <div class="discover-section-heading">
-              <h2 id="discover-groups-heading">从一支团开始认识</h2>
+              <h2 id="discover-groups-heading" tabindex="-1">
+                从一支团开始认识
+              </h2>
               <a class="discover-link" href="groups.html">全部团体</a>
             </div>
             <p id="discover-group-status" class="discover-status" role="status">
@@ -94,8 +101,11 @@
             aria-labelledby="discover-events-heading"
           >
             <div class="discover-section-heading">
-              <h2 id="discover-events-heading">近期演出</h2>
-              <a class="discover-link" href="events.html?period=upcoming"
+              <h2 id="discover-events-heading" tabindex="-1">近期演出</h2>
+              <a
+                id="discover-all-dates"
+                class="discover-link"
+                href="events.html?period=all"
                 >全部日程</a
               >
             </div>
@@ -104,7 +114,10 @@
             </p>
             <div id="discover-agenda"></div>
             <div class="discover-agenda-links">
-              <a class="discover-link" href="events.html?period=past"
+              <a
+                id="discover-past-dates"
+                class="discover-link"
+                href="events.html?period=past"
                 >查看历史活动</a
               ><a
                 class="discover-link"
@@ -151,10 +164,19 @@
       </main>
       <footer class="discover-footer">
         <p>非官方公益资料整理 · 收录不完整，资料以对应来源和观察日期为准。</p>
-        <div>
-          <a href="about.html">关于与来源说明</a
-          ><a href="contribute.html?page=discover&amp;kind=error">投稿纠错</a>
-        </div>
+        <nav class="site-footer-links" aria-label="辅助导航">
+          <a href="contribute.html?page=discover&amp;kind=error">投稿纠错</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
+          <a href="about.html">关于本站</a>
+        </nav>
+        <a
+          class="icp-link"
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >粤ICP备2026186202号-2</a
+        >
       </footer>
     </div>
   </body>

@@ -5,6 +5,7 @@ import {
   cityGroups,
   cityVenues,
   cityPeriod,
+  knownCityNames,
 } from "../src/city/model.ts";
 import { followedEvents } from "../src/favorites/model.ts";
 const normalize = (value) => value.replace(/市$/u, "");
@@ -19,10 +20,12 @@ const event = (id, patch = {}) => ({
 });
 test("城市周末深链独立可访问，重复及未知范围安全回退", () => {
   assert.equal(cityPeriod("?city=深圳&period=weekend"), "weekend");
+  assert.equal(cityPeriod("?city=深圳&period=past"), "past");
   for (const search of [
     "",
     "?period=unknown",
     "?period=weekend&period=upcoming",
+    "?period=past&period=weekend",
   ])
     assert.equal(cityPeriod(search), "upcoming");
 });
@@ -53,6 +56,27 @@ test("城市深链只接受唯一已知规范城市，不从建团地推断活�
     ["g3"],
   );
 });
+test("历史团体的主要活动城市可以访问，历史记录与存续名单分开", () => {
+  const groups = [
+    {
+      id: "g1",
+      isActive: false,
+      activity: { city: "太原市" },
+      founding: { city: "大同" },
+    },
+    { id: "g2", isActive: false, activity: { city: "吉林" } },
+    { id: "g3", isActive: true, activity: { city: "吉林市" } },
+  ];
+  const known = knownCityNames(groups, [{ city: "深圳市" }]);
+  assert.deepEqual(new Set(known), new Set(["太原", "吉林", "深圳"]));
+  assert.equal(citySelection("?city=太原", known, normalize), "太原");
+  assert.deepEqual(cityGroups(groups, "太原", normalize), []);
+  assert.deepEqual(cityGroups(groups, "吉林", normalize), [groups[2]]);
+  assert.deepEqual(cityGroups(groups, "吉林", normalize, "historical"), [
+    groups[1],
+  ]);
+});
+
 test("相关活动按稳定团体 ID/城市/演出取并集，保留取消延期并跨日排除历史", () => {
   const preferences = {
     group: ["g1"],
