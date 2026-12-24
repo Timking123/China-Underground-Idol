@@ -254,6 +254,36 @@
 .guide-page .content-article {
   container-type: inline-size;
 }
+/* 长文优先排版当前视口。引用锚点、键盘焦点和打印保留完整内容。 */
+@media screen {
+  .guide-page .content-section {
+    --guide-estimate: 44rem;
+  }
+  html:not(:has(:target)) .guide-page .content-section {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--guide-estimate);
+  }
+  .guide-page :is(#announcement, #calls, #flow, #connection, #history) {
+    --guide-estimate: 120rem;
+  }
+  .guide-page #sources {
+    --guide-estimate: 550rem;
+  }
+  @container (width < 470px) {
+    .guide-page .content-section {
+      --guide-estimate: 64rem;
+    }
+    .guide-page :is(#announcement, #calls, #flow, #connection, #history) {
+      --guide-estimate: 196rem;
+    }
+    .guide-page #sources {
+      --guide-estimate: 825rem;
+    }
+  }
+  html:not(:has(:target)) .guide-page .content-section:focus-within {
+    content-visibility: visible;
+  }
+}
 .guide-page .guide-intro {
   padding: 0 0 20px;
 }
