@@ -6,7 +6,11 @@ import { eventUrl, groupUrl } from "../discover/model";
 import { followButton } from "../preferences/browser";
 import { presentedEventField } from "./eventPresentation";
 
-export function eventRow(event: EventRecord, today?: string): HTMLElement {
+export function eventRow(
+  event: EventRecord,
+  today?: string,
+  checkedEvents?: readonly EventRecord[],
+): HTMLElement {
   const item = element("li", "", "city-event-row");
   const date = element("time", event.date);
   date.dateTime = event.date;
@@ -19,11 +23,11 @@ export function eventRow(event: EventRecord, today?: string): HTMLElement {
     title,
     element(
       "p",
-      `${eventStatusText(event)} · 开演 ${presentedEventField(event, "startsAt")}`,
+      `${eventStatusText(event)} · 开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
     ),
     element(
       "p",
-      `${event.city ?? "城市待核实"} · 场地 ${presentedEventField(event, "venue")}`,
+      `${event.city ?? "城市待核实"} · 场地 ${presentedEventField(event, "venue", checkedEvents)}`,
     ),
   );
   item.append(date, copy, followButton("event", event.id, event.title));
@@ -60,12 +64,13 @@ export function appendEvents(
   events: EventRecord[],
   empty: string,
   today?: string,
+  checkedEvents?: readonly EventRecord[],
 ): void {
   if (!events.length) {
     root.append(element("p", empty, "city-note"));
     return;
   }
   const list = element("ul", "", "city-list");
-  events.forEach((event) => list.append(eventRow(event, today)));
+  events.forEach((event) => list.append(eventRow(event, today, checkedEvents)));
   root.append(list);
 }

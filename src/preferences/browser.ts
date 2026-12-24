@@ -15,36 +15,57 @@ declare global {
   }
 }
 
+// 发布版本由同一批已校验的团体与演出推导，避免重复读取和校验完整档案。
+// 独立编译与测试仍使用原来的目录读取路径。
+declare const __PUBLISHED_PREFERENCES__: boolean;
+declare const __PREFERENCE_INDEX__: {
+  group: string[];
+  event: string[];
+  city: string[];
+};
+export function publishedGroupIds(): readonly string[] | undefined {
+  return typeof __PUBLISHED_PREFERENCES__ === "undefined" ||
+    !__PUBLISHED_PREFERENCES__
+    ? undefined
+    : __PREFERENCE_INDEX__.group;
+}
+function choices() {
+  if (
+    typeof __PUBLISHED_PREFERENCES__ !== "undefined" &&
+    __PUBLISHED_PREFERENCES__
+  ) {
+    const { city, group, event } = __PREFERENCE_INDEX__;
+    return { group, city: city.map(normalizeRegionName), event };
+  } else {
+    const catalog = readCatalog();
+    const groups = catalog.valid ? catalog.data.groups : [];
+    const checked = validateEventDataset(
+      events,
+      groups.map((group) => group.id),
+    );
+    const records = checked.valid ? checked.data.events : [];
+    return {
+      group: groups.map((group) => group.id),
+      city: [
+        ...groups.map((g) => g.activity.city),
+        ...records.map((e) => e.city),
+      ]
+        .filter((c): c is string => Boolean(c))
+        .map(normalizeRegionName),
+      event: records.map((e) => e.id),
+    };
+  }
+}
 /** 同一页面的独立脚本共用一个状态源，关注信息不发起网络请求。 */
 export function getPreferences(): PreferenceStore {
   if (window.idolPreferences) return window.idolPreferences;
-  const catalog = readCatalog();
-  const groups = catalog.valid ? catalog.data.groups : [];
-  const checked = validateEventDataset(
-    events,
-    groups.map((group) => group.id),
-  );
-  const records = checked.valid ? checked.data.events : [];
-  const cities = [
-    ...groups.map((group) => group.activity.city),
-    ...records.map((event) => event.city),
-  ]
-    .filter((city): city is string => Boolean(city))
-    .map(normalizeRegionName);
   let storage: Storage | undefined;
   try {
     storage = window.localStorage;
   } catch {
     /* 无痕或禁用存储时暂存。 */
   }
-  const store = createPreferences(
-    {
-      group: groups.map((group) => group.id),
-      city: cities,
-      event: records.map((event) => event.id),
-    },
-    storage,
-  );
+  const store = createPreferences(choices(), storage);
   window.idolPreferences = store;
   window.addEventListener("storage", (event) => {
     if (event.key === PREFERENCES_KEY || event.key === null) store.refresh();

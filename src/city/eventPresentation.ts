@@ -10,21 +10,29 @@ import {
   type VerificationField,
 } from "../events/verification";
 
+function readCheckedEvents(): readonly EventRecord[] | null {
+  const catalog = readCatalog();
+  const events = validateEventDataset(
+    eventInput,
+    catalog.valid ? catalog.data.groups.map((group) => group.id) : [],
+  );
+  return events.valid ? events.data.events : null;
+}
+
+let checkedSource: readonly EventRecord[] | undefined;
 let verification: EventVerificationDataset | null | undefined;
-/** 复用 A 核验规则；缺失或失配时只显示尚未核实，绝不推断尚未公布。 */
+/** 可复用页面已校验的完整演出主档；切换主档时重新核验，不能传筛选后的子集。 */
 export function presentedEventField(
   event: EventRecord,
   field: VerificationField,
+  checkedEvents?: readonly EventRecord[],
 ): string {
-  if (verification === undefined) {
-    const catalog = readCatalog();
-    const events = validateEventDataset(
-      eventInput,
-      catalog.valid ? catalog.data.groups.map((group) => group.id) : [],
-    );
-    const result = events.valid
-      ? validateEventVerificationDataset(verificationInput, events.data.events)
+  if (verification === undefined || checkedSource !== checkedEvents) {
+    const events = checkedEvents ?? readCheckedEvents();
+    const result = events
+      ? validateEventVerificationDataset(verificationInput, events)
       : null;
+    checkedSource = checkedEvents;
     verification = result?.valid ? result.data : null;
   }
   return eventFieldLabel(

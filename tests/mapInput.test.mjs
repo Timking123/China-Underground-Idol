@@ -53,7 +53,11 @@ function element() {
   };
 }
 
-function setup({ compact = false, preview = "thumb.webp" } = {}) {
+function setup({
+  compact = false,
+  preview = "thumb.webp",
+  detail320 = false,
+} = {}) {
   const captures = new Set();
   const frames = new Map();
   const timers = new Map();
@@ -70,7 +74,7 @@ function setup({ compact = false, preview = "thumb.webp" } = {}) {
     }
   };
   const window = Object.assign(element(), {
-    IDOL_MAP_DATA: { groups: [group], world },
+    IDOL_MAP_DATA: { groups: [group], world, detail320 },
     IDOL_SITE: { mapThumbnail: () => preview },
     matchMedia: (query) => ({
       ...element(),
@@ -90,7 +94,7 @@ function setup({ compact = false, preview = "thumb.webp" } = {}) {
     selectGroup = (id) => window.selected.push(id);
     bindInteractions();
     fitWorld(false);
-    window.map = { state, elements, formatRegionSlot };
+    window.map = { state, elements, formatRegionSlot, loadPreview, clearPreview };
     return;`,
     ),
     {
@@ -173,6 +177,39 @@ function setup({ compact = false, preview = "thumb.webp" } = {}) {
     flush,
   };
 }
+
+test("选中团体的首图和候选头像按清单提供多尺寸，失效有界回退且换组清空旧源", () => {
+  const { window, loadPreview, clearPreview } = setup({ detail320: true });
+  const prefix = "assets/media-optimized/0123456789abcdef0123-";
+  const full = "assets/group-visuals/g001.webp";
+  const image = element();
+  let failed = 0;
+  window.IDOL_SITE.detailPreview = () => prefix + "640.webp";
+  loadPreview(image, full, () => failed++);
+  assert.equal(
+    image.srcset,
+    prefix + "320.webp 320w, " + prefix + "640.webp 640w",
+  );
+  image.currentSrc = "file:///example/" + prefix + "320.webp";
+  image.onerror();
+  assert.equal(image.srcset, undefined);
+  assert.equal(image.src, prefix + "640.webp");
+  image.onerror();
+  assert.equal(image.src, full);
+  image.onerror();
+  assert.equal(failed, 1);
+  loadPreview(image, full, () => failed++, true);
+  assert.equal(image.sizes, "64px");
+  assert.match(image.srcset, /^thumb\.webp 96w,/u);
+  clearPreview(image);
+  for (const key of ["src", "srcset", "sizes"])
+    assert.equal(image[key], undefined);
+  const legacy = setup();
+  legacy.window.IDOL_SITE.detailPreview = window.IDOL_SITE.detailPreview;
+  legacy.loadPreview(image, full, () => failed++);
+  assert.equal(image.srcset, undefined);
+  assert.equal(image.src, prefix + "640.webp");
+});
 
 test("点按 SVG 子节点或根捕获回送的触摸 click 均只选一次，拖动不误选且不吞虚拟点击", () => {
   const {

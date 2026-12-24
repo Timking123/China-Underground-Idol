@@ -1,15 +1,38 @@
 import { createHash } from "node:crypto";
+
+// 地域筛选只消费地名、解析状态和冲突标记。来源、候选及复核正文留在完整档案。
+function regionSlot(slot) {
+  if (!slot || typeof slot !== "object") return slot;
+  const { province, city, resolutionState, conflict, manualReview } = slot;
+  return {
+    province: province || slot.provinceName || slot.provinceLabel,
+    city: city || slot.cityName || slot.cityLabel,
+    resolutionState,
+    conflict: conflict || undefined,
+    manualReview: manualReview || undefined,
+    cityKey: slot.cityKey === "__city_unresolved__" ? slot.cityKey : undefined,
+  };
+}
+
 // 搜索、定位、筛选均同步可用。仅展开特定团体时才载入证据正文。
-export function projectMap(source) {
+export function projectMap(source, manifest) {
   const { world, bands, followerDomain, meta, groups } = source;
   const preferred =
     groups.find((g) => g.name === "惑星VORTEX") ||
     groups.find((g) => g.isActive);
   const keys =
-    "id name sourceOrder shortName initials x y baseX baseY isActive status followersText followersValue followersKnown uidConfidence weiboAvatarPath avatarPath profileCoverPath handle handleKey profileDisplayName primaryStyle originalPrimaryStyle secondaryTags stylePlacement styleBand styleScore region regionPlacement regionNormalized".split(
+    "id name sourceOrder initials x y baseX baseY isActive followersText followersKnown uidConfidence weiboAvatarPath avatarPath profileCoverPath handle handleKey profileDisplayName primaryStyle secondaryTags stylePlacement styleBand styleScore".split(
       " ",
     );
   return {
+    // 变体路径由构建的媒体校验器约束；缺少任一中档时继续沿用原高清策略。
+    detail320:
+      manifest?.images &&
+      Object.values(manifest.images).every(
+        ({ variants }) =>
+          variants.at(-1).width <= 320 ||
+          variants.some(({ width }) => width === 320),
+      ),
     world,
     bands,
     followerDomain,
@@ -25,6 +48,26 @@ export function projectMap(source) {
           .filter((key) => Object.hasOwn(group, key))
           .map((key) => [key, group[key]]),
       );
+      if (group.shortName !== group.name) summary.shortName = group.shortName;
+      const placement = group.regionPlacement;
+      if (placement) {
+        summary.regionPlacement = {
+          ...regionSlot(placement),
+          primaryRole: placement.primaryRole,
+          founding: regionSlot(placement.founding),
+          activity: regionSlot(placement.activity),
+        };
+      }
+      if (!placement?.province) summary.region = group.region;
+      const normalized = group.regionNormalized;
+      if (
+        !placement ||
+        typeof normalized === "string" ||
+        normalized?.province !== placement.province ||
+        normalized?.city !== placement.city ||
+        normalized?.resolutionState
+      )
+        summary.regionNormalized = normalized;
       if (style)
         summary.editorialStyle = {
           displayLabel: style.displayLabel,
@@ -33,6 +76,7 @@ export function projectMap(source) {
           epistemicStatus: style.epistemicStatus,
           evidenceSummary: style.evidenceSummary,
         };
+      else summary.originalPrimaryStyle = group.originalPrimaryStyle;
       if (group.publicReview)
         summary.publicReview = { aliases: group.publicReview.aliases };
       if (group.preferredVisual)

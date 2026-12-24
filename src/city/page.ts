@@ -148,6 +148,7 @@ export function mountCityPage(): void {
         upcoming: "尚未收录本城近期演出，这不代表没有活动。",
       }[selectedPeriod],
       today,
+      events,
     );
     if (
       selectedPeriod === "upcoming" &&
@@ -159,7 +160,7 @@ export function mountCityPage(): void {
       archive.append(
         element("p", "原定日期已结束，不代表活动实际举办。", "city-note"),
       );
-      appendEvents(archive, recent, "", today);
+      appendEvents(archive, recent, "", today, events);
       main.append(archive);
     }
   }

@@ -1,3 +1,4 @@
+import { readCatalog } from "../catalog/runtime";
 import { validateCatalog, type GroupCatalog } from "../catalog/model";
 import { validateEventDataset, type EventDataset } from "../events/model";
 
@@ -85,4 +86,44 @@ export async function loadGroupPage(
     catalog: catalog.data,
     events: events.data,
   };
+}
+
+// HTTP 单团入口只读一份公开档案；离线、旧版或分包损坏时再加载索引。
+export async function readGroupCatalog(
+  id: string | null,
+  ids?: readonly string[],
+): Promise<ReturnType<typeof readCatalog>> {
+  if (window.IDOL_GROUPS_DATA !== undefined) return readCatalog();
+  if (id && ids?.includes(id) && window.location.protocol !== "file:") {
+    const control = new AbortController();
+    const timeout = window.setTimeout(() => control.abort(), 5000);
+    try {
+      const page = await loadGroupPage(id, (url) =>
+        window.fetch(url, { credentials: "omit", signal: control.signal }),
+      );
+      return { valid: true, errors: [], data: page.catalog };
+    } catch {
+      /* 与离线访问共用普通脚本回退。 */
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  const source = document
+    .querySelector<HTMLTemplateElement>("#offline-group-catalog")
+    ?.content.querySelector("script");
+  if (source?.getAttribute("src") === "assets/groups-data.js") {
+    await new Promise<void>((done) => {
+      const tag = document.createElement("script");
+      const finish = () => {
+        clearTimeout(timer);
+        tag.remove();
+        done();
+      };
+      const timer = window.setTimeout(finish, 15000);
+      tag.src = "assets/groups-data.js";
+      tag.onload = tag.onerror = finish;
+      document.head.append(tag);
+    });
+  }
+  return readCatalog();
 }

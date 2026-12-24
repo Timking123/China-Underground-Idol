@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
@@ -67,7 +68,16 @@ function setup(groups = source.window.IDOL_MAP_DATA.groups) {
     script.replace(
       "  configureWorld();",
       `
-      window.map = { state, applyFilters, elements, searchGroups, bindMapGestures, fitWorld, focusGroup };
+      window.map = { state, applyFilters, elements, searchGroups, bindMapGestures, fitWorld, focusGroup,
+        rows: () => JSON.stringify(filterRows.map(({group, ...row}) => ({
+          id: group.id, order: group.sourceOrder, x: group.x, y: group.y,
+          baseX: group.baseX, baseY: group.baseY, active: group.isActive,
+          label: group.shortName || group.name, avatar: preferredAvatarPath(group),
+          placement: normalizedStylePlacement(group), followers: followersLabel(group),
+          ...row, fields: searchFields(group, row.region),
+        }))),
+        regionCatalog: scope => JSON.stringify(buildRegionCatalog(scope)),
+      };
       return;`,
     ),
     context,
@@ -206,6 +216,10 @@ test("首屏投影与完整档案的地域、搜索、候选筛选逐项一致",
   assert.equal(projected.groups.filter((g) => !g.mapSummary).length, 1);
   const normal = setup(),
     fast = setup(projected.groups);
+  // 校验所有搜索字段的顺序（影响权重）、三种地域口径和每条资料布尔值。
+  assert.deepEqual(JSON.parse(fast.rows()), JSON.parse(normal.rows()));
+  for (const scope of ["any", "activity", "founding"])
+    assert.equal(fast.regionCatalog(scope), normal.regionCatalog(scope));
   for (const mode of ["active", "all"]) {
     for (const key of [
       "",
@@ -244,8 +258,16 @@ test("首屏投影与完整档案的地域、搜索、候选筛选逐项一致",
         assert.deepEqual(fast.search(q), normal.search(q));
     }
   }
-  for (const g of original.groups) {
+  for (const [index, g] of original.groups.entries()) {
     const detail = dossier(g);
+    const summary = projected.groups[index];
+    if (summary.mapSummary) {
+      assert.equal(
+        summary.mapDigest,
+        createHash("sha256").update(JSON.stringify(detail)).digest("hex"),
+      );
+      assert.equal(summary.regionPlacement?.resolutionBasis, undefined);
+    } else assert.equal(JSON.stringify(summary), JSON.stringify(detail));
     assert.equal(Object.hasOwn(detail, "strictSnapshot"), false);
     assert.deepEqual(
       { ...detail, strictSnapshot: g.strictSnapshot },

@@ -447,3 +447,32 @@ test("公开两页只声明轻量普通脚本，不旁路读取完整 data.js", 
     );
   }
 });
+
+test("发布版更新页不再包含全量演出及整团目录，关注使用同批索引", async () => {
+  const source = await readFile(new URL("updates.html", root), "utf8");
+  assert.doesNotMatch(source, /assets\/groups-data\.js/);
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL("src/updates/page.ts", root))],
+    bundle: true,
+    platform: "browser",
+    format: "iife",
+    minify: true,
+    metafile: true,
+    write: false,
+    define: {
+      __PUBLISHED_PREFERENCES__: "true",
+      __PREFERENCE_INDEX__: JSON.stringify({
+        group: ["g012345"],
+        event: [],
+        city: [],
+      }),
+    },
+  });
+  assert.match(result.outputFiles[0].text, /g012345/);
+  const [bundle] = Object.values(result.metafile.outputs);
+  assert.ok(
+    !Object.keys(bundle.inputs).some((name) =>
+      name.endsWith("/events.v1.json"),
+    ),
+  );
+});

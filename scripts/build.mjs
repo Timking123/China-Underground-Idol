@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { compactGeographyPlugin } from "./compactGeography.mjs";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,8 +34,20 @@ export async function buildSite(
       existsSync(path.join(root, file)),
     ),
   );
-  await readEventAssets(root);
-  await writeGroupCatalog(root);
+  const { dataset } = await readEventAssets(root);
+  const catalog = await writeGroupCatalog(root);
+  const preferences = {
+    group: catalog.groups.map((g) => g.id),
+    event: dataset.events.map((e) => e.id),
+    city: [
+      ...new Set(
+        [
+          ...catalog.groups.map((g) => g.activity.city),
+          ...dataset.events.map((e) => e.city),
+        ].filter(Boolean),
+      ),
+    ],
+  };
   // 生成器不访问网络、不推进业务修订；缺失生成器不能生成半套发布包。
   const { generatePrerender } = await import("./prerender.mjs");
   const { validateMedia, sha256 } = await import("./validateMedia.mjs");
@@ -83,11 +96,15 @@ export async function buildSite(
     sourcemap: false,
     minify: true,
     define: {
+      __PUBLISHED_PREFERENCES__: "true",
+      __PREFERENCE_INDEX__: JSON.stringify(preferences),
       __IMAGE_INDEX__: JSON.stringify(compactImages),
       __AVATAR_PATHS__: JSON.stringify(avatarPaths),
       __DETAIL_PATHS__: JSON.stringify(detailPaths),
       __MAP_ATLAS__: JSON.stringify(atlas),
-      __MAP_PREVIEW__: JSON.stringify(JSON.stringify(projectMap(archive))),
+      __MAP_PREVIEW__: JSON.stringify(
+        JSON.stringify(projectMap(archive, media.manifest)),
+      ),
       __PUBLIC_METRICS_PAGES__: JSON.stringify(
         pages.files
           .filter((name) => name.endsWith(".html"))
@@ -96,6 +113,7 @@ export async function buildSite(
     },
     // 发布产物使用上方已核验的紧凑索引，避免打包器保留同一份原始 JSON。
     plugins: [
+      compactGeographyPlugin(),
       {
         name: "compact-image-index",
         setup(builder) {

@@ -477,6 +477,11 @@ export function serializeCatalogFilters(filters: CatalogFilters): string {
   return params.toString();
 }
 
+/** 解析仅供查找的档案编号；具体团体须由已校验目录再次确认。 */
+export function requestedGroupId(search: string): string | null {
+  const values = parseSearch(search)?.getAll("group");
+  return values?.length === 1 && ID_PATTERN.test(values[0]) ? values[0] : null;
+}
 export function parseCatalogGroupLink(
   search: string,
   groups: readonly CatalogGroup[],

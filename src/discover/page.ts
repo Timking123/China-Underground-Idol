@@ -149,7 +149,10 @@ function compactGroup(group: CatalogGroup): HTMLElement {
   return item;
 }
 
-function eventCard(event: EventRecord): HTMLElement {
+function eventCard(
+  event: EventRecord,
+  checkedEvents: readonly EventRecord[],
+): HTMLElement {
   const article = element("article", "discover-event");
   const dateBlock = element("div", "discover-event-date");
   const date = element("time", "", event.date.slice(5).replace("-", "."));
@@ -160,7 +163,7 @@ function eventCard(event: EventRecord): HTMLElement {
     element(
       "span",
       "discover-event-time",
-      `开演 ${presentedEventField(event, "startsAt")}`,
+      `开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
     ),
   );
   const body = element("div", "discover-event-body");
@@ -178,7 +181,7 @@ function eventCard(event: EventRecord): HTMLElement {
     element(
       "p",
       "discover-event-place",
-      `${event.city ? normalizeRegionName(event.city) : "城市待核实"} / 场地 ${presentedEventField(event, "venue")}`,
+      `${event.city ? normalizeRegionName(event.city) : "城市待核实"} / 场地 ${presentedEventField(event, "venue", checkedEvents)}`,
     ),
   );
   const performers = element("p", "discover-performers", "出演：");
@@ -291,7 +294,7 @@ export function renderDiscovery(
         ? "仅展示已收录资料；出发前请核对官宣。"
         : "尚未收录近期活动，可查看历史日程，或补充可靠官宣。",
     );
-    for (const event of upcoming) agenda.append(eventCard(event));
+    for (const event of upcoming) agenda.append(eventCard(event, events));
     if (update) {
       update.textContent = `活动资料编辑于 ${new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(checkedEvents.data.updatedAt))}，不代表已核对此后的变更。`;
     }

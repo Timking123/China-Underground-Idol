@@ -1435,6 +1435,47 @@
     );
   }
 
+  function clearPreview(image) {
+    image.onerror = null;
+    image.removeAttribute("src");
+    image.removeAttribute("srcset");
+    image.removeAttribute("sizes");
+  }
+
+  // 只从已核验的高清路径派生同源中档。浏览器随视口和 DPR 切换，失败再逐级回原图。
+  function loadPreview(image, path, onFailure, avatar = false) {
+    const high = window.IDOL_SITE?.detailPreview?.(path);
+    const match =
+      data.detail320 &&
+      high?.match(/^(assets\/media-optimized\/[a-f0-9]{20}-)(\d+)\.webp$/u);
+    const medium =
+      match && Number(match[2]) > 320 ? `${match[1]}320.webp` : null;
+    const thumbnail = avatar && window.IDOL_SITE?.mapThumbnail?.(path);
+    clearPreview(image);
+    let fallback = medium ? high : high ? path : null;
+    image.onerror = () => {
+      if (!fallback) return onFailure();
+      if (fallback === high && !image.currentSrc?.endsWith(medium))
+        fallback = path;
+      const next = fallback;
+      fallback = next === high ? path : null;
+      image.removeAttribute("srcset");
+      image.removeAttribute("sizes");
+      image.src = next;
+    };
+    if (medium) {
+      image.sizes = avatar
+        ? "64px"
+        : "(max-width: 860px) calc(100vw - 36px), 320px";
+      image.srcset = [
+        ...(thumbnail ? [`${thumbnail} 96w`] : []),
+        `${medium} 320w`,
+        `${high} ${match[2]}w`,
+      ].join(", ");
+    }
+    image.src = high || path;
+  }
+
   function renderPoster(group) {
     elements.posterInitials.textContent = group.initials || "?";
     const candidates = [];
@@ -1524,9 +1565,8 @@
     });
 
     const showFallback = (label) => {
-      elements.detailPoster.onerror = null;
+      clearPreview(elements.detailPoster);
       elements.detailPoster.hidden = true;
-      elements.detailPoster.removeAttribute("src");
       elements.posterFallback.hidden = false;
       elements.posterStage.classList.remove("is-poster-art", "is-cover-visual");
       elements.posterLabel.textContent = label;
@@ -1563,18 +1603,10 @@
         `当前图像来源（${sourceKind(candidate.sourceUrl)}） ↗`,
         "暂无图像来源",
       );
-      const preview = window.IDOL_SITE?.detailPreview?.(candidate.path);
-      let useOriginal = !preview;
-      elements.detailPoster.onerror = () => {
-        if (!useOriginal) {
-          useOriginal = true;
-          elements.detailPoster.src = candidate.path;
-          return;
-        }
+      loadPreview(elements.detailPoster, candidate.path, () => {
         candidateIndex += 1;
         showCandidate();
-      };
-      elements.detailPoster.src = preview || candidate.path;
+      });
     };
     showCandidate();
   }
@@ -1719,7 +1751,6 @@
       candidateAvatarPath === group.weiboAvatarPath &&
       candidateAvatarPath === acceptedProfile.avatarAssetPath,
     );
-    elements.candidateProfileAvatar.onerror = null;
     if (candidateAvatarPath) {
       elements.candidateProfileAvatar.hidden = false;
       elements.candidateProfileAvatarFallback.hidden = true;
@@ -1732,19 +1763,23 @@
       elements.candidateProfileAvatarNote.textContent = candidateAvatarApplied
         ? "经独立身份接受后作为本页展示头像；严格主档未改写"
         : "仅作候选证据预览，未替换主头像";
-      elements.candidateProfileAvatar.onerror = () => {
-        elements.candidateProfileAvatar.hidden = true;
-        elements.candidateProfileAvatar.removeAttribute("src");
-        elements.candidateProfileAvatarFallback.hidden = false;
-        elements.candidateProfileAvatarState.textContent =
-          "本地候选头像载入失败";
-        elements.candidateProfileAvatarNote.textContent =
-          "素材路径仍保留在证据记录中";
-      };
-      elements.candidateProfileAvatar.src = candidateAvatarPath;
+      loadPreview(
+        elements.candidateProfileAvatar,
+        candidateAvatarPath,
+        () => {
+          clearPreview(elements.candidateProfileAvatar);
+          elements.candidateProfileAvatar.hidden = true;
+          elements.candidateProfileAvatarFallback.hidden = false;
+          elements.candidateProfileAvatarState.textContent =
+            "本地候选头像载入失败";
+          elements.candidateProfileAvatarNote.textContent =
+            "素材路径仍保留在证据记录中";
+        },
+        true,
+      );
     } else {
       elements.candidateProfileAvatar.hidden = true;
-      elements.candidateProfileAvatar.removeAttribute("src");
+      clearPreview(elements.candidateProfileAvatar);
       elements.candidateProfileAvatar.alt = "";
       elements.candidateProfileAvatarFallback.hidden = false;
       elements.candidateProfileAvatarState.textContent = "暂无本地候选头像";
@@ -1812,9 +1847,8 @@
   function clearCandidateEvidence(message) {
     elements.candidateEvidenceState.textContent = message || "当前筛选无结果";
     elements.candidateProfileState.textContent = "—";
-    elements.candidateProfileAvatar.onerror = null;
+    clearPreview(elements.candidateProfileAvatar);
     elements.candidateProfileAvatar.hidden = true;
-    elements.candidateProfileAvatar.removeAttribute("src");
     elements.candidateProfileAvatar.alt = "";
     elements.candidateProfileAvatarFallback.hidden = false;
     elements.candidateProfileAvatarState.textContent = "暂无本地候选头像";
@@ -2498,9 +2532,8 @@
     elements.detailTags.replaceChildren();
     elements.detailNote.textContent =
       "地域条件内部取并集；资料状态内部取并集，不同筛选维度之间取交集。";
-    elements.detailPoster.onerror = null;
+    clearPreview(elements.detailPoster);
     elements.detailPoster.hidden = true;
-    elements.detailPoster.removeAttribute("src");
     elements.detailPoster.alt = "";
     elements.posterFallback.hidden = false;
     elements.posterInitials.textContent = "—";
@@ -2560,6 +2593,7 @@
     });
 
     renderEvidenceFilterControls(counts);
+    updateAvatarResolution();
     const visibleCount = state.visibleGroups.size;
     elements.publicCoverageLine.textContent = `已显示 ${visibleCount}/${data.groups.length} 条团体档案${evidenceFilterCount ? ` · 已选 ${evidenceFilterCount} 项资料条件` : ""}`;
     elements.evidenceSelectionNote.textContent = evidenceFilterCount

@@ -71,6 +71,18 @@ function renderEntry(entry: UpdateEntry, withdrawn: boolean): HTMLLIElement {
   );
   const details = node("details");
   details.append(node("summary", `查看 ${entry.changes.length} 项差异与来源`));
+  const expand = () => {
+    if (!details.open) return;
+    appendDetails(details, entry);
+    details.removeEventListener("toggle", expand);
+  };
+  details.addEventListener("toggle", expand);
+  content.append(details);
+  row.append(time, content);
+  return row;
+}
+
+function appendDetails(details: HTMLDetailsElement, entry: UpdateEntry): void {
   const changes = node("dl", "", "updates-diff");
   for (const change of entry.changes) {
     const item = node("div");
@@ -110,9 +122,6 @@ function renderEntry(entry: UpdateEntry, withdrawn: boolean): HTMLLIElement {
       "updates-hash",
     ),
   );
-  content.append(details);
-  row.append(time, content);
-  return row;
 }
 
 function start(): void {
@@ -124,19 +133,27 @@ function start(): void {
     const following = element<HTMLInputElement>("updates-following");
     following.checked =
       new URLSearchParams(window.location.search).get("following") === "1";
-    let limit = 20;
+    const list = element("updates-list");
+    const more = element("updates-more");
+    let entries: UpdateEntry[] = [];
+    const appendPage = (): void => {
+      const offset = list.childElementCount;
+      list.append(
+        ...entries
+          .slice(offset, offset + 20)
+          .map((entry) => renderEntry(entry, unavailable.has(entry.eventId))),
+      );
+      more.hidden = entries.length <= list.childElementCount;
+    };
     const render = (): void => {
       const prefs = store.read();
-      const entries = selectUpdates(
+      entries = selectUpdates(
         data,
         { groups: prefs.group, cities: prefs.city, events: prefs.event },
         following.checked,
       );
-      element("updates-list").replaceChildren(
-        ...entries
-          .slice(0, limit)
-          .map((entry) => renderEntry(entry, unavailable.has(entry.eventId))),
-      );
+      list.replaceChildren();
+      appendPage();
       element("updates-empty").hidden = entries.length !== 0;
       element("updates-empty-heading").textContent =
         following.checked && data.entries.length
@@ -147,7 +164,6 @@ function start(): void {
           ? "关注团体、城市或演出后，相关变化会汇集在这里。也可以取消筛选查看全部记录。"
           : "更新记录从本次启用开始保留。已有资料不补记为刚刚新增，有真实变更后才会显示在这里。";
       status.textContent = `${entries.length} 条${following.checked ? "相关" : ""}修订 · 从 ${dateFormatter.format(new Date(data.initializedAt))} 开始记录`;
-      element("updates-more").hidden = entries.length <= limit;
       element("updates-storage").textContent = storageMessage();
       const url = new URL(window.location.href);
       url.search = following.checked ? "?following=1" : "";
@@ -157,18 +173,9 @@ function start(): void {
         /* 受限 file 上下文仍可筛选。 */
       }
     };
-    following.addEventListener("change", () => {
-      limit = 20;
-      render();
-    });
-    element("updates-more").addEventListener("click", () => {
-      limit += 20;
-      render();
-    });
-    store.subscribe(() => {
-      limit = 20;
-      render();
-    });
+    following.addEventListener("change", render);
+    more.addEventListener("click", appendPage);
+    store.subscribe(render);
     element("updates-controls").hidden = false;
     render();
   } catch {

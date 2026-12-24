@@ -291,7 +291,7 @@ async function validateGroups(root, source) {
 
 /** 仅集成构建调用；所有验证成功后才写入普通脚本产物。
  * @param {string} root
- * @returns {Promise<void>}
+ * @returns {Promise<GroupCatalog>}
  */
 export async function writeGroupCatalog(root) {
   const catalog = await buildGroupCatalog(root);
@@ -313,4 +313,5 @@ export async function writeGroupCatalog(root) {
       `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
   await writeFile(target, `window.IDOL_GROUPS_DATA=${json};\n`, "utf8");
+  return catalog;
 }

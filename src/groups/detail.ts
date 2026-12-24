@@ -1,12 +1,18 @@
 import {
+  normalizeRegionName,
   parseCatalogGroupLink,
+  requestedGroupId,
   type CatalogGroup,
   type GroupCatalog,
 } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
-import { normalizeRegionName } from "../catalog/model";
 import { presentedEventField } from "../city/eventPresentation";
-import { bindFollowButtons, followButton } from "../preferences/browser";
+import { readGroupCatalog } from "../media/pageData";
+import {
+  bindFollowButtons,
+  followButton,
+  publishedGroupIds,
+} from "../preferences/browser";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import eventData from "../../data/events.v1.json";
 import { element, imageBlock, link, required, showFailure } from "./dom";
@@ -35,6 +41,7 @@ function eventsList(
   events: readonly EventRecord[],
   groupId: string,
   past: boolean,
+  verified: readonly EventRecord[],
 ): HTMLElement {
   const list = element("ul", "", "groups-event-list");
   for (const event of events) {
@@ -58,11 +65,14 @@ function eventsList(
     body.append(
       element(
         "p",
-        `${event.city || "城市待核实"} · 场地 ${presentedEventField(event, "venue")}`,
+        `${event.city || "城市待核实"} · 场地 ${presentedEventField(event, "venue", verified)}`,
       ),
     );
     body.append(
-      element("p", `开演 ${presentedEventField(event, "startsAt")}（UTC+8）`),
+      element(
+        "p",
+        `开演 ${presentedEventField(event, "startsAt", verified)}（UTC+8）`,
+      ),
     );
     item.append(date, body);
     list.append(item);
@@ -79,7 +89,7 @@ function activitySection(
   section.append(element("h2", "从档案走向现场"));
   const validation = validateEventDataset(
     eventData,
-    catalog.groups.map((item) => item.id),
+    publishedGroupIds() ?? catalog.groups.map((item) => item.id),
   );
   if (!validation.valid) {
     const error = element(
@@ -102,14 +112,28 @@ function activitySection(
     );
     section.append(element("h3", "近期活动"));
     if (related.upcoming.length)
-      section.append(eventsList(related.upcoming.slice(0, 5), group.id, false));
+      section.append(
+        eventsList(
+          related.upcoming.slice(0, 5),
+          group.id,
+          false,
+          validation.data.events,
+        ),
+      );
     else section.append(element("p", "尚未收录这支团体的近期活动。"));
     if (related.past.length) {
       const history = element("details");
       history.append(
         element("summary", `历史活动资料 · ${related.past.length} 条`),
       );
-      history.append(eventsList(related.past.slice(0, 3), group.id, true));
+      history.append(
+        eventsList(
+          related.past.slice(0, 3),
+          group.id,
+          true,
+          validation.data.events,
+        ),
+      );
       section.append(history);
     }
   }
@@ -186,9 +210,8 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
   return section;
 }
 
-export function mountGroupPage(): void {
+export function mountGroupPage(result = readCatalog()): void {
   const root = required("group-main");
-  const result = readCatalog();
   root.setAttribute("aria-busy", "false");
   if (!result.valid) {
     showFailure(
@@ -317,4 +340,7 @@ export function mountGroupPage(): void {
 }
 
 if (typeof document !== "undefined" && document.getElementById("group-main"))
-  mountGroupPage();
+  void readGroupCatalog(
+    requestedGroupId(window.location.search),
+    publishedGroupIds(),
+  ).then(mountGroupPage);
