@@ -131,9 +131,25 @@
   margin-block: 8px;
 }
 .city-event-row .follow-button {
-  grid-column: 2;
-  justify-self: start;
   margin: 0;
+}
+.city-event-actions {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.city-event-actions a,
+.city-venue a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+}
+.city-venue a {
+  margin-inline-end: 16px;
 }
 .city-group-row {
   display: grid;
@@ -203,7 +219,7 @@
   .city-event-row {
     grid-template-columns: minmax(0, 1fr);
   }
-  .city-event-row .follow-button {
+  .city-event-actions {
     grid-column: 1;
   }
 }

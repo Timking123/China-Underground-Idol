@@ -110,20 +110,22 @@
   }
   .discover-shell
     main:has(#discover-agenda:empty)
-    > :is(form, aside, noscript) {
+    > :is(.discover-quick, form, aside, noscript) {
     grid-column: 1 / -1;
   }
   .discover-content:has(#discover-agenda:empty) {
     display: contents;
   }
   .discover-content:has(#discover-agenda:empty) .discover-groups {
-    grid-row: span 2;
+    grid-area: 2 / 1 / 4 / 2;
     padding-top: 24px;
   }
   .discover-events:has(#discover-agenda:empty) {
+    grid-column: 2;
     padding-top: 24px;
   }
   .discover-content:has(#discover-agenda:empty) + .discover-cities {
+    grid-column: 2;
     margin-top: 20px;
     padding-top: 16px;
   }
@@ -539,5 +541,222 @@
 @media (prefers-reduced-motion: reduce) {
   .discover-search button:active {
     transform: none;
+  }
+}
+
+.discover-quick,
+.discover-events,
+.discover-groups,
+.discover-event-body,
+.discover-controls,
+.discover-picks,
+.discover-toolbar {
+  min-width: 0;
+}
+.discover-quick button,
+.discover-city-search summary {
+  cursor: pointer;
+}
+.discover-quick :is(button, input, summary):focus-visible,
+.discover-card-tools :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.discover-quick button,
+.discover-city-search input {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  padding: 8px 12px;
+  min-height: 44px;
+  border-radius: var(--radius-xs);
+  font: inherit;
+}
+.discover-city-preference button,
+.discover-city-search input {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.discover-controls,
+.discover-toolbar,
+.discover-periods,
+.discover-picks,
+.discover-card-tools,
+.discover-times,
+.discover-city-search form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.discover-controls,
+.discover-toolbar {
+  justify-content: space-between;
+}
+.discover-controls {
+  padding: 6px 0 10px;
+}
+.discover-city-search {
+  font-size: 14px;
+  max-width: 100%;
+  min-width: 0;
+}
+.discover-city-search form {
+  margin-block: 4px;
+}
+.discover-city-search input {
+  min-width: 0;
+  flex: 1 1 125px;
+  font-size: 16px;
+}
+.discover-city-search summary {
+  min-height: 44px;
+  padding: 12px 4px;
+  color: var(--text-soft);
+}
+.discover-toolbar {
+  border-block: 1px solid var(--line);
+  padding-block: 8px;
+}
+.discover-quick button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-hot);
+  font-weight: 600;
+}
+.discover-periods button[aria-pressed="true"] {
+  background: var(--accent-hot);
+  color: var(--canvas);
+}
+.discover-quick button:hover {
+  border-color: var(--line-strong);
+}
+.discover-quick .discover-link {
+  font-size: 14px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.discover-change,
+.discover-warning {
+  color: var(--accent-hot);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.discover-warning {
+  display: block;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.discover-times {
+  margin: 10px 0 0;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.discover-times strong {
+  color: var(--text);
+}
+.discover-venue {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+.discover-proof {
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 2px 0 4px;
+}
+.discover-proof a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-hot);
+  text-underline-offset: 4px;
+}
+.discover-card-tools .discover-link {
+  font-size: 14px;
+}
+.discover-card-tools .trip-feedback {
+  flex-basis: 100%;
+  order: 1;
+}
+.discover-event-year {
+  white-space: normal;
+}
+.discover-event-date time {
+  font-size: clamp(24px, 2.6vw, 32px);
+}
+@media (max-width: 700px) {
+  .discover-events {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .discover-groups {
+    margin-top: 24px;
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+  }
+  .discover-controls,
+  .discover-picks,
+  .discover-periods {
+    gap: 2px;
+  }
+  .discover-quick button {
+    padding: 6px 8px;
+    font-size: 14px;
+  }
+  .discover-quick .discover-link {
+    font-size: 13px;
+  }
+  .discover-controls {
+    padding: 0;
+  }
+  .discover-toolbar {
+    padding-block: 6px;
+    gap: 0 4px;
+  }
+  .discover-event {
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 10px;
+    padding: 18px 0;
+  }
+  .discover-event-title {
+    font-size: 18px;
+  }
+  .discover-event-year {
+    font-size: 11px;
+  }
+  .discover-card-tools {
+    gap: 4px 10px;
+  }
+  .discover-city-preference {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .discover-city-preference select {
+    max-width: 100%;
+  }
+  .discover-quick span {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 365px) {
+  .discover-toolbar .discover-link {
+    min-height: 40px;
+  }
+  .discover-event {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .discover-event-date {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .discover-event-date time {
+    font-size: 22px;
   }
 }

@@ -23,6 +23,7 @@ import {
   cityPeriod,
   knownCityNames,
 } from "./model";
+import { mountTripButtons } from "../favorites/trip";
 import { appendEvents, groupRow, section } from "./views";
 
 export function mountCityPage(): void {
@@ -76,6 +77,7 @@ export function mountCityPage(): void {
   document.title = `${city} · 城市现场 · 地下偶像资料档案`;
   required("city-actions").append(
     followButton("city", city, city),
+    link("准备去清单", "favorites.html#trips"),
     link(
       "城市日历订阅",
       `subscriptions.html?${new URLSearchParams({ type: "city", id: city })}`,
@@ -217,6 +219,10 @@ export function mountCityPage(): void {
         `活动日期 ${venue.event.date}${venue.event.date < today ? " · 历史记录" : ""}`,
       ),
       link("查看活动与来源", eventUrl(venue.event)),
+      link(
+        "补充或纠正地址",
+        `contribute.html?${new URLSearchParams({ kind: "event", id: venue.event.id, field: "address" })}`,
+      ),
     );
     venues.append(item);
   }
@@ -238,12 +244,13 @@ export function mountCityPage(): void {
     link("第一次观演指南", "guide.html"),
     link(
       "补充本城资料或纠错",
-      `contribute.html?${new URLSearchParams({ page: "city", kind: "error", city })}`,
+      `contribute.html?${new URLSearchParams({ page: "city", kind: "city", id: city, city, field: "name" })}`,
     ),
   );
   aside.append(venues, guide);
   root.append(main, aside);
   bindFollowButtons();
+  mountTripButtons(root, events);
 }
 if (typeof document !== "undefined" && document.getElementById("city-content"))
   mountCityPage();

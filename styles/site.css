@@ -224,7 +224,7 @@ footer a {
 @media (max-width: 680px) {
   .site-nav {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(52px, 1fr);
     gap: 4px;
     padding-block: 8px;
   }
@@ -273,4 +273,100 @@ footer .icp-link {
   color: inherit;
   text-underline-offset: 0.2em;
   overflow-wrap: anywhere;
+}
+
+/* 四个常用入口常驻。更多目录在禁用脚本时仍用浏览器的原生展开交互。 */
+.site-nav {
+  position: relative;
+  align-items: center;
+}
+.site-more {
+  margin-inline-start: auto;
+  min-width: 0;
+}
+.site-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 12px;
+  list-style: none;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  color: var(--text-soft);
+}
+.site-more > summary::-webkit-details-marker {
+  display: none;
+}
+.site-more > summary::after {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.site-more[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.site-more[open] > summary,
+.site-more:has([aria-current="page"]) > summary {
+  color: var(--accent-hot);
+  background: var(--accent-soft);
+}
+.site-more-panel {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: max(32px, (100% - 1280px) / 2);
+  z-index: 25;
+  width: min(440px, 100% - 32px);
+  max-height: 65vh;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  background: var(--surface-2);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 12px 36px #0006;
+}
+.site-nav :is(a, summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.site-nav .site-more-panel a:hover {
+  background: var(--accent-soft);
+}
+@media (max-width: 860px) {
+  .site-more-panel {
+    right: 16px;
+  }
+}
+@media (max-width: 680px) {
+  .site-more {
+    margin: 0;
+  }
+  .site-more > summary {
+    padding-inline: 0;
+    gap: 5px;
+    font-size: 14px;
+  }
+}
+.site-fallback {
+  margin: 16px auto;
+  padding: 14px 16px;
+  max-width: 1240px;
+  line-height: 1.7;
+  background: var(--surface-2);
+  color: var(--text-soft);
+}
+.site-fallback a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-inline-end: 16px;
+  color: var(--accent-hot);
 }

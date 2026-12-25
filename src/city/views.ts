@@ -4,7 +4,7 @@ import { element, imageBlock, link } from "../groups/dom";
 import { eventStatusText } from "../groups/model";
 import { eventUrl, groupUrl } from "../discover/model";
 import { followButton } from "../preferences/browser";
-import { presentedEventField } from "./eventPresentation";
+import { checkedEventRecord, presentedEventField } from "./eventPresentation";
 
 export function eventRow(
   event: EventRecord,
@@ -23,14 +23,56 @@ export function eventRow(
     title,
     element(
       "p",
-      `${eventStatusText(event)} · 开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
+      `${eventStatusText(event)} · 开门 ${presentedEventField(event, "opensAt", checkedEvents)} · 开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
     ),
     element(
       "p",
       `${event.city ?? "城市待核实"} · 场地 ${presentedEventField(event, "venue", checkedEvents)}`,
     ),
   );
-  item.append(date, copy, followButton("event", event.id, event.title));
+  const actions = element("div", "", "city-event-actions");
+  if (!today || event.date >= today) {
+    const trip = element("button", "准备去", "trip-button");
+    trip.type = "button";
+    trip.dataset.tripId = event.id;
+    actions.append(trip);
+  }
+  actions.append(followButton("event", event.id, event.title));
+  const source =
+    event.sources.find(
+      (s) => s.kind === "official" || s.kind === "organizer",
+    ) ??
+    event.sources.find((s) => s.kind === "venue") ??
+    event.sources[0];
+  if (source)
+    actions.append(
+      link(
+        ["official", "organizer"].includes(source.kind)
+          ? "查看官宣 ↗"
+          : "资料来源 ↗",
+        source.url,
+        true,
+      ),
+    );
+  const record = checkedEventRecord(event, checkedEvents);
+  if (record?.verifiedAt) {
+    const dateText = new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(Date.parse(record.verifiedAt));
+    copy.append(
+      element(
+        "p",
+        (record.outcome === "verified" ? "核心已核" : "部分已核") +
+          " · " +
+          dateText,
+        "city-note",
+      ),
+    );
+  }
+  item.append(date, copy, actions);
   return item;
 }
 

@@ -254,7 +254,7 @@ export function renderGroupEvents(groupId: string): void {
   );
   if (profile) profile.href = `group.html?group=${encodeURIComponent(groupId)}`;
   if (correction)
-    correction.href = `contribute.html?group=${encodeURIComponent(groupId)}&page=index&kind=error`;
+    correction.href = `contribute.html?${new URLSearchParams({ kind: "group", id: groupId, field: "name", page: "index" })}`;
   list.replaceChildren();
   list.hidden = true;
   const groups = (

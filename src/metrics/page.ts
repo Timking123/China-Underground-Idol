@@ -1,3 +1,4 @@
+import "../site/nav";
 import { publicVisit } from "./visit";
 
 // 不使用第三方脚本、Cookie、本地持久化或精确定位；每个可见文档最多发送一次。

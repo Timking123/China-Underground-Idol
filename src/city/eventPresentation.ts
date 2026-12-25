@@ -22,11 +22,10 @@ function readCheckedEvents(): readonly EventRecord[] | null {
 let checkedSource: readonly EventRecord[] | undefined;
 let verification: EventVerificationDataset | null | undefined;
 /** 可复用页面已校验的完整演出主档；切换主档时重新核验，不能传筛选后的子集。 */
-export function presentedEventField(
+export function checkedEventRecord(
   event: EventRecord,
-  field: VerificationField,
   checkedEvents?: readonly EventRecord[],
-): string {
+) {
   if (verification === undefined || checkedSource !== checkedEvents) {
     const events = checkedEvents ?? readCheckedEvents();
     const result = events
@@ -35,9 +34,19 @@ export function presentedEventField(
     checkedSource = checkedEvents;
     verification = result?.valid ? result.data : null;
   }
+  return verification
+    ? getEventVerification(verification, event.id)
+    : undefined;
+}
+
+export function presentedEventField(
+  event: EventRecord,
+  field: VerificationField,
+  checkedEvents?: readonly EventRecord[],
+): string {
   return eventFieldLabel(
     event,
-    verification ? getEventVerification(verification, event.id) : undefined,
+    checkedEventRecord(event, checkedEvents),
     field,
   );
 }

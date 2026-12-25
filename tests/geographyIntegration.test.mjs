@@ -8,18 +8,26 @@ const root = new URL("../", import.meta.url);
 test("所有公开页面可达全国地图且继续保留风格图", async () => {
   const expected = [
     "discover.html",
-    "groups.html",
     "events.html",
+    "groups.html",
+    "favorites.html",
+    "city.html",
     "geography.html",
     "index.html",
     "guide.html",
-    "city.html",
-    "favorites.html",
+    "subscriptions.html",
+    "updates.html",
+    "contribute.html",
+    "about.html",
   ];
   for (const name of publicFiles.filter((file) => file.endsWith(".html"))) {
     const html = await readFile(new URL(name, root), "utf8");
     const nav = html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/u);
     assert.ok(nav, `${name} 缺主导航`);
+    assert.match(
+      nav[0],
+      /href="favorites.html"[^>]*>我的<\/a\s*>\s*<details class="site-more">\s*<summary>更多<\/summary>/u,
+    );
     assert.deepEqual(
       [...nav[0].matchAll(/href="([^"]+)"/gu)].map((match) => match[1]),
       expected,

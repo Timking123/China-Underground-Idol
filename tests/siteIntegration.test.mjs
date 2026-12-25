@@ -104,7 +104,7 @@ test("固定夹具的活动摘要按团体关联，零收录不声称没有活�
   assert.match(past.message, /不代表实际举办/);
 });
 
-test("旧页面导航顺序、可展开资料状态与指南锚点保持可达", async () => {
+test("四入口及更多导航、可展开资料状态与指南锚点保持可达", async () => {
   for (const page of ["index", "guide", "contribute", "about"]) {
     const html = await readFile(new URL(`${page}.html`, root), "utf8");
     const nav = html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/)[0];
@@ -112,13 +112,17 @@ test("旧页面导航顺序、可展开资料状态与指南锚点保持可达",
       [...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1]),
       [
         "discover.html",
-        "groups.html",
         "events.html",
+        "groups.html",
+        "favorites.html",
+        "city.html",
         "geography.html",
         "index.html",
         "guide.html",
-        "city.html",
-        "favorites.html",
+        "subscriptions.html",
+        "updates.html",
+        "contribute.html",
+        "about.html",
       ],
     );
     assert.match(html, /lang="zh-CN"/);

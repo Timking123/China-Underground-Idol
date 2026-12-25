@@ -22,23 +22,40 @@
     <script src="assets/metrics.js" defer></script>
   </head>
   <body class="discover-page">
-    <a class="skip-link" href="#discover-groups-heading">跳至团体与演出</a>
+    <a class="skip-link" href="#discover-events-heading">跳至演出与团体</a>
     <nav class="site-nav" aria-label="主导航">
       <a href="discover.html" aria-current="page">发现</a>
-      <a href="groups.html">团体</a>
       <a href="events.html">演出</a>
-      <a href="geography.html">全国地图</a>
-      <a href="index.html">风格图</a>
-      <a href="guide.html">观演指南</a>
-      <a href="city.html">城市</a>
-      <a href="favorites.html">我的关注</a>
+      <a href="groups.html">团体</a>
+      <a href="favorites.html">我的</a>
+      <details class="site-more">
+        <summary>更多</summary>
+        <div class="site-more-panel">
+          <a href="city.html">城市</a>
+          <a href="geography.html">全国地图</a>
+          <a href="index.html">风格图</a>
+          <a href="guide.html">观演指南</a>
+          <a href="subscriptions.html">日历订阅</a>
+          <a href="updates.html">更新动态</a>
+          <a href="contribute.html">投稿纠错</a>
+          <a href="about.html">关于本站</a>
+        </div>
+      </details>
     </nav>
+    <noscript
+      ><div class="site-fallback">
+        当前可直接阅读档案和来源。<br /><a href="events/index.html"
+          >演出静态档案</a
+        ><a href="groups/index.html">团体静态档案</a
+        ><a href="guide.html">观演指南</a>
+      </div></noscript
+    >
     <div class="discover-shell">
       <header class="discover-header">
         <div>
           <p class="discover-code">CN-IDOL / DISCOVER</p>
           <div class="discover-title-row">
-            <h1>发现团体与现场</h1>
+            <h1>发现现场</h1>
             <a class="discover-events-jump" href="#discover-events-heading"
               >看演出 ↓</a
             >
@@ -67,15 +84,108 @@
         </form>
       </header>
       <main>
-        <form id="discover-city-preference" class="discover-city-preference">
-          <label for="discover-active-city">常看城市</label>
-          <select id="discover-active-city">
-            <option value="">全国 · 不限定城市</option>
-          </select>
-          <button type="submit">记住选择</button>
-          <span id="discover-city-context" role="status">正在查看全国</span>
-        </form>
+        <div class="discover-quick" id="discover-quick" hidden>
+          <form id="discover-city-preference" class="discover-city-preference">
+            <label for="discover-active-city">城市</label>
+            <select
+              id="discover-active-city"
+              aria-describedby="discover-city-context"
+            >
+              <option value="">全国 · 不限定城市</option>
+            </select>
+            <button type="submit">记住选择</button>
+            <span id="discover-city-context" role="status"></span>
+          </form>
+          <div class="discover-controls">
+            <div
+              id="discover-picks"
+              class="discover-picks"
+              role="group"
+              aria-label="快捷选城"
+            ></div>
+            <details class="discover-city-search">
+              <summary>输入城市</summary>
+              <form
+                id="discover-find-city"
+                role="search"
+                aria-label="按城市查演出"
+              >
+                <label class="sr-only" for="discover-city-query"
+                  >城市名称</label
+                >
+                <input
+                  type="search"
+                  id="discover-city-query"
+                  maxlength="40"
+                  placeholder="输入城市名"
+                  autocomplete="off"
+                  required
+                />
+                <button type="submit">查找</button>
+              </form>
+            </details>
+          </div>
+          <div class="discover-toolbar">
+            <div
+              role="group"
+              aria-label="按北京时间选日期"
+              class="discover-periods"
+            >
+              <button type="button" data-when="upcoming" aria-pressed="true">
+                近期
+              </button>
+              <button type="button" data-when="today" aria-pressed="false">
+                今天
+              </button>
+              <button type="button" data-when="tomorrow" aria-pressed="false">
+                明天
+              </button>
+              <button type="button" data-when="weekend" aria-pressed="false">
+                本周末
+              </button>
+            </div>
+            <a class="discover-link" href="favorites.html#trips"
+              >准备去清单 ↗</a
+            >
+          </div>
+        </div>
         <div class="discover-content">
+          <section
+            class="discover-events"
+            aria-labelledby="discover-events-heading"
+          >
+            <div class="discover-section-heading">
+              <h2 id="discover-events-heading" tabindex="-1">近期演出</h2>
+              <a
+                id="discover-all-dates"
+                class="discover-link"
+                href="events.html?period=all"
+                >全部日程</a
+              >
+            </div>
+            <p id="discover-event-status" class="discover-status" role="status">
+              正在读取活动资料…
+            </p>
+            <div
+              id="discover-warnings"
+              aria-label="取消或延期的演出"
+              hidden
+            ></div>
+            <div id="discover-agenda"></div>
+            <div class="discover-agenda-links">
+              <a
+                id="discover-past-dates"
+                class="discover-link"
+                href="events.html?period=past"
+                >查看历史活动</a
+              ><a
+                class="discover-link"
+                href="contribute.html?page=discover&amp;kind=event"
+                >补充活动官宣</a
+              >
+            </div>
+            <p id="discover-events-updated" class="discover-footnote"></p>
+          </section>
           <section
             class="discover-groups"
             aria-labelledby="discover-groups-heading"
@@ -95,37 +205,6 @@
               class="discover-group-list"
               aria-label="更多已收录团体"
             ></ul>
-          </section>
-          <section
-            class="discover-events"
-            aria-labelledby="discover-events-heading"
-          >
-            <div class="discover-section-heading">
-              <h2 id="discover-events-heading" tabindex="-1">近期演出</h2>
-              <a
-                id="discover-all-dates"
-                class="discover-link"
-                href="events.html?period=all"
-                >全部日程</a
-              >
-            </div>
-            <p id="discover-event-status" class="discover-status" role="status">
-              正在读取活动资料…
-            </p>
-            <div id="discover-agenda"></div>
-            <div class="discover-agenda-links">
-              <a
-                id="discover-past-dates"
-                class="discover-link"
-                href="events.html?period=past"
-                >查看历史活动</a
-              ><a
-                class="discover-link"
-                href="contribute.html?page=discover&amp;kind=event"
-                >补充活动官宣</a
-              >
-            </div>
-            <p id="discover-events-updated" class="discover-footnote"></p>
           </section>
         </div>
         <section
@@ -154,11 +233,11 @@
         </aside>
         <noscript
           ><p class="discover-error">
-            浏览团体与活动需要启用 JavaScript。你仍可阅读<a href="guide.html"
-              >观演指南</a
-            >、<a href="about.html">资料说明</a>，或<a href="contribute.html"
-              >补充与纠错</a
-            >。
+            可以通过页首的档案链接浏览场次与来源。按城市筛选和本机清单需要启用
+            JavaScript。也可阅读<a href="guide.html">观演指南</a>、<a
+              href="about.html"
+              >资料说明</a
+            >，或<a href="contribute.html">补充与纠错</a>。
           </p></noscript
         >
       </main>

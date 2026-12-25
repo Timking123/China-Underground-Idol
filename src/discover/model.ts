@@ -100,3 +100,67 @@ export function cityUrl(city: DiscoveryCity): string {
     params.set("period", "past");
   return `city.html?${params}`;
 }
+
+export const quickPeriods = [
+  "upcoming",
+  "today",
+  "tomorrow",
+  "weekend",
+] as const;
+export type QuickPeriod = (typeof quickPeriods)[number];
+export function quickPeriod(value: string | null): QuickPeriod {
+  return quickPeriods.find((period) => period === value) ?? "upcoming";
+}
+
+/** 所有日期以北京时间自然日为界。周日仍在本周末内，但不再推荐周六。 */
+export function calendarWindow(now: Date, period: QuickPeriod) {
+  const today = discoveryDate(now);
+  const anchor = Date.parse(today + "T00:00:00Z");
+  const offset = (days: number) =>
+    new Date(anchor + days * 86400000).toISOString().slice(0, 10);
+  if (period === "today") return { from: today, to: today };
+  if (period === "tomorrow") return { from: offset(1), to: offset(1) };
+  if (period === "weekend") {
+    const sunday = (7 - new Date(anchor).getUTCDay()) % 7;
+    return { from: offset(Math.max(0, sunday - 1)), to: offset(sunday) };
+  }
+  return { from: today, to: null };
+}
+
+export function quickAgenda(
+  events: readonly EventRecord[],
+  now: Date,
+  period: QuickPeriod,
+) {
+  const { from, to } = calendarWindow(now, period);
+  // 取消、延期仍可查到，单列做行程提醒，不能当成可前往的场次。
+  const inRange = discoveryEvents(events, now, events.length).filter(
+    (event) => event.date >= from && (!to || event.date <= to),
+  );
+  const stopped = (event: EventRecord) =>
+    event.status === "cancelled" || event.status === "postponed";
+  return {
+    dates: inRange.filter((event) => !stopped(event)),
+    warnings: inRange.filter(stopped),
+  };
+}
+
+/** 查询参数只用于本次浏览。只有主动选定目录内的城市才写入常看城市。 */
+export function readQuickCity(
+  params: URLSearchParams,
+  fallback: string | null,
+  normalize: (s: string) => string,
+): string | null {
+  if (!params.has("city")) return fallback;
+  const raw = (params.get("city") ?? "").normalize("NFKC").trim();
+  if (!raw) return null;
+  const city = normalize(raw);
+  if (
+    typeof city !== "string" ||
+    !city ||
+    city.length > 40 ||
+    /[<>\p{Cc}\p{Cf}]/u.test(city)
+  )
+    return "未识别的城市";
+  return city;
+}

@@ -10,6 +10,10 @@ const source = await readFile(
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString("base64")}`;
 const {
   discoveryDate,
+  calendarWindow,
+  quickAgenda,
+  quickPeriod,
+  readQuickCity,
   discoveryGroups,
   discoveryEvents,
   discoveryCities,
@@ -220,4 +224,58 @@ test("错误状态和图像回退在页面层显式处理，正文不经过 HTML
   assert.match(page, /尚未收录近期活动/u);
   assert.match(page, /addEventListener\("error"/u);
   assert.match(page, /资料图不代表当前完整阵容/u);
+});
+
+test("出行速查按北京时间切日，周日不再推荐昨天，次日可跨年", () => {
+  assert.deepEqual(
+    calendarWindow(new Date("2026-12-25T16:00:00Z"), "weekend"),
+    { from: "2026-12-26", to: "2026-12-27" },
+  );
+  assert.deepEqual(
+    calendarWindow(new Date("2026-12-26T16:00:00Z"), "weekend"),
+    { from: "2026-12-27", to: "2026-12-27" },
+  );
+  assert.deepEqual(
+    calendarWindow(new Date("2026-12-27T16:00:00Z"), "weekend"),
+    { from: "2027-01-02", to: "2027-01-03" },
+  );
+  assert.deepEqual(
+    calendarWindow(new Date("2026-12-31T03:00:00Z"), "tomorrow"),
+    { from: "2027-01-01", to: "2027-01-01" },
+  );
+  assert.equal(quickPeriod("yesterday"), "upcoming");
+});
+test("空城市显式全国，未知城市不会静默放宽，显式选择优先于本机偏好", () => {
+  const city = (query) =>
+    readQuickCity(new URLSearchParams(query), "上海", normalize);
+  assert.equal(city(""), "上海");
+  assert.equal(city("city="), null);
+  assert.equal(city("city=深圳市"), "深圳");
+  assert.equal(city("city=没有收录的城市名"), "没有收录的城市名");
+  assert.equal(city("city=%3Cscript%3E"), "未识别的城市");
+  assert.equal(city("city=%00"), "未识别的城市");
+});
+test("取消和延期仅列为提醒，时间待定的场次在同天排到最后，完整名单不截断", () => {
+  const day = "2026-12-26";
+  const shows = [
+    event("later", day),
+    event("cancel", day, { status: "cancelled" }),
+    event("post", day, { status: "postponed" }),
+    event("future", "2026-12-28"),
+    ...Array.from({ length: 11 }, (_, i) =>
+      event("show-" + i, day, { startsAt: "12:40" }),
+    ),
+  ];
+  const { dates, warnings } = quickAgenda(
+    shows,
+    new Date(day + "T03:00:00Z"),
+    "weekend",
+  );
+  assert.equal(dates.length, 12);
+  assert.equal(dates.at(-1).id, "later");
+  assert.deepEqual(
+    warnings.map((e) => e.id),
+    ["cancel", "post"],
+  );
+  assert.equal(shows.length, 15);
 });

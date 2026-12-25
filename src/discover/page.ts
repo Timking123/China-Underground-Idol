@@ -7,7 +7,11 @@ import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import eventInput from "../../data/events.v1.json";
 import { responsiveImage } from "../media/images";
-import { presentedEventField } from "../city/eventPresentation";
+import { mountTripButtons } from "../favorites/trip";
+import {
+  checkedEventRecord,
+  presentedEventField,
+} from "../city/eventPresentation";
 import {
   bindFollowButtons,
   followButton,
@@ -16,7 +20,11 @@ import {
 import {
   cityUrl,
   discoveryCities,
-  discoveryEvents,
+  calendarWindow,
+  discoveryDate,
+  quickAgenda,
+  quickPeriod,
+  readQuickCity,
   discoveryGroups,
   eventUrl,
   groupUrl,
@@ -149,45 +157,98 @@ function compactGroup(group: CatalogGroup): HTMLElement {
   return item;
 }
 
+const verifiedDate = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 function eventCard(
   event: EventRecord,
   checkedEvents: readonly EventRecord[],
 ): HTMLElement {
   const article = element("article", "discover-event");
+  article.dataset.eventId = event.id;
+  const record = checkedEventRecord(event, checkedEvents);
   const dateBlock = element("div", "discover-event-date");
   const date = element("time", "", event.date.slice(5).replace("-", "."));
   date.dateTime = event.date;
+  const weekday = "日一二三四五六"[
+    new Date(event.date + "T00:00:00Z").getUTCDay()
+  ];
   dateBlock.append(
     date,
-    element("span", "discover-event-year", event.date.slice(0, 4)),
     element(
       "span",
-      "discover-event-time",
-      `开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
+      "discover-event-year",
+      event.date.slice(0, 4) + " · 周" + weekday,
     ),
   );
   const body = element("div", "discover-event-body");
   const heading = element("h3", "discover-event-title");
   heading.append(link(event.title, eventUrl(event), "discover-title-link"));
-  body.append(
-    element(
-      "p",
-      `discover-event-status discover-event-status-${event.status}`,
+  const status = element(
+    "p",
+    "discover-event-status discover-event-status-" + event.status,
+    (event.city ? normalizeRegionName(event.city) : "城市待核实") +
+      " · " +
       STATUS_LABELS[event.status],
-    ),
-    heading,
   );
-  body.append(
-    element(
-      "p",
-      "discover-event-place",
-      `${event.city ? normalizeRegionName(event.city) : "城市待核实"} / 场地 ${presentedEventField(event, "venue", checkedEvents)}`,
-    ),
+  if (record?.fields.date !== "verified") status.append(" · 日期待核");
+  if (record?.fields.status !== "verified" && event.status === "scheduled")
+    status.append(" · 状态待核");
+  body.append(status, heading);
+  if (record?.changes.length) {
+    const latest = record.changes.reduce((a, b) =>
+      Date.parse(a.observedAt) >= Date.parse(b.observedAt) ? a : b,
+    );
+    const label = {
+      date: "日期",
+      status: "状态",
+      venue: "场地",
+      address: "地址",
+      opensAt: "开门",
+      startsAt: "开演",
+      endsAt: "结束",
+    }[latest.field];
+    const display = (value: string | null) =>
+      latest.field === "status" && value && Object.hasOwn(STATUS_LABELS, value)
+        ? STATUS_LABELS[value as EventRecord["status"]]
+        : value || "待公布";
+    body.append(
+      element(
+        "p",
+        "discover-change",
+        label +
+          "更新 · " +
+          display(latest.previous) +
+          " → " +
+          display(latest.current),
+      ),
+    );
+  }
+  const times = element("div", "discover-times");
+  const field = (name: "opensAt" | "startsAt" | "venue" | "address") =>
+    presentedEventField(event, name, checkedEvents);
+  times.append(
+    element("span", "", "开门 " + field("opensAt")),
+    element("strong", "", "开演 " + field("startsAt")),
   );
-  const performers = element("p", "discover-performers", "出演：");
-  if (event.performers.length === 0) performers.append("阵容尚待核实");
-  event.performers.forEach((performer, index) => {
-    if (index > 0) performers.append("、");
+  const place = element("p", "discover-event-place");
+  place.append(link(field("venue"), eventUrl(event), "discover-venue"));
+  if (!event.address || record?.fields.address !== "verified")
+    place.append(
+      " · 地址" +
+        (record?.fields.address === "unannounced" ? "待公布" : "待核"),
+    );
+  body.append(times, place);
+  const performers = element("p", "discover-performers", "出演 · ");
+  if (!event.performers.length) performers.append("阵容尚待核实");
+  event.performers.slice(0, 4).forEach((performer, index) => {
+    if (index) performers.append("、");
     performers.append(
       performer.groupId
         ? link(
@@ -198,11 +259,45 @@ function eventCard(
         : performer.name,
     );
   });
-  body.append(
-    performers,
-    link("详情与官宣", eventUrl(event)),
+  if (event.performers.length > 4)
+    performers.append(" 等 " + event.performers.length + " 组");
+  const proof = element("p", "discover-proof");
+  const source =
+    event.sources.find(
+      (s) => s.kind === "official" || s.kind === "organizer",
+    ) ??
+    event.sources.find((s) => s.kind === "venue") ??
+    event.sources[0];
+  if (source) {
+    const label = {
+      official: "官宣原文",
+      organizer: "主办原文",
+      venue: "场馆原文",
+      aggregator: "收录原文",
+      ticketing: "票务原文",
+      wiki: "资料原文",
+    }[source.kind];
+    const original = sourceLink(label + " ↗", source.url);
+    original.title = source.publisher + " · " + source.label;
+    proof.append(original, " · ");
+  }
+  proof.append(
+    record?.verifiedAt
+      ? (record.outcome === "verified" ? "核心已核" : "部分已核") +
+          " " +
+          verifiedDate.format(Date.parse(record.verifiedAt))
+      : "待核实",
+  );
+  const actions = element("div", "discover-card-tools");
+  const plan = element("button", "trip-button", "准备去");
+  plan.type = "button";
+  plan.dataset.tripId = event.id;
+  actions.append(
+    plan,
+    link("查看详情", eventUrl(event)),
     followButton("event", event.id, event.title),
   );
+  body.append(performers, proof, actions);
   article.append(dateBlock, body);
   return article;
 }
@@ -220,6 +315,7 @@ export function renderDiscovery(
   catalog: ReturnType<typeof readCatalog>,
   rawEvents: unknown,
   now: Date,
+  params = new URLSearchParams(window.location.search),
 ): void {
   const feature = document.getElementById("discover-feature");
   const groupsList = document.getElementById("discover-group-list");
@@ -228,6 +324,7 @@ export function renderDiscovery(
   if (!feature || !groupsList || !agenda || !cityList) return;
   for (const node of [feature, groupsList, agenda, cityList])
     node.replaceChildren();
+  document.getElementById("discover-warnings")?.replaceChildren();
   const update = document.getElementById("discover-events-updated");
   if (update) update.textContent = "";
   if (!catalog.valid) {
@@ -248,7 +345,12 @@ export function renderDiscovery(
     );
     return;
   }
-  const activeCity = getPreferences().read().activeCity;
+  const activeCity = readQuickCity(
+    params,
+    getPreferences().read().activeCity,
+    normalizeRegionName,
+  );
+  const period = quickPeriod(params.get("when"));
   const chosen = discoveryGroups(
     activeCity
       ? catalog.data.groups.filter(
@@ -279,25 +381,60 @@ export function renderDiscovery(
       true,
     );
   } else {
-    const upcoming = discoveryEvents(
-      activeCity
-        ? events.filter(
-            (event) =>
-              event.city && normalizeRegionName(event.city) === activeCity,
-          )
-        : events,
-      now,
-    );
+    const local = activeCity
+      ? events.filter(
+          (event) =>
+            event.city && normalizeRegionName(event.city) === activeCity,
+        )
+      : events;
+    const { dates, warnings } = quickAgenda(local, now, period);
+    const { from, to } = calendarWindow(now, period);
+    const currentRange = to
+      ? from === to
+        ? from.slice(5).replace("-", ".")
+        : from.slice(5).replace("-", ".") +
+          " – " +
+          to.slice(5).replace("-", ".")
+      : "近期";
+    const rangeLabel = (activeCity || "全国") + " · " + currentRange;
+    const maxShown = period === "upcoming" ? 6 : dates.length;
+    const count = dates.length;
+    const dateHint = count
+      ? count > maxShown
+        ? "共 " + count + " 场，先看前 " + maxShown + " 场"
+        : count + " 场"
+      : warnings.length
+        ? "没有其他可前往的场次"
+        : period === "upcoming"
+          ? "本站尚未收录近期活动"
+          : "本站暂未收录这段时间的演出";
     setStatus(
       "discover-event-status",
-      upcoming.length
-        ? "仅展示已收录资料；出发前请核对官宣。"
-        : "尚未收录近期活动，可查看历史日程，或补充可靠官宣。",
+      rangeLabel +
+        " · " +
+        dateHint +
+        (count ? "。出发前请核对原文。" : "。试试其他城市或日期。"),
     );
-    for (const event of upcoming) agenda.append(eventCard(event, events));
-    if (update) {
-      update.textContent = `活动资料编辑于 ${new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(checkedEvents.data.updatedAt))}，不代表已核对此后的变更。`;
+    const warnArea = document.getElementById("discover-warnings");
+    if (warnArea) {
+      warnArea.hidden = !warnings.length;
+      for (const e of warnings)
+        warnArea.append(
+          link(
+            STATUS_LABELS[e.status] + " · " + e.date.slice(5) + " " + e.title,
+            eventUrl(e),
+            "discover-warning",
+          ),
+        );
     }
+    for (const e of dates.slice(0, maxShown))
+      agenda.append(eventCard(e, events));
+    mountTripButtons(agenda, events);
+    if (update)
+      update.textContent =
+        "均为北京时间。整场开演与单团上台时间不同。活动资料编辑于 " +
+        discoveryDate(new Date(checkedEvents.data.updatedAt)) +
+        "。";
   }
 
   const cities = discoveryCities(
@@ -320,8 +457,7 @@ export function renderDiscovery(
     const link = document.getElementById("discover-" + period + "-dates");
     if (link instanceof HTMLAnchorElement) {
       const params = new URLSearchParams({ period });
-      if (activeCity && (selectedCity || historical))
-        params.set("city", activeCity);
+      if (activeCity) params.set("city", activeCity);
       link.href = "events.html?" + params;
     }
   }
@@ -349,11 +485,56 @@ export function renderDiscovery(
     }
     select.value = activeCity ?? "";
   }
+  const quick = document.getElementById("discover-quick");
+  if (quick) quick.hidden = false;
+  for (const b of document.querySelectorAll<HTMLButtonElement>(
+    "button[data-when]",
+  )) {
+    b.setAttribute("aria-pressed", String(b.dataset.when === period));
+  }
+  const picks = document.getElementById("discover-picks");
+  if (picks) {
+    const suggested = cities
+      .filter((c) => c.upcomingCount > 0)
+      .sort((a, b) => b.upcomingCount - a.upcomingCount);
+    const top = (suggested.length ? suggested : cities)
+      .slice(0, 4)
+      .map((c) => c.name);
+    if (activeCity && selectedCity && !top.includes(activeCity))
+      top.splice(3, 1, activeCity);
+    const names = ["", ...top];
+    if (JSON.stringify(names) !== picks.dataset.choices) {
+      picks.replaceChildren();
+      for (const name of names) {
+        const button = element("button", "", name || "全国");
+        button.type = "button";
+        button.dataset.pickCity = name;
+        picks.append(button);
+      }
+      picks.dataset.choices = JSON.stringify(names);
+    }
+    for (const b of picks.querySelectorAll<HTMLButtonElement>("button"))
+      b.setAttribute(
+        "aria-pressed",
+        String((activeCity || "") === b.dataset.pickCity),
+      );
+  }
   const context = document.getElementById("discover-city-context");
-  if (context)
-    context.textContent = activeCity
-      ? `正在查看 ${activeCity} · 仅记住你主动选择的城市`
-      : "正在查看全国 · 可主动选择常看城市";
+  const preferences = getPreferences().read();
+  if (context) {
+    context.textContent =
+      activeCity && !selectedCity && !historical
+        ? activeCity + " · 本站暂未收录这个城市。"
+        : (activeCity || "全国") +
+          " · " +
+          (preferences.storage !== "persistent"
+            ? "浏览器无法记住选择"
+            : activeCity === preferences.activeCity
+              ? activeCity
+                ? "已记住常看城市"
+                : "不使用定位"
+              : "仅本次查看");
+  }
   if (context && activeCity && !chosen.length && (selectedCity || historical))
     context.append(
       " ",
@@ -395,26 +576,139 @@ export function renderDiscovery(
 
 if (typeof document !== "undefined") {
   let unbind = () => {};
+  let explicit: URLSearchParams | undefined;
+  const preferences = getPreferences();
+  let lastDay = discoveryDate(new Date());
   const render = () => {
     unbind();
-    renderDiscovery(readCatalog(), eventInput, new Date());
+    renderDiscovery(readCatalog(), eventInput, new Date(), explicit);
     unbind = bindFollowButtons();
   };
-  render();
-  let activeCity = getPreferences().read().activeCity;
-  getPreferences().subscribe((state) => {
-    if (state.activeCity !== activeCity) {
-      activeCity = state.activeCity;
-      render();
+  const select = document.getElementById(
+    "discover-active-city",
+  ) as HTMLSelectElement | null;
+  const choose = (
+    city: string | null,
+    when: string | null,
+    remember: boolean,
+  ) => {
+    const url = new URL(location.href);
+    const canonical = readQuickCity(
+      new URLSearchParams({ city: city || "" }),
+      null,
+      normalizeRegionName,
+    );
+    url.searchParams.set("city", canonical || "");
+    url.searchParams.set("when", quickPeriod(when));
+    url.hash = "";
+    if (remember) preferences.setActiveCity(canonical);
+    try {
+      history.replaceState({ ...history.state, discoverY: 0 }, "", url);
+      explicit = undefined;
+    } catch {
+      explicit = url.searchParams;
     }
-  });
+    render();
+  };
+  const selectedPeriod = () =>
+    document.querySelector<HTMLElement>(
+      'button[data-when][aria-pressed="true"]',
+    )?.dataset.when || null;
+  const chooseOption = () =>
+    choose(select?.value || null, selectedPeriod(), true);
+  select?.addEventListener("change", () =>
+    choose(select.value, selectedPeriod(), false),
+  );
   document
     .getElementById("discover-city-preference")
     ?.addEventListener("submit", (event) => {
       event.preventDefault();
-      const select = document.getElementById(
-        "discover-active-city",
-      ) as HTMLSelectElement;
-      getPreferences().setActiveCity(select.value || null);
+      chooseOption();
     });
+  document
+    .getElementById("discover-find-city")
+    ?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const field = document.getElementById(
+        "discover-city-query",
+      ) as HTMLInputElement;
+      if (!field.value.trim()) {
+        field.focus();
+        return;
+      }
+      choose(field.value, selectedPeriod(), true);
+      const parent = field.closest("details");
+      if (parent) {
+        parent.open = false;
+        parent.querySelector("summary")?.focus({ preventScroll: true });
+      }
+    });
+  document
+    .getElementById("discover-quick")
+    ?.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest("button");
+      if (!button) return;
+      const { pickCity, when } = button.dataset;
+      if (pickCity !== undefined) {
+        choose(pickCity, selectedPeriod(), true);
+        if (!button.isConnected) select?.focus({ preventScroll: true });
+      } else if (when) choose(select?.value || null, when, false);
+    });
+  const rememberPosition = () => {
+    if (!select || !document.getElementById("discover-quick") || explicit)
+      return;
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set("city", select.value);
+      url.searchParams.set("when", quickPeriod(selectedPeriod()));
+      history.replaceState(
+        { ...history.state, discoverY: window.scrollY },
+        "",
+        url,
+      );
+    } catch {
+      /* 受限浏览器沿用原生历史。 */
+    }
+  };
+  document.addEventListener(
+    "click",
+    (event) => {
+      const a =
+        event.target instanceof Element ? event.target.closest("a") : null;
+      if (
+        a &&
+        !a.target &&
+        a.pathname !== location.pathname &&
+        !event.defaultPrevented &&
+        !event.metaKey &&
+        !event.ctrlKey
+      )
+        rememberPosition();
+    },
+    true,
+  );
+  window.addEventListener("popstate", () => {
+    explicit = undefined;
+    render();
+  });
+  const refreshDay = () => {
+    const day = discoveryDate(new Date());
+    if (day !== lastDay) {
+      lastDay = day;
+      render();
+    }
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshDay();
+  });
+  window.addEventListener("pageshow", (event) => {
+    refreshDay();
+    const y = history.state?.discoverY;
+    if (!event.persisted && Number.isFinite(y) && y > 0 && !location.hash)
+      requestAnimationFrame(() =>
+        window.scrollTo({ top: y, behavior: "instant" }),
+      );
+  });
+  render();
 }

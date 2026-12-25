@@ -73,20 +73,56 @@ function documentHtml({
   const canonical = new URL(relative, baseUrl).href;
   const entry = image && manifest.images[image.src];
   const shareImage = entry?.variants.at(-1);
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="${escapeHtml(canonical)}"><meta property="og:type" content="article"><meta property="og:locale" content="zh_CN"><meta property="og:site_name" content="地下偶像资料档案"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(canonical)}"><meta name="twitter:card" content="${shareImage ? "summary_large_image" : "summary"}">${shareImage ? `<meta property="og:image" content="${escapeHtml(new URL(shareImage.src, baseUrl).href)}"><meta property="og:image:width" content="${shareImage.width}"><meta property="og:image:height" content="${shareImage.height}"><meta property="og:image:alt" content="${escapeHtml(image.alt)}">` : ""}<link rel="icon" href="data:,"><link rel="stylesheet" href="../app.css"><link rel="stylesheet" href="../styles/site.css"><link rel="stylesheet" href="../assets/prerender.css"></head><body class="prerender-page"><a class="skip-link" href="#main">跳至正文</a><div class="prerender-shell"><nav class="site-nav" aria-label="主导航">${[
-    ["发现", "discover.html"],
-    ["团体", "groups.html"],
-    ["演出", "events.html"],
-    ["全国地图", "geography.html"],
-    ["风格图", "index.html"],
-    ["观演指南", "guide.html"],
-    ["城市", "city.html"],
-    ["我的关注", "favorites.html"],
-  ]
-    .map(([label, href]) => anchor(label, `../${href}`))
-    .join(
-      "",
-    )}</nav><main id="main">${body}</main><footer><p>独立公益资料整理 · 非官方档案</p>${anchor("投稿纠错", "../contribute.html")} · ${anchor("关于资料口径", "../about.html")} · ${anchor("更新动态", "../updates.html")}<p><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026186202号-2</a></p></footer></div><script src="../assets/metrics.js" defer></script></body></html>\n`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="${escapeHtml(canonical)}"><meta property="og:type" content="article"><meta property="og:locale" content="zh_CN"><meta property="og:site_name" content="地下偶像资料档案"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(canonical)}"><meta name="twitter:card" content="${shareImage ? "summary_large_image" : "summary"}">${shareImage ? `<meta property="og:image" content="${escapeHtml(new URL(shareImage.src, baseUrl).href)}"><meta property="og:image:width" content="${shareImage.width}"><meta property="og:image:height" content="${shareImage.height}"><meta property="og:image:alt" content="${escapeHtml(image.alt)}">` : ""}<link rel="icon" href="data:,"><link rel="stylesheet" href="../app.css"><link rel="stylesheet" href="../styles/site.css"><link rel="stylesheet" href="../assets/prerender.css"></head><body class="prerender-page"><a class="skip-link" href="#main">跳至正文</a><div class="prerender-shell"><nav class="site-nav" aria-label="主导航"><a href="../discover.html">发现</a><a href="../events.html">演出</a><a href="../groups.html">团体</a><a href="../favorites.html">我的</a><details class="site-more"><summary>更多</summary><div class="site-more-panel"><a href="../city.html">城市</a><a href="../geography.html">全国地图</a><a href="../index.html">风格图</a><a href="../guide.html">观演指南</a><a href="../subscriptions.html">日历订阅</a><a href="../updates.html">更新动态</a><a href="../contribute.html">投稿纠错</a><a href="../about.html">关于本站</a></div></details></nav><main id="main">${body}</main><footer><p>独立公益资料整理 · 非官方档案</p>${anchor("投稿纠错", "../contribute.html")} · ${anchor("关于资料口径", "../about.html")} · ${anchor("更新动态", "../updates.html")}<p><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026186202号-2</a></p></footer></div><script src="../assets/metrics.js" defer></script></body></html>\n`;
+}
+
+function correction(kind, id, field, label) {
+  return anchor(
+    label,
+    "../contribute.html?" + new URLSearchParams({ kind, id, field }),
+  );
+}
+function eventSummary(event, verification) {
+  const evidence = verification?.record?.(event.id);
+  const changes = evidence?.changes || [];
+  const source =
+    event.sources.find((s) => ["official", "organizer"].includes(s.kind)) ??
+    event.sources.find((s) => s.kind === "venue") ??
+    event.sources[0];
+  const last = changes.length
+    ? changes.reduce((a, b) =>
+        Date.parse(b.observedAt) > Date.parse(a.observedAt) ? b : a,
+      )
+    : null;
+  const display = (value) =>
+    escapeHtml(
+      (last?.field === "status" && Object.hasOwn(statusLabels, value)
+        ? statusLabels[value]
+        : value) || "尚未收录",
+    );
+  const update = last
+    ? `<p class="prerender-kicker">${escapeHtml(verification.fieldLabels[last.field])}变更 · ${display(last.previous)} → ${display(last.current)} · ${sourceLink("查看依据", last.sourceUrl)}</p>`
+    : "";
+  const headline = evidence?.verifiedAt
+    ? escapeHtml(verification.labels[evidence.outcome]) +
+      " · " +
+      timeHtml(evidence.verifiedAt)
+    : "尚待核实";
+  return (
+    update +
+    "<p>" +
+    headline +
+    (source
+      ? " · " +
+        sourceLink(
+          (["official", "organizer"].includes(source.kind)
+            ? "查看官宣"
+            : "查看来源") + " ↗",
+          source.url,
+        )
+      : "") +
+    "</p>"
+  );
 }
 
 export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
@@ -95,7 +131,7 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
     event.performers.some((performer) => performer.groupId === group.id),
   );
   const description = `${group.name}的团体档案：${group.activity.city || "活动城市尚未收录"}，${group.status}。${group.styleLabel || "风格尚未核实"}。收录公开来源与相关演出。`;
-  const body = `<header><p class="prerender-kicker">团体档案 · ${escapeHtml(group.id)}</p><h1>${escapeHtml(group.name)}</h1><p>${escapeHtml(group.handle)}</p><p>${anchor("返回团体列表", "../groups.html")} · ${anchor("打开交互档案与关注", `../group.html?group=${group.id}`)}</p></header><div class="prerender-lead">${media(image, manifest)}<section><h2>基本资料</h2>${facts(
+  const body = `<header><p class="prerender-kicker">团体档案 · ${escapeHtml(group.id)}</p><h1>${escapeHtml(group.name)}</h1><p>${escapeHtml(group.handle)}</p><p>${anchor("返回团体列表", "../groups.html")} · ${anchor("打开交互档案与关注", `../group.html?group=${group.id}`)} · ${correction("group", group.id, "name", "补充团体资料")}</p></header><div class="prerender-lead">${media(image, manifest)}<section><h2>基本资料</h2>${facts(
     [
       ["档案状态", group.status],
       [
@@ -131,7 +167,7 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
 
 export function renderEvent(event, dataset, manifest, baseUrl, verification) {
   const description = `${event.title}，${event.date}，${event.city || "城市尚未核实"}，${event.venue || "场地尚未核实"}。${statusLabels[event.status]}。`;
-  const body = `<header><p class="prerender-kicker">演出档案 · ${escapeHtml(event.date)}</p><h1>${escapeHtml(event.title)}</h1><p>${escapeHtml(statusLabels[event.status])}</p><p>${anchor("返回演出列表", `../events.html?period=all#${event.id}`)}</p></header><div class="prerender-lead">${media(event.poster, manifest)}<section><h2>演出安排</h2>${facts(
+  const body = `<header><p class="prerender-kicker">演出档案 · ${escapeHtml(event.date)}</p><h1>${escapeHtml(event.title)}</h1><p>${escapeHtml(statusLabels[event.status])}</p>${eventSummary(event, verification)}<p>${anchor("返回演出列表", `../events.html?period=all#${event.id}`)} · ${correction("event", event.id, "startsAt", "更正时间")} · ${correction("event", event.id, "venue", "更正场馆")}</p></header><div class="prerender-lead">${media(event.poster, manifest)}<section><h2>演出安排</h2>${facts(
     [
       [
         "日期",
@@ -163,12 +199,15 @@ export function renderEvent(event, dataset, manifest, baseUrl, verification) {
       ],
       ["资料更新", { dateTime: dataset.updatedAt }],
     ],
-  )}<p>时刻均为 UTC+8。日期已过不代表活动已举办；团体出演时段不能代替整场开演时间。</p></section></div><section><h2>已收录出演者</h2><ul>${event.performers.map((performer) => `<li>${performer.groupId ? anchor(performer.name, `../groups/${performer.groupId}.html`) : escapeHtml(performer.name)}</li>`).join("")}</ul><p>${event.performers.length ? "仅展示资料中可核对的部分阵容。" : "尚未收录可核对的出演阵容。"}</p></section><section><h2>活动说明</h2><p class="prerender-notes">${escapeHtml(event.notes || "尚未收录补充说明。")}</p></section>${sources(event.sources)}`;
+  )}<p>以上均为北京时间。日期已过不代表活动已举办。单团上台和特典时间请核对本场原文。</p></section></div><section><h2>已收录出演者</h2><ul>${event.performers.map((performer) => `<li>${performer.groupId ? anchor(performer.name, `../groups/${performer.groupId}.html`) : escapeHtml(performer.name)}</li>`).join("")}</ul><p>${event.performers.length ? "仅展示资料中可核对的部分阵容。" : "尚未收录可核对的出演阵容。"} ${correction("event", event.id, "performers", "补充阵容")}</p></section><section><h2>活动说明</h2><p class="prerender-notes">${escapeHtml(event.notes || "尚未收录补充说明。")}</p></section>${sources(event.sources)}`;
   return documentHtml({
     title: `${event.title} · ${event.date}演出档案`,
     description,
     relative: `events/${event.id}.html`,
-    body: body + verificationSection(event, verification),
+    body:
+      body +
+      verificationSection(event, verification) +
+      `<section><h2>出发之前</h2><p>请向本场主办确认分厅、入场资格、摄影和无障碍入口。${anchor("排队与拍摄", "../guide.html#etiquette")} · ${anchor("特典与交流", "../guide.html#connection")} · ${anchor("未成年人观演", "../guide.html#help")}</p></section>`,
     image: event.poster,
     manifest,
     baseUrl,
