@@ -10,6 +10,7 @@ import { projectMap } from "./mapProjection.mjs";
 import { writeGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { entryPoints as candidates, publicFiles } from "./siteManifest.mjs";
 import { writePublicArtifactManifest } from "./publicArtifacts.mjs";
+import { runSiteBuild } from "./siteBuildProof.mjs";
 
 export async function buildSite(
   root = fileURLToPath(new URL("../", import.meta.url)),
@@ -29,12 +30,16 @@ export async function buildSite(
       `站点模块尚未齐全：${missing.join("、")}。${missingScopedFollowers ? "粉丝 v2 观察层不可通过 --partial 跳过。" : "仅开发中可显式使用 --partial；发布验证不能跳过模块。"}`,
     );
   }
+  return runSiteBuild(root, partial, () => generateSite(root));
+}
+
+async function generateSite(root) {
   const entryPoints = Object.fromEntries(
     Object.entries(candidates).filter(([, file]) =>
       existsSync(path.join(root, file)),
     ),
   );
-  const { dataset } = await readEventAssets(root);
+  const { dataset, localPosters } = await readEventAssets(root);
   const catalog = await writeGroupCatalog(root);
   const preferences = {
     group: catalog.groups.map((g) => g.id),
@@ -97,6 +102,7 @@ export async function buildSite(
     minify: true,
     define: {
       __PUBLISHED_PREFERENCES__: "true",
+      __EVENT_CHANGE_SUMMARIES__: JSON.stringify(pages.summaries ?? {}),
       __MAP_REVISIONS__: JSON.stringify(archive.changes),
       __DIRECTORY_ONLY__: JSON.stringify(
         catalog.groups
@@ -138,6 +144,7 @@ export async function buildSite(
     ...pages.files,
     ...feeds.files,
   ]);
+  return localPosters;
 }
 
 if (
