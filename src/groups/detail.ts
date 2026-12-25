@@ -1,3 +1,4 @@
+import { eventChange, changeText } from "../events/summary";
 import { keepReadingPlace } from "../site/reading";
 import { preferredEventSource, watchEventClock } from "../events/facts";
 import {
@@ -83,6 +84,8 @@ function eventsList(
         `开演 ${presentedEventField(event, "startsAt", verified)}（UTC+8）`,
       ),
     );
+    const change = eventChange(event.id);
+    if(change)body.append(element("p",changeText(change)));
     body.append(link("静态场次", `events/${event.id}.html`));
     const source = preferredEventSource(event);
     if (source) body.append(link("查看演出出处", source.url, true));

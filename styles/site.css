@@ -370,3 +370,26 @@ footer .icp-link {
   margin-inline-end: 16px;
   color: var(--accent-hot);
 }
+
+/* 风格图保留原入口和所有深链接，首行直接选出行日期。 */
+.map-departures a:first-child {
+  font-weight: 650;
+  color: var(--text);
+  text-decoration: none;
+}
+.map-departures a:nth-child(2),
+.map-departures a:nth-child(3) {
+  min-width: 44px;
+  justify-content: center;
+}
+.map-departures a:nth-child(n + 5) {
+  color: var(--text-soft);
+}
+@media (max-width: 680px) {
+  .map-departures {
+    gap: 0 4px;
+  }
+  .map-departures a:nth-child(n + 5) {
+    display: none;
+  }
+}

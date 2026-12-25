@@ -58,30 +58,12 @@
             <h1>发现现场</h1>
             <a class="discover-events-jump" href="#discover-events-heading"
               >看演出 ↓</a
-            >
+            ><a href="#discover-query" class="discover-search-jump">查团体 ↓</a>
           </div>
         </div>
-        <form
-          class="discover-search"
-          action="groups.html"
-          method="get"
-          role="search"
-          aria-label="搜索团体档案"
+        <a class="discover-trip-jump" href="favorites.html#trips"
+          >准备去清单 ↗</a
         >
-          <label for="discover-query" class="sr-only">团名、别名或官号</label>
-          <input
-            id="discover-query"
-            name="q"
-            type="search"
-            maxlength="120"
-            autocomplete="off"
-            placeholder="团名、别名或官号"
-          />
-          <button type="submit">查团体</button>
-          <a class="discover-city-jump" href="#discover-cities-heading"
-            >按城市找</a
-          >
-        </form>
       </header>
       <main>
         <div class="discover-quick" id="discover-quick" hidden>
@@ -104,7 +86,7 @@
               aria-label="快捷选城"
             ></div>
             <details class="discover-city-search">
-              <summary>输入城市</summary>
+              <summary>输入<span>城市</span></summary>
               <form
                 id="discover-find-city"
                 role="search"
@@ -144,9 +126,6 @@
                 本周末
               </button>
             </div>
-            <a class="discover-link" href="favorites.html#trips"
-              >准备去清单 ↗</a
-            >
           </div>
         </div>
         <div class="discover-content">
@@ -196,6 +175,29 @@
               </h2>
               <a class="discover-link" href="groups.html">全部团体</a>
             </div>
+            <form
+              class="discover-search"
+              action="groups.html"
+              method="get"
+              role="search"
+              aria-label="搜索团体档案"
+            >
+              <label for="discover-query" class="sr-only"
+                >团名、别名或官号</label
+              >
+              <input
+                id="discover-query"
+                name="q"
+                type="search"
+                maxlength="120"
+                autocomplete="off"
+                placeholder="团名、别名或官号"
+              />
+              <button type="submit">查团体</button>
+              <a class="discover-city-jump" href="#discover-cities-heading"
+                >按城市找</a
+              >
+            </form>
             <p id="discover-group-status" class="discover-status" role="status">
               正在读取团体档案…
             </p>

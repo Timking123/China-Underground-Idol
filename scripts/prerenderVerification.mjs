@@ -6,9 +6,12 @@ import { escapeHtml, timeHtml } from "./prerenderFormat.mjs";
 /** 使用 A 的唯一验证模型；核验快照与主档失配时终止构建。 */
 export async function readVerification(root, events) {
   const result = await build({
-    entryPoints: [
-      fileURLToPath(new URL("../src/events/verification.ts", import.meta.url)),
-    ],
+    stdin: {
+      contents:
+        'export * from "./verification.ts"; export { preferredEventSource } from "./facts.ts"; export { eventRevisionSummaries } from "./revisions.ts";',
+      resolveDir: fileURLToPath(new URL("../src/events/", import.meta.url)),
+      loader: "ts",
+    },
     bundle: true,
     format: "esm",
     platform: "node",
@@ -22,6 +25,8 @@ export async function readVerification(root, events) {
   if (!validation.valid)
     throw new Error(`静态页核验层无效：${JSON.stringify(validation.errors)}`);
   return {
+    summaries: (raw) => model.eventRevisionSummaries(raw),
+    preferredSource: model.preferredEventSource,
     record: (id) => model.getEventVerification(validation.data, id),
     field: (event, field) =>
       model.eventFieldLabel(

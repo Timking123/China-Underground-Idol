@@ -5,7 +5,7 @@ import { dossier } from "./mapProjection.mjs";
 import { buildGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { readEventAssets } from "./eventAssets.mjs";
 import { validateMedia } from "./validateMedia.mjs";
-import { writePublicFile } from "./mediaFiles.mjs";
+import { readJson, writePublicFile } from "./mediaFiles.mjs";
 import {
   readVerification,
   verificationSection,
@@ -85,10 +85,7 @@ function correction(kind, id, field, label) {
 function eventSummary(event, verification) {
   const evidence = verification?.record?.(event.id);
   const changes = evidence?.changes || [];
-  const source =
-    event.sources.find((s) => ["official", "organizer"].includes(s.kind)) ??
-    event.sources.find((s) => s.kind === "venue") ??
-    event.sources[0];
+  const source = verification?.preferredSource?.(event) ?? event.sources[0];
   const last = changes.length
     ? changes.reduce((a, b) =>
         Date.parse(b.observedAt) > Date.parse(a.observedAt) ? b : a,
@@ -100,11 +97,16 @@ function eventSummary(event, verification) {
         ? statusLabels[value]
         : value) || "尚未收录",
     );
-  const update = last
-    ? `<p class="prerender-kicker">${escapeHtml(verification.fieldLabels[last.field])}变更 · ${display(last.previous)} → ${display(last.current)} · ${sourceLink("查看依据", last.sourceUrl)}</p>`
-    : "";
+  const summary = verification?.changes?.get(event.id);
+  const update =
+    summary && !summary.withdrawn
+      ? `<aside><p class="prerender-kicker">变更 · 第 ${summary.sequence} 版 · ${timeHtml(summary.recordedAt)}</p><ul>${summary.messages.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul></aside>`
+      : last
+        ? `<p class="prerender-kicker">${escapeHtml(verification.fieldLabels[last.field])}变更 · ${display(last.previous)} → ${display(last.current)} · ${sourceLink("查看依据", last.sourceUrl)}</p>`
+        : "";
   const headline = evidence?.verifiedAt
-    ? escapeHtml(verification.labels[evidence.outcome]) +
+    ? "原文核验 · " +
+      escapeHtml(verification.labels[evidence.outcome]) +
       " · " +
       timeHtml(evidence.verifiedAt)
     : "尚待核实";
@@ -214,6 +216,25 @@ export function renderEvent(event, dataset, manifest, baseUrl, verification) {
   });
 }
 
+/** 既有外链保持可读，撤下后不再提供原场时间、旧地址、地图或购票入口。 */
+export function withdrawnPage(id, summary, manifest, baseUrl) {
+  if (
+    !/^e-[a-z0-9][a-z0-9_-]{0,95}$/u.test(id) ||
+    !summary.withdrawn ||
+    !Number.isSafeInteger(summary.sequence)
+  )
+    throw Error("撤下记录无效");
+  return documentHtml({
+    title: "该场资料已撤下 · 地下偶像资料档案",
+    description:
+      "此页保留原场次链接。资料撤下不代表主办取消演出，请核对最新公告。",
+    relative: `events/${id}.html`,
+    body: `<header><p class="prerender-kicker">演出档案 · 第 ${summary.sequence} 版</p><h1>本场资料已撤下</h1><p>记录于 ${timeHtml(summary.recordedAt)}。撤下资料不代表整场演出已经取消，请以主办方最新公告为准。</p><p>${anchor("查看更新记录", "../updates.html")} · ${anchor("查看已收录演出", "../events.html")}</p></header>`,
+    image: null,
+    manifest,
+    baseUrl,
+  });
+}
 /** 仅写 outputRoot 内的精确文件；旧 HTML 与脚本均不修改。 */
 export async function generatePrerender(
   root,
@@ -230,6 +251,15 @@ export async function generatePrerender(
   const mapArchive = archive ?? (await readDisplayMap(root, "archive"));
   const mapById = new Map(mapArchive.groups.map((g) => [g.id, g]));
   const verification = await readVerification(root, dataset.events);
+  const changes = verification.summaries(
+    await readJson(root, "data/updates.v1.json"),
+  );
+  verification.changes = changes;
+  const active = new Set(dataset.events.map((e) => e.id));
+  for (const [id, summary] of changes) {
+    if (active.has(id) === summary.withdrawn)
+      throw Error("修订与场次状态不一致 " + id);
+  }
   await mkdir(outputRoot, { recursive: true });
   const files = [];
   const write = async (relative, value) => {
@@ -265,6 +295,13 @@ export async function generatePrerender(
       `events/${event.id}.html`,
       renderEvent(event, dataset, manifest, baseUrl, verification),
     );
+  for (const [id, summary] of changes) {
+    if (summary.withdrawn)
+      await write(
+        `events/${id}.html`,
+        withdrawnPage(id, summary, manifest, baseUrl),
+      );
+  }
   for (const [kind, label, entries] of [
     [
       "groups",
@@ -314,6 +351,9 @@ export async function generatePrerender(
   );
   return {
     files: files.sort(),
+    summaries: Object.fromEntries(
+      [...changes].filter(([, entry]) => !entry.withdrawn),
+    ),
     counts: { groups: catalog.groups.length, events: dataset.events.length },
   };
 }

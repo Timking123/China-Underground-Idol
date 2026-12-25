@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { build } from "esbuild";
-import { renderGroup, renderEvent, escapeHtml } from "../scripts/prerender.mjs";
+import {
+  renderGroup,
+  renderEvent,
+  escapeHtml,
+  withdrawnPage,
+} from "../scripts/prerender.mjs";
 import { safePath } from "../scripts/mediaFiles.mjs";
 import { timeHtml } from "../scripts/prerenderFormat.mjs";
 
@@ -251,4 +256,53 @@ test("响应式图片保留完整比例、有限尺寸和旧图降级", async ()
     model.responsiveImage("assets/new.jpg", { kind: "card" }).src,
     "assets/new.jpg",
   );
+});
+
+test("撤下保留原网址且不会误判已取消或复用陈旧的导航", () => {
+  const info = {
+    sequence: 12,
+    withdrawn: true,
+    recordedAt: "2026-12-20T03:00:00Z",
+    messages: ["<img src=evil>"],
+  };
+  const html = withdrawnPage(
+    "e-original",
+    info,
+    manifest,
+    "https://chikaidol.cn/",
+  );
+  assert.match(html, /events\/e-original\.html/);
+  assert.match(html, /本场资料已撤下/);
+  assert.match(html, /不代表整场演出已经取消/);
+  assert.doesNotMatch(html, /evil|amap\.com|<dt>地址|<dt>开演|\.ics/);
+  assert.throws(() =>
+    withdrawnPage("../e-original", info, manifest, "https://chikaidol.cn/"),
+  );
+  assert.throws(() =>
+    withdrawnPage(
+      "e-original",
+      { ...info, withdrawn: false },
+      manifest,
+      "https://chikaidol.cn/",
+    ),
+  );
+});
+test("旧核验已失效时，静态页保留最近实质变更、版号和新公告", () => {
+  const info = {
+    sequence: 3,
+    withdrawn: false,
+    recordedAt: "2026-12-21T07:00:00Z",
+    messages: ["场馆 A → B", "</li><script>bad()</script>"],
+  };
+  const authority = { kind: "organizer", url: "https://example.org/new" };
+  const html = renderEvent(event, dataset, manifest, "https://chikaidol.cn/", {
+    record: () => undefined,
+    field: () => null,
+    preferredSource: () => authority,
+    changes: new Map([[event.id, info]]),
+  });
+  assert.match(html, /第 3 版/);
+  assert.match(html, /场馆 A → B/);
+  assert.match(html, /https:\/\/example\.org\/new/);
+  assert.doesNotMatch(html, /<script>bad/);
 });

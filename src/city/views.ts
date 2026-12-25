@@ -1,3 +1,4 @@
+import { eventChange, changeText } from "../events/summary";
 import { preferredEventSource, eventHasEnded } from "../events/facts";
 import type { CatalogGroup } from "../catalog/model";
 import type { EventRecord } from "../events/model";
@@ -42,6 +43,8 @@ export function eventRow(
       `${event.city ?? "城市待核实"} · 场地 ${presentedEventField(event, "venue", checkedEvents)}`,
     ),
   );
+  const change = eventChange(event.id);
+  if (change) copy.append(link(changeText(change), eventUrl(event)));
   const actions = element("div", "", "city-event-actions");
   if (!past) {
     const trip = element("button", "准备去", "trip-button");

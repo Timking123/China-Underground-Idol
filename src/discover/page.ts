@@ -1,3 +1,4 @@
+import { eventChange, changeText } from "../events/summary";
 import { keepReadingPlace } from "../site/reading";
 import { preferredEventSource, watchEventClock } from "../events/facts";
 import {
@@ -203,7 +204,10 @@ function eventCard(
   if (record?.fields.status !== "verified" && event.status === "scheduled")
     status.append(" · 状态待核");
   body.append(status, heading);
-  if (record?.changes.length) {
+  const change = eventChange(event.id);
+  if (change)
+    body.append(link(changeText(change), eventUrl(event), "discover-change"));
+  else if (record?.changes.length) {
     const latest = record.changes.reduce((a, b) =>
       Date.parse(a.observedAt) >= Date.parse(b.observedAt) ? a : b,
     );
@@ -313,6 +317,7 @@ export function renderDiscovery(
   rawEvents: unknown,
   now: Date,
   params = new URLSearchParams(window.location.search),
+  verified?: ReturnType<typeof validateEventDataset>,
 ): void {
   const feature = document.getElementById("discover-feature");
   const groupsList = document.getElementById("discover-group-list");
@@ -366,10 +371,12 @@ export function renderDiscovery(
   if (chosen[0]) feature.append(leadGroup(chosen[0]));
   for (const group of chosen.slice(1)) groupsList.append(compactGroup(group));
 
-  const checkedEvents = validateEventDataset(
-    rawEvents,
-    catalog.data.groups.map((group) => group.id),
-  );
+  const checkedEvents =
+    verified ??
+    validateEventDataset(
+      rawEvents,
+      catalog.data.groups.map((group) => group.id),
+    );
   const events = checkedEvents.valid ? checkedEvents.data.events : [];
   if (!checkedEvents.valid) {
     setStatus(
@@ -394,6 +401,15 @@ export function renderDiscovery(
           to.slice(5).replace("-", ".")
       : "近期";
     const rangeLabel = (activeCity || "全国") + " · " + currentRange;
+    const headline = document.getElementById("discover-events-heading");
+    if (headline)
+      headline.textContent =
+        {
+          upcoming: "近期",
+          today: "今天",
+          tomorrow: "明天",
+          weekend: "本周末",
+        }[period] + "演出";
     const maxShown = period === "upcoming" ? 6 : dates.length;
     const count = dates.length;
     const dateHint = count
@@ -573,9 +589,16 @@ if (typeof document !== "undefined") {
   let explicit: URLSearchParams | undefined;
   const preferences = getPreferences();
 
+  const input = readCatalog();
+  const checked = input.valid
+    ? validateEventDataset(
+        eventInput,
+        input.data.groups.map((group) => group.id),
+      )
+    : undefined;
   const render = () => {
     unbind();
-    renderDiscovery(readCatalog(), eventInput, new Date(), explicit);
+    renderDiscovery(input, eventInput, new Date(), explicit, checked);
     unbind = bindFollowButtons();
   };
   const select = document.getElementById(
@@ -686,19 +709,12 @@ if (typeof document !== "undefined") {
     explicit = undefined;
     render();
   });
-  const input = readCatalog();
-  if (input.valid) {
-    const checked = validateEventDataset(
-      eventInput,
-      input.data.groups.map((group) => group.id),
-    );
-    if (checked.valid)
-      watchEventClock(checked.data.events, () => {
-        const restore = keepReadingPlace(document, "discover-agenda");
-        render();
-        restore();
-      });
-  }
+  if (checked?.valid)
+    watchEventClock(checked.data.events, () => {
+      const restore = keepReadingPlace(document, "discover-agenda");
+      render();
+      restore();
+    });
   window.addEventListener("pageshow", (event) => {
     const y = history.state?.discoverY;
     if (!event.persisted && Number.isFinite(y) && y > 0 && !location.hash)

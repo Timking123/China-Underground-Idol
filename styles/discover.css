@@ -51,13 +51,44 @@
   font: 600 34px/1.15 var(--font-display);
   letter-spacing: -0.022em;
 }
+.discover-title-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.discover-events-jump,
+.discover-search-jump,
+.discover-trip-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--accent-hot);
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
 .discover-events-jump {
   display: none;
 }
+.discover-trip-jump {
+  gap: 6px;
+  font-weight: 600;
+}
+a.discover-change {
+  display: block;
+  line-height: 1.6;
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+  color: var(--accent-hot);
+  text-underline-offset: 4px;
+}
+
 .discover-search {
   display: flex;
   gap: 8px;
-  width: min(430px, 45%);
+  width: 100%;
+  margin-block: 12px;
 }
 .discover-city-jump {
   display: inline-flex;
@@ -459,9 +490,63 @@
     padding-inline: 16px;
   }
   .discover-header {
-    display: block;
-    padding: 16px 0;
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    padding: 8px 0;
   }
+  .discover-header > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .discover-header .discover-code {
+    display: none;
+  }
+  .discover-header h1 {
+    white-space: nowrap;
+  }
+  .discover-search-jump {
+    display: none;
+  }
+  .discover-header .discover-trip-jump {
+    margin-left: 8px;
+  }
+  .discover-search input {
+    font-size: 16px;
+  }
+  .discover-card-tools :is(a, button) {
+    min-height: 44px;
+  }
+  .discover-picks button,
+  .discover-periods button {
+    min-width: 44px;
+  }
+  .discover-periods {
+    flex: 1;
+  }
+  .discover-periods button {
+    flex: 1 1 auto;
+  }
+  .discover-picks {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .discover-city-search[open] {
+    width: 100%;
+  }
+  .discover-controls .discover-city-search summary {
+    padding-inline: 0;
+    min-width: 44px;
+  }
+  .discover-city-preference span {
+    font-size: 13px;
+  }
+  .discover-agenda-links a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
   .discover-header h1 {
     font-size: 28px;
   }
@@ -744,8 +829,34 @@
   }
 }
 @media (max-width: 365px) {
+  .discover-header h1 {
+    font-size: 24px;
+  }
+  .discover-title-row {
+    justify-content: flex-start;
+  }
+  .discover-header .discover-events-jump {
+    margin-left: auto;
+  }
+  .discover-controls .discover-city-search:not([open]) summary span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .discover-search input {
+    padding-inline: 8px;
+  }
+  .discover-search button {
+    padding-inline: 8px;
+  }
+  .discover-controls .discover-picks button {
+    padding-inline: 5px;
+  }
+
   .discover-toolbar .discover-link {
-    min-height: 40px;
+    min-height: 44px;
   }
   .discover-event {
     grid-template-columns: 1fr;
