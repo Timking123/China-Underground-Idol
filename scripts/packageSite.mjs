@@ -1,10 +1,19 @@
-import { readdir, mkdir, writeFile, lstat } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { readEventAssets, readLocalEventPoster } from "./eventAssets.mjs";
-import { publicFiles, imageFolders, isPublicImage } from "./siteManifest.mjs";
+import { publicFiles } from "./siteManifest.mjs";
 import {
+  publicImageFiles,
+  verifyBuildInputs,
+  verifyBuildOutputs,
+  withSiteLock,
+} from "./siteBuildProof.mjs";
+import { installCandidate } from "./siteCandidate.mjs";
+import {
+  artifactManifestPath,
+  validateArtifactManifest,
   readPublicArtifactManifest,
   readOrdinaryPublicFile,
 } from "./publicArtifacts.mjs";
@@ -48,25 +57,20 @@ export function checkReleaseBudget(totalBytes) {
 // 预演和正式候选共用白名单、读取校验、压缩级别、指纹和排序。预演只读。
 export async function planSite(root = defaultRoot, inspect = () => {}) {
   const { localPosters } = await readEventAssets(root);
-  const artifacts = await readPublicArtifactManifest(root);
+  return planFiles(root, localPosters, inspect);
+}
+
+async function planFiles(root, localPosters, inspect = () => {}) {
+  // 枚举、校验与入包复用同一份清单字节，防止第二次读取时混入另一代文件列表。
+  const manifestBytes = await readOrdinaryPublicFile(
+    root,
+    artifactManifestPath,
+  );
+  const artifacts = validateArtifactManifest(JSON.parse(manifestBytes));
   const files = [...publicFiles, ...artifacts.files.map((item) => item.path)];
-  for (const directory of [
-    "assets",
-    "styles",
-    ...imageFolders.map((folder) => `assets/${folder}`),
-  ]) {
-    if ((await lstat(path.join(root, directory))).isSymbolicLink())
-      throw new Error(`公开素材目录不能是符号链接：${directory}`);
-  }
-  for (const folder of imageFolders) {
-    for (const entry of await readdir(path.join(root, "assets", folder), {
-      withFileTypes: true,
-    })) {
-      if (!entry.isFile() || !isPublicImage(`assets/${folder}/${entry.name}`))
-        throw new Error(`非白名单素材：${folder}/${entry.name}`);
-      files.push(`assets/${folder}/${entry.name}`);
-    }
-  }
+  if ((await lstat(path.join(root, "styles"))).isSymbolicLink())
+    throw new Error("公开素材目录不能是符号链接：styles");
+  files.push(...(await publicImageFiles(root)));
   files.push(...localPosters);
   files.sort();
   const registered = new Map(artifacts.files.map((item) => [item.path, item]));
@@ -80,7 +84,10 @@ export async function planSite(root = defaultRoot, inspect = () => {}) {
     records.push({ path: name, bytes: bytes.length, sha256 });
   };
   for (const file of files) {
-    const bytes = await readOrdinaryPublicFile(root, file);
+    const bytes =
+      file === artifactManifestPath
+        ? manifestBytes
+        : await readOrdinaryPublicFile(root, file);
     include(file, bytes);
     if (
       localPosters.includes(file) &&
@@ -111,61 +118,27 @@ export async function planSite(root = defaultRoot, inspect = () => {}) {
 }
 
 export async function packageSite(root = defaultRoot) {
-  const { records, compressed, manifest, budget } = await planSite(root);
-  checkReleaseBudget(budget.totalBytes);
-  const output = path.join(root, ".build", "site");
-
-  async function existingFiles(directory) {
-    let entries;
-    try {
-      entries = await readdir(directory, { withFileTypes: true });
-    } catch (error) {
-      if (error.code === "ENOENT") return [];
-      throw error;
-    }
-    const found = [];
-    for (const entry of entries) {
-      const target = path.join(directory, entry.name);
-      if (entry.isSymbolicLink()) throw new Error("发布目录不能包含符号链接");
-      if (entry.isDirectory()) found.push(...(await existingFiles(target)));
-      else {
-        if (!entry.isFile() || (await lstat(target)).nlink !== 1)
-          throw new Error("发布目标必须为独立普通文件");
-        found.push(path.relative(output, target).split(path.sep).join("/"));
-      }
-    }
-    return found;
-  }
-
-  // 重建仅覆盖白名单文件；发现其他文件即停止，不自动清空目录。
-  for (const directory of [path.join(root, ".build"), output]) {
-    try {
-      if ((await lstat(directory)).isSymbolicLink())
-        throw new Error("发布目录不能是符号链接");
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-  }
-  const files = records.map((item) => item.path);
-  const allowed = new Set([...files, "manifest.sha256"]);
-  for (const file of await existingFiles(output)) {
-    if (!allowed.has(file))
-      throw new Error(`发布目录存在非白名单文件：${file}`);
-  }
-  for (const { path: file, sha256 } of records) {
-    const bytes =
-      compressed.get(file) ?? (await readOrdinaryPublicFile(root, file));
-    if (digest(bytes) !== sha256)
-      throw new Error(`发布源在预检后变化：${file}`);
-    const target = path.join(output, file);
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, bytes);
-  }
-  await writeFile(path.join(output, "manifest.sha256"), manifest, "utf8");
-  console.log(
-    `本地发布候选：.build/site，共 ${files.length} 个白名单文件（含 gzip）；未推送、未部署。`,
-  );
-  return files.sort();
+  return withSiteLock(root, async () => {
+    // 先核对维护输入。缺失依据或跨版时，不做全站媒体读取和压缩。
+    const { localPosters } = await readEventAssets(root);
+    const proof = await verifyBuildInputs(root);
+    const plan = await planFiles(root, localPosters);
+    const { records, budget } = plan;
+    checkReleaseBudget(budget.totalBytes);
+    await verifyBuildOutputs(root, proof, localPosters, records);
+    await installCandidate(root, plan, async () => {
+      // 写入期间还可能发生站外编辑；清单、普通白名单和维护输入须仍属同版。
+      await readPublicArtifactManifest(root);
+      await verifyBuildOutputs(root, proof, localPosters);
+      const current = await verifyBuildInputs(root);
+      if (current.inputs !== proof.inputs || current.outputs !== proof.outputs)
+        throw new Error("打包期间构建依据已变化，请重新构建");
+    });
+    console.log(
+      `本地发布候选：.build/site，共 ${records.length} 个白名单文件（含 gzip）；未推送、未部署。`,
+    );
+    return records.map((item) => item.path).sort();
+  });
 }
 
 if (

@@ -17,6 +17,7 @@ import {
   readLocalEventPoster,
 } from "../scripts/eventAssets.mjs";
 import { packageSite } from "../scripts/packageSite.mjs";
+import { runSiteBuild } from "../scripts/siteBuildProof.mjs";
 import { buildSite } from "../scripts/build.mjs";
 import { createPreviewServer } from "../scripts/preview.mjs";
 import { request } from "node:http";
@@ -213,6 +214,12 @@ test("六条合法活动与非微博来源、本地海报可维护，只打包�
       JSON.stringify(dataset),
       "utf8",
     );
+    // 上面的失败构建不能授权发布。合成夹具用正式构建的同一入口绑定两张海报与当前输入。
+    await assert.rejects(packageSite(temporary), /缺少完整构建依据/);
+    await runSiteBuild(temporary, false, async () => {
+      await writePublicArtifactManifest(temporary, []);
+      return (await readEventAssets(temporary)).localPosters;
+    });
     const files = await packageSite(temporary);
     for (const file of [
       "discover.html",
