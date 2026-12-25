@@ -63,4 +63,54 @@ TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-59fcedfaa933507f9b6
  1492f6767b310
 END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379002155926484@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20261226
+SUMMARY:【计划举行】绮丽偶像日K.F.C 深圳mini Vol.11（日期
+ 占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：卷卷、伊甸边界EdenVerge、梦境放映部FILMi！、时隙TIMESL
+ OT、氧气种子、永续心跳、天枢Polaris、白夜预言\n当前城
+ 市：深圳；订阅保留曾归属范围以传达更正。\n首组预告
+  13:30 登台。免费观演，终演后安排物贩。\n演出公告原
+ 文（绮丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5379002155926484\n资料修订：2026-12-25
+ T18:10:52.642Z；序号 0
+LOCATION:深圳 · 大中华·BitCity次元小镇 · 深圳市福田区福
+ 华一路一号G层
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379002155926484
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379620166701777@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T040000Z
+DTEND:20261227T060000Z
+SUMMARY:【计划举行】青空偶像纪 mini fes Vol.10
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：11:45\n
+ 收录阵容：虚像谬论_IF、永续心跳、双映夏、Lanikai、Youm
+ yYoumy、氧气种子、跃动青空、白夜预言\n当前城市：深圳
+ ；订阅保留曾归属范围以传达更正。\n舞台演出于 14:00 
+ 结束，随后安排场外特典。\n演出公告原文（跃动青空_Az
+ uraJump_Official；观察于 2026-12-25T16:31:15.974Z）：https://weibo.c
+ om/detail/5379620166701777\n资料修订：2026-12-25T18:10:52.642Z；序
+ 号 0
+LOCATION:深圳 · 九序音乐中心
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379620166701777
+END:VEVENT
 END:VCALENDAR

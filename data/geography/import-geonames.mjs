@@ -83,6 +83,9 @@ const citySelections = [
   ["台北市", "1668341", "taiwan"],
   ["香港", "1819729", "hong-kong"],
   ["澳门", "1821274", "macao"],
+  ["安阳市", "1785294", "henan"],
+  ["青岛市", "1797929", "shandong"],
+  ["葫芦岛市", "2036662", "liaoning"],
 ];
 
 const input = process.argv[2];

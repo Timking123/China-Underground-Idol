@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { eventGroupIds, parseReview } from "../scripts/reviewedGroups.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -18,6 +19,9 @@ const INPUTS = [
   "data/event-verifications.v1.json",
   "data/feed-state.v1.json",
   "data/updates.v1.json",
+  "data.js",
+  "data/公开补充复核.json",
+  "data/群体分布数据.json",
 ];
 
 /** 编译既有领域实现；维护模块的 site 引用指向当前明确选择的源码根。 */
@@ -234,11 +238,10 @@ export async function applyLocalEditorial({
     if (prepared.candidateSha256 !== handoff.candidateSha256)
       throw new Error("候选哈希不一致");
     const registry = runtime.validateSourceRegistry(evidence.registry);
-    const displayText = (await ordinary(root, "data.js")).toString("utf8");
-    const display = JSON.parse(
-      /^\s*window\.IDOL_MAP_DATA\s*=\s*([\s\S]*?)\s*;?\s*$/u.exec(
-        displayText,
-      )?.[1] ?? "null",
+    const knownGroupIds = eventGroupIds(
+      baseline["data.js"].toString("utf8"),
+      parseReview(baseline["data/公开补充复核.json"].toString("utf8")),
+      JSON.parse(baseline["data/群体分布数据.json"]).groups.map((g) => g.id),
     );
     const update = runtime.prepareEventUpdate(
       baseline[INPUTS[0]],
@@ -264,7 +267,7 @@ export async function applyLocalEditorial({
       },
       evidence.captures,
       registry,
-      display.groups.map((group) => group.id),
+      knownGroupIds,
       now,
     );
     const oldEvents = JSON.parse(baseline[INPUTS[0]]);
@@ -313,7 +316,7 @@ export async function applyLocalEditorial({
     for (const name of await sourceFiles(root)) {
       const value = Object.hasOwn(next, name)
         ? Buffer.from(next[name])
-        : await ordinary(root, name);
+        : (baseline[name] ?? (await ordinary(root, name)));
       await writeNew(source, name, value);
       records.push({ path: name, sha256: hash(value), bytes: value.length });
     }

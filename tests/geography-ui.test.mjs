@@ -293,9 +293,9 @@ test("真实全国投影保留四大片区，各自可点，所有团体只计�
         if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 40);
     assert.equal(
       clusters.reduce((sum, c) => sum + c.count, 0),
-      238,
+      280,
     );
-    assert.equal(new Set(clusters.flatMap((c) => c.cities)).size, 28);
+    assert.equal(new Set(clusters.flatMap((c) => c.cities)).size, 30);
     if (width === 356) {
       assert.ok(distance < 56);
       const atMax = renderer.clusterDistance(projection.scale(), 32);

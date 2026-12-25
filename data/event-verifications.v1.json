@@ -1,6 +1,6 @@
 {
   "schemaVersion": "idol-event-verifications-v1",
-  "updatedAt": "2026-09-18T23:10:33.896Z",
+  "updatedAt": "2026-12-25T17:55:10.239Z",
   "coverage": "partial",
   "records": [
     {
@@ -2496,6 +2496,1960 @@
           "result": "unavailable",
           "fields": [],
           "note": "本轮返回微博访客验证页，未取得可核对原文；不据此判断取消或延期。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379710587503897",
+      "snapshot": {
+        "title": "下次见 ReNus × 云梦跨年双团公演",
+        "city": null,
+        "province": null,
+        "date": "2026-12-31",
+        "status": "scheduled",
+        "venue": null,
+        "address": null,
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。场馆和整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "unverified",
+        "address": "unverified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379710587503897",
+          "publisher": "ReNus_Official",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status"],
+          "note": "已核对ReNus_Official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5380057813746422",
+      "snapshot": {
+        "title": "检查点 Vol.19 跨年回",
+        "city": "武汉",
+        "province": "湖北",
+        "date": "2026-12-31",
+        "status": "scheduled",
+        "venue": "聚一场",
+        "address": "江汉区新佳丽时尚购物广场5楼",
+        "opensAt": "19:40",
+        "startsAt": "20:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5380057813746422",
+          "publisher": "PCIE_project",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对PCIE_project发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379725620413475-hall8",
+      "snapshot": {
+        "title": "2026偶像之夜上海·聚8场",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-31",
+        "status": "scheduled",
+        "venue": "聚一场8号馆",
+        "address": "黄浦区南京西路新世界城12楼",
+        "opensAt": "14:15",
+        "startsAt": "14:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379725620413475",
+          "publisher": "-Freya舫-",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对-Freya舫-发布的本场预告。"
+        },
+        {
+          "url": "https://weibo.com/detail/5379725733921524",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379725620413475-hall5",
+      "snapshot": {
+        "title": "2026偶像之夜上海·聚5场",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-31",
+        "status": "scheduled",
+        "venue": "聚一场5号馆（又又中心）",
+        "address": "长宁区长宁路823号又又中心B1",
+        "opensAt": "17:10",
+        "startsAt": "17:25",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379725620413475",
+          "publisher": "-Freya舫-",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对-Freya舫-发布的本场预告。"
+        },
+        {
+          "url": "https://weibo.com/detail/5379725733921524",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379725763282858",
+      "snapshot": {
+        "title": "2026偶像之夜北京",
+        "city": "北京",
+        "province": "北京",
+        "date": "2026-12-31",
+        "status": "scheduled",
+        "venue": "幸会剧场",
+        "address": "西城区莲花池东路16号天宁1号文化科技创新园内32号",
+        "opensAt": "18:00",
+        "startsAt": "18:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379725763282858",
+          "publisher": "TrueWorld-",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对TrueWorld-发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379725775340668",
+      "snapshot": {
+        "title": "2026偶像之夜上海·新世界树剧场",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-31",
+        "status": "scheduled",
+        "venue": "新世界树剧场",
+        "address": "黄浦区南京西路2-68号新世界城12楼6号馆",
+        "opensAt": "13:30",
+        "startsAt": "14:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379725775340668",
+          "publisher": "新世界树剧场",
+          "role": "venue",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对新世界树剧场发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379748269918236",
+      "snapshot": {
+        "title": "StarHoney 三周年纪念公演「Promise」",
+        "city": "广州",
+        "province": "广东",
+        "date": "2027-01-23",
+        "status": "scheduled",
+        "venue": "MAO LIVE HOUSE 广州中大一号馆",
+        "address": null,
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379748269918236",
+          "publisher": "StarHoneyOfficial",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue"],
+          "note": "已核对StarHoneyOfficial发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379703034875246",
+      "snapshot": {
+        "title": "ANNYX 二周年专场「STILL WE RISE」",
+        "city": "上海",
+        "province": "上海",
+        "date": "2027-01-17",
+        "status": "scheduled",
+        "venue": "MAO Livehouse",
+        "address": null,
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379703034875246",
+          "publisher": "ANNYX_official",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue"],
+          "note": "已核对ANNYX_official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379704820336698",
+      "snapshot": {
+        "title": "绮丽偶像日 mini Vol.228",
+        "city": "上海",
+        "province": "上海",
+        "date": "2027-01-01",
+        "status": "scheduled",
+        "venue": "聚一场8号馆",
+        "address": "黄浦区南京西路2-68号新世界城12楼",
+        "opensAt": "14:45",
+        "startsAt": "15:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379704820336698",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379706201309280",
+      "snapshot": {
+        "title": "绮丽偶像日 K.F.C 郑州 Vol.13",
+        "city": "郑州",
+        "province": "河南",
+        "date": "2026-12-31",
+        "status": "scheduled",
+        "venue": "绮丽次元街区舞台",
+        "address": "管城回族区大上海城1楼",
+        "opensAt": null,
+        "startsAt": "21:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379706201309280",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "address", "startsAt"],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379620166701777",
+      "snapshot": {
+        "title": "青空偶像纪 mini fes Vol.10",
+        "city": "深圳",
+        "province": "广东",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "九序音乐中心",
+        "address": null,
+        "opensAt": "11:45",
+        "startsAt": "12:00",
+        "endsAt": "14:00"
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "verified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379620166701777",
+          "publisher": "跃动青空_AzuraJump_Official",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "opensAt",
+            "startsAt",
+            "endsAt"
+          ],
+          "note": "已核对跃动青空_AzuraJump_Official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379645660725811",
+      "snapshot": {
+        "title": "绮丽偶像日广州 Vol.20",
+        "city": "广州",
+        "province": "广东",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "SDLivehouse（南馆）",
+        "address": "海珠区南洲路154号侨建大厦2楼",
+        "opensAt": "12:40",
+        "startsAt": "12:50",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379645660725811",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379657715157369",
+      "snapshot": {
+        "title": "星尘引力场 Vol.1",
+        "city": "北京",
+        "province": "北京",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "梓驿Space",
+        "address": "东城区银河SOHO D座1层外围50216",
+        "opensAt": "12:30",
+        "startsAt": "12:40",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379657715157369",
+          "publisher": "Stardust星尘_Official",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对Stardust星尘_Official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379340789354276",
+      "snapshot": {
+        "title": "Estrellas熠期一会 Live Vol.61",
+        "city": "青岛",
+        "province": "山东",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "Downtown live",
+        "address": "市北区宁海路18号中粮大悦城019号",
+        "opensAt": "11:40",
+        "startsAt": "11:50",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379340789354276",
+          "publisher": "Estrellas熠期一会_official",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对Estrellas熠期一会_official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379355875738079",
+      "snapshot": {
+        "title": "Shikisai Vol.4",
+        "city": "广州",
+        "province": "广东",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "粤發Live",
+        "address": null,
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379355875738079",
+          "publisher": "Kaleido偶像事务所",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue"],
+          "note": "已核对Kaleido偶像事务所发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379407053065080",
+      "snapshot": {
+        "title": "YGG IDOL Fes 12.26场",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "新世界树剧场",
+        "address": "上海市黄浦区南京西路2-68号新世界城12楼6号馆",
+        "opensAt": "11:45",
+        "startsAt": "12:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379407053065080",
+          "publisher": "新世界树剧场",
+          "role": "venue",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对新世界树剧场发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379407981053624",
+      "snapshot": {
+        "title": "YGG IDOL Fes 糕小一生日SP",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "新世界树剧场",
+        "address": "上海市黄浦区南京西路2-68号新世界城12楼6号馆",
+        "opensAt": "10:30",
+        "startsAt": "10:50",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379407981053624",
+          "publisher": "新世界树剧场",
+          "role": "venue",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对新世界树剧场发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379425140477237-20270101",
+      "snapshot": {
+        "title": "第56届萌卡动漫展·偶像拼盘Live（展期首日）",
+        "city": "长沙",
+        "province": "湖南",
+        "date": "2027-01-01",
+        "status": "scheduled",
+        "venue": "长沙红星国际会展中心",
+        "address": null,
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T17:20:35.141Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379425140477237",
+          "publisher": "萌卡动漫展",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue"],
+          "note": "已核对萌卡动漫展发布的本场预告。"
+        },
+        {
+          "url": "https://weibo.com/detail/5379041307395539",
+          "publisher": "星辰PROJECT_Official",
+          "role": "official",
+          "observedAt": "2026-12-25T17:20:35.141Z",
+          "result": "read",
+          "fields": ["date", "status", "venue"],
+          "note": "官号列出两天的主舞台和签售安排。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379425140477237-20270102",
+      "snapshot": {
+        "title": "第56届萌卡动漫展·偶像拼盘Live（展期次日）",
+        "city": "长沙",
+        "province": "湖南",
+        "date": "2027-01-02",
+        "status": "scheduled",
+        "venue": "长沙红星国际会展中心",
+        "address": null,
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T17:20:35.141Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379425140477237",
+          "publisher": "萌卡动漫展",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue"],
+          "note": "已核对萌卡动漫展发布的本场预告。"
+        },
+        {
+          "url": "https://weibo.com/detail/5379041307395539",
+          "publisher": "星辰PROJECT_Official",
+          "role": "official",
+          "observedAt": "2026-12-25T17:20:35.141Z",
+          "result": "read",
+          "fields": ["date", "status", "venue"],
+          "note": "官号列出两天的主舞台和签售安排。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379321726504466-20261226",
+      "snapshot": {
+        "title": "LUMEN FES 偶像日·首日",
+        "city": "成都",
+        "province": "四川",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "不歪艺术空间（mini厅、pro厅）",
+        "address": "成都市武侯区高升桥东路8-16号A座3层",
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379321726504466",
+          "publisher": "流明LUMEN-official",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "address"],
+          "note": "已核对流明LUMEN-official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379321726504466-20261227",
+      "snapshot": {
+        "title": "LUMEN FES 偶像日·次日",
+        "city": "成都",
+        "province": "四川",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "不歪艺术空间（mini厅、pro厅）",
+        "address": "成都市武侯区高升桥东路8-16号A座3层",
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379321726504466",
+          "publisher": "流明LUMEN-official",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "address"],
+          "note": "已核对流明LUMEN-official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379294222091119",
+      "snapshot": {
+        "title": "绮丽偶像日mini Vol.222",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "聚一场8号馆",
+        "address": "上海市黄浦区南京西路2-68号新世界城12楼",
+        "opensAt": "11:25",
+        "startsAt": "11:40",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379294222091119",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379295133568057",
+      "snapshot": {
+        "title": "绮丽偶像日mini Vol.223",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "聚一场8号馆",
+        "address": "上海市黄浦区南京西路2-68号新世界城12楼",
+        "opensAt": "10:45",
+        "startsAt": "11:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379295133568057",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379307084188918",
+      "snapshot": {
+        "title": "萌趣厂Live 12.26场",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "萌趣厂",
+        "address": "闵行区百联南方2区4楼",
+        "opensAt": null,
+        "startsAt": "14:00",
+        "endsAt": "15:20"
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "verified",
+        "endsAt": "verified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379307084188918",
+          "publisher": "萌趣厂",
+          "role": "venue",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "startsAt",
+            "endsAt"
+          ],
+          "note": "已核对萌趣厂发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379084498505369",
+      "snapshot": {
+        "title": "7.in XIAMEN Vol.11.0 晴天生日SP",
+        "city": "厦门",
+        "province": "福建",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "Efive-BOX",
+        "address": "福建省厦门市思明区瑞景商业广场2楼",
+        "opensAt": "14:15",
+        "startsAt": "14:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379084498505369",
+          "publisher": "七韵IdolProductions",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对七韵IdolProductions发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379015961739458",
+      "snapshot": {
+        "title": "合群·跨年饺子大会",
+        "city": "天津",
+        "province": "天津",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "游声空间 USound Space",
+        "address": "天津市南开区中南道46号",
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379015961739458",
+          "publisher": "FlyAstra飞星_official",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "address"],
+          "note": "已核对FlyAstra飞星_official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378992074133613",
+      "snapshot": {
+        "title": "绮丽偶像日K.F.C 郑州Vol.12",
+        "city": "郑州",
+        "province": "河南",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "绮丽次元街区舞台",
+        "address": "郑州市管城回族区大上海城1楼",
+        "opensAt": null,
+        "startsAt": "13:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378992074133613",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "address", "startsAt"],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5379002155926484",
+      "snapshot": {
+        "title": "绮丽偶像日K.F.C 深圳mini Vol.11",
+        "city": "深圳",
+        "province": "广东",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "大中华·BitCity次元小镇",
+        "address": "深圳市福田区福华一路一号G层",
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5379002155926484",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "address"],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378940753674450",
+      "snapshot": {
+        "title": "午前4時两周年专场「月に誓う、二人の歌」",
+        "city": "广州",
+        "province": "广东",
+        "date": "2027-01-02",
+        "status": "scheduled",
+        "venue": "中大Mao LiveHouse（1号馆）",
+        "address": null,
+        "opensAt": "18:40",
+        "startsAt": "19:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378940753674450",
+          "publisher": "午前4時_official",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "opensAt", "startsAt"],
+          "note": "已核对午前4時_official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378955542266448",
+      "snapshot": {
+        "title": "超偏爱本能·出雲Ayaha生日SP",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "MAO Livehouse",
+        "address": "上海市黄浦区重庆南路308号3楼",
+        "opensAt": "11:30",
+        "startsAt": "12:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378955542266448",
+          "publisher": "StarAx1s",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对StarAx1s发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378965558265196",
+      "snapshot": {
+        "title": "银河系·星屑 FESTIVAL IDOL Live Vol.7",
+        "city": "沈阳",
+        "province": "辽宁",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "银河系live",
+        "address": "沈阳中街盛京龙城商场内二楼",
+        "opensAt": "13:30",
+        "startsAt": "14:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378965558265196",
+          "publisher": "银河系偶像事务所",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对银河系偶像事务所发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378972967769233",
+      "snapshot": {
+        "title": "绮丽偶像日 mini Vol.226",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "聚一场5号馆",
+        "address": "长宁区长宁路823号又又中心B1楼104",
+        "opensAt": "18:15",
+        "startsAt": "18:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378972967769233",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378973150217280",
+      "snapshot": {
+        "title": "绮丽偶像日 mini Vol.227",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "聚一场5号馆",
+        "address": "长宁区长宁路823号又又中心B1楼104",
+        "opensAt": "17:15",
+        "startsAt": "17:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378973150217280",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378880203653569",
+      "snapshot": {
+        "title": "綺麗之花 v9",
+        "city": "北京",
+        "province": "北京",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "Mask Stage",
+        "address": "朝阳区霄云路35号东信商业广场一层",
+        "opensAt": "11:00",
+        "startsAt": "11:10",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378880203653569",
+          "publisher": "绮丽偶像日KileFestivalCity",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对绮丽偶像日KileFestivalCity发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378886930272725",
+      "snapshot": {
+        "title": "MOMENTIA LAND",
+        "city": "广州",
+        "province": "广东",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "SD LiveHouse 南馆",
+        "address": null,
+        "opensAt": "16:40",
+        "startsAt": "17:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378886930272725",
+          "publisher": "MOMENTIA",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "opensAt", "startsAt"],
+          "note": "已核对MOMENTIA发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378895144029894",
+      "snapshot": {
+        "title": "電気安全検査協定 Vol.03 武汉站·双重频生日SP",
+        "city": "武汉",
+        "province": "湖北",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "Beach No.11",
+        "address": "武汉市硚口区解放大道632号武汉K11购物艺术中心6层",
+        "opensAt": "12:30",
+        "startsAt": "13:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378895144029894",
+          "publisher": "ABVOLT_Official",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对ABVOLT_Official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378906838009415",
+      "snapshot": {
+        "title": "放課後の革命 Vol.19·圣诞特别公演暨 iku 生日SP",
+        "city": "西安",
+        "province": "陕西",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "VeinLab未来俱乐部",
+        "address": null,
+        "opensAt": "13:45",
+        "startsAt": "14:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378906838009415",
+          "publisher": "LiveDoll_Lab",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "opensAt", "startsAt"],
+          "note": "已核对LiveDoll_Lab发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378638465993485",
+      "snapshot": {
+        "title": "Shikisai & Summer Fes. 绪濑Nao & 箱箱Hako 生日SP",
+        "city": "广州",
+        "province": "广东",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "粤發Live",
+        "address": null,
+        "opensAt": "11:20",
+        "startsAt": "11:40",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378638465993485",
+          "publisher": "Kaleido偶像事务所",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "opensAt", "startsAt"],
+          "note": "已核对Kaleido偶像事务所发布的本场预告。"
+        },
+        {
+          "url": "https://weibo.com/detail/5378638648182250",
+          "publisher": "夏至Official",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "opensAt", "startsAt"],
+          "note": "已核对夏至Official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378643833914693",
+      "snapshot": {
+        "title": "透明教室自习课 第21堂·角与邹斑斑生日Party",
+        "city": "长沙",
+        "province": "湖南",
+        "date": "2027-01-02",
+        "status": "scheduled",
+        "venue": "Riff",
+        "address": "长沙市岳麓区保利时光汇5F",
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378643833914693",
+          "publisher": "透明教室与平行女孩",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "venue", "address"],
+          "note": "已核对透明教室与平行女孩发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378638586839515",
+      "snapshot": {
+        "title": "幻夜之猫·伊猫Eneko 2026生诞祭",
+        "city": "广州",
+        "province": "广东",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": "MAO Livehouse广州（太古仓店）",
+        "address": "广东省广州市海珠区革新路124号太古仓码头4号仓",
+        "opensAt": "11:55",
+        "startsAt": "12:00",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378638586839515",
+          "publisher": "ReComi_Official",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对ReComi_Official发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378685219113039",
+      "snapshot": {
+        "title": "音动 Vol.7「Nirvana」二次元专场",
+        "city": "西安",
+        "province": "陕西",
+        "date": "2026-12-27",
+        "status": "scheduled",
+        "venue": null,
+        "address": "陕西省西安市莲湖区甜水井街冰窖巷33号负一层",
+        "opensAt": null,
+        "startsAt": null,
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "partial",
+      "summary": "已核对举办日期。场馆和整场开演时间待确认。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "unverified",
+        "address": "verified",
+        "opensAt": "unverified",
+        "startsAt": "unverified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378685219113039",
+          "publisher": "音动-Project",
+          "role": "organizer",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": ["date", "status", "address"],
+          "note": "已核对音动-Project发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5378623508055620",
+      "snapshot": {
+        "title": "SPARKLE·未来 一周年专场",
+        "city": "上海",
+        "province": "上海",
+        "date": "2026-12-30",
+        "status": "scheduled",
+        "venue": "聚一场8号馆（新世界店）",
+        "address": "上海市黄浦区南京西路2-68号新世界城12F",
+        "opensAt": "19:00",
+        "startsAt": "19:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T16:31:15.974Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://weibo.com/detail/5378623508055620",
+          "publisher": "SparkleOfficial",
+          "role": "official",
+          "observedAt": "2026-12-25T16:31:15.974Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "已核对SparkleOfficial发布的本场预告。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-showstart-319059",
+      "snapshot": {
+        "title": "GLORY星际搭车指南 Vol.56",
+        "city": "北京",
+        "province": "北京",
+        "date": "2026-12-26",
+        "status": "scheduled",
+        "venue": "MASK",
+        "address": null,
+        "opensAt": "12:25",
+        "startsAt": "12:30",
+        "endsAt": "20:00"
+      },
+      "checkedAt": "2026-12-25T17:55:10.239Z",
+      "verifiedAt": "2026-12-25T15:33:09.290Z",
+      "outcome": "verified",
+      "summary": "已核对日期、举办安排、场馆和开演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "unverified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "verified"
+      },
+      "evidence": [
+        {
+          "url": "https://www.showstart.com/event/319059",
+          "publisher": "Glory偶像事务所（秀动）",
+          "role": "ticketing",
+          "observedAt": "2026-12-25T15:33:09.290Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "opensAt",
+            "startsAt",
+            "endsAt"
+          ],
+          "note": "票务页与主办详情均列出本场次，详细入口标注待核。"
         }
       ],
       "changes": []

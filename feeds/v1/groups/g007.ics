@@ -3,4 +3,34 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:StarAxis · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379725775340668@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261231T060000Z
+SUMMARY:【计划举行】2026偶像之夜上海·新世界树剧场
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：13:30\n
+ 收录阵容：魅隐EvilSecret、烬钥LaClef、MonoCord、SINRETORNO、
+ 朔望Syzygy、SUSURRO、MIRUGUMI、夜色特调Carol、她蝶效应Psyche
+ lles、SUENO、YUMEDOLL、幻夢YUMEUTSUTSU、异色星Harmonia、鲸鱼
+ 汽水、心动AfterSchool、采梦YUMETORI、夢花火YUMEHANABI、夢響
+ YUMEHIBIKI、Sparkle、Astoria、StarLight、StarWinK、碎夜瑠璃LapisL
+ azuli、青空日记Serenitas、StarAx1s、電波TOXIC、凌晨12点、空
+ 夢SORAYUME、ReRa、ANNYX、惑星VORTEX、Misology、AetherLurk以太猎
+ 手、TerrorSickle、SOLAMENTE\n当前城市：上海；订阅保留曾归
+ 属范围以传达更正。\n本场在新世界树剧场。同日上海另
+ 有其他分场，出行前请核对场馆。 这里列出部分参演阵
+ 容。\n演出公告原文（新世界树剧场；观察于 2026-12-25T16:
+ 31:15.974Z）：https://weibo.com/detail/5379725775340668\n资料修订：
+ 2026-12-25T18:10:52.642Z；序号 0
+LOCATION:上海 · 新世界树剧场 · 黄浦区南京西路2-68号新世
+ 界城12楼6号馆
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379725775340668
+END:VEVENT
 END:VCALENDAR

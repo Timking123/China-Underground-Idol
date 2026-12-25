@@ -1,0 +1,54 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:DustStar · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379657715157369@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T044000Z
+SUMMARY:【计划举行】星尘引力场 Vol.1
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：12:30\n
+ 收录阵容：不可解原子、湮灭秩序Φ-Order、RightNow!!、DustS
+ tar、真夜中ELF、今日晴、雾时信标\n当前城市：北京；订
+ 阅保留曾归属范围以传达更正。\nVIP 12:00 入场，普通观
+ 众 12:30 入场。两轮演出分别在 12:40 和 15:50 开始。\n演出
+ 公告原文（Stardust星尘_Official；观察于 2026-12-25T16:31:15.974
+ Z）：https://weibo.com/detail/5379657715157369\n资料修订：2026-12-2
+ 5T18:10:52.642Z；序号 0
+LOCATION:北京 · 梓驿Space · 东城区银河SOHO D座1层外围50216
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379657715157369
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379725763282858@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261231T103000Z
+SUMMARY:【计划举行】2026偶像之夜北京
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：18:00\n
+ 收录阵容：湮灭秩序、不可解原子、绯色苏打、真夜中EL
+ F、DustStar、StarX、今日晴、ReaLink、ReCream、NiiCORE、呢喃fuw
+ ari、螢石FluorMelo、ECHO、环屿MelodiArch、夏二乘、AntiSmoke、
+ 雾时信标、Mistake、閃光メキ\n当前城市：北京；订阅保
+ 留曾归属范围以传达更正。\n这里列出部分参演阵容。\n
+ 演出公告原文（TrueWorld-；观察于 2026-12-25T16:31:15.974Z）：
+ https://weibo.com/detail/5379725763282858\n资料修订：2026-12-25T18:10
+ :52.642Z；序号 0
+LOCATION:北京 · 幸会剧场 · 西城区莲花池东路16号天宁1号
+ 文化科技创新园内32号
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379725763282858
+END:VEVENT
+END:VCALENDAR

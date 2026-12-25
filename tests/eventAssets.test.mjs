@@ -189,6 +189,13 @@ test("六条合法活动与非微博来源、本地海报可维护，只打包�
       path.join(temporary, "assets/event-posters/unreferenced.png"),
       png,
     );
+    await assert.rejects(readEventAssets(temporary), /档案格式/u);
+    await copyFile(path.join(root, "data.js"), path.join(temporary, "data.js"));
+    await assert.rejects(readEventAssets(temporary), /缺少本轮复核记录/u);
+    await copyFile(
+      path.join(root, "data/公开补充复核.json"),
+      path.join(temporary, "data/公开补充复核.json"),
+    );
     const first = await readEventAssets(temporary);
     assert.equal(first.dataset.events.length, 6);
     assert.deepEqual(first.localPosters, ["assets/event-posters/event-1.png"]);

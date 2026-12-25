@@ -78,10 +78,16 @@ function publicText(value: unknown, limit: number): value is string {
   );
 }
 
-/** 首次手动槽截至 UTC+8 首个周五零点；之后只接受周五起算的七日定时槽。 */
+/** 仅允许明确核对过的手工采集日期；定时批次仍按北京时间周五起算。 */
 function observationSlotMatches(observedAt: string, slotId: string): boolean {
   const time = Date.parse(observedAt);
   const firstScheduledTime = Date.parse("2026-09-11T00:00:00+08:00");
+  if (slotId === "manual-2026-12-26") {
+    return (
+      time >= Date.parse("2026-12-26T00:00:00+08:00") &&
+      time < Date.parse("2026-12-27T00:00:00+08:00")
+    );
+  }
   if (slotId.startsWith("manual-"))
     return (
       slotId === "manual-2026-09-09" &&

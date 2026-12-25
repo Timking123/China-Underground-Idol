@@ -59,4 +59,26 @@ TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-9a982ce08c199741ca4
  4466c8228b56e
 END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5378965558265196@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T060000Z
+SUMMARY:【计划举行】银河系·星屑 FESTIVAL IDOL Live Vol.7
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：13:30\n
+ 收录阵容：芒星Eclipse、昙天Astra、TENKI、AETHELIND、骸時鏡
+ 夢 GaijiKyoumu\n当前城市：沈阳；订阅保留曾归属范围以传
+ 达更正。\n这里列出部分参演阵容。\n演出公告原文（银
+ 河系偶像事务所；观察于 2026-12-25T16:31:15.974Z）：https://we
+ ibo.com/detail/5378965558265196\n资料修订：2026-12-25T18:10:52.642Z
+ ；序号 0
+LOCATION:沈阳 · 银河系live · 沈阳中街盛京龙城商场内二楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378965558265196
+END:VEVENT
 END:VCALENDAR

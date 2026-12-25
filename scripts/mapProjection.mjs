@@ -21,7 +21,7 @@ export function projectMap(source, manifest) {
     groups.find((g) => g.name === "惑星VORTEX") ||
     groups.find((g) => g.isActive);
   const keys =
-    "id name sourceOrder initials x y baseX baseY isActive followersText followersKnown uidConfidence weiboAvatarPath avatarPath profileCoverPath handle handleKey profileDisplayName primaryStyle secondaryTags stylePlacement styleBand styleScore".split(
+    "id name sourceOrder initials x y baseX baseY isActive followersText followersKnown uidConfidence weiboAvatarPath avatarPath profileCoverPath handle handleKey priorLabels retiredAccount profileDisplayName primaryStyle secondaryTags stylePlacement styleBand styleScore".split(
       " ",
     );
   return {

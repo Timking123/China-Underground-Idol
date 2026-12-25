@@ -68,7 +68,11 @@ test("真实维护入口暂停时零 Provider、通知、状态写入；health �
       { encoding: "utf8", timeout: 15000 },
     );
     assert.equal(result.error, undefined);
-    assert.equal(result.status, ["health", "service-failure"].includes(command) ? 0 : 1, result.stderr);
+    assert.equal(
+      result.status,
+      ["health", "service-failure"].includes(command) ? 0 : 1,
+      result.stderr,
+    );
     assert.match(result.stdout + result.stderr, /maintenance_paused/);
     assert.doesNotMatch(result.stdout + result.stderr, /SIDE_EFFECT/);
   }

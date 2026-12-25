@@ -3,4 +3,32 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:4EYEZ · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379294222091119@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261226T034000Z
+SUMMARY:【计划举行】绮丽偶像日mini Vol.222
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：11:25\n
+ 收录阵容：Candycore糖果盒、K!ckBoom、NiakoNiako、霓虹信号Ne
+ onEyEs、薄明Hakumei、Misty404、And&、原生体X-EobiontX、绮幻人
+ 形KisMetis、知更Robin、SUEÑO、NiiCORE、末裔幻想、YUNiON、蛋
+ 黄πSizzle、璨SannKa、虫信号BugEyEs、KomiPikari、烬钥LaClef、R
+ AIJIN、EMBEFUSE、SUSURRO、4EYEZ、百色星河、MonoCord、她蝶效
+ 应Psychelles、第六页序、拾春紀Shukiya、MetaMates、Token、ANTI
+ NOMY\n当前城市：上海；订阅保留曾归属范围以传达更正
+ 。\n这里列出部分参演阵容。\n演出公告原文（绮丽偶像
+ 日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：https://weib
+ o.com/detail/5379294222091119\n资料修订：2026-12-25T18:10:52.642Z；
+ 序号 0
+LOCATION:上海 · 聚一场8号馆 · 上海市黄浦区南京西路2-68
+ 号新世界城12楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379294222091119
+END:VEVENT
 END:VCALENDAR

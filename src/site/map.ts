@@ -84,6 +84,15 @@ declare const __MAP_ATLAS__: {
   positions: Record<string, number>;
 } | null;
 declare const __MAP_PREVIEW__: string;
+declare const __MAP_REVISIONS__: MapGroup[];
+declare const __DIRECTORY_ONLY__: string[];
+
+// 离线完整档案与在线详情应用相同的状态修订，不移动历史图位。
+function withCurrentStatus(groups: MapGroup[]): MapGroup[] {
+  if (typeof __MAP_REVISIONS__ === "undefined") return groups;
+  const revisions = new Map(__MAP_REVISIONS__.map((r) => [r.id, r]));
+  return groups.map((group) => ({ ...group, ...revisions.get(group.id) }));
+}
 declare const __AVATAR_PATHS__: Readonly<Record<string, string>>;
 const atlas = typeof __MAP_ATLAS__ === "undefined" ? null : __MAP_ATLAS__;
 const thumbnails =
@@ -144,7 +153,11 @@ function fullArchive() {
             new Date(),
             "archive",
           );
-          resolve(new Map(complete.map((group) => [group.id, group])));
+          resolve(
+            new Map(
+              withCurrentStatus(complete).map((group) => [group.id, group]),
+            ),
+          );
         } catch (error) {
           reject(error);
         }
@@ -248,10 +261,10 @@ export function renderGroupEvents(groupId: string): void {
     window as unknown as { IDOL_MAP_DATA?: { groups?: { id: string }[] } }
   ).IDOL_MAP_DATA?.groups;
   if (!checked || lastGroups !== groups) {
-    checked = validateEventDataset(
-      rawDataset,
-      groups?.map((group) => group.id) ?? [],
-    );
+    checked = validateEventDataset(rawDataset, [
+      ...(groups?.map((group) => group.id) ?? []),
+      ...(typeof __DIRECTORY_ONLY__ === "undefined" ? [] : __DIRECTORY_ONLY__),
+    ]);
     lastGroups = groups;
   }
   const validation = checked;
@@ -310,12 +323,14 @@ if (typeof window !== "undefined") {
       // 图位与主粉丝值仍保持归档口径，新观察仅在详情中独立呈现。
       holder.IDOL_MAP_DATA = {
         ...holder.IDOL_MAP_DATA,
-        groups: overlayCombinedFollowerObservations(
-          holder.IDOL_MAP_DATA.groups,
-          followerDataset,
-          scopedFollowerDataset,
-          new Date(),
-          "archive",
+        groups: withCurrentStatus(
+          overlayCombinedFollowerObservations(
+            holder.IDOL_MAP_DATA.groups,
+            followerDataset,
+            scopedFollowerDataset,
+            new Date(),
+            "archive",
+          ),
         ),
       };
     } catch {

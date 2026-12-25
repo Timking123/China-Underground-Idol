@@ -3,4 +3,28 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:风铃祈愿 · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379355875738079@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20261227
+SUMMARY:【计划举行】Shikisai Vol.4（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：Angelic、MiracleTrip奇迹之旅、KiraNeko、风铃祈愿、Anthemusi
+ c、虚影Shadow、BatteriesON、Cascade、GLACIER、青苔法则、终焉
+ 蓝星\n当前城市：广州；订阅保留曾归属范围以传达更正
+ 。\n具体演出时段请查主办方排期。 这里列出部分参演
+ 阵容。\n演出公告原文（Kaleido偶像事务所；观察于 2026-12
+ -25T16:31:15.974Z）：https://weibo.com/detail/5379355875738079\n资料
+ 修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:广州 · 粤發Live
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379355875738079
+END:VEVENT
 END:VCALENDAR

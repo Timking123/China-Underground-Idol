@@ -57,4 +57,81 @@ TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-838cb7df53e4e8517cf
  2664b777b03d8
 END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5378643833914693@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【计划举行】透明教室自习课 第21堂·角与邹斑斑
+ 生日Party（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：透明教室与平行女孩\n当前城市：长沙；订阅保留曾归
+ 属范围以传达更正。\n公告列出 14:00，未单独标注入场和
+ 开演时刻。\n演出公告原文（透明教室与平行女孩；观察
+ 于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/537864383391469
+ 3\n资料修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:长沙 · Riff · 长沙市岳麓区保利时光汇5F
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378643833914693
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379425140477237-20270101@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270101
+SUMMARY:【计划举行】第56届萌卡动漫展·偶像拼盘Live（展
+ 期首日）（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：星辰PROJECT\n当前城市：长沙；订阅保留曾归属范围以
+ 传达更正。\n展期 1 月 1 日至 2 日。星辰PROJECT 本日一楼
+ 主舞台时段为 13:00–13:30，其他团队的分日场次请查看主
+ 办方日程。\n演出公告原文（萌卡动漫展；观察于 2026-12-
+ 25T16:31:15.974Z）：https://weibo.com/detail/5379425140477237\n星辰PRO
+ JECT 参演安排（星辰PROJECT_Official；观察于 2026-12-25T17:20:35
+ .141Z）：https://weibo.com/detail/5379041307395539\n资料修订：2026-
+ 12-25T18:10:52.642Z；序号 0
+LOCATION:长沙 · 长沙红星国际会展中心
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379425140477237-20
+ 270101
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379425140477237-20270102@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【计划举行】第56届萌卡动漫展·偶像拼盘Live（展
+ 期次日）（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：星辰PROJECT\n当前城市：长沙；订阅保留曾归属范围以
+ 传达更正。\n展期 1 月 1 日至 2 日。星辰PROJECT 本日一楼
+ 主舞台时段为 13:00–13:20，其他团队的分日场次请查看主
+ 办方日程。\n演出公告原文（萌卡动漫展；观察于 2026-12-
+ 25T16:31:15.974Z）：https://weibo.com/detail/5379425140477237\n星辰PRO
+ JECT 参演安排（星辰PROJECT_Official；观察于 2026-12-25T17:20:35
+ .141Z）：https://weibo.com/detail/5379041307395539\n资料修订：2026-
+ 12-25T18:10:52.642Z；序号 0
+LOCATION:长沙 · 长沙红星国际会展中心
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379425140477237-20
+ 270102
+END:VEVENT
 END:VCALENDAR

@@ -4,23 +4,25 @@
 
 ## 城市示意坐标
 
-采用 [GeoNames 导出数据](https://www.geonames.org/export/)的 `cities15000.zip`，下载日期为 2026-09-16。其[原始说明](https://download.geonames.org/export/dump/readme.txt)明确坐标为 WGS84 十进制度，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，允许再分发及商业使用，需署名、链接许可并说明修改。
+采用 [GeoNames 导出数据](https://www.geonames.org/export/)的 `cities15000.zip`，首批下载于 2026-09-16。2026-12-26 补录安阳、青岛和葫芦岛三个城市点，原 41 条摘录与坐标保持不变。其[原始说明](https://download.geonames.org/export/dump/readme.txt)明确坐标为 WGS84 十进制度，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，允许再分发及商业使用，需署名、链接许可并说明修改。
 
 页面须保留“城市示意坐标：GeoNames，CC BY 4.0”，附 GeoNames 与许可链接，并说明已筛选、匹配中文名称和省份。来源按现状提供，不保证准确、及时或完整。
 
-`cities.v1.json` 包含 34 个省级地区和 41 座城市：覆盖当前团体索引两种地域口径涉及的 33 座城市，另含 8 座参考城市，便于无收录地区仍可选择。它不是全国全部城市名录。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
+`cities.v1.json` 包含 34 个省级地区和 44 座城市，覆盖目录中的活动地点、成立地点与部分参考城市。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
 
-`geonames-selected.tsv` 保留所选 41 条原始记录；`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
+`geonames-selected.tsv` 保留所选 44 条原始记录。`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
 
 省份中文名按本项目中国行政地域展示；GeoNames 的 country 分类不直接成为产品国家或地区分类。大陆城市同时核对中文全名/简称和省级 admin1 字段，避免把“长沙市”误匹配广东的长沙街道，或把“海口市”误匹配云南的海口镇。台北、香港、澳门分别用已核对的稳定城市记录 ID 关联台湾省、香港特别行政区、澳门特别行政区。
 
 下载文件校验值（SHA-256）：
 
-| 文件                 | SHA-256                                                            |
-| -------------------- | ------------------------------------------------------------------ |
-| cities15000.zip      | `4b958a19c7c73524f295247af201d5fe2f3e26f700ef81b04b95ffed5074ba08` |
-| cities15000.txt      | `e273e41f89941eb2fecfe995ceb83877f9f7d2fdd6e26d7b1bdde4cd2a7f3329` |
-| admin1CodesASCII.txt | `1da92a6323a5fec3176f3f743bf4cf4040fd56a876da55e46fbca23c863aa60a` |
+| 文件                         | SHA-256                                                            |
+| ---------------------------- | ------------------------------------------------------------------ |
+| cities15000.zip              | `4b958a19c7c73524f295247af201d5fe2f3e26f700ef81b04b95ffed5074ba08` |
+| cities15000.txt              | `e273e41f89941eb2fecfe995ceb83877f9f7d2fdd6e26d7b1bdde4cd2a7f3329` |
+| cities15000.zip（12 月补录） | `cc0c5d530a9bea88056774f566b21c03e3283aaa6ebb80e19fb8d7154af69831` |
+| cities15000.txt（12 月补录） | `ca1e59e6888719db0de0d86bf74c913db9f1d22d2946be18f02c55a5be5e9540` |
+| admin1CodesASCII.txt         | `1da92a6323a5fec3176f3f743bf4cf4040fd56a876da55e46fbca23c863aa60a` |
 
 维护时可执行 `node data/geography/import-geonames.mjs <下载的 cities15000.txt 路径>`，再格式化输出并运行地理测试。更新来源时必须重核中文同名、行政归属和坐标，不自动采纳新增候选；更新来源哈希与取数日期。脚本也可直接对保存的 `geonames-selected.tsv` 执行，以复现本次字典。
 
@@ -48,7 +50,7 @@
 
 两份原始记录为 [GeoNames 1821061](https://sws.geonames.org/1821061/about.rdf) 与 [GeoNames 8758525](https://sws.geonames.org/8758525/about.rdf)，保存在 `geonames-1821061.rdf`、`geonames-8758525.rdf`；记录内含中文名称、WGS84 经纬度、CC BY 4.0 许可。读取时间为 2026-09-16；曾母暗沙搜索缓存的末位与实时 RDF 略有不同，实际数据严格使用 RDF 原值。转换只筛选名称和坐标，不沿用来源 country/parentADM1 字段；两个符号的 `provinceId` 都明确为 `null`，`role` 为 `geographic-symbol`。页面须保留 GeoNames 与 CC BY 4.0 署名，符号与带团体数量的城市点显著区分。
 
-数据回归验证 34 个省级面、全部 248 个选中源记录的内部参考点、台湾与钓鱼岛、金门与马祖、黄岩岛、藏南与新疆边缘、9 条海域线，以及两个 RDF 坐标与源文件哈希。另以 Shapely 核验全部输出面有效，并在 0.000002 度数值容差内覆盖所有选中源面。41 个城市示意点中，40 个位于对应源省面；厦门点距小比例尺海岸面约 0.00257 度，属于沿海概化差异，保留城市原始坐标，不挪点掩盖误差。此资料适合全国与城市级浏览，不能替代精细海岸、岛礁、场馆或导航数据。
+数据回归验证 34 个省级面、全部 248 个选中源记录的内部参考点、台湾与钓鱼岛、金门与马祖、黄岩岛、藏南与新疆边缘、9 条海域线，以及两个 RDF 坐标与源文件哈希。另以 Shapely 核验全部输出面有效，并在 0.000002 度数值容差内覆盖所有选中源面。首批 41 个城市示意点中，40 个位于对应源省面；厦门点距小比例尺海岸面约 0.00257 度，属于沿海概化差异，保留城市原始坐标，不挪点掩盖误差。此资料适合全国与城市级浏览，不能替代精细海岸、岛礁、场馆或导航数据。
 
 `cities.v1.json` 仍只保存城市字典及显式 `null` 底图字段；运行时 `GEOGRAPHY_DATA` 静态合入 `basemap.cn.v1.json` 和底图署名。城市字典重新生成不会覆盖已核验底图。
 

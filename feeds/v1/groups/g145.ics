@@ -3,4 +3,27 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:迷光MIRAST · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379645660725811@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T045000Z
+SUMMARY:【计划举行】绮丽偶像日广州 Vol.20
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：12:40\n
+ 收录阵容：梦境放映部FILMi!、天枢Polaris、迷光Mirast、Pris
+ matic、Memomelo、绮幻人形KisMetis\n当前城市：广州；订阅保
+ 留曾归属范围以传达更正。\n这里列出部分参演阵容。\n
+ 演出公告原文（绮丽偶像日KileFestivalCity；观察于 2026-12-2
+ 5T16:31:15.974Z）：https://weibo.com/detail/5379645660725811\n资料修
+ 订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:广州 · SDLivehouse（南馆） · 海珠区南洲路154号侨
+ 建大厦2楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379645660725811
+END:VEVENT
 END:VCALENDAR

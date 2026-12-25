@@ -542,6 +542,33 @@
       "latitude": 22.20056,
       "aliases": [],
       "sourceId": "geonames:1821274"
+    },
+    {
+      "id": "geonames-1785294",
+      "name": "安阳市",
+      "provinceId": "cn-henan",
+      "longitude": 114.38278,
+      "latitude": 36.096,
+      "aliases": ["安阳"],
+      "sourceId": "geonames:1785294"
+    },
+    {
+      "id": "geonames-1797929",
+      "name": "青岛市",
+      "provinceId": "cn-shandong",
+      "longitude": 120.38042,
+      "latitude": 36.06488,
+      "aliases": ["青岛"],
+      "sourceId": "geonames:1797929"
+    },
+    {
+      "id": "geonames-2036662",
+      "name": "葫芦岛市",
+      "provinceId": "cn-liaoning",
+      "longitude": 120.83552,
+      "latitude": 40.75243,
+      "aliases": ["葫芦岛"],
+      "sourceId": "geonames:2036662"
     }
   ],
   "attribution": [

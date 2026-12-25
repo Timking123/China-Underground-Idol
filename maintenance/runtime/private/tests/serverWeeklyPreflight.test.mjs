@@ -63,6 +63,8 @@ const PLAN = "weekly-application-plans",
   RECEIPT = "weekly-applications";
 
 async function fixture(t) {
+  // 失败收据、恢复请求与预检使用同一个合成时钟，避免实时时间落在样例周之后。
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const temporary = await mkdtemp(
     path.join(tmpdir(), "idol-weekly-preflight-"),
   );

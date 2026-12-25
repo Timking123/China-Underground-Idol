@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { eventGroupIds, readCurrentReview } from "./reviewedGroups.mjs";
 import { readFile, lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -108,10 +109,21 @@ export async function readEventAssets(root) {
     readFile(path.join(root, "data/events.v1.json"), "utf8"),
     readFile(path.join(root, "data/群体分布数据.json"), "utf8"),
   ]);
-  const dataset = validatePublishedEvents(
-    JSON.parse(raw),
-    JSON.parse(master).groups.map((group) => group.id),
-  );
+  const original = JSON.parse(master).groups.map((group) => group.id);
+  const review = await readCurrentReview(root);
+  const displayPath = path.join(root, "data.js");
+  let ids = original;
+  // 旧的独立活动资料可只含主档；完整站点必须同时匹配展示档与复核层。
+  const info = await lstat(displayPath).catch((e) => {
+    if (e.code !== "ENOENT") throw e;
+    return null;
+  });
+  if (info || review !== undefined) {
+    if (!info?.isFile() || info.isSymbolicLink())
+      throw new Error("活动对应档案源异常");
+    ids = eventGroupIds(await readFile(displayPath, "utf8"), review, original);
+  }
+  const dataset = validatePublishedEvents(JSON.parse(raw), ids);
   const localPosters = [
     ...new Set(
       dataset.events.flatMap((event) =>

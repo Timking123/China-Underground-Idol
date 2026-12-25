@@ -321,8 +321,15 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
   const first = await buildGroupCatalog(fileURLToPath(root));
   const second = await buildGroupCatalog(fileURLToPath(root));
   assert.equal(catalog.validateCatalog(first).valid, true);
-  assert.equal(first.groups.length, 399);
-  assert.deepEqual(idsOf(first.groups), idsOf(original.groups));
+  const current = JSON.parse(
+    await readFile(new URL("data/公开补充复核.json", root), "utf8"),
+  ).current;
+  assert.equal(original.groups.length, 399);
+  assert.equal(first.groups.length, 485);
+  assert.deepEqual(
+    idsOf(first.groups),
+    idsOf([...original.groups, ...current.additions]),
+  );
   assert.equal(JSON.stringify(first), JSON.stringify(second));
   assert.equal(
     digest(await readFile(new URL("data.js", root))),
@@ -331,8 +338,23 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
   assert.equal(first.archiveDate, original.meta.archiveCutoffDate);
   for (const source of original.groups) {
     const output = first.groups.find((item) => item.id === source.id);
-    assert.equal(output.isActive, source.isActive, source.id);
-    assert.equal(output.status, source.status, source.id);
+    const change = current.revisions.find((g) => g.id === source.id);
+    if (change) {
+      assert.equal(change.uid, String(source.weiboUid));
+      assert.equal(
+        output.isActive,
+        ["active", "ending", "transition", "return"].includes(change.state),
+        source.id,
+      );
+      assert.ok(
+        output.sources.some(
+          (s) => s.url.endsWith("/" + change.post) && s.note === change.note,
+        ),
+      );
+    } else {
+      assert.equal(output.isActive, source.isActive, source.id);
+      assert.equal(output.status, source.status, source.id);
+    }
     for (const role of ["founding", "activity"]) {
       assert.deepEqual(
         output[role],
@@ -353,7 +375,10 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
     const observed = observations.records.find(
       (item) => item.groupId === source.id,
     );
-    if (observed || source.followersValue != null) {
+    if (change?.state === "accountChanged") {
+      assert.equal(output.followers, null);
+      assert.equal(output.officialUrl, null);
+    } else if (observed || source.followersValue != null) {
       assert.equal(
         output.followers.value,
         observed?.followersValue ?? source.followersValue,
@@ -372,6 +397,7 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
       .filterCatalogGroups(first.groups, {
         ...catalog.defaultCatalogFilters(),
         q: "neokoro",
+        status: "all",
       })
       .some((item) => item.id === "g060"),
   );
@@ -379,7 +405,7 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
   assert.match(agency.visual.label, /品牌|非成员/u);
   const historical = first.groups.find((item) => item.id === "g303");
   assert.equal(historical.isActive, false);
-  assert.equal(first.groups.find((item) => item.id === "g123").isActive, true);
+  assert.equal(first.groups.find((item) => item.id === "g123").isActive, false);
   assert.equal(
     catalog.parseCatalogGroupLink("?group=g303", first.groups).state,
     "valid",

@@ -138,4 +138,54 @@ TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-fbd806637bb6502d08f
  5c2f78c776bf9
 END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379321726504466-20261226@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20261226
+SUMMARY:【计划举行】LUMEN FES 偶像日·首日（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：尚未收录\n当前城市：成都；订阅保留曾归属范围以传
+ 达更正。\n两日活动分 mini 厅和 pro 厅进行。分厅安排请
+ 查看主办方日程，现场禁止摄影摄像。\n演出公告原文（
+ 流明LUMEN-official；观察于 2026-12-25T16:31:15.974Z）：https://wei
+ bo.com/detail/5379321726504466\n资料修订：2026-12-25T18:10:52.642Z；
+ 序号 0
+LOCATION:成都 · 不歪艺术空间（mini厅、pro厅） · 成都市武
+ 侯区高升桥东路8-16号A座3层
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379321726504466-20
+ 261226
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379321726504466-20261227@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20261227
+SUMMARY:【计划举行】LUMEN FES 偶像日·次日（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：蝴蝶空鏡 MiromaRi\n当前城市：成都；订阅保留曾归属范
+ 围以传达更正。\n两日活动分 mini 厅和 pro 厅进行。蝴蝶
+ 空鏡已确认仅参加 27 日。分厅安排请查看主办方日程，
+ 现场禁止摄影摄像。\n演出公告原文（流明LUMEN-official；
+ 观察于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/537932172
+ 6504466\n资料修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:成都 · 不歪艺术空间（mini厅、pro厅） · 成都市武
+ 侯区高升桥东路8-16号A座3层
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379321726504466-20
+ 261227
+END:VEVENT
 END:VCALENDAR

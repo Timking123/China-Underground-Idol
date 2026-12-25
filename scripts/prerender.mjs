@@ -113,7 +113,9 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
       ["风格", group.styleLabel],
       ["其他名称", group.aliases.join("、")],
       ["标签", group.tags.join("、")],
-      ["档案截点", { dateTime: catalog.archiveDate }],
+      group.sources[0]?.label === "收录依据"
+        ? ["本次收录依据核对时间", { dateTime: group.sources[0].observedAt }]
+        : ["历史基线", { dateTime: catalog.archiveDate }],
     ],
   )}<p>${escapeHtml(group.styleNote)}</p>${group.followers ? `<p>公开关注数：${escapeHtml(group.followers.display)} · 观察日期 ${timeHtml(group.followers.observedAt)}</p>` : ""}<p>${group.officialUrl ? sourceLink("公开官号", group.officialUrl) : "公开官号尚未收录"}${group.wikiUrl ? ` · ${sourceLink("百科资料", group.wikiUrl)}` : ""}</p></section></div><section><h2>已收录相关活动</h2><p>以下包含历史日期；日期已过不代表活动已举办。资料覆盖不完整，出发前核对官宣。</p>${related.length ? `<ul>${related.map((event) => `<li>${anchor(event.title, `../events/${event.id}.html`)}<p>${timeHtml(event.date)} · ${escapeHtml(event.city || "城市尚未核实")} · ${escapeHtml(statusLabels[event.status])}</p></li>`).join("")}</ul>` : "<p>尚未收录可关联的活动。</p>"}</section>${sources(group.sources)}`;
   return documentHtml({
@@ -204,7 +206,9 @@ export async function generatePrerender(
       `assets/page-data/groups/${group.id}.json`,
       JSON.stringify({
         schemaVersion: "idol-group-page-v1",
-        mapDetail: dossier(mapById.get(group.id)),
+        mapDetail: mapById.has(group.id)
+          ? dossier(mapById.get(group.id))
+          : null,
         catalog: { ...catalog, groups: [group] },
         events: {
           ...dataset,

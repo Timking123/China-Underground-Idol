@@ -104,9 +104,13 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
     ).length,
     8,
   );
-  // 跨周采集降耗只改变发行内容，保留首次迁移来源指纹。
-  const weeklyUpgrade = new Map(
+  // 已更新的发行文件保留首次迁移指纹，同时固定实际打包内容。
+  const packagedChanges = new Map(
     Object.entries({
+      "maintenance/runtime/private/src/pipeline.ts": [
+        "f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887",
+        "e99d05db23ede76d3b61c783ee42f58da8b829ddd4bae357559e4691852a7052",
+      ],
       "maintenance/runtime/private/src/weeklyProviderCapability.ts": [
         "3a2989f5d91dff0834e94a03bc6a315d67edb22fa81ede6fb3948fb2af55be2b",
         "a1792709556ff3c6a38b1a0d584d0fd56329a7b98997d6b7cd7c1e87f6138778",
@@ -122,10 +126,10 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
     }),
   );
   for (const entry of SOURCE_PROVENANCE) {
-    if (weeklyUpgrade.has(entry.path)) {
+    if (packagedChanges.has(entry.path)) {
       assert.deepEqual(
         [entry.sha256, entry.packagedSha256],
-        weeklyUpgrade.get(entry.path),
+        packagedChanges.get(entry.path),
       );
       continue;
     }

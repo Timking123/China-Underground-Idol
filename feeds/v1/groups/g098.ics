@@ -3,4 +3,56 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:糖霜进化论IcingRevolution · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378973150217280@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T093000Z
+SUMMARY:【计划举行】绮丽偶像日 mini Vol.227
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：17:15\n
+ 收录阵容：糖霜进化论、集体噩梦症候群、ЯИX、终电爱
+ 丽丝、Prince、瞳频TriOculus、坠入流星之前\n当前城市：上
+ 海；订阅保留曾归属范围以传达更正。\n这里列出部分参
+ 演阵容。\n演出公告原文（绮丽偶像日KileFestivalCity；观
+ 察于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/537897315021
+ 7280\n资料修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:上海 · 聚一场5号馆 · 长宁区长宁路823号又又中心
+ B1楼104
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378973150217280
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379725620413475-hall5@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261231T092500Z
+SUMMARY:【计划举行】2026偶像之夜上海·聚5场
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：17:10\n
+ 收录阵容：YAIX、糖霜进化论IcingRevolution、集体噩梦症候
+ 群、TripleOne、心动存档、原生体X-EobiontX、虫信号BugEyEs、
+ Prince、星巡Hoshimeguri、NULL空值变数、花与心事Affloret、瞳
+ 频TriOculus、Agape、MetaMates、布布的独白\n当前城市：上海
+ ；订阅保留曾归属范围以传达更正。\n本场在长宁区又又
+ 中心。请核对票面场次和场馆。 这里列出部分参演阵容
+ 。\n演出公告原文（-Freya舫-；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5379725620413475\n演出公告原文（绮
+ 丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：htt
+ ps://weibo.com/detail/5379725733921524\n资料修订：2026-12-25T18:10:52
+ .642Z；序号 0
+LOCATION:上海 · 聚一场5号馆（又又中心） · 长宁区长宁路
+ 823号又又中心B1
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379725620413475-ha
+ ll5
+END:VEVENT
 END:VCALENDAR

@@ -791,6 +791,7 @@
   }
 
   function followersLabel(group) {
+    if (group.retiredAccount) return "历史图位 · 账号已变更";
     if (!group.followersKnown) return group.followersText;
     return group.uidConfidence === "medium"
       ? `候选${group.followersText}（UID 中置信）`
@@ -831,6 +832,7 @@
       region.city,
       ...(group.secondaryTags || []),
       ...(group.publicReview?.aliases || []),
+      ...(group.priorLabels || []),
     ].filter(Boolean);
   }
 
@@ -1595,11 +1597,14 @@
       elements.posterStage.classList.toggle("is-cover-visual", !contain);
       elements.detailPoster.hidden = false;
       elements.posterFallback.hidden = true;
-      elements.detailPoster.alt = `${group.name}的${candidate.label}`;
-      elements.posterLabel.textContent = candidate.label;
+      const caption = group.retiredAccount
+        ? "历史图像 · " + candidate.label
+        : candidate.label;
+      elements.detailPoster.alt = `${group.name}的${caption}`;
+      elements.posterLabel.textContent = caption;
       setLink(
         elements.posterSourceLink,
-        candidate.sourceUrl,
+        group.retiredAccount ? null : candidate.sourceUrl,
         `当前图像来源（${sourceKind(candidate.sourceUrl)}） ↗`,
         "暂无图像来源",
       );
@@ -1701,6 +1706,10 @@
   }
 
   function renderCandidateEvidence(group) {
+    if (group.retiredAccount) {
+      clearCandidateEvidence("原账号用途已变，已停用旧主页入口。");
+      return;
+    }
     const evidence = candidateEvidenceFor(group);
     const profile = evidence.profile || {};
     const timeline = evidence.timeline || {};
@@ -1884,13 +1893,17 @@
       group.status || (group.isActive ? "确认存续" : "状态待核实");
     elements.detailStatus.classList.toggle("is-active", group.isActive);
     elements.detailName.textContent = group.name;
-    elements.detailHandle.textContent = [group.handle, group.profileDisplayName]
-      .filter(Boolean)
-      .filter((value, index, array) => array.indexOf(value) === index)
-      .join(" · ");
-    elements.detailFollowers.textContent = group.followersKnown
-      ? followersLabel(group)
-      : "待核实（不参与横轴排序）";
+    elements.detailHandle.textContent = group.retiredAccount
+      ? "原账号用途已变"
+      : [group.handle, group.profileDisplayName]
+          .filter(Boolean)
+          .filter((value, index, array) => array.indexOf(value) === index)
+          .join(" · ");
+    elements.detailFollowers.textContent = group.retiredAccount
+      ? "仅保留历史图位"
+      : group.followersKnown
+        ? followersLabel(group)
+        : "待核实（不参与横轴排序）";
     elements.detailFoundingRegion.textContent = formatRegionSlot(
       group,
       "founding",
@@ -1924,13 +1937,14 @@
 
     elements.detailTags.replaceChildren();
     const tags = [...(group.secondaryTags || [])];
-    const confidence = group.publicReview?.profile
-      ? null
-      : group.confidenceNormalized;
+    const confidence =
+      group.publicReview?.profile || group.reviewEvidence
+        ? null
+        : group.confidenceNormalized;
     if (confidence?.status) tags.push(`存续信心：${confidence.status}`);
     if (confidence?.style) tags.push(`风格信心：${confidence.style}`);
     if (confidence?.overall) tags.push(`判定信心：${confidence.overall}`);
-    if (group.weiboUid)
+    if (group.weiboUid && !group.retiredAccount)
       tags.push(
         `UID 匹配：${group.uidConfidence === "medium" ? "中（候选）" : "高"}`,
       );
@@ -1967,7 +1981,17 @@
       elements.detailTags.append(element);
     });
 
-    const publicReview = group.publicReview;
+    const publicReview = group.reviewEvidence
+      ? {
+          ...group.publicReview,
+          reviewedAt: formatObservedDate(group.reviewEvidence.observedAt),
+          summary: group.reviewEvidence.note,
+          links: [
+            { label: "查看本次复核依据", url: group.reviewEvidence.url },
+            ...(group.retiredAccount ? [] : group.publicReview?.links || []),
+          ],
+        }
+      : group.publicReview;
     elements.reviewUpdate.hidden = !publicReview;
     elements.reviewUpdateLinks.replaceChildren();
     elements.reviewUpdateSummary.textContent = publicReview?.summary || "";
@@ -1982,7 +2006,7 @@
     }
     const notes = [];
     if (group.profileBio) notes.push(`官号简介：${group.profileBio}`);
-    if (group.notes && !publicReview?.profile)
+    if (group.notes && !publicReview?.profile && !group.reviewEvidence)
       notes.push(`既有归档备注：${group.notes}`);
     if (group.strictMusicAxisV2?.styleReviewNote)
       notes.push(`严格音乐轴复核：${group.strictMusicAxisV2.styleReviewNote}`);
@@ -2062,12 +2086,15 @@
 
     renderPoster(group);
     renderCandidateEvidence(group);
+    if (group.retiredAccount)
+      elements.detailNote.textContent =
+        "原账号用途已变。图中照片、数字和位置仅供查阅历史资料。";
     const profileIdentityBlocked =
       group.fieldEvidence?.profileIdentity?.state === "blocked" &&
       !publicReview?.profile;
     setLink(
       elements.profileLink,
-      profileIdentityBlocked
+      profileIdentityBlocked || group.retiredAccount
         ? null
         : group.profileUrl || fallbackProfileUrl(group),
       publicReview?.profile
@@ -2079,13 +2106,13 @@
     );
     setLink(
       elements.evidenceLink,
-      group.evidenceUrl,
+      group.reviewEvidence?.url || group.evidenceUrl,
       "查看存续／一般判定来源 ↗",
     );
     const styleEvidence = group.fieldEvidence?.style;
     setLink(
       elements.styleSourceLink,
-      styleEvidence?.sourceUrl,
+      group.retiredAccount ? null : styleEvidence?.sourceUrl,
       styleEvidence?.state === "blocked"
         ? `查看风格阻塞证据（${sourceKind(styleEvidence.sourceUrl)}） ↗`
         : `风格证据（${sourceKind(styleEvidence?.sourceUrl)}） ↗`,
@@ -2093,7 +2120,7 @@
     );
     setLink(
       elements.editorialSourceLink,
-      editorialStyle.sourceUrl,
+      group.retiredAccount ? null : editorialStyle.sourceUrl,
       `宽口径风格依据（${sourceKind(editorialStyle.sourceUrl)}） ↗`,
       "暂无独立宽口径风格依据",
     );
@@ -2118,7 +2145,7 @@
         : group.avatarSourcePage;
     setLink(
       elements.avatarSourceLink,
-      avatarSourceUrl,
+      group.retiredAccount ? null : avatarSourceUrl,
       `头像来源（${sourceKind(avatarSourceUrl)}） ↗`,
       avatarEvidence?.state === "blocked" ? "头像身份阻塞" : "暂无头像来源",
     );
@@ -2135,7 +2162,11 @@
       ? `主页公开资料观察：${observed}（中国标准时间） · ${profileBasis}`
       : `未取得单团主页观察时间 · 采集批次：${batchObserved || "未记录"}（中国标准时间） · ${profileBasis}`;
     elements.profileObserved.textContent += coverObservedSuffix;
-    const followerObservation = group.followerObservation;
+    if (group.retiredAccount)
+      elements.profileObserved.textContent = "已暂停当前账号与粉丝量展示。";
+    const followerObservation = group.retiredAccount
+      ? null
+      : group.followerObservation;
     if (followerObservation) {
       const latest = document.createElement("span");
       latest.textContent = ` · 粉丝独立观察：${followerObservation.followersDisplay} 人（${formatObservedDate(followerObservation.followersObservedAt)}，中国标准时间）；图位与图中主值仍为归档时点。`;
@@ -2178,7 +2209,9 @@
       elements.detailName.textContent = group.name;
       elements.detailIndex.textContent =
         "NO. " + String(group.sourceOrder).padStart(3, "0");
-      elements.detailHandle.textContent = group.handle || "";
+      elements.detailHandle.textContent = group.retiredAccount
+        ? "原账号用途已变"
+        : group.handle || "";
       elements.detailStatus.textContent = "读取中";
       elements.detailNote.textContent = "正在载入公开档案…";
       elements.profileObserved.textContent = "";
@@ -2206,7 +2239,7 @@
     window.IDOL_SITE?.renderGroupEvents(group.id);
     const placement = normalizedStylePlacement(group);
     const editorialStyle = normalizedEditorialStyle(group);
-    elements.chartLive.textContent = `已选择${group.name}，公开粉丝量${followersLabel(group)}，宽口径编辑风格${editorialStyle.displayLabel}，图上位置${placement.label}${placement.comparable ? "，可纵向比较" : "，仅作分类"}。严格音乐定位请在团体详情查看。`;
+    elements.chartLive.textContent = `已选择${group.name}，${group.retiredAccount ? "" : "公开粉丝量"}${followersLabel(group)}，宽口径编辑风格${editorialStyle.displayLabel}，图上位置${placement.label}${placement.comparable ? "，可纵向比较" : "，仅作分类"}。严格音乐定位请在团体详情查看。`;
 
     if (options.focus) focusGroup(group);
     if (
@@ -2258,6 +2291,7 @@
     const hasResolvedCity = roleRegions.some(reliableNormalizedCity);
     const visualMissing = group.preferredVisual?.state !== "selected";
     return (
+      group.retiredAccount ||
       !group.followersKnown ||
       unresolvedStyle ||
       !hasResolvedCity ||
@@ -2576,10 +2610,11 @@
         }
       }
       if (visible) {
-        if (group.followersKnown) visibleFollowers += 1;
-        const hasUid = group.mapSummary
-          ? group.hasWeiboUid
-          : Boolean(group.weiboUid);
+        if (!group.retiredAccount && group.followersKnown)
+          visibleFollowers += 1;
+        const hasUid =
+          !group.retiredAccount &&
+          (group.mapSummary ? group.hasWeiboUid : Boolean(group.weiboUid));
         if (hasUid && group.uidConfidence === "high") visibleHighUid += 1;
         if (hasUid && group.uidConfidence === "medium") visibleMediumUid += 1;
         if (hasAvatar) visibleAvatars += 1;
@@ -2704,7 +2739,7 @@
         name.textContent = group.name;
         const handle = document.createElement("span");
         const normalizedRegion = normalizedGroupRegion(group);
-        handle.textContent = `${group.handle || "无官号"} · ${regionCaption(normalizedRegion.province, normalizedRegion.city, "／")} · ${normalizedEditorialStyle(group).displayLabel}`;
+        handle.textContent = `${group.retiredAccount ? "原账号用途已变" : group.handle || "无官号"} · ${regionCaption(normalizedRegion.province, normalizedRegion.city, "／")} · ${normalizedEditorialStyle(group).displayLabel}`;
         copy.append(name, handle);
 
         const meta = document.createElement("span");
@@ -3281,7 +3316,7 @@
       notice.hidden = false;
       notice.textContent = group.isActive
         ? `已定位 ${group.name}。`
-        : `已定位 ${group.name}；为显示历史条目，筛选已切换为全部 399 条。历史快照与当前展示口径不变。`;
+        : `已定位 ${group.name}。筛选已切换为图中的全部 ${data.groups.length} 条档案。`;
     }
     return true;
   }

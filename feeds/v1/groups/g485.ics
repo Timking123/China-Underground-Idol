@@ -1,0 +1,32 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:電流過載 · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378685219113039@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20261227
+SUMMARY:【计划举行】音动 Vol.7「Nirvana」二次元专场（日期
+ 占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：夏夜拯救世界_NTSK、Aftersilence_第二心音、曌Terasu、Last_
+ Calling、電流過載、PHNX\n当前城市：西安；订阅保留曾归
+ 属范围以传达更正。\n活动时段为 13:30–21:00，入场及各
+ 组演出时间请核对主办方排期。 这里列出部分参演阵容
+ 。\n演出公告原文（音动-Project；观察于 2026-12-25T16:31:15.9
+ 74Z）：https://weibo.com/detail/5378685219113039\n资料修订：2026-12
+ -25T18:10:52.642Z；序号 0
+LOCATION:西安 · 陕西省西安市莲湖区甜水井街冰窖巷33号负
+ 一层
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378685219113039
+END:VEVENT
+END:VCALENDAR

@@ -3,4 +3,29 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:恋时青空AzuraToki · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378638586839515@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T040000Z
+SUMMARY:【计划举行】幻夜之猫·伊猫Eneko 2026生诞祭
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：11:55\n
+ 收录阵容：恋时青空、Solstella、無理GENOME、终焉藍星、Fu
+ wafuwa夢、Purelee、NeonNight、ReHeart、BoopyBite、山海誓约、Kaw
+ a!!um、Re:Comi!、Rever、ReaLume、BlankPoker\n当前城市：广州；
+ 订阅保留曾归属范围以传达更正。\n分批入场。SVIP 11:45
+ ，VIP 11:50，普通观众 11:55。 这里列出部分参演阵容。\n
+ 演出公告原文（ReComi_Official；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5378638586839515\n资料修订：2026-12-25
+ T18:10:52.642Z；序号 0
+LOCATION:广州 · MAO Livehouse广州（太古仓店） · 广东省广州
+ 市海珠区革新路124号太古仓码头4号仓
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378638586839515
+END:VEVENT
 END:VCALENDAR

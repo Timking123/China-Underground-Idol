@@ -3,4 +3,27 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:StarHoney · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379748269918236@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270123
+SUMMARY:【计划举行】StarHoney 三周年纪念公演「Promise」（
+ 日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：StarHoney\n当前城市：广州；订阅保留曾归属范围以传达
+ 更正。\n出发前请核对主办方最新场次安排。\n演出公告
+ 原文（StarHoneyOfficial；观察于 2026-12-25T16:31:15.974Z）：https
+ ://weibo.com/detail/5379748269918236\n资料修订：2026-12-25T18:10:52.6
+ 42Z；序号 0
+LOCATION:广州 · MAO LIVE HOUSE 广州中大一号馆
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379748269918236
+END:VEVENT
 END:VCALENDAR

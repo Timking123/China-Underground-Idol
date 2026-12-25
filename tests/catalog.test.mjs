@@ -9,6 +9,10 @@ import {
   buildGroupCatalog,
   writeGroupCatalog,
 } from "../scripts/groupCatalog.mjs";
+import {
+  reviewedDirectory,
+  eventGroupIds,
+} from "../scripts/reviewedGroups.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const report = path.resolve(root, "../reports/w1/test-tmp");
@@ -34,6 +38,9 @@ const source = JSON.parse(
 const observations = JSON.parse(
   await readFile(path.join(root, "data/follower-observations.v2.json"), "utf8"),
 );
+const current = JSON.parse(
+  await readFile(path.join(root, "data/公开补充复核.json"), "utf8"),
+).current;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const filters = (overrides) => ({
   ...model.defaultCatalogFilters(),
@@ -62,20 +69,32 @@ async function fixture(mutate = () => {}) {
   return directory;
 }
 
-test("完整保留399个稳定ID、375条默认存续与两个独立Lumina档案", () => {
-  assert.deepEqual(ids(catalog.groups), ids(source.groups));
-  assert.equal(catalog.groups.length, 399);
+test("完整保留399个稳定ID、375条历史存续与两个独立Lumina档案", () => {
+  assert.equal(source.groups.length, 399);
+  assert.equal(source.groups.filter((g) => g.isActive).length, 375);
+  assert.equal(current.additions.length, 86);
+  assert.equal(current.revisions.length, 31);
+  assert.deepEqual(ids(catalog.groups), [
+    ...ids(source.groups),
+    ...ids(current.additions),
+  ]);
+  assert.equal(catalog.groups.length, 485);
   assert.equal(
     model.filterCatalogGroups(catalog.groups, filters()).length,
-    375,
+    429,
   );
   assert.equal(
     model.filterCatalogGroups(catalog.groups, filters({ status: "all" }))
       .length,
-    399,
+    485,
   );
   assert.equal(known("g303").isActive, false);
-  assert.equal(known("g123").isActive, true);
+  assert.equal(known("g123").isActive, false);
+  assert.equal(known("g123").status, "暂停活动");
+  assert.equal(
+    known("g303").status,
+    source.groups.find((g) => g.id === "g303").status,
+  );
   assert.equal(known("g303").followers, null);
   assert.equal(
     model.parseCatalogGroupLink("?group=g303", catalog.groups).state,
@@ -119,6 +138,21 @@ test("粉丝沿用已采用观察时间，其他来源与未知地区不变，�
   assert.equal(catalog.archiveDate, "2026-09-01");
   for (const group of catalog.groups) {
     const original = source.groups.find((item) => item.id === group.id);
+    if (!original) {
+      const extra = current.additions.find((item) => item.id === group.id);
+      assert.ok(extra);
+      assert.equal(group.officialUrl, "https://weibo.com/u/" + extra.uid);
+      assert.equal(group.followers.observedAt, extra.capturedAt);
+      assert.equal(group.followers.value, extra.followers);
+      assert.equal(group.styleState, "uncertain");
+      assert.deepEqual(group.founding, { province: null, city: null });
+      assert.deepEqual(group.activity, {
+        province: extra.province,
+        city: extra.city,
+      });
+      assert.ok(group.sources.some((s) => s.url.endsWith("/" + extra.post)));
+      continue;
+    }
     for (const role of ["founding", "activity"]) {
       assert.deepEqual(group[role], {
         province: original.regionPlacement[role].province,
@@ -128,14 +162,25 @@ test("粉丝沿用已采用观察时间，其他来源与未知地区不变，�
     const observed = observations.records.find(
       (item) => item.groupId === group.id,
     );
-    assert.equal(
-      group.followers?.observedAt ?? null,
-      observed?.followersObservedAt ??
-        (original.followersValue == null
-          ? null
-          : (original.profileObservedAt ?? null)),
-    );
-    if (observed) assert.equal(group.followers.value, observed.followersValue);
+    if (
+      current.revisions.some(
+        (r) => r.id === group.id && r.state === "accountChanged",
+      )
+    ) {
+      assert.equal(group.officialUrl, null);
+      assert.equal(group.followers, null);
+      assert.ok(group.sources.every((s) => s.url !== original.profileUrl));
+    } else {
+      assert.equal(
+        group.followers?.observedAt ?? null,
+        observed?.followersObservedAt ??
+          (original.followersValue == null
+            ? null
+            : (original.profileObservedAt ?? null)),
+      );
+      if (observed)
+        assert.equal(group.followers.value, observed.followersValue);
+    }
     assert.equal(group.styleLabel, original.editorialStyle.displayLabel);
     if (original.editorialStyle.epistemicStatus === "guess")
       assert.match(group.styleNote, /猜测/u);
@@ -159,13 +204,49 @@ test("事务所沿革、明确别名、粉丝口径及品牌图保留", () => {
   );
   assert.deepEqual(
     ids(model.filterCatalogGroups(catalog.groups, filters({ q: "NEOKORO" }))),
-    ["g060"],
+    ["g408"],
+  );
+  assert.deepEqual(
+    ids(
+      model.filterCatalogGroups(
+        catalog.groups,
+        filters({ q: "neokoro", status: "all" }),
+      ),
+    ).sort(),
+    ["g060", "g408"],
   );
 });
 
 test("头像沿用已采用小图、保留观察日期且不放开身份阻塞", () => {
-  assert.equal(catalog.groups.filter((group) => group.avatar).length, 398);
-  assert.equal(catalog.groups.filter((group) => group.visual).length, 263);
+  const retired = ["g105", "g169", "g320", "g330", "g391"];
+  const avatars = source.groups.filter(
+    (g) => g.weiboAvatarPath || g.avatarPath,
+  );
+  const visuals = source.groups.filter((g) => g.preferredVisual?.assetPath);
+  assert.equal(avatars.length, 398);
+  assert.equal(visuals.length, 263);
+  const currentIds = (rows) => ids(rows.filter((g) => !retired.includes(g.id)));
+  assert.deepEqual(
+    ids(catalog.groups.filter((g) => g.avatar)),
+    currentIds(avatars),
+  );
+  assert.deepEqual(
+    ids(catalog.groups.filter((g) => g.visual)),
+    currentIds(visuals),
+  );
+  for (const id of retired) {
+    const g = known(id);
+    assert.equal(g.isActive, false);
+    assert.equal(g.handle, "原账号用途已变");
+    assert.equal(g.officialUrl, null);
+    assert.equal(g.followers, null);
+    assert.ok(g.sources.some((s) => s.label === "近况复核"));
+    assert.ok(
+      g.sources.every(
+        (s) => s.label === "近况复核" || (g.wikiUrl && s.url === g.wikiUrl),
+      ),
+    );
+  }
   assert.equal(
     known("g057").avatar.src,
     "assets/weibo-api-avatar-candidates/g057.jpg",
@@ -178,6 +259,110 @@ test("头像沿用已采用小图、保留观察日期且不放开身份阻塞",
   assert.equal(known("g057").wikiUrl, null);
   for (const group of catalog.groups.filter((g) => g.visual))
     assert.match(group.visual.label, /未取得转载授权/u);
+});
+
+test("十二月复核只更新有证据的条目，不给新团虚构归档坐标", () => {
+  const before = JSON.stringify(source.groups);
+  const map = reviewedDirectory(source.groups, current, "archive");
+  assert.deepEqual(
+    eventGroupIds(raw, current, ids(source.groups)),
+    ids(catalog.groups),
+  );
+  assert.throws(
+    () => eventGroupIds(raw, current, ids(source.groups).reverse()),
+    /历史目录错位/u,
+  );
+  assert.equal(JSON.stringify(source.groups), before);
+  assert.deepEqual(ids(map.groups), ids(source.groups));
+  assert.equal(map.groups.filter((g) => g.isActive).length, 357);
+  assert.deepEqual(ids(map.changes.filter((g) => g.status === "已解散")), [
+    "g038",
+    "g171",
+    "g201",
+    "g261",
+    "g266",
+    "g340",
+  ]);
+  for (const id of ["g060", "g360"]) assert.equal(known(id).isActive, false);
+  for (const r of current.additions) {
+    const g = known(r.id);
+    assert.equal(g.officialUrl, "https://weibo.com/u/" + r.uid);
+    assert.equal(g.followers.observedAt, r.capturedAt);
+    assert.equal(g.followers.value, r.followers);
+    assert.ok(
+      g.sources.some(
+        (s) =>
+          s.url === "https://weibo.com/detail/" + r.post &&
+          s.observedAt === r.observedAt,
+      ),
+    );
+    assert.equal(g.styleState, "uncertain");
+  }
+});
+
+test("增量拒绝遗漏、错绑、账号复用、伪造时点、公司企划新团及额外字段", () => {
+  const reject = (data) =>
+    assert.throws(
+      () => reviewedDirectory(source.groups, data, "current"),
+      /团体增量复核失败/u,
+    );
+  reject(undefined);
+  for (const mutate of [
+    (c) => c.revisions.pop(),
+    (c) => c.additions.pop(),
+    (c) => {
+      c.revisions[0].uid = c.revisions[1].uid;
+    },
+    (c) => {
+      c.revisions[1] = c.revisions[0];
+    },
+    (c) => {
+      c.additions[0].id = "g095";
+    },
+    (c) => {
+      c.additions[0].id = "g001";
+    },
+    (c) => {
+      c.additions[0].uid = c.revisions[0].uid;
+    },
+    (c) => {
+      c.additions[0].uid = c.additions[1].uid;
+    },
+    (c) => {
+      c.additions[0].handle = c.additions[1].handle.toUpperCase();
+    },
+    (c) => {
+      c.additions[0].state = "agency";
+    },
+    (c) => {
+      c.additions[0].state = "programme";
+    },
+    (c) => {
+      c.additions[0].state = "accountChanged";
+    },
+    (c) => {
+      c.additions[0].followers = -1;
+    },
+    (c) => {
+      c.additions[0].post = "bad";
+    },
+    (c) => {
+      c.additions[0].rawResponse = {};
+    },
+    (c) => {
+      c.revisions[0].observedAt = "2026-02-30T00:00:00.000Z";
+    },
+    (c) => {
+      c.additions[0].capturedAt = "2099-12-26T00:00:00.000Z";
+    },
+    (c) => {
+      c.reviewedAt = "2099-12-26T00:00:00.000Z";
+    },
+  ]) {
+    const c = clone(current);
+    mutate(c);
+    reject(c);
+  }
 });
 
 test("搜索覆盖团名、官号和别名，多个词交集且不搜索内部内容", () => {
@@ -494,13 +679,13 @@ test("合法空列表与空值仍可辨别，十倍合成规模保留全部条�
   const groups = Array.from({ length: 10 }, (_, batch) =>
     catalog.groups.map((g, i) => ({
       ...g,
-      id: `g${String(batch * 399 + i + 1).padStart(4, "0")}`,
+      id: `g${String(batch * catalog.groups.length + i + 1).padStart(4, "0")}`,
     })),
   ).flat();
   assert.equal(model.validateCatalog({ ...catalog, groups }).valid, true);
   assert.equal(
     model.filterCatalogGroups(groups, filters({ status: "all" })).length,
-    3990,
+    4850,
   );
 });
 

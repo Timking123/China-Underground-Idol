@@ -1,0 +1,29 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:云梦CloudDream · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379710587503897@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20261231
+SUMMARY:【计划举行】下次见 ReNus × 云梦跨年双团公演（日
+ 期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：ReNus、云梦\n当前城市：尚未确认；订阅保留曾归属范
+ 围以传达更正。\n入场、开演时间和地点待公布。\n演出
+ 公告原文（ReNus_Official；观察于 2026-12-25T16:31:15.974Z）：ht
+ tps://weibo.com/detail/5379710587503897\n资料修订：2026-12-25T18:10:5
+ 2.642Z；序号 0
+LOCATION:
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379710587503897
+END:VEVENT
+END:VCALENDAR

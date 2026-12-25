@@ -99,7 +99,7 @@ export function mountGroupsPage(): void {
   let unbindFollowing = () => {};
   form.hidden = false;
   required("groups-archive").textContent =
-    `收录 ${catalog.groups.length} 条档案 · 历史截点 ${catalog.archiveDate} · 状态以各项来源为准`;
+    `收录 ${catalog.groups.length} 份档案 · 最近复核 2026-12-26 · 关注数按各账号的观察时间展示`;
 
   for (const label of [
     ...new Set(catalog.groups.map((group) => group.styleLabel).filter(Boolean)),

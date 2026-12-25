@@ -97,6 +97,12 @@ export async function buildSite(
     minify: true,
     define: {
       __PUBLISHED_PREFERENCES__: "true",
+      __MAP_REVISIONS__: JSON.stringify(archive.changes),
+      __DIRECTORY_ONLY__: JSON.stringify(
+        catalog.groups
+          .filter((g) => !archive.groups.some((item) => item.id === g.id))
+          .map((g) => g.id),
+      ),
       __PREFERENCE_INDEX__: JSON.stringify(preferences),
       __IMAGE_INDEX__: JSON.stringify(compactImages),
       __AVATAR_PATHS__: JSON.stringify(avatarPaths),

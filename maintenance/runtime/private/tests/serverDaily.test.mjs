@@ -40,6 +40,7 @@ async function setup(t, sourceIds = ["weibo-freya"], { seed = true } = {}) {
     "private/server",
     "site/src/events",
     "site/data",
+    "site/scripts",
   ])
     await mkdir(join(stageRoot, path), { recursive: true });
   // 隔离副本只复制纯代码与公开 fixture，不读取真实私有 store、会话或凭据。
@@ -62,17 +63,14 @@ async function setup(t, sourceIds = ["weibo-freya"], { seed = true } = {}) {
       join(runtimeRoot, `private/server/${name}.ts`),
       join(stageRoot, `private/server/${name}.ts`),
     );
-  try {
-    await copyFile(
-      join(runtimeRoot, "site/src/events/model.ts"),
-      join(stageRoot, "site/src/events/model.ts"),
-    );
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    await copyFile(
-      resolve(runtimeRoot, "../../src/events/model.ts"),
-      join(stageRoot, "site/src/events/model.ts"),
-    );
+  for (const file of ["src/events/model.ts", "scripts/reviewedGroups.mjs"]) {
+    const target = join(stageRoot, "site", file);
+    try {
+      await copyFile(join(runtimeRoot, "site", file), target);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      await copyFile(resolve(runtimeRoot, "../..", file), target);
+    }
   }
   await writeJson(join(stageRoot, "package.json"), { type: "module" });
   const registry = await jsonFile(join(runtimeRoot, "private/sources.v1.json"));

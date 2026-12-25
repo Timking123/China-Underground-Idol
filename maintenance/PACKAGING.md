@@ -56,6 +56,7 @@ workspaceRoot/
 - `maintenance`、`.git`、`node_modules`、`.build`、私有目录、旧输出与报告目录不会进入 `site`。排除目录不会被遍历。
 - 包内 `package.json` 去除未打包的 `tools` 检查路径，加入服务器格式检查及固定运行依赖 `playwright@1.63.0`；锁文件同步；`private/tsconfig.json` 加入 `server/**/*.ts`。原始 SHA 保留在来源表中。
 - ESLint 增补服务器浏览器回调中的类型名称与标准全局；`pipeline.test.mjs` 使用自包含合成证据，保留 hash、前像、归档与应用幂等检查，不依赖开发者私有 inbox。
+- 维护管线在构建团体名单时复用 `site/scripts/reviewedGroups.mjs`，类型声明随源码包分发。历史图位与补充团体共用同一份复核结果，新增团体无需补造旧图坐标。
 - 锁文件由 Linux npm 从固定直接依赖重新生成，包含全部 26 个 esbuild 平台包及完整性信息；传递依赖 `ignore` 从 7.0.8 更新为 7.0.9。锁测试通过保留旧 inode 制造真实替换，不再假定删除重建必然分配新 inode；生产锁实现保持原字节。
 
 旧工具闭包以 `weekly_profile_refresh.mjs`、`weekly_reconciliation.mjs`、`collect_weibo_official.mjs`、`weibo_cli_contract.mjs` 为入口，使用 TypeScript AST 只读扫描 import、export-from 和字符串字面量 import/require 得到 8 个 `.mjs` 文件。扫描中没有计算式 import/require，也没有非 Node 内置包依赖。静态闭包不覆盖工具运行时读取的数据、CLI 子进程、网络服务或付费能力；这些继续受上层运行门约束。微博 CLI 定位器保持不变，Linux 安装流程须把固定 `@weibo-ai/weibo-cli@0.9.1` 放在专有 `APPDATA` 下的 `npm/node_modules`。
@@ -80,7 +81,7 @@ npm --prefix maintenance/runtime ci --ignore-scripts --offline --no-audit --no-f
 | runtime/private/sources.v1.json                         | `3813cbb452f709f048f2b0b8ab7e3adc99630d0e64c780a1653f4d9be8c0d4ff` | 同原始                                                             |
 | runtime/private/src/eventApplication.ts                 | `e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d` | 同原始                                                             |
 | runtime/private/src/eventCandidates.ts                  | `41c3e4599111c441dacf455b22f5bb2a12f56d39fdef5600e440fc5988f43063` | 同原始                                                             |
-| runtime/private/src/pipeline.ts                         | `f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887` | 同原始                                                             |
+| runtime/private/src/pipeline.ts                         | `f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887` | `e99d05db23ede76d3b61c783ee42f58da8b829ddd4bae357559e4691852a7052` |
 | runtime/private/src/pipelineStore.ts                    | `6a034553b079964fa9b8243107d3c173d0500e5be8edcce5ea2e3a773acd56b8` | 同原始                                                             |
 | runtime/private/src/showstart.ts                        | `d49122e21fa1e682a23691d83389fd0d5ab9fdfd6917665d468c30c5e7e491bc` | 同原始                                                             |
 | runtime/private/src/sourceCapture.ts                    | `85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc` | 同原始                                                             |

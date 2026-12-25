@@ -3,4 +3,57 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:空白扑克BlankPoker · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378638465993485@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261226T034000Z
+SUMMARY:【计划举行】Shikisai & Summer Fes. 绪濑Nao & 箱箱Hako 生
+ 日SP
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：11:20\n
+ 收录阵容：虚影Shadow、Solstella、Diamond%、LAMENTIS、GLACIER、
+ 终焉蓝星、Rever、ReHeart、Re:Comi!、ReaLume、NeonNight、Fuwafuwa
+ 夢、青苔法则、Purelee、BoopyBite、BlankPoker、宫灯百合、Cas
+ cade、娜娜捏口俱乐部、永昼Eternal、山海誓约、WINTER SOLST
+ ICE\n当前城市：广州；订阅保留曾归属范围以传达更正。
+ \n两份预告中有一组嘉宾的拼写不同，阵容以当天公告为
+ 准。 这里列出部分参演阵容。\n演出公告原文（Kaleido偶
+ 像事务所；观察于 2026-12-25T16:31:15.974Z）：https://weibo.com/d
+ etail/5378638465993485\n演出公告原文（夏至Official；观察于 20
+ 26-12-25T16:31:15.974Z）：https://weibo.com/detail/5378638648182250\n资
+ 料修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:广州 · 粤發Live
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378638465993485
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5378638586839515@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T040000Z
+SUMMARY:【计划举行】幻夜之猫·伊猫Eneko 2026生诞祭
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：11:55\n
+ 收录阵容：恋时青空、Solstella、無理GENOME、终焉藍星、Fu
+ wafuwa夢、Purelee、NeonNight、ReHeart、BoopyBite、山海誓约、Kaw
+ a!!um、Re:Comi!、Rever、ReaLume、BlankPoker\n当前城市：广州；
+ 订阅保留曾归属范围以传达更正。\n分批入场。SVIP 11:45
+ ，VIP 11:50，普通观众 11:55。 这里列出部分参演阵容。\n
+ 演出公告原文（ReComi_Official；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5378638586839515\n资料修订：2026-12-25
+ T18:10:52.642Z；序号 0
+LOCATION:广州 · MAO Livehouse广州（太古仓店） · 广东省广州
+ 市海珠区革新路124号太古仓码头4号仓
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378638586839515
+END:VEVENT
 END:VCALENDAR

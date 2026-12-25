@@ -3,4 +3,26 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:SeaFoam · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378886930272725@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261226T090000Z
+SUMMARY:【计划举行】MOMENTIA LAND
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：16:40\n
+ 收录阵容：午前4时、Meltic、SeaFoam、恋音契约、YOURS、G-FO
+ 4CE、SunnyPetit、胧月、MemoMelo\n当前城市：广州；订阅保留
+ 曾归属范围以传达更正。\n公告标注 SD LiveHouse 南馆，完
+ 整地址请核对购票页。\n演出公告原文（MOMENTIA；观察于 
+ 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/5378886930272725\n
+ 资料修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:广州 · SD LiveHouse 南馆
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378886930272725
+END:VEVENT
 END:VCALENDAR

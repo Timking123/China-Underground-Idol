@@ -3,4 +3,28 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:SAKASAMA · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379704820336698@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20270101T070000Z
+SUMMARY:【计划举行】绮丽偶像日 mini Vol.228
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：14:45\n
+ 收录阵容：皇冠心Tiara、PunkySweety朋克甜心、知更Robin、
+ 薄明Hakumei、虫信号BugEyEs、瞳频TriOculus、SAKASAMA、RAIJIN、M
+ isty404、第六页序、YUNiON、Kire、NiakoNiako\n当前城市：上海
+ ；订阅保留曾归属范围以传达更正。\n这里列出部分参演
+ 阵容。\n演出公告原文（绮丽偶像日KileFestivalCity；观察
+ 于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/537970482033669
+ 8\n资料修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:上海 · 聚一场8号馆 · 黄浦区南京西路2-68号新世
+ 界城12楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379704820336698
+END:VEVENT
 END:VCALENDAR

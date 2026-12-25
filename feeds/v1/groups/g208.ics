@@ -3,4 +3,31 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:末日倒计时 · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379015961739458@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20261227
+SUMMARY:【计划举行】合群·跨年饺子大会（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：部分核实；不改变主档日程状态。\n整场开演时
+ 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
+ ：kayo_kilig、失重100%、Tasumi_粟米、OROCHI、Oyasumi*zzz、契约
+ 魔女、Nanami_init、STEP ONE、MIX UP! 缤纷派、V-Dream 仮想夢、
+ 为终焉之旅献上微光 Glimmers、末日倒计时、溺夜时分 OBoL
+ eTe、蝉鸣骤雨之后、Hatsutori、Rimiri_TypeC、忍者刀 NinjaBlade
+ \n当前城市：天津；订阅保留曾归属范围以传达更正。\n
+ 原文标注 12:40 开场，入场和开演时刻未分列。\n演出公
+ 告原文（FlyAstra飞星_official；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5379015961739458\n资料修订：2026-12-25
+ T18:10:52.642Z；序号 0
+LOCATION:天津 · 游声空间 USound Space · 天津市南开区中南道
+ 46号
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379015961739458
+END:VEVENT
 END:VCALENDAR

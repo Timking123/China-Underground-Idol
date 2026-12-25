@@ -530,7 +530,7 @@ export function startGeography(
     list.children[previous]?.querySelector("a")?.focus({ preventScroll: true });
   });
   required("geography-archive").textContent =
-    `团体档案截点：${catalog.archiveDate}。存续按现有档案标记，不代表已核实此后的状态。`;
+    `历史基线 ${catalog.archiveDate} · 近况复核至 2026-12-26。活动城市根据公开资料整理，未核到具体城市的团体另行列出。`;
   const attribution = required("geography-attribution");
   attribution.replaceChildren(
     ...data.attribution.map((text) => element("p", text)),

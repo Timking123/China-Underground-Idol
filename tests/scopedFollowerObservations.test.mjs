@@ -203,6 +203,25 @@ test("精确零值、近似标识及公开字段白名单严格验证", () => {
   );
 });
 
+test("十二月人工复核严格限定在北京时间 26 日，不能借用其他天或扩大定时范围", () => {
+  const at = new Date("2026-12-28T00:00:00Z");
+  for (const [time, expected] of [
+    ["2026-12-25T15:59:59.999Z", false],
+    ["2026-12-25T16:00:00Z", true],
+    ["2026-12-26T15:59:59.999Z", true],
+    ["2026-12-26T16:00:00Z", false],
+  ])
+    assert.equal(
+      validateScopedFollowerObservations(
+        dataset(
+          row({ followersObservedAt: time, slotId: "manual-2026-12-26" }),
+        ),
+        at,
+      ).valid,
+      expected,
+    );
+});
+
 test("UTC+8 固定首次手动窗口与周五七日槽覆盖边界，不能借用旧周一", () => {
   for (const [observedAt, slotId] of [
     ["2026-09-10T16:00:00Z", "scheduled-2026-09-11"],

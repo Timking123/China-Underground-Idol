@@ -3,4 +3,28 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:JuiceBrew-汽汐果酿 · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379084498505369@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261226T063000Z
+SUMMARY:【计划举行】7.in XIAMEN Vol.11.0 晴天生日SP
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：14:15\n
+ 收录阵容：TSDD-土笋冻冻、SCM-生草莓、FZI*TWO、炎空HonoSor
+ a、JuiceBrew-汽汐果酿、永恆劇場_ETERNAL、嘘月UsoTsuki、Macha
+ _c0re抹茶核、NebulaFete\n当前城市：厦门；订阅保留曾归属
+ 范围以传达更正。\n主办方要求凭饮料券入场。\n演出公
+ 告原文（七韵IdolProductions；观察于 2026-12-25T16:31:15.974Z）
+ ：https://weibo.com/detail/5379084498505369\n资料修订：2026-12-25T18
+ :10:52.642Z；序号 0
+LOCATION:厦门 · Efive-BOX · 福建省厦门市思明区瑞景商业广
+ 场2楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379084498505369
+END:VEVENT
 END:VCALENDAR

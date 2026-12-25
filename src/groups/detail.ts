@@ -159,6 +159,7 @@ function activitySection(
   return section;
 }
 
+declare const __DIRECTORY_ONLY__: readonly string[];
 function sourcesSection(group: CatalogGroup): HTMLElement {
   const section = element("section", "", "groups-detail-section");
   section.setAttribute("aria-label", "资料依据与身份说明");
@@ -189,12 +190,18 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
       element("p", "当前轻量档案未附单独来源，请查阅原分布图中的历史资料。"),
     );
   }
-  section.append(
-    link(
-      "在风格分布图中查看",
-      `index.html?group=${encodeURIComponent(group.id)}`,
-    ),
-  );
+  if (
+    typeof __DIRECTORY_ONLY__ !== "undefined" &&
+    __DIRECTORY_ONLY__.includes(group.id)
+  )
+    section.append(element("p", "本次新收录，尚无历史风格图坐标。"));
+  else
+    section.append(
+      link(
+        "在风格分布图中查看",
+        `index.html?group=${encodeURIComponent(group.id)}`,
+      ),
+    );
   section.append(
     element(
       "p",
@@ -259,16 +266,13 @@ export function mountGroupPage(result = readCatalog()): void {
       group.isActive ? "groups-tag" : "groups-tag groups-tag-history",
     ),
   );
-  header.append(
-    element("p", `${group.handle} · 历史状态截点 ${result.data.archiveDate}`),
+  header.append(element("p", group.handle));
+  const update = group.sources.find((source) =>
+    ["近况复核", "收录依据"].includes(source.label),
   );
-  if (!group.isActive)
-    header.append(
-      element(
-        "p",
-        "此记录保留历史或非存续标记；具体身份与状态依据见下方资料说明。",
-      ),
-    );
+  if (update?.note) header.append(element("p", update.note));
+  else if (!group.isActive)
+    header.append(element("p", "已保留历史记录，近况请查看下方来源。"));
   root.append(header);
   const hero = element("section", "", "groups-detail-hero");
   hero.setAttribute("aria-label", "团体身份与公开资料");

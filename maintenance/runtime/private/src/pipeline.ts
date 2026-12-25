@@ -1,4 +1,8 @@
 import { lstat, readFile } from "node:fs/promises";
+import {
+  eventGroupIds,
+  parseReview,
+} from "../../site/scripts/reviewedGroups.mjs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   buildCandidateReview,
@@ -349,6 +353,21 @@ export async function applyActivityRun(
     const applicationId = `${runId.slice(0, 60)}-${draftHash.slice(0, 20)}`;
     const eventsPath = "site/data/events.v1.json";
     const baseline = await readStageFile(stageRoot, eventsPath);
+    const readReview = async () => {
+      try {
+        return await readStageFile(stageRoot, "site/data/公开补充复核.json");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+      }
+    };
+    const groupBytes = await readStageFile(stageRoot, "site/data.js");
+    const reviewBytes = await readReview();
+    const groupIds = eventGroupIds(
+      groupBytes.toString("utf8"),
+      reviewBytes ? parseReview(reviewBytes.toString("utf8")) : undefined,
+    );
+    const reviewSha256 = reviewBytes ? sha256(reviewBytes) : null;
     const previous = await store.readRun("applications", applicationId);
     if (previous.status === "complete") {
       requireState(
@@ -375,7 +394,9 @@ export async function applyActivityRun(
     ) {
       requireState(
         options.recoverWrittenOutput === true &&
-          sha256(savedPlan.files["reviewed-draft.json"]) === draftHash,
+          sha256(savedPlan.files["reviewed-draft.json"]) === draftHash &&
+          savedPlan.metadata.groupSha256 === sha256(groupBytes) &&
+          (savedPlan.metadata.reviewSha256 ?? null) === reviewSha256,
         "written_output_requires_explicit_recovery",
       );
       const outputSha256 = sha256(baseline);
@@ -403,18 +424,12 @@ export async function applyActivityRun(
         outputSha256,
       };
     }
-    const groupBytes = await readStageFile(stageRoot, "site/data.js");
-    const match = /^\s*window\.IDOL_MAP_DATA\s*=\s*([\s\S]*?)\s*;?\s*$/u.exec(
-      groupBytes.toString("utf8"),
-    );
-    requireState(match, "invalid_display_groups");
-    const groups = JSON.parse(match[1]) as { groups: { id: string }[] };
     const prepared = prepareEventUpdate(
       baseline,
       draft,
       captures,
       registry,
-      groups.groups.map((group) => group.id),
+      groupIds,
     );
     const outputSha256 = sha256(prepared.bytes);
     // 先完成计划归档再改公开维护源；中断后发现预像/输出不符均停止。
@@ -431,12 +446,20 @@ export async function applyActivityRun(
         outputSha256,
         baselineSha256: sha256(baseline),
         groupSha256: sha256(groupBytes),
+        reviewSha256,
       },
     );
     requireState(
       sha256(await readStageFile(stageRoot, "site/data.js")) ===
         sha256(groupBytes),
       "display_groups_drift",
+    );
+    const reviewAfter = await readReview();
+    requireState(
+      reviewBytes
+        ? !!reviewAfter && reviewBytes.equals(reviewAfter)
+        : reviewAfter === null,
+      "display_review_drift",
     );
     const stageStore = await createPipelineStore(stageRoot);
     await stageStore.withStoreLock("public-events", () =>

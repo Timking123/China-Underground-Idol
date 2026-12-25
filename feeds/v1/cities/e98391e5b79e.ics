@@ -57,4 +57,48 @@ TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-a3a66181065042a552f
  75a9894993970
 END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5378992074133613@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261227T053000Z
+SUMMARY:【计划举行】绮丽偶像日K.F.C 郑州Vol.12
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n收录阵容：银
+ 河Lovely、Kamizaku、Uomi\n当前城市：郑州；订阅保留曾归属
+ 范围以传达更正。\n特典会 14:40 开始。\n演出公告原文（
+ 绮丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：
+ https://weibo.com/detail/5378992074133613\n资料修订：2026-12-25T18:10
+ :52.642Z；序号 0
+LOCATION:郑州 · 绮丽次元街区舞台 · 郑州市管城回族区大
+ 上海城1楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378992074133613
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379706201309280@idol-events.local
+DTSTAMP:20261225T181052Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261225T181052Z
+SEQUENCE:0
+DTSTART:20261231T133000Z
+SUMMARY:【计划举行】绮丽偶像日 K.F.C 郑州 Vol.13
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n收录阵容：Kam
+ izaku、EnjoyLife及时行乐、LIBER_SIX、Mewtel\n当前城市：郑州
+ ；订阅保留曾归属范围以传达更正。\n特典会 23:00 开始
+ 。\n演出公告原文（绮丽偶像日KileFestivalCity；观察于 2026
+ -12-25T16:31:15.974Z）：https://weibo.com/detail/5379706201309280\n资
+ 料修订：2026-12-25T18:10:52.642Z；序号 0
+LOCATION:郑州 · 绮丽次元街区舞台 · 管城回族区大上海城1
+ 楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379706201309280
+END:VEVENT
 END:VCALENDAR

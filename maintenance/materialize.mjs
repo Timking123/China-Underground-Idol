@@ -80,7 +80,7 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/pipeline.ts",
     sha256: "f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887",
     packagedSha256:
-      "f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887",
+      "e99d05db23ede76d3b61c783ee42f58da8b829ddd4bae357559e4691852a7052",
     bytes: 14775,
   },
   {
@@ -763,6 +763,7 @@ async function sourceEntries(repoRoot) {
                   child,
                 ) ||
                 child === "scripts/optimizeMedia.py" ||
+                child === "scripts/reviewedGroups.d.mts" ||
                 GEOGRAPHY_DATA_FILES.has(child)
             : PUBLIC_ROOT_FILES.has(entry.name),
           `site_file_not_allowed:${child}`,

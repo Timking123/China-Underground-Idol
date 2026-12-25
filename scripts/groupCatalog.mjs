@@ -4,6 +4,7 @@ import ts from "typescript";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { readFollowerObservations } from "./followerObservations.mjs";
+import { readCurrentReview, reviewedDirectory } from "./reviewedGroups.mjs";
 
 /** @typedef {import('../src/catalog/model').GroupCatalog} GroupCatalog */
 
@@ -110,11 +111,12 @@ function avatar(group, officialUrl) {
 function project(group) {
   const review = group.publicReview;
   const style = group.editorialStyle;
-  const officialUrl =
-    review?.profile?.sourceUrl ??
-    (group.fieldEvidence?.profileIdentity?.state === "blocked"
-      ? null
-      : (group.profileUrl ?? null));
+  const officialUrl = group.retiredAccount
+    ? null
+    : (review?.profile?.sourceUrl ??
+      (group.fieldEvidence?.profileIdentity?.state === "blocked"
+        ? null
+        : (group.profileUrl ?? null)));
   const wiki = review?.wiki ?? group.wiki;
   const wikiUrl = wiki?.state === "exact_page" ? (wiki.pageUrl ?? null) : null;
   const selected =
@@ -137,6 +139,11 @@ function project(group) {
         ? "基于有限公开线索的编辑猜测，不能视为官宣音乐定位。"
         : "沿用已收录资料的编辑分类；不代表连续测量，也不等同于经严格核验的官宣音乐定位。";
   const sources = [];
+  if (group.reviewEvidence)
+    sources.push({
+      label: group.directoryOnly ? "收录依据" : "近况复核",
+      ...group.reviewEvidence,
+    });
   const add = (label, url, observedAt = null, note = "") => {
     if (url !== null && url !== undefined)
       sources.push({ label, url, observedAt, note });
@@ -168,7 +175,7 @@ function project(group) {
     selected?.observedAt ?? null,
     visual?.label || "",
   );
-  const image = avatar(group, officialUrl);
+  const image = group.retiredAccount ? null : avatar(group, officialUrl);
   add(
     "粉丝独立观察来源",
     group.followerObservation?.sourceUrl,
@@ -201,8 +208,10 @@ function project(group) {
   return {
     id: group.id,
     name: group.name,
-    handle: group.handle,
-    aliases: review?.aliases ?? [],
+    handle: group.retiredAccount ? "原账号用途已变" : group.handle,
+    aliases: [
+      ...new Set([...(review?.aliases ?? []), ...(group.priorLabels ?? [])]),
+    ].filter((v) => v !== group.name && v !== group.handle),
     status: group.status,
     isActive: group.isActive,
     founding: region(group.regionPlacement?.founding),
@@ -215,25 +224,29 @@ function project(group) {
     styleNote,
     tags: group.secondaryTags ?? [],
     avatar: image,
-    visual,
+    visual: group.retiredAccount ? null : visual,
     officialUrl,
     wikiUrl,
     followers:
-      group.followersValue == null
+      group.followersValue == null || group.retiredAccount
         ? null
         : {
             display:
               typeof (group.followersText ?? group.followersDisplay) !==
               "string"
                 ? null
-                : `${group.followersText ?? group.followersDisplay}${review?.entityKind?.includes("事务所") ? "（事务所账号）" : ""}`,
+                : `${group.followersText ?? group.followersDisplay}${review?.entityKind?.includes("事务所") ? "（事务所账号）" : group.status === "企划账号" ? "（企划账号）" : ""}`,
             value: group.followersValue,
             observedAt:
               group.followerObservation?.followersObservedAt ??
               group.profileObservedAt ??
               null,
           },
-    sources,
+    sources: group.retiredAccount
+      ? sources.filter(
+          (item) => item.label === "近况复核" || item.url === wikiUrl,
+        )
+      : sources,
   };
 }
 
@@ -259,15 +272,29 @@ export async function readDisplayMap(root, mode = "current") {
     source.meta.population.total !== source.groups.length
   )
     throw new Error("来源条数与清单声明不一致");
+  const now = new Date();
+  const observed = followers.overlayCombinedFollowerObservations(
+    source.groups,
+    await readFollowerObservations(root),
+    await readScopedFollowerObservations(root),
+    now,
+    mode,
+  );
+  const current = reviewedDirectory(
+    observed,
+    await readCurrentReview(root),
+    mode,
+    now,
+  );
+  const total = current.groups.length,
+    active = current.groups.filter((g) => g.isActive).length;
   return {
     ...source,
-    groups: followers.overlayCombinedFollowerObservations(
-      source.groups,
-      await readFollowerObservations(root),
-      await readScopedFollowerObservations(root),
-      new Date(),
-      mode,
-    ),
+    ...current,
+    meta: {
+      ...source.meta,
+      population: { total, active, nonActiveOrUnresolved: total - active },
+    },
   };
 }
 async function validateGroups(root, source) {
