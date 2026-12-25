@@ -144,6 +144,31 @@ test("城市常见后缀合并且未知地区不混入具体城市", () => {
   );
 });
 
+test("未收录城市、省份和合法团体保持空范围，月末跨日也不放宽", () => {
+  for (const query of [
+    "?city=未收录市",
+    "?province=未收录省",
+    "?group=g999",
+    "?city=未收录市&province=未知省&from=2026-08-30&to=2026-09-09",
+  ]) {
+    const { filters } = nav.parseFilters(query, options);
+    assert.deepEqual(ids(filters), []);
+    assert.deepEqual(
+      nav.parseFilters(nav.serializeFilters(filters), options).filters,
+      filters,
+    );
+    const target = nav.resolveEventLocation(
+      query,
+      "#e-fixture-past",
+      options,
+      events,
+      now,
+    );
+    assert.equal(target.anchor.id, "e-fixture-past");
+    assert.deepEqual(target.filters, filters);
+  }
+});
+
 test("历史 hash 与冲突筛选仍可到达真实活动，并明确提示调整", () => {
   for (const search of [
     "",
@@ -160,7 +185,12 @@ test("历史 hash 与冲突筛选仍可到达真实活动，并明确提示调�
     );
     assert.equal(result.anchor.id, "e-fixture-past");
     assert.equal(result.adjusted, true);
-    assert.deepEqual(result.filters, { ...nav.emptyFilters(), period: "all" });
+    assert.deepEqual(
+      result.filters,
+      search
+        ? nav.parseFilters(search, options).filters
+        : { ...nav.emptyFilters(), period: "all" },
+    );
     assert.equal(result.invalidAnchor, false);
   }
   const visible = nav.resolveEventLocation(
@@ -226,6 +256,31 @@ test("旧日历中的空、重复、未知及恶意标识无法覆盖城市与�
     assert.equal(result.adjusted, false);
     assert.deepEqual(result.filters.city, ["深圳市"]);
     assert.equal(result.filters.period, "past");
+  }
+});
+
+test("无效明确范围不能回到全国，无关参数不影响既有有效选择", () => {
+  for (const query of [
+    "?city=" + "超".repeat(65),
+    "?province=广东&city=北京%00",
+    "?group=g001&group=g002",
+    "?from=2026-02-29",
+    "?to=2027-02-29",
+    "?" + Array(33).fill("city=北京").join("&"),
+  ]) {
+    const parsed = nav.parseFilters(query, options);
+    assert.ok(parsed.ignored && nav.invalidFilterScope(query, parsed.filters));
+  }
+  for (const query of [
+    "?city=未知市",
+    "?city=深圳&unknown=1",
+    "?group=g999",
+    "?period=all",
+  ]) {
+    assert.equal(
+      nav.invalidFilterScope(query, nav.parseFilters(query, options).filters),
+      false,
+    );
   }
 });
 

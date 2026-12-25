@@ -1,5 +1,9 @@
 import { normalizeRegionName, type GroupCatalog } from "../catalog/model.ts";
-import { validateEventDataset, type EventRecord } from "../events/model.ts";
+import {
+  validateEventDataset,
+  type EventRecord,
+  type CalendarRevision,
+} from "../events/model.ts";
 import { eventUrl } from "../discover/model.ts";
 
 export interface FeedVerification {
@@ -296,11 +300,49 @@ function stamp(value: string): string {
     .replace(/\.\d{3}Z$/u, "Z");
 }
 
+/** 曾经归属的范围继续收到更正，但不计入该范围的出行建议。 */
+export function currentInScope(
+  record: FeedRevision,
+  scope: FeedScope,
+): boolean {
+  return (
+    !record.snapshot.withdrawn &&
+    eventScopes(record.snapshot.event).some(
+      (item) => item.type === scope.type && item.id === scope.id,
+    )
+  );
+}
+
 export function buildSubscriptionIcs(
   scope: FeedScope,
   state: FeedState,
+  revisions?: ReadonlyMap<string, CalendarRevision>,
 ): string {
   validateFeedState(state);
+  return renderSubscription(scope, state, revisions);
+}
+
+/** 同一发行批次只重验一次完整台账，避免每个空范围重复遍历所有场次。 */
+export function buildFeedFiles(
+  manifest: FeedManifest,
+  state: FeedState,
+  revisions: ReadonlyMap<string, CalendarRevision>,
+) {
+  validateFeedState(state);
+  return manifest.feeds.map((feed) => {
+    if (feed.path !== feedPath(feed)) throw new Error("订阅目录与范围不一致");
+    return {
+      path: feed.path,
+      text: renderSubscription(feed, state, revisions),
+    };
+  });
+}
+
+function renderSubscription(
+  scope: FeedScope,
+  state: FeedState,
+  revisions?: ReadonlyMap<string, CalendarRevision>,
+): string {
   feedPath(scope);
   const lines = [
     "BEGIN:VCALENDAR",
@@ -313,6 +355,22 @@ export function buildSubscriptionIcs(
     a.uid.localeCompare(b.uid, "en"),
   )) {
     const { event, withdrawn, verification } = record.snapshot;
+    const revision = revisions?.get(event.id);
+    if (
+      revisions &&
+      (revision
+        ? revision.sequence !== record.sequence ||
+          revision.modifiedAt !== record.modifiedAt ||
+          revision.createdAt !== record.createdAt
+        : record.sequence !== 0 || record.createdAt !== state.initializedAt)
+    )
+      throw new Error("订阅与演出修订不一致");
+    const correction =
+      withdrawn || currentInScope(record, scope)
+        ? ""
+        : scope.type === "city"
+          ? "原城市已变更，请核对新地点"
+          : "该团已不在当前关联阵容，请核对出演或档案更正";
     // 与既有手动导出的日程状态映射一致；字段核验不替代活动本身的状态。
     const status =
       event.status === "cancelled"
@@ -349,6 +407,8 @@ export function buildSubscriptionIcs(
     }
     const description = [
       `状态：${label}。日期经过不等于实际举办。`,
+      correction,
+      ...(revision?.messages ?? []),
       "中国当地时间 UTC+8；部分收录，出发前请核对官宣。",
       `字段核验：${verification?.outcome === "verified" ? "已核实" : verification?.outcome === "partial" ? "部分核实" : "尚未核实"}；不改变主档日程状态。`,
       ...(placeholder
@@ -361,7 +421,11 @@ export function buildSubscriptionIcs(
       ...(withdrawn
         ? ["当前资料已撤下，保留最后已知安排供追溯；来源缺席不等于取消。"]
         : []),
-      ...(event.opensAt ? [`入场：${event.opensAt}`] : []),
+      ...(event.opensAt
+        ? [
+            `${event.status === "postponed" ? "原定入场" : "入场"}：${event.opensAt}`,
+          ]
+        : []),
       `收录阵容：${event.performers.map((p) => p.name).join("、") || "尚未收录"}`,
       `当前城市：${event.city ?? "尚未确认"}；订阅保留曾归属范围以传达更正。`,
       event.notes,
@@ -374,9 +438,9 @@ export function buildSubscriptionIcs(
       .filter(Boolean)
       .join("\n");
     lines.push(
-      `SUMMARY:${escapeIcsText(`【${label}】${event.title}${placeholder ? "（日期占位）" : ""}`)}`,
+      `SUMMARY:${escapeIcsText(`【${label}】${correction ? "【" + correction + "】" : ""}${event.title}${placeholder ? "（日期占位）" : ""}`)}`,
       `DESCRIPTION:${escapeIcsText(description)}`,
-      `LOCATION:${escapeIcsText([event.city, event.venue, event.address].filter(Boolean).join(" · "))}`,
+      `${event.status === "postponed" ? "COMMENT:原场地待重新确认 · " : "LOCATION:"}${escapeIcsText([event.city, event.venue, event.address].filter(Boolean).join(" · "))}`,
       `STATUS:${status}`,
       "TRANSP:TRANSPARENT",
       ...(withdrawn ? [] : [`URL:https://chikaidol.cn/${eventUrl(event)}`]),

@@ -66,11 +66,18 @@
             <select id="feed-range"></select>
             <p id="feed-range-state" class="feeds-muted" role="status"></p>
             <a href="favorites.html" class="feeds-text-link">管理我的关注 →</a>
+            <a href="favorites.html#trips" class="feeds-text-link"
+              >查看准备去 →</a
+            >
           </section>
           <section class="feeds-result" aria-labelledby="feed-selected-name">
             <p class="feeds-code">02 / 订阅与下载</p>
             <h2 id="feed-selected-name">请选择范围</h2>
             <p id="feed-count" class="feeds-muted"></p>
+            <details id="feed-corrections" hidden>
+              <summary>核对状态与更正</summary>
+              <ul id="feed-correction-list"></ul>
+            </details>
             <div id="feed-http-actions" hidden>
               <label for="feed-url">固定订阅地址</label>
               <input id="feed-url" type="url" readonly spellcheck="false" />
@@ -85,6 +92,10 @@
               </div>
             </div>
             <p id="feed-mode" class="feeds-notice"></p>
+            <p class="feeds-muted">
+              订阅可能延迟。下载的 ICS
+              不会自动更新，改期或改场后请先核对旧条目，再决定是否重新导入。
+            </p>
             <button
               id="feed-download"
               class="feeds-primary"
@@ -103,6 +114,12 @@
         <section class="feeds-method" aria-labelledby="feeds-method-heading">
           <h2 id="feeds-method-heading">日历里会出现什么</h2>
           <dl>
+            <div>
+              <dt>同一场次保留原编号</dt>
+              <dd>
+                改期或改场后沿用原日程，修订号随资料变化递增。原城市和原团体的订阅也会收到更正。单团退出或档案错绑只更正阵容，售罄不表示整场取消。
+              </dd>
+            </div>
             <div>
               <dt>部分收录，状态透明</dt>
               <dd>
