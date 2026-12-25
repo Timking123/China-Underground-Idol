@@ -94,13 +94,13 @@ test("所有时间模式与显式日期序列化往返不会暗改语义", () =>
   assert.equal(nav.serializeFilters(nav.emptyFilters()), "");
 });
 
-test("本周末按中国周一至周日计算，周日仍含周六并覆盖跨年", () => {
+test("本周末按中国周一至周日计算，周日剔除已过的周六并覆盖跨年", () => {
   assert.deepEqual(nav.weekendDates(now), {
     from: "2026-09-12",
     to: "2026-09-13",
   });
   assert.deepEqual(nav.weekendDates(new Date("2026-09-13T12:00:00Z")), {
-    from: "2026-09-12",
+    from: "2026-09-13",
     to: "2026-09-13",
   });
   assert.deepEqual(nav.weekendDates(new Date("2026-12-31T12:00:00Z")), {
@@ -111,6 +111,39 @@ test("本周末按中国周一至周日计算，周日仍含周六并覆盖跨�
     from: "2026-09-19",
     to: "2026-09-20",
   });
+});
+
+test("已知结束时刻当秒归档，未知结束跨日归档，明示全部日期保留原场次", () => {
+  const timed = fixture("end", "2028-02-29", {
+    startsAt: "12:00",
+    endsAt: "14:00",
+  });
+  const unknown = fixture("unknown", "2028-02-29", {
+    startsAt: "12:00",
+    endsAt: null,
+  });
+  const idsAt = (iso, period = "upcoming") =>
+    nav
+      .selectPageEvents(
+        [timed, unknown],
+        { ...nav.emptyFilters(), period, from: timed.date, to: timed.date },
+        new Date(iso),
+      )
+      .map((row) => row.id);
+  assert.deepEqual(idsAt("2028-02-29T05:59:59.999Z"), [timed.id, unknown.id]);
+  assert.deepEqual(idsAt("2028-02-29T06:00:00Z"), [unknown.id]);
+  assert.deepEqual(idsAt("2028-02-29T06:00:00Z", "past"), [timed.id]);
+  assert.deepEqual(idsAt("2028-02-29T16:00:00Z"), []);
+  assert.deepEqual(idsAt("2028-02-29T16:00:00Z", "all"), [
+    timed.id,
+    unknown.id,
+  ]);
+  assert.equal(
+    nav.isNearEvent(timed, new Date("2028-02-27T03:59:59.999Z")),
+    false,
+  );
+  assert.equal(nav.isNearEvent(timed, new Date("2028-02-27T04:00:00Z")), true);
+  assert.equal(nav.isNearEvent(timed, new Date("2028-02-29T06:00:00Z")), false);
 });
 
 test("城市常见后缀合并且未知地区不混入具体城市", () => {

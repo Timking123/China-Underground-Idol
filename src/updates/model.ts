@@ -166,7 +166,11 @@ export function updateFieldLabel(field: string): string {
   return FIELD_LABELS[field] ?? field;
 }
 
-export function formatUpdateValue(value: string | null, field = ""): string {
+export function formatUpdateValue(
+  value: string | null,
+  field = "",
+  showGroupIds = false,
+): string {
   if (value === null || value === "null") return "尚未收录";
   try {
     const parsed: unknown = JSON.parse(value);
@@ -189,7 +193,18 @@ export function formatUpdateValue(value: string | null, field = ""): string {
         .map((item: unknown) => {
           if (item && typeof item === "object") {
             const record = item as Record<string, unknown>;
-            if (typeof record.name === "string") return record.name;
+            if (typeof record.name === "string") {
+              if (showGroupIds && field === "performers")
+                return (
+                  record.name +
+                  "（" +
+                  (typeof record.groupId === "string"
+                    ? record.groupId
+                    : "未绑定") +
+                  "）"
+                );
+              return record.name;
+            }
             if (typeof record.url === "string")
               return `${String(record.label ?? "来源")}：${record.url}${typeof record.observedAt === "string" ? `（观察于 ${record.observedAt}）` : ""}`;
           }

@@ -11,6 +11,8 @@ import {
 import { buildCalendarIcs } from "../src/events/model.ts";
 import {
   indexEventRevisions,
+  eventRevisionSummaries,
+  lineupChangeMessages,
   calendarRevisions,
   checkSubscriptionRevisions,
 } from "../src/events/revisions.ts";
@@ -69,7 +71,7 @@ const plain = (text) => text.replace(/\r\n /gu, "");
 function exportsFor(row, ledger, scope = group) {
   validateFeedLedger(ledger.state, ledger.history);
   const index = indexEventRevisions(ledger.history);
-  const map = calendarRevisions([row], ledger.history, index);
+  const map = calendarRevisions([row], ledger.history, ledger.state);
   const manual = buildCalendarIcs([row], new Date("2026-12-29T00:00:00Z"), map);
   assert.equal(
     manual,
@@ -147,14 +149,22 @@ test("延期未定不沿用旧时刻，重新定档、取消和撤回、恢复�
     buildSubscriptionIcs(group, down.state, indexEventRevisions(down.history)),
   );
   assert.match(withdrawn, /资料已撤下/u);
-  assert.doesNotMatch(withdrawn, /STATUS:CANCELLED|^URL:/mu);
+  assert.match(withdrawn, /^STATUS:TENTATIVE$/mu);
+  assert.match(withdrawn, /DTSTART;VALUE=DATE:20280229/u);
+  assert.match(
+    withdrawn,
+    /历史安排.*原定开演 19:00.*原定结束 21:00.*旧馆.*旧址/u,
+  );
+  assert.doesNotMatch(
+    withdrawn,
+    /STATUS:CANCELLED|STATUS:CONFIRMED|^URL:|^LOCATION:|^DTSTART:|^DTEND|当前城市|字段核验/mu,
+  );
+  assert.equal(
+    eventRevisionSummaries(down.history).get(event.id).withdrawn,
+    true,
+  );
   assert.throws(
-    () =>
-      calendarRevisions(
-        [back],
-        down.history,
-        indexEventRevisions(down.history),
-      ),
+    () => calendarRevisions([back], down.history, down.state),
     /不一致/u,
   );
   const restored = stage([back], down, "资料恢复", "2027-01-03T00:00:00Z");
@@ -203,12 +213,7 @@ test("旧基线、缺失序号、错版与换行注入均有明确边界", () =>
   const next = { ...event, venue: "新馆" };
   const ledger = stage([next], baseline, "核对\r\nATTACH:bad");
   assert.throws(
-    () =>
-      calendarRevisions(
-        [event],
-        ledger.history,
-        indexEventRevisions(ledger.history),
-      ),
+    () => calendarRevisions([event], ledger.history, ledger.state),
     /修订字段/u,
   );
   for (const text of exportsFor(next, ledger))
@@ -223,6 +228,106 @@ test("旧基线、缺失序号、错版与换行注入均有明确边界", () =>
   );
   ledger.history.entries[0].sequence++;
   assert.throws(() => indexEventRevisions(ledger.history), /不连续/u);
+});
+
+test("补充出处保留实质修订的编号、时间和同名错绑摘要，新主办原文优先并保留旧链接", () => {
+  const moved = {
+    ...event,
+    venue: "新馆",
+    performers: [{ ...first, groupId: "g003" }, second],
+  };
+  const firstEdit = stage([moved], baseline, "改场与档案更正");
+  const latest = {
+    ...event.sources[0],
+    url: "https://example.org/new",
+    observedAt: changed,
+  };
+  const row = {
+    ...moved,
+    sources: [
+      ...event.sources,
+      latest,
+      {
+        ...latest,
+        kind: "aggregator",
+        observedAt: "2026-12-26T00:01:00Z",
+        url: "https://example.org/aggregator",
+      },
+    ],
+  };
+  const revised = stage([row], firstEdit, "补出处", "2026-12-26T01:01:01Z");
+  const history = {
+    ...revised.history,
+    entries: [...revised.history.entries].reverse(),
+  };
+  const summary = eventRevisionSummaries(history).get(row.id);
+  assert.deepEqual(
+    [summary.sequence, summary.recordedAt, summary.withdrawn],
+    [1, changed, false],
+  );
+  const lineup = lineupChangeMessages(
+    firstEdit.history.entries[0].changes.find(
+      (change) => change.field === "performers",
+    ),
+  );
+  assert.deepEqual(lineup, ["档案关联更正 · 甲团（g001 → g003）"]);
+  assert.ok(summary.messages.includes(lineup[0]));
+  assert.equal(indexEventRevisions(history).get(row.id).sequence, 2);
+  const [manual, feed] = exportsFor(row, revised);
+  for (const text of [manual, feed]) {
+    assert.match(text, /第 1 次修订.*旧馆 → 新馆.*g001 → g003/u);
+    assert.match(text, /SEQUENCE:2/u);
+    for (const s of row.sources) assert.ok(text.includes(s.url));
+  }
+  assert.match(manual, /^URL:https:\/\/example.org\/new$/mu);
+  assert.ok(feed.includes("优先核对原文：" + latest.url));
+  assert.equal(eventRevisionSummaries(baseline.history).size, 0);
+  assert.throws(() => eventRevisionSummaries({}), /无效/u);
+});
+
+test("手动导出拒绝空白历史错代、漏场、错版台账及取表后替换同一 ID 的状态", () => {
+  const cancelled = { ...event, status: "cancelled" };
+  const off = stage([cancelled], baseline, "取消");
+  assert.throws(
+    () => calendarRevisions([cancelled], baseline.history, baseline.state),
+    /不一致/u,
+  );
+  assert.throws(
+    () => calendarRevisions([cancelled], baseline.history, off.state),
+    /不一致/u,
+  );
+  assert.throws(
+    () => calendarRevisions([event], baseline.history, undefined),
+    /无效/u,
+  );
+  assert.throws(
+    () => calendarRevisions([], baseline.history, baseline.state),
+    /不一致/u,
+  );
+  assert.throws(
+    () =>
+      calendarRevisions(
+        [event],
+        { ...baseline.history, initializedAt: changed },
+        baseline.state,
+      ),
+    /不一致/u,
+  );
+  const table = calendarRevisions([event], baseline.history, baseline.state);
+  const stale = new Map([
+    [
+      event.id,
+      { ...table.get(event.id), sourceUrl: "https://example.org/unlisted" },
+    ],
+  ]);
+  assert.throws(
+    () => buildCalendarIcs([event], new Date(changed), stale),
+    /修订/u,
+  );
+  assert.throws(
+    () => buildCalendarIcs([cancelled], new Date(changed), table),
+    /修订/u,
+  );
 });
 
 test("演出改城后漏掉旧订阅、误加其他团或混用旧台账时停止生成", () => {

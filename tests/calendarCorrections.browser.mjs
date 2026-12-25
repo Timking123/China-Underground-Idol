@@ -21,6 +21,12 @@ const first = { groupId: "g173", name: "甲团" };
 const second = { groupId: "g148", name: "乙团" };
 const initial = "2026-12-20T10:00:00Z";
 const edited = "2026-12-22T17:01:02Z";
+const updatedSource = {
+  ...source,
+  url: "https://example.org/new",
+  observedAt: edited,
+  label: "新公告",
+};
 function fixtures() {
   const rows = [
     "move",
@@ -70,7 +76,7 @@ function fixtures() {
           performers: [second],
           notes: "主办公告甲团退出，整场照常。",
         },
-        "e-test-bind": { performers: [{ ...first, groupId: null }, second] },
+        "e-test-bind": { performers: [{ ...first, groupId: "g003" }, second] },
         "e-test-late": { status: "postponed" },
         "e-test-cancel": { status: "cancelled" },
         "e-test-sold": { notes: "票务已售罄。" },
@@ -85,15 +91,43 @@ function fixtures() {
     updatedAt: edited,
     events: current,
   };
-  const { state, history } = createFeedRevision({
+  const changed = createFeedRevision({
     events,
     previousState: before.state,
     previousUpdates: before.history,
     recordedAt: edited,
     reason: "按主办公告更正 <img src=x onerror=alert(1)>",
   });
+  const published = {
+    ...events,
+    updatedAt: "2026-12-23T00:00:00Z",
+    events: current.map((row) =>
+      ["e-test-move", "e-test-bind"].includes(row.id)
+        ? {
+            ...row,
+            sources: [
+              source,
+              updatedSource,
+              {
+                ...source,
+                kind: "aggregator",
+                url: "https://example.org/extra",
+                observedAt: "2026-12-22T22:00:00Z",
+              },
+            ],
+          }
+        : row,
+    ),
+  };
+  const { state, history } = createFeedRevision({
+    events: published,
+    previousState: changed.state,
+    previousUpdates: changed.history,
+    recordedAt: published.updatedAt,
+    reason: "补充出处",
+  });
   return {
-    "events.v1.json": events,
+    "events.v1.json": published,
     "event-verifications.v1.json": {
       schemaVersion: "idol-event-verifications-v1",
       updatedAt: edited,
@@ -147,6 +181,144 @@ async function downloadText(page, selector) {
   return Buffer.concat(chunks).toString("utf8").replace(/\r\n /gu, "");
 }
 
+// 一次只开一个时钟页面。依次越过已知结束、48 小时和午夜，不派发可见性事件。
+async function checkClock(browser, localAssets, assets, inputs, check, errors) {
+  const sample = inputs["events.v1.json"].events.find(
+    (row) => row.id === "e-test-sold",
+  );
+  const fixture = (key, changes) => ({
+    ...sample,
+    notes: "",
+    id: "e-clock-" + key,
+    title: key,
+    date: "2026-12-25",
+    opensAt: null,
+    startsAt: null,
+    ...changes,
+  });
+  const events = {
+    ...inputs["events.v1.json"],
+    events: [
+      fixture("ending", { startsAt: "18:00", endsAt: "19:00" }),
+      fixture("unknown", {}),
+      fixture("future", { date: "2026-12-27", startsAt: "19:01" }),
+      fixture("cancel", { status: "cancelled" }),
+    ],
+  };
+  const { state, history } = createFeedRevision({
+    events,
+    recordedAt: events.updatedAt,
+    reason: "时钟边界",
+  });
+  const clockInputs = {
+    ...inputs,
+    "events.v1.json": events,
+    "updates.v1.json": history,
+    "feed-state.v1.json": state,
+  };
+  for (const name of ["events", "subscriptions"]) {
+    const context = await browser.newContext({
+      locale: "zh-CN",
+      timezoneId: "America/Los_Angeles",
+      viewport: { width: 375, height: 812 },
+      reducedMotion: "reduce",
+      serviceWorkers: "block",
+    });
+    try {
+      assets.set("assets/" + name + ".js", await bundle(name, clockInputs));
+      await context.route("**/*", localAssets);
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.clock.install({ time: new Date("2026-12-25T10:58:00Z") });
+      await page.clock.pauseAt(new Date("2026-12-25T10:59:59Z"));
+      await page.goto(base + name + ".html?city=深圳");
+      const at = (selector) => page.locator(selector);
+      const selected = page.url();
+      if (name === "events") {
+        const card = "#e-clock-ending";
+        const count = () => at("#events-list article").count();
+        const near = () =>
+          at("#e-clock-future").getByText("近 48 小时").count();
+        await at("#events-query").fill("尚未提交");
+        await at(card + " .events-detail > summary").click();
+        await at(card + " .events-detail-body").waitFor();
+        await at(card + " .events-corrections > summary").click();
+        const field = at(card + ' .events-correct[href*="field=venue"]');
+        await field.focus();
+        assert.equal(await count(), 4);
+        await page.clock.fastForward(1000);
+        check(
+          (await count()) === 3 &&
+            (await near()) === 0 &&
+            (await at(
+              "#events-linked " + card + " .events-detail-body",
+            ).isVisible()) &&
+            (await field.evaluate((node) => document.activeElement === node)),
+          "可见页面在结束时归档，阅读中的场次保留展开与字段焦点",
+        );
+        await page.clock.fastForward(60000);
+        check(
+          (await near()) === 1 &&
+            (await at("#events-query").inputValue()) === "尚未提交" &&
+            page.url() === selected,
+          "进入 48 小时自动标记，保留未提交草稿和城市筛选",
+        );
+        await page.clock.fastForward((5 * 60 - 1) * 60000);
+        check(
+          (await count()) === 1 &&
+            (await field.evaluate((node) => document.activeElement === node)) &&
+            (await at("#events-export").getAttribute("aria-label")).includes(
+              "1 场",
+            ),
+          "北京时间跨日无结束时刻场次归档，焦点与下载计数同步",
+        );
+        const download = await downloadText(page, "#events-export");
+        check(
+          download.includes("UID:e-clock-future@") &&
+            download.match(/^UID:/gmu)?.length === 1,
+          "跨日下载只含页面筛选项，排除正在阅读的过期场次",
+        );
+        await page.clock.fastForward(24 * 3600000);
+        await at("#events-weekend").click();
+        check(
+          (await at("#events-from").inputValue()) === "2026-12-27" &&
+            (await at("#events-to").inputValue()) === "2026-12-27",
+          "周日速查不回到昨天",
+        );
+      } else {
+        const count = async (total, near) => {
+          const text = await at("#feed-count").textContent();
+          assert.ok(
+            text.includes("计划场次 " + total + " 场") &&
+              text.includes("近 48 小时 " + near + " 场"),
+            text,
+          );
+        };
+        await count(3, 1);
+        await at("#feed-corrections summary").click();
+        const link = at("#feed-correction-list a").first();
+        await link.focus();
+        await page.clock.fastForward(1000);
+        await count(2, 0);
+        await page.clock.fastForward(60000);
+        await count(2, 1);
+        await page.clock.fastForward((5 * 60 - 1) * 60000);
+        await count(1, 1);
+        check(
+          page.url() === selected &&
+            (await link.isVisible()) &&
+            (await link.evaluate((node) => document.activeElement === node)) &&
+            (await at("#feed-range").inputValue()) === "深圳",
+          "订阅依次刷新结束、48 小时和午夜计数，保留范围、展开和焦点",
+        );
+      }
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 // 使用无用户资料的独立浏览器上下文，全部资源由本地内存提供。
 export async function runCalendarChecks(
   browser,
@@ -171,17 +343,19 @@ export async function runCalendarChecks(
     for (const name of [
       "events.html",
       "subscriptions.html",
+      "updates.html",
       "app.css",
       "styles/events.css",
       "styles/preferences.css",
       "styles/site.css",
       "styles/subscriptions.css",
+      "styles/updates.css",
       "assets/groups-data.js",
     ])
       assets.set(name, await read(name));
     assets.set("assets/metrics.js", "");
     assets.set("assets/events.js", await bundle("events"));
-    await context.route("**/*", async (route) => {
+    const localAssets = async (route) => {
       const url = new URL(route.request().url());
       if (url.origin + "/" !== base) {
         errors.push("意外外部资源请求");
@@ -198,7 +372,8 @@ export async function runCalendarChecks(
         body: assets.get(name),
         contentType: type + "; charset=utf-8",
       });
-    });
+    };
+    await context.route("**/*", localAssets);
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     page.setDefaultNavigationTimeout(15000);
@@ -247,6 +422,30 @@ export async function runCalendarChecks(
         (await card.locator(".events-primary-source a").isVisible()),
       "320px 原始官宣与深链可达",
     );
+    const corrections = card.locator(".events-corrections");
+    check(
+      (await corrections.locator("summary").isVisible()) &&
+        (await card.getByText("纠错", { exact: true }).count()) === 1 &&
+        !(await corrections.locator("a").first().isVisible()),
+      "场内只有一个纠错入口，默认收起",
+    );
+    await capture("detail-320");
+    await corrections.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    check(
+      (await fits()) &&
+        (await corrections.locator("a,summary").evaluateAll((nodes) =>
+          nodes.every((node) => {
+            const rect = node.getBoundingClientRect();
+            return (
+              rect.height >= 44 &&
+              rect.width >= 44 &&
+              !!node.getAttribute("aria-label")
+            );
+          }),
+        )),
+      "320px 键盘激活纠错，八项链接触控范围至少 44px",
+    );
     const fields = await card
       .locator("a.events-correct")
       .evaluateAll((nodes) =>
@@ -268,7 +467,8 @@ export async function runCalendarChecks(
       fields.every(([kind, id]) => kind === "event" && id === eventId),
       "八个纠错链接带场次和字段",
     );
-    await capture("detail-320");
+    await capture("corrections-320");
+    await corrections.locator("summary").click();
     const trip = card.locator("button[data-trip-id]");
     await trip.click();
     check(
@@ -323,7 +523,8 @@ export async function runCalendarChecks(
     await go("?city=深圳&period=all");
     await at("#events-month-view").click();
     await at('button[data-date="2026-12-27"]').click();
-    await card.locator("summary").click();
+    await card.locator(".events-detail > summary").click();
+    await corrections.locator("summary").click();
     const jump = card.locator(
       '.events-detail-body a[href^="subscriptions.html"]',
     );
@@ -342,7 +543,8 @@ export async function runCalendarChecks(
       (await at('button[data-date="2026-12-27"]').getAttribute(
         "aria-pressed",
       )) === "true" &&
-        (await at("#events-city-shortcut").inputValue()) === "深圳",
+        (await at("#events-city-shortcut").inputValue()) === "深圳" &&
+        (await corrections.locator("a").first().isVisible()),
       "跨页返回还原城市、月历、选日、展开详情和列表位置",
     );
     await at("#events-today").click();
@@ -369,7 +571,7 @@ export async function runCalendarChecks(
       await go("?city=深圳&period=all#" + eventId);
       await card.locator(".events-detail-body").waitFor();
       check(await fits(), width + "px 真数据详情无横向溢出");
-      if (width === 1440) await capture("detail-1440");
+      if (width === 1440 || width === 375) await capture("detail-" + width);
       await at("#events-advanced summary").first().click();
       await at(".events-regions summary").click();
       await at("#events-month-view").click();
@@ -386,6 +588,7 @@ export async function runCalendarChecks(
     }
 
     const inputs = fixtures();
+    assets.set("assets/updates.js", await bundle("updates", inputs));
     assets.set("assets/events.js", await bundle("events", inputs));
     assets.set(
       "assets/subscriptions.js",
@@ -399,6 +602,17 @@ export async function runCalendarChecks(
       (await text("#e-test-move .events-change")).includes("原场馆 → 新场馆") &&
         (await fits()),
       "改场与改期前后值优先显示",
+    );
+    check(
+      (await at("#e-test-move .events-primary-source a").getAttribute(
+        "href",
+      )) === updatedSource.url &&
+        (await text("#e-test-move .events-change")).includes("第 1 次修订") &&
+        (await text("#e-test-move .events-detail-body")).includes("补充出处") &&
+        (await at(
+          '#e-test-move .events-detail-body a[href="https://example.org/notice"]',
+        ).count()) > 0,
+      "第 2 次补充出处后保留第 1 次修订与全部历史，优先最新主办公告",
     );
     await capture("move-320");
     for (const [key, expected] of [
@@ -437,7 +651,9 @@ export async function runCalendarChecks(
     await go("?city=广州&period=all");
     const moved = await downloadText(page, "#events-export");
     check(
-      moved.includes("SEQUENCE:1") &&
+      moved.includes("SEQUENCE:2") &&
+        moved.includes("第 1 次修订") &&
+        moved.includes("URL:" + updatedSource.url + "\r\n") &&
         moved.includes("原场馆 → 新场馆") &&
         moved.includes("DTSTART:20261231T160100Z"),
       "静态单场修订下载",
@@ -446,13 +662,24 @@ export async function runCalendarChecks(
     await at("#feed-corrections summary").click();
     check(
       (await fits()) &&
-        (await text("#feed-correction-list")).includes("已不在原城市"),
+        (await text("#feed-correction-list")).includes("已不在原城市") &&
+        (await text("#feed-correction-list")).includes("第 1 次修订") &&
+        (await text("#feed-correction-list")).includes("g173 → g003"),
       "旧城市仍可读修订",
     );
     await capture("subscription-320");
     await at("#feed-type").selectOption("group");
     await at("#feed-range").selectOption("g173");
     const feed = await downloadText(page, "#feed-download");
+    const withdrawn = feed
+      .split("BEGIN:VEVENT")
+      .find((line) => line.includes("UID:e-test-withdraw@"));
+    check(
+      withdrawn?.includes("STATUS:TENTATIVE") &&
+        withdrawn.includes("DTSTART;VALUE=DATE:") &&
+        !/^(DTSTART:|LOCATION:|URL:|DTEND)/mu.test(withdrawn),
+      "撤下用待定日期占位，时段与地点仅作历史",
+    );
     check(
       feed.includes("该团已不在当前关联阵容") &&
         feed.includes("UID:e-test-withdraw@idol-events.local") &&
@@ -472,6 +699,37 @@ export async function runCalendarChecks(
     check(
       (await at("#feed-range").inputValue()) === "g173",
       "取消关注筛选恢复指定范围",
+    );
+    await page.goto(base + "updates.html");
+    const binding = at(".updates-entry")
+      .filter({ hasText: "试演 bind" })
+      .filter({ hasText: "第 1 次修订" });
+    await binding.locator("summary").click();
+    await binding.locator(".updates-diff").waitFor();
+    const diff = await binding.innerText();
+    check(
+      diff.includes("档案关联更正 · 甲团（g173 → g003）") &&
+        diff.includes("修订前：甲团（g173）") &&
+        diff.includes("修订后：甲团（g003）") &&
+        diff.match(/乙团（g148）/gu)?.length === 2 &&
+        (await fits()),
+      "更新页同名换绑显示前后 ID，手机可读",
+    );
+    await capture("updates-320");
+    await checkClock(browser, localAssets, assets, inputs, check, errors);
+    assets.set(
+      "assets/events.js",
+      await bundle("events", {
+        ...inputs,
+        "updates.v1.json": { ...inputs["updates.v1.json"], entries: [] },
+      }),
+    );
+    await go("?period=all");
+    check(
+      (await at("#events-revision-warning").isVisible()) &&
+        (await at("#events-export").isDisabled()) &&
+        (await at("#events-list article").count()) === 7,
+      "有效格式的空历史错配新台账仍禁止冒充第 0 版下载",
     );
     assets.set(
       "assets/events.js",

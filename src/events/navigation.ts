@@ -1,5 +1,6 @@
 import { normalizeRegionName } from "../catalog/model";
 import { filterEvents, type EventRecord } from "./model";
+import { eventHasEnded } from "./facts";
 
 export type EventPeriod = "upcoming" | "past" | "all";
 export const ARCHIVE_PREVIEW_LIMIT = 5;
@@ -55,10 +56,22 @@ export function chinaToday(now = new Date()): string {
     .slice(0, 10);
 }
 
-/** “本周末”固定指中国当地本周的周六、周日；周日查询也保留周六。 */
+/** 只给确知开演时间且尚未过结束边界的计划场次标记临近。 */
+export function isNearEvent(event: EventRecord, now: Date): boolean {
+  return (
+    event.status === "scheduled" &&
+    !!event.startsAt &&
+    !eventHasEnded(event, now) &&
+    Date.parse(event.date + "T" + event.startsAt + ":00+08:00") <=
+      now.getTime() + 48 * 3600000
+  );
+}
+
+/** 按中国当地周末剩余日期速查。历史周六仍可通过明确日期访问。 */
 export function weekendDates(now = new Date()): { from: string; to: string } {
   const date = new Date(`${chinaToday(now)}T00:00:00Z`);
   const mondayOffset = (date.getUTCDay() + 6) % 7;
+  if (mondayOffset === 6) return { from: chinaToday(now), to: chinaToday(now) };
   date.setUTCDate(date.getUTCDate() + 5 - mondayOffset);
   const from = date.toISOString().slice(0, 10);
   date.setUTCDate(date.getUTCDate() + 1);
@@ -185,7 +198,6 @@ export function selectPageEvents(
   filters: PageFilters,
   now = new Date(),
 ): EventRecord[] {
-  const today = chinaToday(now);
   // 只为匹配扩充同名后缀，不改写活动原文，也不推断未知地区。
   const regionValues = (key: "province" | "city"): string[] => {
     if (!filters[key].length) return [];
@@ -213,7 +225,7 @@ export function selectPageEvents(
     .filter(
       (event) =>
         filters.period === "all" ||
-        (filters.period === "past" ? event.date < today : event.date >= today),
+        (filters.period === "past") === eventHasEnded(event, now),
     )
     .sort(
       (a, b) =>

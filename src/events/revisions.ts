@@ -1,10 +1,46 @@
-import type { CalendarRevision, EventRecord } from "./model.ts";
-import type { UpdateDataset, UpdateEntry } from "../updates/model.ts";
-import { formatUpdateValue, updateFieldLabel } from "../updates/model.ts";
-import { canonical, type FeedState } from "../subscriptions/model.ts";
+import type {
+  CalendarRevision,
+  ManualCalendarRevision,
+  EventRecord,
+} from "./model.ts";
+import { preferredEventSource } from "./facts.ts";
+import type {
+  UpdateChange,
+  UpdateDataset,
+  UpdateEntry,
+} from "../updates/model.ts";
+import {
+  formatUpdateValue,
+  updateFieldLabel,
+  validateUpdates,
+} from "../updates/model.ts";
+import {
+  canonical,
+  validateFeedState,
+  type FeedState,
+} from "../subscriptions/model.ts";
+
+export interface EventChangeSummary {
+  sequence: number;
+  recordedAt: string;
+  messages: string[];
+  withdrawn: boolean;
+}
 
 export interface EventRevision extends CalendarRevision {
   entries: UpdateEntry[];
+  summary?: EventChangeSummary;
+}
+
+/** 供发现、城市和静态页共同读取。补出处仍更新台账，摘要沿用实际变更那一版。 */
+export function eventRevisionSummaries(
+  input: unknown,
+): Map<string, EventChangeSummary> {
+  const result = new Map<string, EventChangeSummary>();
+  for (const [id, revision] of indexEventRevisions(validateUpdates(input))) {
+    if (revision.summary) result.set(id, revision.summary);
+  }
+  return result;
 }
 
 export function indexEventRevisions(
@@ -29,6 +65,15 @@ export function indexEventRevisions(
     }
     const entries = previous?.entries ?? [];
     entries.push(entry);
+    const messages = revisionMessages(entry);
+    const summary = messages.length
+      ? {
+          sequence: entry.sequence,
+          recordedAt: entry.recordedAt,
+          messages,
+          withdrawn: entry.kind === "withdrawn",
+        }
+      : previous?.summary;
     index.set(entry.eventId, {
       entries,
       sequence: entry.sequence,
@@ -36,7 +81,8 @@ export function indexEventRevisions(
       createdAt:
         previous?.createdAt ??
         (entry.kind === "added" ? entry.recordedAt : history.initializedAt),
-      messages: revisionMessages(entry),
+      summary,
+      messages: summary?.messages ?? [],
     });
   }
   return index;
@@ -72,10 +118,22 @@ export function checkSubscriptionRevisions(
 export function calendarRevisions(
   events: readonly EventRecord[],
   history: UpdateDataset,
-  index: ReadonlyMap<string, EventRevision>,
-): Map<string, CalendarRevision> {
-  const result = new Map<string, CalendarRevision>();
+  input: unknown,
+): Map<string, ManualCalendarRevision> {
+  // 只有初始化台账确实含有相同快照时才允许第 0 版。缺项和多项一样要阻断错版下载。
+  const state = validateFeedState(input);
+  const index = checkSubscriptionRevisions(state, validateUpdates(history));
+  const active = new Map(
+    state.records
+      .filter((row) => !row.snapshot.withdrawn)
+      .map((row) => [row.snapshot.event.id, row]),
+  );
+  const result = new Map<string, ManualCalendarRevision>();
   for (const event of events) {
+    const row = active.get(event.id);
+    if (!row || result.has(event.id)) throw new Error("当前场次与台账不一致");
+    if (canonical(row.snapshot.event) !== canonical(event))
+      throw new Error("修订字段与主档不一致");
     const revision = index.get(event.id);
     const last = revision?.entries.at(-1);
     if (last && (last.kind === "withdrawn" || last.title !== event.title))
@@ -107,16 +165,17 @@ export function calendarRevisions(
         }
       }
     }
-    result.set(
-      event.id,
-      revision ?? {
-        sequence: 0,
-        createdAt: history.initializedAt,
-        modifiedAt: history.initializedAt,
-        messages: [],
-      },
-    );
+    result.set(event.id, {
+      sequence: row.sequence,
+      createdAt: row.createdAt,
+      modifiedAt: row.modifiedAt,
+      summary: revision?.summary,
+      messages: revision?.messages ?? [],
+      sourceUrl: preferredEventSource(event)!.url,
+      serializedEvent: JSON.stringify(event),
+    });
   }
+  if (result.size !== active.size) throw new Error("当前场次数量与台账不一致");
   return result;
 }
 
@@ -137,7 +196,10 @@ function readLineup(value: string | null): Performer[] {
   return rows;
 }
 
-function lineupMessages(before: Performer[], after: Performer[]): string[] {
+export function lineupMessages(
+  before: readonly Performer[],
+  after: readonly Performer[],
+): string[] {
   // 先匹配稳定 ID，再核对同名异档。不能把错绑、更名或单纯缺席推断成退演。
   const remaining = [...after];
   const changes: string[] = [];
@@ -176,6 +238,10 @@ function lineupMessages(before: Performer[], after: Performer[]): string[] {
   return changes;
 }
 
+export function lineupChangeMessages(change: UpdateChange): string[] {
+  return lineupMessages(readLineup(change.before), readLineup(change.after));
+}
+
 const important = [
   "status",
   "date",
@@ -202,9 +268,7 @@ export function revisionMessages(
     const change = entry.changes.find((item) => item.field === field);
     if (!change) continue;
     if (field === "performers") {
-      messages.push(
-        ...lineupMessages(readLineup(change.before), readLineup(change.after)),
-      );
+      messages.push(...lineupChangeMessages(change));
     } else {
       messages.push(
         updateFieldLabel(field) +
