@@ -1,5 +1,10 @@
 import { readCatalog } from "../catalog/runtime";
-import { validateCatalog, type GroupCatalog } from "../catalog/model";
+import {
+  validateCatalog,
+  type CatalogGroup,
+  type GroupCatalog,
+  type CatalogSource,
+} from "../catalog/model";
 import { validateEventDataset, type EventDataset } from "../events/model";
 
 export interface GroupPageData {
@@ -88,26 +93,112 @@ export async function loadGroupPage(
   };
 }
 
-// HTTP 单团入口只读一份公开档案；离线、旧版或分包损坏时再加载索引。
-export async function readGroupCatalog(
-  id: string | null,
-  ids?: readonly string[],
-): Promise<ReturnType<typeof readCatalog>> {
-  if (window.IDOL_GROUPS_DATA !== undefined) return readCatalog();
-  if (id && ids?.includes(id) && window.location.protocol !== "file:") {
+export type GroupReadIssue =
+  "timeout" | "missing" | "network" | "invalid" | "mismatch";
+export type RecoveryRecord = Pick<
+  CatalogGroup,
+  "name" | "status" | "activity"
+> & {
+  sha256: string;
+  source: Omit<CatalogSource, "note"> | null;
+};
+export interface GroupRecovery {
+  archiveDate: string;
+  groups: Record<string, RecoveryRecord>;
+}
+export interface GroupEdition {
+  archiveDate: string;
+  sha256: string;
+  events: EventDataset;
+}
+type PageFetcher = (url: string, init: RequestInit) => ReturnType<Fetcher>;
+
+// 比较同批目录的单团内容和完整活动子集。历史基线日期相同也可能已换号或改场。
+async function sameEdition(page: GroupPageData, expected: GroupEdition) {
+  const group = page.catalog.groups[0];
+  if (
+    page.catalog.archiveDate !== expected.archiveDate ||
+    JSON.stringify(page.events) !==
+      JSON.stringify({
+        ...expected.events,
+        events: expected.events.events.filter((event) =>
+          event.performers.some((performer) => performer.groupId === group.id),
+        ),
+      })
+  )
+    return false;
+  return matchesGroup(group, expected.sha256);
+}
+
+export async function matchesGroup(group: CatalogGroup, sha256: string) {
+  if (!globalThis.crypto?.subtle) return false;
+  const bytes = new TextEncoder().encode(JSON.stringify(group));
+  const hash = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return (
+    Array.from(new Uint8Array(hash), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("") === sha256
+  );
+}
+
+export async function readGroupWithRetry(
+  id: string,
+  expected: GroupEdition,
+  fetcher: PageFetcher = (url, init) => window.fetch(url, init),
+  timeoutMs = 3000,
+): Promise<
+  | { valid: true; data: GroupCatalog; errors: [] }
+  | { valid: false; issues: GroupReadIssue[] }
+> {
+  const issues: GroupReadIssue[] = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
     const control = new AbortController();
-    const timeout = window.setTimeout(() => control.abort(), 5000);
+    let issue: GroupReadIssue = "network";
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const page = await loadGroupPage(id, (url) =>
-        window.fetch(url, { credentials: "omit", signal: control.signal }),
-      );
-      return { valid: true, errors: [], data: page.catalog };
+      // 限时覆盖响应正文；即使底层请求未响应取消，也不能卡住恢复界面。
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          control.abort();
+          reject(new Error("单团资料读取超时"));
+        }, timeoutMs);
+      });
+      const page = await Promise.race([
+        loadGroupPage(id, async (url) => {
+          const response = await fetcher(url, {
+            credentials: "omit",
+            signal: control.signal,
+            cache: attempt ? "reload" : "default",
+          });
+          if ("status" in response && response.status === 404)
+            issue = "missing";
+          if (response.ok) issue = "invalid";
+          return response;
+        }),
+        timeout,
+      ]);
+      issue = "mismatch";
+      if (await sameEdition(page, expected))
+        return { valid: true, errors: [], data: page.catalog };
     } catch {
-      /* 与离线访问共用普通脚本回退。 */
+      if (control.signal.aborted) issue = "timeout";
     } finally {
-      clearTimeout(timeout);
+      clearTimeout(timer);
     }
+    issues.push(issue);
   }
+  return { valid: false, issues };
+}
+
+// 仅 file: 保留旧的普通脚本入口。HTTP 失败不再触发全目录下载。
+export async function readOfflineCatalog(): Promise<
+  ReturnType<typeof readCatalog>
+> {
+  if (
+    window.IDOL_GROUPS_DATA !== undefined ||
+    window.location.protocol !== "file:"
+  )
+    return readCatalog();
   const source = document
     .querySelector<HTMLTemplateElement>("#offline-group-catalog")
     ?.content.querySelector("script");

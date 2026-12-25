@@ -5,6 +5,8 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { readFollowerObservations } from "./followerObservations.mjs";
 import { readCurrentReview, reviewedDirectory } from "./reviewedGroups.mjs";
+import { safePath } from "./mediaFiles.mjs";
+import { sha256 } from "./validateMedia.mjs";
 
 /** @typedef {import('../src/catalog/model').GroupCatalog} GroupCatalog */
 
@@ -316,6 +318,55 @@ async function validateGroups(root, source) {
   return result.data;
 }
 
+// 只带单团核验指纹和断网仍能展示的字段。账号可能易主，回退只给复核帖或历史资料。
+export function groupRecoveryIndex(catalog) {
+  return {
+    archiveDate: catalog.archiveDate,
+    groups: Object.fromEntries(
+      catalog.groups.map((group) => {
+        const evidence = group.sources.find(
+          ({ label, url }) =>
+            url !== group.officialUrl &&
+            (label === "近况复核" ||
+              label === "收录依据" ||
+              url === group.wikiUrl ||
+              label === "原始清单资料来源") &&
+            (!/(^|\.)weibo\.(com|cn)$/iu.test(new URL(url).hostname) ||
+              /^\/(?:2\/)?detail\/\d+$/u.test(new URL(url).pathname)),
+        );
+        return [
+          group.id,
+          {
+            name: group.name,
+            status: group.status,
+            activity: group.activity,
+            source: evidence
+              ? {
+                  label: evidence.label,
+                  url: evidence.url,
+                  observedAt: evidence.observedAt,
+                }
+              : null,
+            sha256: sha256(JSON.stringify(group)),
+          },
+        ];
+      }),
+    ),
+  };
+}
+
+// 构建中间文件只供详情脚本内联，既不新增公开路径，也不改写正式目录数据。
+export async function writeGroupRecovery(root, catalog) {
+  const file = await safePath(root, ".build/group-recovery.json", {
+    write: true,
+  });
+  const state = await lstat(file).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (state && state.nlink !== 1) throw new Error("弱网索引不能使用硬链接");
+  await writeFile(file, JSON.stringify(groupRecoveryIndex(catalog)), "utf8");
+}
+
 /** 仅集成构建调用；所有验证成功后才写入普通脚本产物。
  * @param {string} root
  * @returns {Promise<GroupCatalog>}
@@ -339,6 +390,7 @@ export async function writeGroupCatalog(root) {
     (character) =>
       `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
+  await writeGroupRecovery(root, catalog);
   await writeFile(target, `window.IDOL_GROUPS_DATA=${json};\n`, "utf8");
   return catalog;
 }

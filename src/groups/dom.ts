@@ -43,7 +43,7 @@ export function imageBlock(
   const frame = element("div", "", large ? "groups-visual" : "groups-avatar");
   const fallback = element(
     "span",
-    image ? "图像暂不可用" : "暂无资料图",
+    image ? (large ? "正在载入资料图…" : Array.from(name)[0]) : "暂无资料图",
     "groups-image-fallback",
   );
   fallback.setAttribute("role", "img");
@@ -62,13 +62,22 @@ export function imageBlock(
   picture.addEventListener("error", () => {
     picture.hidden = true;
     fallback.hidden = false;
+    fallback.textContent = "图片未载入";
+    fallback.setAttribute("aria-label", `${name}：图片未载入`);
   });
   const media = responsiveImage(image.src, {
     kind: large ? "detail" : "avatar",
+    groupPage: true,
   });
-  picture.src = media.src;
-  if (media.srcset) picture.srcset = media.srcset;
+  // 先给出渲染尺寸，再挂候选与默认地址，避免浏览器先请求大图。
+  if (!media.srcset) {
+    fallback.textContent = "暂无缩略图";
+    fallback.setAttribute("aria-label", `${name}：暂无缩略图`);
+    return frame;
+  }
   if (media.sizes) picture.sizes = media.sizes;
+  picture.srcset = media.srcset;
+  picture.src = media.src;
   frame.append(picture);
   return frame;
 }

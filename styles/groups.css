@@ -243,6 +243,14 @@
 .groups-card .follow-button {
   vertical-align: middle;
 }
+.groups-card .follow-button + a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-start: 12px;
+  color: var(--accent-hot);
+  font-size: 14px;
+}
 .groups-avatar {
   position: relative;
   width: 80px;
@@ -360,6 +368,10 @@
 .groups-detail-hero figure {
   margin: 0;
 }
+.groups-detail-hero.groups-no-visual {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+}
 .groups-visual {
   position: relative;
   aspect-ratio: 4 / 3;
@@ -418,6 +430,18 @@
   color: var(--accent-hot);
   text-underline-offset: 4px;
 }
+.groups-detail-header .groups-detail-actions {
+  margin-top: 8px;
+}
+.groups-event-list a + a {
+  margin-inline-start: 16px;
+}
+.groups-detail-section a,
+.groups-card h3 a,
+.groups-detail-actions a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .groups-detail-note {
   color: var(--text-soft);
   font-size: 14px;
@@ -429,6 +453,8 @@
   margin-top: 28px;
 }
 .groups-detail-section {
+  min-width: 0;
+  scroll-margin-top: 76px;
   padding: 24px 0;
   border-top: 1px solid var(--line);
 }

@@ -3,11 +3,18 @@ import {
   parseCatalogGroupLink,
   requestedGroupId,
   type CatalogGroup,
-  type GroupCatalog,
 } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
 import { presentedEventField } from "../city/eventPresentation";
-import { readGroupCatalog } from "../media/pageData";
+import {
+  matchesGroup,
+  readGroupWithRetry,
+  readOfflineCatalog,
+  type GroupReadIssue,
+  type GroupRecovery,
+  type RecoveryRecord,
+} from "../media/pageData";
+import recoveryInput from "../../.build/group-recovery.json";
 import {
   bindFollowButtons,
   followButton,
@@ -74,23 +81,24 @@ function eventsList(
         `开演 ${presentedEventField(event, "startsAt", verified)}（UTC+8）`,
       ),
     );
+    body.append(link("静态场次", `events/${event.id}.html`));
+    const source =
+      event.sources.find((item) => item.kind === "official") ??
+      event.sources[0];
+    if (source) body.append(link("查看演出出处", source.url, true));
     item.append(date, body);
     list.append(item);
   }
   return list;
 }
 
-function activitySection(
-  group: CatalogGroup,
-  catalog: GroupCatalog,
-): HTMLElement {
+function activitySection(groupId: string, ids: readonly string[]): HTMLElement {
   const section = element("section", "", "groups-detail-section");
   section.setAttribute("aria-label", "团体相关活动");
+  section.id = "group-events";
+  section.tabIndex = -1;
   section.append(element("h2", "从档案走向现场"));
-  const validation = validateEventDataset(
-    eventData,
-    publishedGroupIds() ?? catalog.groups.map((item) => item.id),
-  );
+  const validation = validateEventDataset(eventData, ids);
   if (!validation.valid) {
     const error = element(
       "p",
@@ -101,7 +109,7 @@ function activitySection(
   } else {
     const related = relatedEvents(
       validation.data.events,
-      group.id,
+      groupId,
       todayInChina(),
     );
     section.append(
@@ -115,7 +123,7 @@ function activitySection(
       section.append(
         eventsList(
           related.upcoming.slice(0, 5),
-          group.id,
+          groupId,
           false,
           validation.data.events,
         ),
@@ -129,7 +137,7 @@ function activitySection(
       history.append(
         eventsList(
           related.past.slice(0, 3),
-          group.id,
+          groupId,
           true,
           validation.data.events,
         ),
@@ -141,12 +149,11 @@ function activitySection(
   actions.append(
     link(
       "查看全部相关日程",
-      `events.html?group=${encodeURIComponent(group.id)}&period=all`,
+      `events.html?group=${encodeURIComponent(groupId)}&period=all`,
     ),
   );
   const subscription =
-    "subscriptions.html?" +
-    new URLSearchParams({ type: "group", id: group.id });
+    "subscriptions.html?" + new URLSearchParams({ type: "group", id: groupId });
   actions.append(
     link("订阅本团日程", subscription),
     link("第一次观演指南", "guide.html"),
@@ -252,8 +259,10 @@ export function mountGroupPage(result = readCatalog()): void {
   );
   header.append(element("h1", group.name));
   header.append(followButton("group", group.id, group.name));
+  const shortcuts = quickLinks(group.id);
+  header.append(shortcuts);
   if (group.activity.city)
-    header.append(
+    shortcuts.append(
       link(
         "查看城市现场",
         `city.html?${new URLSearchParams({ city: normalizeRegionName(group.activity.city) })}`,
@@ -276,19 +285,22 @@ export function mountGroupPage(result = readCatalog()): void {
   root.append(header);
   const hero = element("section", "", "groups-detail-hero");
   hero.setAttribute("aria-label", "团体身份与公开资料");
-  const figure = element("figure");
   const visual = group.visual ?? group.avatar;
-  figure.append(imageBlock(visual, group.name, true, true));
-  const caption = element(
-    "figcaption",
-    visual
-      ? `${visual.label} · 不据此确认当前完整阵容`
-      : "尚未收录可用的团体资料图",
-  );
-  if (visual?.sourceUrl)
-    caption.append(link("图像来源", visual.sourceUrl, true));
-  figure.append(caption);
-  hero.append(figure);
+  if (visual) {
+    const figure = element("figure");
+    const caption = element(
+      "figcaption",
+      `${visual.label} · 不据此确认当前完整阵容`,
+    );
+    if (visual.sourceUrl)
+      caption.append(link("图像来源", visual.sourceUrl, true));
+    caption.append(link("查看原图", visual.src));
+    figure.append(imageBlock(visual, group.name, true, true), caption);
+    hero.append(figure);
+  } else {
+    hero.classList.add("groups-no-visual");
+    header.append(element("p", "尚未收录可用的团体资料图", "groups-help"));
+  }
   const information = element("div");
   const facts = element("dl", "", "groups-facts");
   addFact(facts, "主要活动城市", describeRegion(group.activity));
@@ -327,6 +339,10 @@ export function mountGroupPage(result = readCatalog()): void {
   if (group.officialUrl)
     actions.append(link("查看公开官号", group.officialUrl, true));
   if (group.wikiUrl) actions.append(link("Wiki 资料页", group.wikiUrl, true));
+  actions.append(
+    correctionLink(group.id, "activity", "补充活动城市"),
+    correctionLink(group.id, "officialUrl", "核对官号"),
+  );
   information.append(actions);
   information.append(
     element(
@@ -338,13 +354,223 @@ export function mountGroupPage(result = readCatalog()): void {
   hero.append(information);
   root.append(hero);
   const sections = element("div", "", "groups-detail-sections");
-  sections.append(activitySection(group, result.data), sourcesSection(group));
+  sections.append(
+    activitySection(
+      group.id,
+      publishedGroupIds() ?? result.data.groups.map((item) => item.id),
+    ),
+    sourcesSection(group),
+  );
   root.append(sections);
   bindFollowButtons(root);
 }
 
+function correctionLink(
+  id: string,
+  field: "name" | "activity" | "officialUrl",
+  label: string,
+) {
+  return link(
+    label,
+    `contribute.html?${new URLSearchParams({ kind: "group", id, field })}`,
+  );
+}
+
+function quickLinks(id: string) {
+  const links = element("div", "", "groups-detail-actions");
+  const events = link("查看公开场次", "#group-events");
+  events.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+      return;
+    event.preventDefault();
+    const section = required("group-events");
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start" });
+  });
+  links.append(
+    events,
+    link("静态档案", `groups/${id}.html`),
+    correctionLink(id, "name", "更正团名"),
+  );
+  return links;
+}
+
+const recovery: GroupRecovery = recoveryInput;
+const issueText: Record<GroupReadIssue, string> = {
+  missing: "未找到完整档案",
+  timeout: "读取完整档案超时",
+  network: "网络暂时不可用",
+  invalid: "完整档案未通过校验",
+  mismatch: "档案与当前页面版本不一致",
+};
+
+function showCore(
+  id: string,
+  core: RecoveryRecord,
+  ids: readonly string[],
+  issue?: GroupReadIssue,
+) {
+  const root = required("group-main");
+  document.title = `${core.name} · 地下偶像资料档案`;
+  root.setAttribute("aria-busy", String(!issue));
+  const header = element("header", "", "groups-detail-header");
+  const notice = element(
+    "p",
+    issue
+      ? `${issueText[issue]}。以下为本页保留的资料，出发前请核对原文。`
+      : "正在读取完整档案，可先查看场次和出处。",
+    "groups-notice",
+  );
+  notice.setAttribute("role", "status");
+  header.append(
+    element("p", `CN-IDOL / ${id.toUpperCase()}`, "groups-kicker"),
+    element("h1", core.name),
+    element(
+      "p",
+      `${core.status} · 主要活动地区：${describeRegion(core.activity)}`,
+    ),
+    notice,
+    quickLinks(id),
+  );
+  const source = element("section", "", "groups-detail-section");
+  source.append(element("h2", "资料依据"));
+  if (core.source) {
+    source.append(
+      link(core.source.label, core.source.url, true),
+      element("p", `观察于 ${displayDate(core.source.observedAt)}`),
+    );
+  }
+  source.append(link("查阅静态档案与来源", `groups/${id}.html`));
+  const sections = element("div", "", "groups-detail-sections");
+  sections.append(activitySection(id, ids), source);
+  root.replaceChildren(header, sections);
+}
+
+async function openGroup() {
+  const back = document.querySelector<HTMLAnchorElement>(
+    '.groups-breadcrumb a[href="groups.html"]',
+  );
+  if (back && document.referrer) {
+    const from = new URL(document.referrer);
+    const list = new URL("groups.html", window.location.href);
+    if (from.origin === list.origin && from.pathname === list.pathname) {
+      back.href = `groups.html${from.search}`;
+      back.addEventListener("click", (event) => {
+        if (
+          window.history.length > 1 &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.shiftKey &&
+          !event.altKey &&
+          event.button === 0
+        ) {
+          event.preventDefault();
+          window.history.back();
+        }
+      });
+    }
+  }
+  const id = requestedGroupId(window.location.search);
+  const ids = publishedGroupIds() ?? Object.keys(recovery.groups);
+  if (!id || !ids.includes(id) || !Object.hasOwn(recovery.groups, id)) {
+    mountGroupPage({
+      valid: true,
+      errors: [],
+      data: {
+        schemaVersion: "idol-catalog-v1",
+        archiveDate: recovery.archiveDate,
+        groups: [],
+      },
+    });
+    return;
+  }
+  const core = recovery.groups[id];
+  const root = required("group-main");
+  const previous = window.history.state?.groupPosition;
+  const savePosition = () => {
+    const groupPosition = {
+      id,
+      scroll: window.scrollY,
+      past: root.querySelector<HTMLDetailsElement>("#group-events details")
+        ?.open,
+      evidence: root.querySelector<HTMLDetailsElement>(
+        '[aria-label="资料依据与身份说明"] details',
+      )?.open,
+    };
+    try {
+      window.history.replaceState(
+        { ...window.history.state, groupPosition },
+        "",
+      );
+    } catch {
+      // 历史记录被禁用时保留静态与普通链接。
+    }
+  };
+  root.addEventListener(
+    "click",
+    (event) => {
+      if (event.target instanceof Element && event.target.closest("a[href]"))
+        savePosition();
+    },
+    true,
+  );
+  window.addEventListener("pagehide", savePosition);
+  const preview = window.setTimeout(() => showCore(id, core, ids), 350);
+  const finish = (render: () => void) => {
+    // 用户可能已在慢速预览中打开历史场次。换成完整档案后仍留在原阅读位置。
+    const oldSection = document.getElementById("group-events");
+    const oldTop = oldSection?.getBoundingClientRect().top;
+    const opened = oldSection?.querySelector("details")?.open;
+    render();
+    const section = required("group-events");
+    const past = section.querySelector("details");
+    const evidence = root.querySelector<HTMLDetailsElement>(
+      '[aria-label="资料依据与身份说明"] details',
+    );
+    if (past)
+      past.open = opened || (previous?.id === id && previous.past === true);
+    if (evidence)
+      evidence.open = previous?.id === id && previous.evidence === true;
+    if (oldTop !== undefined && oldTop < 130 && window.scrollY > 0)
+      window.scrollBy({
+        top: section.getBoundingClientRect().top - oldTop,
+        behavior: "instant",
+      });
+    else if (previous?.id === id && Number.isFinite(previous.scroll))
+      window.scrollTo({ top: previous.scroll, behavior: "instant" });
+    else if (window.location.hash === "#group-events") section.scrollIntoView();
+  };
+  try {
+    if (window.location.protocol === "file:") {
+      const result = await readOfflineCatalog();
+      const group =
+        result.valid && result.data.groups.find((item) => item.id === id);
+      if (
+        group &&
+        result.valid &&
+        result.data.archiveDate === recovery.archiveDate &&
+        (await matchesGroup(group, core.sha256))
+      )
+        finish(() => mountGroupPage(result));
+      else finish(() => showCore(id, core, ids, "invalid"));
+      return;
+    }
+    const events = validateEventDataset(eventData, ids);
+    if (!events.valid) {
+      finish(() => showCore(id, core, ids, "invalid"));
+      return;
+    }
+    const result = await readGroupWithRetry(id, {
+      archiveDate: recovery.archiveDate,
+      sha256: core.sha256,
+      events: events.data,
+    });
+    if (result.valid) finish(() => mountGroupPage(result));
+    else finish(() => showCore(id, core, ids, result.issues.at(-1)));
+  } finally {
+    window.clearTimeout(preview);
+  }
+}
+
 if (typeof document !== "undefined" && document.getElementById("group-main"))
-  void readGroupCatalog(
-    requestedGroupId(window.location.search),
-    publishedGroupIds(),
-  ).then(mountGroupPage);
+  void openGroup();
