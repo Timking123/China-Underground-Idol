@@ -17,7 +17,16 @@ const snapshot = path.join(
 const files = readdirSync(path.join(root, "maintenance/console"))
   .filter((name) => name.endsWith(".ts"))
   .map((name) => `maintenance/console/${name}`)
-  .concat("src/admin/contracts.ts")
+  // 管理服务的实际运行时依赖也须随快照固定，避免从现场源码回读。
+  .concat(
+    "src/admin/contracts.ts",
+    "src/admin/editorial-contracts.ts",
+    "src/catalog/model.ts",
+    "src/city/model.ts",
+    "src/content/correction.ts",
+    "src/events/model.ts",
+    "scripts/publicArtifacts.mjs",
+  )
   .sort();
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const entries = [];

@@ -1,4 +1,8 @@
 import { isIP } from "node:net";
+import {
+  correctionError,
+  parseFieldRef,
+} from "../../src/content/correction.ts";
 import type { IncomingMessage } from "node:http";
 import {
   feedbackKinds,
@@ -59,7 +63,7 @@ export function feedbackInput(value: unknown): FeedbackInput {
   )
     throw new HttpError(400, "提交编号不正确，请刷新页面");
   if (input.consent !== true) throw new HttpError(400, "请先确认投稿隐私说明");
-  return {
+  const result: FeedbackInput = {
     kind: input.kind as FeedbackInput["kind"],
     target: textField(input.target, 160, true),
     source,
@@ -69,6 +73,33 @@ export function feedbackInput(value: unknown): FeedbackInput {
     consent: true,
     requestId,
   };
+  if (Object.hasOwn(input, "correction")) {
+    const raw = object(input.correction);
+    const ref = parseFieldRef(raw.kind, raw.id, raw.field);
+    if (
+      !ref ||
+      Object.keys(raw).some(
+        (key) => !["id", "kind", "field", "reason", "version"].includes(key),
+      ) ||
+      result.target !== ref.id ||
+      result.kind !== (ref.kind === "event" ? "event" : "error") ||
+      result.contact
+    )
+      throw new HttpError(400, "请从资料页重新选择要更正的字段");
+    const version = textField(raw.version, 64, true);
+    if (!/^[a-f0-9]{64}$/u.test(version))
+      throw new HttpError(400, "资料版本无效");
+    const reason = textField(raw.reason, 400);
+    const error = correctionError(
+      ref,
+      textField(input.details, 1000, true),
+      reason,
+      source,
+    );
+    if (error) throw new HttpError(400, error);
+    result.correction = { ...ref, version, reason };
+  }
+  return result;
 }
 export function canonicalIp(raw: string): string {
   const value =

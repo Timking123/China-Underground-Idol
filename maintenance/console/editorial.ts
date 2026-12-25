@@ -19,6 +19,7 @@ import {
   type EditorialRevision,
 } from "../../src/admin/editorial-contracts.ts";
 import type { Feedback } from "../../src/admin/contracts.ts";
+import { manualReview, resolveField } from "../../src/content/correction.ts";
 import { ConsoleStore } from "./store.ts";
 import { HttpError, object, textField } from "./validation.ts";
 
@@ -130,6 +131,48 @@ export function editorialBaseline(bytes: Uint8Array): EditorialBaseline {
         }) as EditorialBaseline["events"][number],
     ),
   };
+}
+/** 字段建议只可整理为同一场、同一项的候选。原有非结构化投稿仍走原修订契约。 */
+function checkFieldLink(
+  store: ConsoleStore,
+  input: EditorialInput,
+  bytes: Uint8Array,
+): void {
+  const feedback = store.get<Feedback>("feedback", input.feedbackId);
+  if (!feedback) throw new HttpError(404, "关联投稿不存在");
+  const ref = feedback.correction;
+  if (!ref) return;
+  if (
+    ref.manual ||
+    ref.kind !== "event" ||
+    ref.id !== input.target.id ||
+    Object.keys(input.patch).length !== 1 ||
+    !Object.hasOwn(input.patch, ref.field) ||
+    !["reviewing", "resolved"].includes(feedback.status) ||
+    manualReview(
+      ref,
+      input.patch[ref.field as EditorialField] ?? "",
+      input.rationale,
+    )
+  )
+    throw new HttpError(409, "此投稿须人工复核或修订目标与原字段不符");
+  const current = resolveField(ref, {
+    ...baselineData(bytes),
+    groups: [],
+    archiveDate: "",
+  });
+  const count = store.db
+    .prepare(
+      "SELECT count(*) AS n FROM correction_queue WHERE field_tag=(SELECT field_tag FROM correction_queue WHERE feedback_id=?)",
+    )
+    .get(input.feedbackId)?.n;
+  if (
+    !current ||
+    !ref.checked ||
+    ref.checked.version !== editorialSha256(current.material) ||
+    count !== ref.checked.candidates
+  )
+    throw new HttpError(409, "请先在投稿收件箱核对当前版本及原文");
 }
 function parseInput(value: unknown, now: number): EditorialInput {
   const data = strict(value, [
@@ -416,9 +459,8 @@ export function mutateEditorial(
     if (action === "create" || action === "edit") {
       strict(data, ["requestId", "expectedVersion", "input"]);
       const input = parseInput(data.input, now);
-      if (!store.get<Feedback>("feedback", input.feedbackId))
-        throw new HttpError(404, "关联投稿不存在");
       if (!bytes) throw new HttpError(503, "公开基线不可用");
+      checkFieldLink(store, input, bytes);
       diff = applyInput(input, bytes).diff;
       if (action === "create") {
         if (data.expectedVersion !== 0)
@@ -483,6 +525,7 @@ export function mutateEditorial(
         const note = textField(data.note, 2000, true);
         if (data.decision === "approve") {
           if (!bytes) throw new HttpError(503, "公开基线不可用");
+          checkFieldLink(store, revision, bytes);
           applyInput(revision, bytes);
           if (revision.evidence.some((item) => !item.captureId))
             throw new HttpError(409, "来源尚未关联受信维护归档，修订仍待核验");
@@ -507,6 +550,7 @@ export function mutateEditorial(
         )
           throw new HttpError(409, "仅已审核修订可交付");
         if (!bytes) throw new HttpError(503, "公开基线不可用");
+        checkFieldLink(store, revision, bytes);
         const candidate: EditorialCandidate = {
           schemaVersion: "idol-editorial-candidate-v1",
           candidateId: randomUUID(),

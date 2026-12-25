@@ -32,6 +32,13 @@ import {
 } from "./editorial.ts";
 import type { EditorialRevision } from "../../src/admin/editorial-contracts.ts";
 import {
+  checkCorrection,
+  correctionData,
+  createCorrection,
+  fieldReview,
+  retryCorrection,
+} from "./corrections.ts";
+import {
   feedbackInput,
   HttpError,
   object,
@@ -43,6 +50,7 @@ import {
 import type { GeoLocator } from "./geo.ts";
 import {
   feedbackStatuses,
+  type Feedback,
   type ConsoleSettings,
   type FeedbackStatus,
   type Visit,
@@ -392,6 +400,7 @@ export function createConsoleServer(options: ServerOptions) {
         const settings = store.settings();
         return reply(response, 200, {
           ...settings,
+          fieldCorrections: true,
           retentionDays: RETENTION_DAYS,
         });
       }
@@ -403,6 +412,19 @@ export function createConsoleServer(options: ServerOptions) {
         if (input.website) throw new HttpError(400, "提交未通过校验");
         if (!store.allow("feedback", ip, 6, 3600000, now()))
           throw new HttpError(429, "本小时提交较多，请稍后再试");
+        if (input.correction) {
+          const replay = retryCorrection(store, input, ip);
+          const data = replay ? null : await correctionData(pinRelease);
+          const { saved, duplicate } = replay
+            ? { saved: replay, duplicate: true }
+            : createCorrection(store, input, ip, now(), data!);
+          return reply(
+            response,
+            duplicate ? 200 : 201,
+            { id: saved.id, status: saved.status, duplicate },
+            "已收到，仅供编辑核对",
+          );
+        }
         const saved = store.createFeedback(input, ip, now());
         return reply(
           response,
@@ -645,14 +667,20 @@ export function createConsoleServer(options: ServerOptions) {
         const status = route.searchParams.get("status") ?? "";
         if (status && !feedbackStatuses.includes(status as FeedbackStatus))
           throw new HttpError(400, "处理状态不正确");
-        return reply(
-          response,
-          200,
-          store.feedbackPage(
-            positivePage(route.searchParams.get("page")),
-            status,
-          ),
+        const page = store.feedbackPage(
+          positivePage(route.searchParams.get("page")),
+          status,
+          now(),
         );
+        if (page.items.some((item) => item.correction)) {
+          // 公开目录缺失时仍能看投稿原件，但不能完成核验。
+          const data = await correctionData(pinRelease).catch(() => null);
+          stillAuthorized();
+          for (const item of page.items)
+            if (item.correction)
+              item.review = fieldReview(store, item, data, now());
+        }
+        return reply(response, 200, page);
       }
       const reviewId = /^\/api\/v1\/admin\/feedback\/([a-f0-9]{24})$/u.exec(
         route.pathname,
@@ -661,15 +689,35 @@ export function createConsoleServer(options: ServerOptions) {
         const data = await readAdminJson();
         if (!feedbackStatuses.includes(data.status as FeedbackStatus))
           throw new HttpError(400, "处理状态不正确");
+        const correction = store.get<Feedback>(
+          "feedback",
+          reviewId,
+        )?.correction;
+        const baseline = correction
+          ? await correctionData(pinRelease).catch(() => null)
+          : null;
+        const time = now();
         const saved = store.reviewFeedback(
           reviewId,
           data.status as FeedbackStatus,
           textField(data.note, 2000),
           session.value.username,
-          now(),
+          time,
           stillAuthorized,
+          (record) =>
+            checkCorrection(
+              store,
+              record,
+              baseline,
+              data,
+              data.status as FeedbackStatus,
+              session.value.username,
+              time,
+            ),
         );
         if (!saved) throw new HttpError(404, "反馈不存在");
+        if (saved.correction)
+          saved.review = fieldReview(store, saved, baseline, time);
         return reply(response, 200, saved);
       }
       if (method === "GET" && route.pathname === "/api/v1/admin/visits")

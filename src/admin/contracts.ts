@@ -1,3 +1,9 @@
+import type {
+  Correction,
+  CorrectionInput,
+  FieldReview,
+} from "../content/correction.ts";
+
 export const feedbackKinds = [
   "submission",
   "error",
@@ -31,6 +37,7 @@ export const statusLabels: Record<FeedbackStatus, string> = {
   rejected: "未采纳",
 };
 export interface FeedbackInput {
+  correction?: CorrectionInput;
   kind: FeedbackKind;
   target: string;
   source: string;
@@ -42,8 +49,11 @@ export interface FeedbackInput {
 }
 export interface Feedback extends Omit<
   FeedbackInput,
-  "website" | "consent" | "requestId"
+  "website" | "consent" | "requestId" | "correction"
 > {
+  correction?: Correction;
+  // 仅管理员响应带回本次重读的核对信息，不能作为投稿入库。
+  review?: FieldReview;
   id: string;
   createdAt: number;
   updatedAt: number;

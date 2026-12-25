@@ -48,7 +48,7 @@
         <p class="content-lead">
           投稿、纠错，或分享你的想法。点击提交后内容才会上传，并加密保存供管理员核查；也可以生成邮件草稿自行发送。
         </p>
-        <p class="content-meta">地下偶像势力分布档案 · 编辑日期 2026-09-17</p>
+        <p class="content-meta">地下偶像势力分布档案 · 编辑日期 2026-12-26</p>
       </header>
       <main id="content-main" tabindex="-1">
         <div class="content-layout">
@@ -74,6 +74,33 @@
             <form id="contribute-form" class="content-form" autocomplete="off">
               <fieldset id="draft-fields" disabled>
                 <legend>01 / 整理反馈</legend>
+                <section
+                  id="correction-card"
+                  aria-labelledby="correction-title"
+                  hidden
+                >
+                  <div class="correction-meta">
+                    <a id="correction-back">查看原条目</a>
+                    <span id="correction-version"></span>
+                  </div>
+                  <h2 id="correction-title"></h2>
+                  <p id="correction-current"></p>
+                  <details id="correction-references">
+                    <summary>查看条目出处与观察时间</summary>
+                  </details>
+                  <div class="correction-meta">
+                    <a href="contribute.html">改填普通反馈</a>
+                    <button
+                      type="button"
+                      aria-controls="correction-alternatives"
+                      aria-expanded="false"
+                      id="correction-switch"
+                    >
+                      更换字段
+                    </button>
+                  </div>
+                  <div id="correction-alternatives" hidden></div>
+                </section>
                 <div class="content-field">
                   <label for="draft-kind">反馈类型</label
                   ><select id="draft-kind" aria-describedby="template-hint">
@@ -127,6 +154,19 @@
                   ><small id="details-help"
                     >最多 3000
                     个字符。不要填写身份证号、住址、完整入场凭证或其他敏感资料。</small
+                  >
+                </div>
+                <div id="reason-field" class="content-field" hidden>
+                  <label for="correction-reason">修改理由（选填）</label>
+                  <textarea
+                    id="correction-reason"
+                    maxlength="400"
+                    rows="2"
+                    aria-describedby="reason-help"
+                    placeholder="例如，主办方在新公告里更换了场馆。"
+                  ></textarea>
+                  <small id="reason-help"
+                    >身份、状态争议或阵容变化须说明依据。只写公开事实，不填联系方式、私人聊天或证件信息。</small
                   >
                 </div>
                 <button

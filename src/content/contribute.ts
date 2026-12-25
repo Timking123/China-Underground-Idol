@@ -1,5 +1,12 @@
 import { normalizeRegionName } from "../catalog/model.ts";
 import { citySelection, knownCityNames } from "../city/model.ts";
+import {
+  correctionError,
+  displayValue,
+  fieldLabel,
+  type FieldSnapshot,
+} from "./correction.ts";
+import { configureCorrection } from "./field-form.ts";
 
 export const CONTACT_EMAIL = "1243222867@QQ.com";
 export const MAILTO_MAX_LENGTH = 1800;
@@ -60,6 +67,7 @@ export interface MailDraft {
 }
 
 export interface ContributionContext {
+  correction?: { snapshot: FieldSnapshot; version: string };
   state: "none" | "valid" | "invalid";
   kind?: TemplateKind;
   target?: string;
@@ -281,7 +289,8 @@ export function mountContribute(
   const kind = root.querySelector<HTMLSelectElement>("#draft-kind")!;
   const target = root.querySelector<HTMLInputElement>("#draft-target")!;
   const source = root.querySelector<HTMLInputElement>("#draft-source")!;
-  const details = root.querySelector<HTMLTextAreaElement>("#draft-details")!;
+  let details: HTMLTextAreaElement | HTMLSelectElement | HTMLInputElement =
+    root.querySelector<HTMLTextAreaElement>("#draft-details")!;
   const hint = root.querySelector<HTMLElement>("#template-hint")!;
   const status = root.querySelector<HTMLElement>("#draft-status")!;
   const preview = root.querySelector<HTMLTextAreaElement>("#draft-preview")!;
@@ -292,7 +301,11 @@ export function mountContribute(
   const contextNotice = root.querySelector<HTMLElement>("#draft-context");
   hint.textContent =
     TEMPLATES[kind.value as TemplateKind]?.hint ?? "请选择有效类型。";
-  if (context.state !== "none" && contextNotice) {
+  if (context.correction) {
+    kind.value = context.kind!;
+    target.value = context.target!;
+    details = configureCorrection(root, context.correction);
+  } else if (context.state !== "none" && contextNotice) {
     contextNotice.hidden = false;
     if (context.state === "valid") {
       kind.value = context.kind ?? "error";
@@ -328,11 +341,30 @@ export function mountContribute(
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     try {
+      let body = details.value;
+      if (context.correction) {
+        const { snapshot, version } = context.correction;
+        const reason =
+          root.querySelector<HTMLTextAreaElement>("#correction-reason")!.value;
+        const error = correctionError(snapshot, body, reason, source.value);
+        if (error) throw new Error(error);
+        if (body.trim() === snapshot.before?.trim())
+          throw new Error("建议与现值相同，请核对。");
+        body = [
+          snapshot.title + " · " + fieldLabel(snapshot),
+          "资料版本：" + version,
+          "现值：" +
+            displayValue(snapshot, snapshot.before).slice(0, 1200) +
+            (snapshot.before && snapshot.before.length > 1200 ? "…" : ""),
+          "建议：" + displayValue(snapshot, body),
+          "理由：" + (reason || "未填写"),
+        ].join("\n");
+      }
       const draft = buildMailDraft({
         kind: kind.value as TemplateKind,
         target: target.value,
         source: source.value,
-        details: details.value,
+        details: body,
       });
       preview.value = draft.text;
       open.hidden = !draft.mailto;
