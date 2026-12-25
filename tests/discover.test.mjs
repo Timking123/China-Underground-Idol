@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 
-const source = await readFile(
-  new URL("../src/discover/model.ts", import.meta.url),
-  "utf8",
-);
-const moduleUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString("base64")}`;
-const {
+import {
   discoveryDate,
   calendarWindow,
   quickAgenda,
@@ -20,7 +14,7 @@ const {
   cityUrl,
   groupUrl,
   eventUrl,
-} = await import(moduleUrl);
+} from "../src/discover/model.ts";
 const group = (id, patch = {}) => ({
   id,
   name: id,
@@ -278,4 +272,23 @@ test("取消和延期仅列为提醒，时间待定的场次在同天排到最�
     ["cancel", "post"],
   );
   assert.equal(shows.length, 15);
+});
+
+test("同日按已知结束时间归档，未知时刻仍保留，城市和日期速查一致", () => {
+  const before = new Date("2026-12-27T05:59:59.999Z"),
+    after = new Date("2026-12-27T06:00:00Z");
+  const events = [
+    event("ended", "2026-12-27", { city: "深圳", endsAt: "14:00" }),
+    event("untimed", "2026-12-27", { city: "深圳" }),
+  ];
+  assert.equal(quickAgenda(events, before, "weekend").dates.length, 2);
+  assert.deepEqual(
+    quickAgenda(events, after, "weekend").dates.map((e) => e.id),
+    ["untimed"],
+  );
+  assert.equal(
+    discoveryCities([], events, after, normalize)[0].upcomingCount,
+    1,
+  );
+  assert.equal(discoveryCities([], events, after, normalize)[0].pastCount, 1);
 });

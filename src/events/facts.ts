@@ -37,16 +37,17 @@ export function nextEventBoundary(events: readonly EventRecord[], now: number) {
 
 export function watchEventClock(events: readonly EventRecord[], refresh: () => void) {
   let timer = 0;
+  let disposed = false;
   let deadline = nextEventBoundary(events, Date.now());
   const check = () => {
     window.clearTimeout(timer);
-    if (document.visibilityState === "hidden") return;
+    if (disposed || document.visibilityState === "hidden") return;
     const now = Date.now();
     if (deadline <= now) {
       deadline = nextEventBoundary(events, now);
       refresh();
     }
-    timer = window.setTimeout(check, Math.max(1, deadline - now));
+    if (!disposed) timer = window.setTimeout(check, Math.max(1, deadline - now));
   };
   const pause = () => window.clearTimeout(timer);
   window.addEventListener("pagehide", pause);
@@ -54,6 +55,7 @@ export function watchEventClock(events: readonly EventRecord[], refresh: () => v
   document.addEventListener("visibilitychange", check);
   check();
   return () => {
+    disposed = true;
     pause();
     window.removeEventListener("pagehide", pause);
     window.removeEventListener("pageshow", check);

@@ -94,7 +94,7 @@ export async function loadGroupPage(
 }
 
 export type GroupReadIssue =
-  "timeout" | "missing" | "network" | "invalid" | "mismatch";
+  "timeout" | "missing" | "network" | "invalid" | "mismatch" | "unsupported";
 export type RecoveryRecord = Pick<
   CatalogGroup,
   "name" | "status" | "activity"
@@ -150,6 +150,8 @@ export async function readGroupWithRetry(
   | { valid: true; data: GroupCatalog; errors: [] }
   | { valid: false; issues: GroupReadIssue[] }
 > {
+  if (!globalThis.crypto?.subtle)
+    return { valid: false, issues: ["unsupported"] };
   const issues: GroupReadIssue[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     const control = new AbortController();

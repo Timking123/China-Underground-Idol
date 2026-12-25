@@ -1,3 +1,4 @@
+import { eventHasEnded } from "../events/facts.ts";
 import type { CatalogGroup } from "../catalog/model";
 import type { EventRecord } from "../events/model";
 
@@ -30,9 +31,8 @@ export function discoveryEvents(
   now: Date,
   limit = 3,
 ): EventRecord[] {
-  const today = discoveryDate(now);
   return events
-    .filter((event) => event.date >= today)
+    .filter((event) => !eventHasEnded(event, now))
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
@@ -50,7 +50,6 @@ export function discoveryCities(
   normalize: (value: string) => string,
 ): DiscoveryCity[] {
   const cities = new Map<string, DiscoveryCity>();
-  const today = discoveryDate(now);
   const getCity = (value: string | null): DiscoveryCity | null => {
     if (!value) return null;
     const name = normalize(value);
@@ -71,7 +70,7 @@ export function discoveryCities(
   for (const event of events) {
     const city = getCity(event.city);
     if (city) {
-      if (event.date >= today) city.upcomingCount += 1;
+      if (!eventHasEnded(event, now)) city.upcomingCount += 1;
       else city.pastCount += 1;
     }
   }

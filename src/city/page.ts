@@ -1,3 +1,7 @@
+import { keepReadingPlace } from "../site/reading";
+import { checkedEventRecord } from "./eventPresentation";
+import { buildVenueNavigationUrl } from "../events/verification";
+import { eventHasEnded, watchEventClock } from "../events/facts";
 import { normalizeRegionName } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
@@ -11,11 +15,7 @@ import {
 import eventInput from "../../data/events.v1.json";
 import { discoveryEvents, eventUrl } from "../discover/model";
 import { element, link, required } from "../groups/dom";
-import {
-  bindFollowButtons,
-  followButton,
-  getPreferences,
-} from "../preferences/browser";
+import { bindFollowButtons, followButton } from "../preferences/browser";
 import {
   cityGroups,
   citySelection,
@@ -46,10 +46,8 @@ export function mountCityPage(): void {
     catalog.data.groups.map((group) => group.id),
   );
   const events = checked.valid ? checked.data.events : [];
-  const now = new Date();
   const cities = knownCityNames(catalog.data.groups, events);
   const city = citySelection(location.search, cities, normalizeRegionName);
-  const chooser = required<HTMLFormElement>("city-picker");
   const select = required<HTMLSelectElement>("city-select");
   for (const item of cities) {
     const option = element("option", item);
@@ -57,9 +55,6 @@ export function mountCityPage(): void {
     select.append(option);
   }
   if (city) select.value = city;
-  chooser.addEventListener("submit", () => {
-    if (select.value) getPreferences().setActiveCity(select.value);
-  });
   if (!city) {
     required("city-title").textContent = "选择一座城市";
     root.append(
@@ -87,170 +82,194 @@ export function mountCityPage(): void {
     (event) => event.city && normalizeRegionName(event.city) === city,
   );
   const selectedPeriod = cityPeriod(location.search);
-  const today = chinaToday(now);
-  const main = element("div", "", "city-primary");
-  const agenda = section(
-    { upcoming: "近期演出", weekend: "本周末演出", past: "历史演出" }[
-      selectedPeriod
-    ],
-    "city-upcoming",
-  );
-  main.append(agenda);
-  const tabs = element("nav", "", "city-agenda-tabs");
-  tabs.setAttribute("aria-label", "城市演出时间范围");
-  for (const [period, title] of [
-    ["upcoming", "近期"],
-    ["weekend", "本周末"],
-    ["past", "历史"],
-  ]) {
-    const tab = link(
-      title,
-      `city.html?${new URLSearchParams({ city, period })}#city-upcoming`,
+  let unbind = () => {};
+  const draw = () => {
+    const now = new Date();
+    const today = chinaToday(now);
+    unbind();
+    const restore = keepReadingPlace(root, "city-upcoming");
+    root.replaceChildren();
+    const main = element("div", "", "city-primary");
+    const agenda = section(
+      { upcoming: "近期演出", weekend: "本周末演出", past: "历史演出" }[
+        selectedPeriod
+      ],
+      "city-upcoming",
     );
-    if (period === selectedPeriod) tab.setAttribute("aria-current", "page");
-    tabs.append(tab);
-  }
-  agenda.append(tabs);
-  const range = weekendDates(now);
-  if (selectedPeriod === "weekend")
-    agenda.append(
-      element(
-        "p",
-        `${range.from} 至 ${range.to} · UTC+8；已过日期仅保留记录。`,
-        "city-note",
-      ),
-    );
-  if (!checked.valid)
-    agenda.append(
-      element(
-        "p",
-        "演出资料加载失败，请稍后重试。这不表示当地没有演出。",
-        "city-note",
-      ),
-    );
-  else {
-    const past = () =>
-      selectPageEvents(localEvents, { ...emptyFilters(), period: "past" }, now);
-    const entries =
-      selectedPeriod === "past"
-        ? past().slice(0, 20)
-        : selectedPeriod === "weekend"
-          ? localEvents
-              .filter(
-                (event) => event.date >= range.from && event.date <= range.to,
-              )
-              .sort((a, b) => a.date.localeCompare(b.date))
-          : discoveryEvents(localEvents, now, 20);
-    appendEvents(
-      agenda,
-      entries,
-      {
-        past: "尚未收录本城历史演出。",
-        weekend: "尚未收录本周末活动，继续留意官方公告。",
-        upcoming: "尚未收录本城近期演出，这不代表没有活动。",
-      }[selectedPeriod],
-      today,
-      events,
-    );
-    if (
-      selectedPeriod === "upcoming" &&
-      !entries.length &&
-      localEvents.length
-    ) {
-      const recent = past().slice(0, ARCHIVE_PREVIEW_LIMIT);
-      const archive = section(`最近归档 · ${recent.length} 场`, "city-archive");
-      archive.append(
-        element("p", "原定日期已结束，不代表活动实际举办。", "city-note"),
+    main.append(agenda);
+    const tabs = element("nav", "", "city-agenda-tabs");
+    tabs.setAttribute("aria-label", "城市演出时间范围");
+    for (const [period, title] of [
+      ["upcoming", "近期"],
+      ["weekend", "本周末"],
+      ["past", "历史"],
+    ]) {
+      const tab = link(
+        title,
+        `city.html?${new URLSearchParams({ city, period })}#city-upcoming`,
       );
-      appendEvents(archive, recent, "", today, events);
-      main.append(archive);
+      if (period === selectedPeriod) tab.setAttribute("aria-current", "page");
+      tabs.append(tab);
     }
-  }
-  agenda.append(
-    link(
-      "查看本城全部日程",
-      `events.html?${new URLSearchParams({ city, period: "all" })}`,
-    ),
-  );
-  const groups = section("在这座城活动的团体", "city-groups");
-  const localGroups = cityGroups(
-    catalog.data.groups,
-    city,
-    normalizeRegionName,
-  );
-  const groupList = element("ul", "", "city-list");
-  localGroups.forEach((group) => groupList.append(groupRow(group)));
-  groups.append(
-    localGroups.length
-      ? groupList
-      : element("p", "尚未收录主要活动地为本城的存续团体。"),
-  );
-  const history = cityGroups(
-    catalog.data.groups,
-    city,
-    normalizeRegionName,
-    "historical",
-  );
-  const aside = element("div", "", "city-secondary");
-  aside.append(groups);
-  if (history.length) {
-    const archives = section("历史团体档案", "city-group-history");
-    const rows = element("ul", "", "city-list");
-    history.forEach((group) => rows.append(groupRow(group)));
-    archives.append(rows);
-    aside.append(archives);
-  }
-  const venues = section("有来源的场馆记录", "city-venues");
-  venues.append(
-    element(
-      "p",
-      "以下地址来自已收录活动的官方、主办或场馆来源，不保证当前营业或下一场安排。",
-      "city-note",
-    ),
-  );
-  const records = cityVenues(localEvents);
-  for (const venue of records) {
-    const item = element("article", "", "city-venue");
-    item.append(
-      element("h3", venue.name),
-      element("p", venue.address),
-      element(
-        "p",
-        `活动日期 ${venue.event.date}${venue.event.date < today ? " · 历史记录" : ""}`,
-      ),
-      link("查看活动与来源", eventUrl(venue.event)),
+    agenda.append(tabs);
+    const range = weekendDates(now);
+    if (selectedPeriod === "weekend")
+      agenda.append(
+        element(
+          "p",
+          `${range.from < today ? today : range.from} 至 ${range.to} · 北京时间，已过场次可在历史中查看。`,
+          "city-note",
+        ),
+      );
+    if (!checked.valid)
+      agenda.append(
+        element(
+          "p",
+          "演出资料加载失败，请稍后重试。这不表示当地没有演出。",
+          "city-note",
+        ),
+      );
+    else {
+      const past = () =>
+        selectPageEvents(
+          localEvents,
+          { ...emptyFilters(), period: "past" },
+          now,
+        );
+      const entries =
+        selectedPeriod === "past"
+          ? past().slice(0, 20)
+          : selectedPeriod === "weekend"
+            ? localEvents
+                .filter(
+                  (event) =>
+                    event.date >= range.from &&
+                    event.date <= range.to &&
+                    !eventHasEnded(event, now),
+                )
+                .sort((a, b) => a.date.localeCompare(b.date))
+            : discoveryEvents(localEvents, now, 20);
+      appendEvents(
+        agenda,
+        entries,
+        {
+          past: "尚未收录本城历史演出。",
+          weekend: "尚未收录本周末活动，继续留意官方公告。",
+          upcoming: "尚未收录本城近期演出，这不代表没有活动。",
+        }[selectedPeriod],
+        today,
+        events,
+      );
+      if (
+        selectedPeriod === "upcoming" &&
+        !entries.length &&
+        localEvents.length
+      ) {
+        const recent = past().slice(0, ARCHIVE_PREVIEW_LIMIT);
+        const archive = section(
+          `最近归档 · ${recent.length} 场`,
+          "city-archive",
+        );
+        archive.append(
+          element("p", "原定日期已结束，不代表活动实际举办。", "city-note"),
+        );
+        appendEvents(archive, recent, "", today, events);
+        main.append(archive);
+      }
+    }
+    agenda.append(
       link(
-        "补充或纠正地址",
-        `contribute.html?${new URLSearchParams({ kind: "event", id: venue.event.id, field: "address" })}`,
+        "查看本城全部日程",
+        `events.html?${new URLSearchParams({ city, period: "all" })}`,
       ),
     );
-    venues.append(item);
-  }
-  if (!records.length)
+    const groups = section("在这座城活动的团体", "city-groups");
+    const localGroups = cityGroups(
+      catalog.data.groups,
+      city,
+      normalizeRegionName,
+    );
+    const groupList = element("ul", "", "city-list");
+    localGroups.forEach((group) => groupList.append(groupRow(group)));
+    groups.append(
+      localGroups.length
+        ? groupList
+        : element("p", "尚未收录主要活动地为本城的存续团体。"),
+    );
+    const history = cityGroups(
+      catalog.data.groups,
+      city,
+      normalizeRegionName,
+      "historical",
+    );
+    const aside = element("div", "", "city-secondary");
+    aside.append(groups);
+    if (history.length) {
+      const archives = section("历史团体档案", "city-group-history");
+      const rows = element("ul", "", "city-list");
+      history.forEach((group) => rows.append(groupRow(group)));
+      archives.append(rows);
+      aside.append(archives);
+    }
+    const venues = section("有来源的场馆记录", "city-venues");
     venues.append(
       element(
         "p",
-        checked.valid
-          ? "尚未收录同时具备可靠来源和地址的场馆记录。"
-          : "演出资料不可用，暂不能展示场馆依据。",
+        "仅列出场馆和地址均经原文核验的记录。出发前请查看当场公告。",
+        "city-note",
       ),
     );
-  const guide = section("出发之前", "city-guide");
-  guide.append(
-    element(
-      "p",
-      "日程只覆盖已收录资料。取消、延期和待确认仍保留展示，请在出发前查看详情及官宣。",
-    ),
-    link("第一次观演指南", "guide.html"),
-    link(
-      "补充本城资料或纠错",
-      `contribute.html?${new URLSearchParams({ page: "city", kind: "city", id: city, city, field: "name" })}`,
-    ),
-  );
-  aside.append(venues, guide);
-  root.append(main, aside);
-  bindFollowButtons();
-  mountTripButtons(root, events);
+    const records = cityVenues(
+      localEvents.filter((event) =>
+        buildVenueNavigationUrl(event, checkedEventRecord(event, events)),
+      ),
+    );
+    for (const venue of records) {
+      const item = element("article", "", "city-venue");
+      item.append(
+        element("h3", venue.name),
+        element("p", venue.address),
+        element(
+          "p",
+          `活动日期 ${venue.event.date}${eventHasEnded(venue.event, now) ? " · 历史记录" : ""}`,
+        ),
+        link("查看活动与来源", eventUrl(venue.event)),
+        link(
+          "补充或纠正地址",
+          `contribute.html?${new URLSearchParams({ kind: "event", id: venue.event.id, field: "address" })}`,
+        ),
+      );
+      venues.append(item);
+    }
+    if (!records.length)
+      venues.append(
+        element(
+          "p",
+          checked.valid
+            ? "尚未收录同时具备可靠来源和地址的场馆记录。"
+            : "演出资料不可用，暂不能展示场馆依据。",
+        ),
+      );
+    const guide = section("出发之前", "city-guide");
+    guide.append(
+      element(
+        "p",
+        "日程只覆盖已收录资料。取消、延期和待确认仍保留展示，请在出发前查看详情及官宣。",
+      ),
+      link("第一次观演指南", "guide.html"),
+      link(
+        "补充本城资料或纠错",
+        `contribute.html?${new URLSearchParams({ kind: "city", id: city, field: "name" })}`,
+      ),
+    );
+    aside.append(venues, guide);
+    root.append(main, aside);
+    unbind = bindFollowButtons();
+    mountTripButtons(root, events);
+    restore();
+  };
+  draw();
+  watchEventClock(localEvents, draw);
 }
 if (typeof document !== "undefined" && document.getElementById("city-content"))
   mountCityPage();

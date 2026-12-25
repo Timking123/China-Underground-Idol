@@ -1,3 +1,4 @@
+import { eventHasEnded } from "../events/facts.ts";
 import {
   defaultCatalogFilters,
   filterCatalogGroups,
@@ -194,6 +195,7 @@ export function relatedEvents(
   events: readonly EventRecord[],
   groupId: string,
   today: string,
+  now?: Date,
 ): { upcoming: EventRecord[]; past: EventRecord[] } {
   const matched = events.filter((event) =>
     event.performers.some((performer) => performer.groupId === groupId),
@@ -201,9 +203,9 @@ export function relatedEvents(
   const ascending = (a: EventRecord, b: EventRecord): number =>
     a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
   return {
-    upcoming: matched.filter((event) => event.date >= today).sort(ascending),
+    upcoming: matched.filter((event) => now ? !eventHasEnded(event, now) : event.date >= today).sort(ascending),
     past: matched
-      .filter((event) => event.date < today)
+      .filter((event) => now ? eventHasEnded(event, now) : event.date < today)
       .sort(ascending)
       .reverse(),
   };
@@ -217,7 +219,7 @@ export function todayInChina(now = new Date()): string {
 
 export function eventStatusText(event: EventRecord): string {
   const labels: Record<EventRecord["status"], string> = {
-    scheduled: "按官宣计划",
+    scheduled: "计划举行",
     postponed: "已延期，请核实新日期",
     cancelled: "已取消",
     unconfirmed: "安排待确认",

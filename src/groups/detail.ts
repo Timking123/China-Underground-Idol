@@ -1,3 +1,5 @@
+import { keepReadingPlace } from "../site/reading";
+import { preferredEventSource, watchEventClock } from "../events/facts";
 import {
   normalizeRegionName,
   parseCatalogGroupLink,
@@ -66,7 +68,7 @@ function eventsList(
     body.append(
       element(
         "p",
-        `${eventStatusText(event)}${past ? " · 日期已过，不代表已举办" : ""}`,
+        `${eventStatusText(event)}${past ? " · 原定时段已过，不代表已举办" : ""}`,
       ),
     );
     body.append(
@@ -82,9 +84,7 @@ function eventsList(
       ),
     );
     body.append(link("静态场次", `events/${event.id}.html`));
-    const source =
-      event.sources.find((item) => item.kind === "official") ??
-      event.sources[0];
+    const source = preferredEventSource(event);
     if (source) body.append(link("查看演出出处", source.url, true));
     item.append(date, body);
     list.append(item);
@@ -110,7 +110,7 @@ function activitySection(groupId: string, ids: readonly string[]): HTMLElement {
     const related = relatedEvents(
       validation.data.events,
       groupId,
-      todayInChina(),
+      todayInChina(), new Date(),
     );
     section.append(
       element(
@@ -402,6 +402,7 @@ const issueText: Record<GroupReadIssue, string> = {
   network: "网络暂时不可用",
   invalid: "完整档案未通过校验",
   mismatch: "档案与当前页面版本不一致",
+  unsupported: "当前浏览器无法核验完整档案",
 };
 
 function showCore(
@@ -486,6 +487,17 @@ async function openGroup() {
   }
   const core = recovery.groups[id];
   const root = required("group-main");
+  const validated = validateEventDataset(eventData, ids);
+  if (validated.valid) watchEventClock(validated.data.events, () => {
+    const section = document.getElementById("group-events");
+    if(!section) return;
+    const restore = keepReadingPlace(root, "group-events");
+    const replacement = activitySection(id,ids);
+    const history = replacement.querySelector("details");
+    if(history && section.querySelector("details")?.open) history.open = true;
+    section.replaceWith(replacement);
+    restore();
+  });
   const previous = window.history.state?.groupPosition;
   const savePosition = () => {
     const groupPosition = {
@@ -518,6 +530,7 @@ async function openGroup() {
   const preview = window.setTimeout(() => showCore(id, core, ids), 350);
   const finish = (render: () => void) => {
     // 用户可能已在慢速预览中打开历史场次。换成完整档案后仍留在原阅读位置。
+    const restore = keepReadingPlace(root, "group-events");
     const oldSection = document.getElementById("group-events");
     const oldTop = oldSection?.getBoundingClientRect().top;
     const opened = oldSection?.querySelector("details")?.open;
@@ -531,6 +544,7 @@ async function openGroup() {
       past.open = opened || (previous?.id === id && previous.past === true);
     if (evidence)
       evidence.open = previous?.id === id && previous.evidence === true;
+    restore();
     if (oldTop !== undefined && oldTop < 130 && window.scrollY > 0)
       window.scrollBy({
         top: section.getBoundingClientRect().top - oldTop,
@@ -555,7 +569,7 @@ async function openGroup() {
       else finish(() => showCore(id, core, ids, "invalid"));
       return;
     }
-    const events = validateEventDataset(eventData, ids);
+    const events = validated;
     if (!events.valid) {
       finish(() => showCore(id, core, ids, "invalid"));
       return;

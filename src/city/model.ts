@@ -46,6 +46,8 @@ export function cityVenues(events: readonly EventRecord[]) {
     b.date.localeCompare(a.date),
   )) {
     if (
+      event.status === "cancelled" ||
+      event.status === "postponed" ||
       !event.venue ||
       !event.address ||
       !event.sources.some((source) =>

@@ -1,3 +1,4 @@
+import { preferredEventSource, eventHasEnded } from "../events/facts";
 import type { CatalogGroup } from "../catalog/model";
 import type { EventRecord } from "../events/model";
 import { element, imageBlock, link } from "../groups/dom";
@@ -17,8 +18,19 @@ export function eventRow(
   const copy = element("div");
   const title = element("h3");
   title.append(link(event.title, eventUrl(event)));
-  if (today && event.date < today)
-    copy.append(element("span", "日期已过 · 历史归档", "city-archive-label"));
+  const past =
+    today &&
+    (event.date < today || (event.date === today && eventHasEnded(event)));
+  if (past)
+    copy.append(
+      element(
+        "span",
+        event.date === today
+          ? "原定时段已过 · 历史归档"
+          : "日期已过 · 历史归档",
+        "city-archive-label",
+      ),
+    );
   copy.append(
     title,
     element(
@@ -31,19 +43,14 @@ export function eventRow(
     ),
   );
   const actions = element("div", "", "city-event-actions");
-  if (!today || event.date >= today) {
+  if (!past) {
     const trip = element("button", "准备去", "trip-button");
     trip.type = "button";
     trip.dataset.tripId = event.id;
     actions.append(trip);
   }
   actions.append(followButton("event", event.id, event.title));
-  const source =
-    event.sources.find(
-      (s) => s.kind === "official" || s.kind === "organizer",
-    ) ??
-    event.sources.find((s) => s.kind === "venue") ??
-    event.sources[0];
+  const source = preferredEventSource(event);
   if (source)
     actions.append(
       link(
@@ -65,7 +72,7 @@ export function eventRow(
     copy.append(
       element(
         "p",
-        (record.outcome === "verified" ? "核心已核" : "部分已核") +
+        (record.outcome === "verified" ? "原文核验" : "原文部分核验") +
           " · " +
           dateText,
         "city-note",

@@ -130,6 +130,16 @@ export function bindFollowButtons(root: ParentNode = document): () => void {
           const result = store.toggle(type, button.dataset.followId ?? "");
           if (status)
             status.textContent = `${result.message} ${storageMessage()}`;
+          const parent = button.parentElement;
+          if (!parent) return;
+          document.querySelector("[data-local-follow-notice]")?.remove();
+          if (store.read().storage !== "persistent") {
+            const notice = document.createElement("span");
+            notice.className = "trip-feedback";
+            notice.dataset.localFollowNotice = "";
+            notice.textContent = storageMessage();
+            button.after(notice);
+          }
         });
       });
   };

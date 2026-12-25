@@ -1,10 +1,10 @@
+import { eventHasEnded, watchEventClock } from "../events/facts.ts";
 import rawDataset from "../../data/events.v1.json";
 import followerDataset from "../../data/follower-observations.v1.json";
 import scopedFollowerDataset from "../../data/follower-observations.v2.json";
 import { overlayCombinedFollowerObservations } from "../catalog/scopedFollowerObservations";
 import {
   filterEvents,
-  getEventTemporalState,
   validateEventDataset,
   type EventRecord,
 } from "../events/model";
@@ -48,7 +48,7 @@ export function getGroupActivitySummary(
 } {
   const related = filterEvents(events, { group: groupId });
   const upcoming = related
-    .filter((event) => getEventTemporalState(event, now) !== "past")
+    .filter((event) => !eventHasEnded(event, now))
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
@@ -196,28 +196,36 @@ function mapDetail(group: MapGroup): Promise<MapGroup> {
         ).join("") === group.mapDigest
       );
     }
-    if (location.protocol !== "file:" && globalThis.crypto?.subtle) {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 5000);
-      try {
-        const response = await fetch(
-          "assets/page-data/groups/" + group.id + ".json",
-          { credentials: "omit", signal: controller.signal },
-        );
-        if (response.ok) {
-          const record = await response.json();
-          if (
-            record?.schemaVersion === "idol-group-page-v1" &&
-            matches(record.mapDetail) &&
-            (await intact(record.mapDetail))
-          )
-            return record.mapDetail as MapGroup;
+    if (location.protocol !== "file:") {
+      if (!globalThis.crypto?.subtle) throw Error("当前浏览器无法校验分包");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 3000);
+        try {
+          const response = await fetch(
+            "assets/page-data/groups/" + group.id + ".json",
+            {
+              credentials: "omit",
+              signal: controller.signal,
+              cache: attempt ? "reload" : "default",
+            },
+          );
+          if (response.ok) {
+            const record = await response.json();
+            if (
+              record?.schemaVersion === "idol-group-page-v1" &&
+              matches(record.mapDetail) &&
+              (await intact(record.mapDetail))
+            )
+              return record.mapDetail as MapGroup;
+          }
+        } catch {
+          /* 只重试该团体，弱网时保留摘要和独立档案入口。 */
+        } finally {
+          clearTimeout(timer);
         }
-      } catch {
-        /* 分包临时不可用时回到同站完整公开档案。 */
-      } finally {
-        clearTimeout(timer);
       }
+      throw Error("分包未读到或资料已换版");
     }
     const detail = (await fullArchive()).get(group.id);
     if (!matches(detail)) throw Error("团体版本不一致");
@@ -238,7 +246,9 @@ function mapDetail(group: MapGroup): Promise<MapGroup> {
 // 源数据和团体数组在同一页内不变。切换档案时复用校验结果，日期仍实时计算。
 let lastGroups: { id: string }[] | undefined;
 let checked: ReturnType<typeof validateEventDataset> | undefined;
+let stopDetailClock: (() => void) | undefined;
 export function renderGroupEvents(groupId: string): void {
+  stopDetailClock?.();
   const section = document.querySelector<HTMLElement>("#group-events");
   const link = document.querySelector<HTMLAnchorElement>("#group-events-link");
   const summary = document.querySelector<HTMLElement>("#group-events-summary");
@@ -254,7 +264,7 @@ export function renderGroupEvents(groupId: string): void {
   );
   if (profile) profile.href = `group.html?group=${encodeURIComponent(groupId)}`;
   if (correction)
-    correction.href = `contribute.html?${new URLSearchParams({ kind: "group", id: groupId, field: "name", page: "index" })}`;
+    correction.href = `contribute.html?${new URLSearchParams({ kind: "group", id: groupId, field: "name" })}`;
   list.replaceChildren();
   list.hidden = true;
   const groups = (
@@ -272,6 +282,14 @@ export function renderGroupEvents(groupId: string): void {
     summary.textContent =
       "活动资料校验失败，暂时不能显示摘要；请进入活动日历查看状态。";
     return;
+  }
+  if (
+    typeof document.addEventListener === "function" &&
+    typeof window.addEventListener === "function"
+  ) {
+    stopDetailClock = watchEventClock(validation.data.events, () => {
+      if (!section.hidden) renderGroupEvents(groupId);
+    });
   }
   const result = getGroupActivitySummary(
     validation.data.events,

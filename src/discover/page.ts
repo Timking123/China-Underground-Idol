@@ -1,3 +1,5 @@
+import { keepReadingPlace } from "../site/reading";
+import { preferredEventSource, watchEventClock } from "../events/facts";
 import {
   normalizeRegionName,
   type CatalogGroup,
@@ -224,7 +226,7 @@ function eventCard(
         "discover-change",
         label +
           "更新 · " +
-          display(latest.previous) +
+          (latest.previous ? display(latest.previous) : "原值未记录") +
           " → " +
           display(latest.current),
       ),
@@ -262,12 +264,7 @@ function eventCard(
   if (event.performers.length > 4)
     performers.append(" 等 " + event.performers.length + " 组");
   const proof = element("p", "discover-proof");
-  const source =
-    event.sources.find(
-      (s) => s.kind === "official" || s.kind === "organizer",
-    ) ??
-    event.sources.find((s) => s.kind === "venue") ??
-    event.sources[0];
+  const source = preferredEventSource(event);
   if (source) {
     const label = {
       official: "官宣原文",
@@ -283,7 +280,7 @@ function eventCard(
   }
   proof.append(
     record?.verifiedAt
-      ? (record.outcome === "verified" ? "核心已核" : "部分已核") +
+      ? (record.outcome === "verified" ? "原文核验" : "原文部分核验") +
           " " +
           verifiedDate.format(Date.parse(record.verifiedAt))
       : "待核实",
@@ -566,9 +563,6 @@ export function renderDiscovery(
             : "看历史活动",
       ),
     );
-    anchor.addEventListener("click", () => {
-      getPreferences().setActiveCity(city.name);
-    });
     item.append(anchor);
     cityList.append(item);
   }
@@ -578,7 +572,7 @@ if (typeof document !== "undefined") {
   let unbind = () => {};
   let explicit: URLSearchParams | undefined;
   const preferences = getPreferences();
-  let lastDay = discoveryDate(new Date());
+
   const render = () => {
     unbind();
     renderDiscovery(readCatalog(), eventInput, new Date(), explicit);
@@ -636,7 +630,7 @@ if (typeof document !== "undefined") {
         field.focus();
         return;
       }
-      choose(field.value, selectedPeriod(), true);
+      choose(field.value, selectedPeriod(), false);
       const parent = field.closest("details");
       if (parent) {
         parent.open = false;
@@ -651,7 +645,7 @@ if (typeof document !== "undefined") {
       if (!button) return;
       const { pickCity, when } = button.dataset;
       if (pickCity !== undefined) {
-        choose(pickCity, selectedPeriod(), true);
+        choose(pickCity, selectedPeriod(), false);
         if (!button.isConnected) select?.focus({ preventScroll: true });
       } else if (when) choose(select?.value || null, when, false);
     });
@@ -692,18 +686,20 @@ if (typeof document !== "undefined") {
     explicit = undefined;
     render();
   });
-  const refreshDay = () => {
-    const day = discoveryDate(new Date());
-    if (day !== lastDay) {
-      lastDay = day;
-      render();
-    }
-  };
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshDay();
-  });
+  const input = readCatalog();
+  if (input.valid) {
+    const checked = validateEventDataset(
+      eventInput,
+      input.data.groups.map((group) => group.id),
+    );
+    if (checked.valid)
+      watchEventClock(checked.data.events, () => {
+        const restore = keepReadingPlace(document, "discover-agenda");
+        render();
+        restore();
+      });
+  }
   window.addEventListener("pageshow", (event) => {
-    refreshDay();
     const y = history.state?.discoverY;
     if (!event.persisted && Number.isFinite(y) && y > 0 && !location.hash)
       requestAnimationFrame(() =>
