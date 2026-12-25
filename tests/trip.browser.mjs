@@ -94,7 +94,12 @@ export async function runTripChecks(
     const page = await context.newPage();
     page.setDefaultTimeout(4000);
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.clock.setFixedTime(new Date("2026-12-26T01:00:00Z"));
+    await page.clock.install({ time: new Date("2026-12-25T03:58:00Z") });
+    await page.clock.pauseAt(new Date("2026-12-25T03:59:59Z"));
+    const advance = async (time) =>
+      page.clock.fastForward(
+        Date.parse(time) - (await page.evaluate(() => Date.now())),
+      );
     const go = async () => {
       await page.goto(base + "favorites.html");
       await page.locator('#trip-board[aria-busy="false"]').waitFor();
@@ -127,6 +132,13 @@ export async function runTripChecks(
     );
     await go();
     check(
+      (await action(shenzhen).count()) === 1 &&
+        (await page
+          .locator('#favorites-upcoming [data-trip-id="' + shenzhen + '"]')
+          .count()) === 1,
+      "关注列表每行只生成一个行程操作",
+    );
+    check(
       (await state()) === null && (await action(shenzhen).isVisible()),
       "历史关注不自动转为行程",
     );
@@ -141,6 +153,20 @@ export async function runTripChecks(
       "写清单不改偏好字节",
     );
     check(await fits(), "320 首场及双按钮无溢出");
+    check(
+      (await page
+        .locator('[data-trip-group="future"] #trip-' + shenzhen)
+        .count()) === 1,
+      "距开演逾 48 小时归未来",
+    );
+    await advance("2026-12-25T04:00:00Z");
+    check(
+      (await page
+        .locator('[data-trip-group="soon"] #trip-' + shenzhen)
+        .count()) === 1,
+      "页面持续可见，在 48 小时边界立即刷新",
+    );
+    await advance("2026-12-26T01:00:00Z");
     await capture("first", page);
     if (probe) {
       assert.deepEqual(errors, []);
@@ -164,7 +190,9 @@ export async function runTripChecks(
     );
     const baseline = JSON.parse(await state());
     const old = baseline.trips.find((x) => x.id === shenzhen);
+    old.dataTime -= 1000;
     old.venue = "原场馆";
+    old.performers.find((p) => p.groupId === "g173").groupId = "g999";
     old.performers.push({ groupId: "g001", name: "此前关注的团" });
     const changed = JSON.stringify(baseline);
     await page.evaluate(
@@ -188,6 +216,18 @@ export async function runTripChecks(
       "重点改场并列关注团变动，未误报取消",
     );
     check((await state()) === changed, "仅查看未覆盖旧快照");
+    const rebound = item(shenzhen)
+      .locator(".trip-diff p")
+      .filter({ hasText: "档案关联更正" });
+    check(
+      (await rebound.count()) === 1 &&
+        (await rebound.innerText()).includes("g999 → g173") &&
+        !(await item(shenzhen)
+          .locator(".trip-diff p")
+          .filter({ hasText: "当前阵容 原清单未列此项" })
+          .count()),
+      "同名改绑只显示一次，两个稳定 ID 均可见",
+    );
     for (const width of [320, 375, 1440]) {
       await page.setViewportSize({ width, height: 950 });
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -244,14 +284,58 @@ export async function runTripChecks(
         (await action(shenzhen).getAttribute("aria-pressed")) === "false",
       "取消标记同步多处按钮",
     );
+    const afterRemoval = await state();
+    const confirmImport = (mode) =>
+      page.locator('[data-trip-restore="' + mode + '"]').click();
     await upload(data);
+    await confirmImport("cancel");
+    check((await state()) === afterRemoval, "取消恢复预览不写清单");
+    const legacy = JSON.parse(before).trips.find((e) => e.id === shenzhen);
+    delete legacy.notes;
+    delete legacy.dataTime;
+    const mixed = Buffer.from(
+      JSON.stringify({
+        version: 1,
+        trips: [legacy, { ...legacy, id: "e-unknown", title: "原档已撤下" }],
+      }),
+    );
+    await upload(mixed);
+    await page.locator(".trip-preview").waitFor();
+    check(
+      (await state()) === afterRemoval &&
+        (await page.locator(".trip-preview").innerText()).includes(
+          "原档已撤下",
+        ) &&
+        (await fits()),
+      "320 旧版混合备份预览列出未收录场次，写入前可选",
+    );
+    await capture("restore", page);
+    await confirmImport("known");
     await page
       .locator("#trip-backup-status")
       .getByText(/已恢复 1 场/)
       .waitFor();
     check(
       (await page.locator(".trip-item").count()) === 2,
-      "导出文件可合并恢复，重复场次不复制",
+      "只恢复旧版可核对场次，重复场次不复制",
+    );
+    await upload(mixed);
+    await confirmImport("all");
+    check(
+      (await page
+        .locator('[data-trip-group="pending"] #trip-e-unknown')
+        .count()) === 1 &&
+        !(await item("e-unknown").locator("a,[data-confirm-trip]").count()) &&
+        JSON.parse(await state()).trips.length === 3,
+      "未知记录完整保留，隔离显示且没有失效链接",
+    );
+    await item("e-unknown").locator("button[data-trip-id]").click();
+    await item(shenzhen).locator("button[data-trip-id]").click();
+    await upload(data);
+    await confirmImport("all");
+    check(
+      (await page.locator(".trip-item").count()) === 2,
+      "新版本的实际下载文件可重新合并恢复",
     );
     await page.locator("#favorites-clear").click();
     await page.locator("#favorites-confirm-yes").click();
@@ -293,25 +377,63 @@ export async function runTripChecks(
       "另一标签页移除即时同步",
     );
     await peer.close();
-    // 只在本次内存编译中替换两项状态，沿普通主档校验和页面入口读取。
+    await page.evaluate(
+      ([k, raw]) => window.localStorage.setItem(k, raw),
+      [key, before],
+    );
+    const stale = await context.newPage();
+    stale.setDefaultTimeout(4000);
+    await stale.goto(base + "favorites.html");
+    await stale.locator("#trip-" + shenzhen).waitFor();
+    // 公开说明、来源与状态只在本次内存编译中变更，沿普通主档校验和页面入口读取。
     const original = assets.get("assets/favorites.js");
     const revised = JSON.parse((await read("data/events.v1.json")).toString());
-    revised.events.find((event) => event.id === shenzhen).status = "cancelled";
-    revised.events.find((event) => event.id === guangzhou).status = "postponed";
-    assets.set(
-      "assets/favorites.js",
-      await bundle("src/favorites/page.ts", undefined, [
-        {
-          name: "trip-status-fixture",
-          setup(builder) {
-            builder.onLoad({ filter: /[\\/]events\.v1\.json$/ }, () => ({
-              loader: "json",
-              contents: JSON.stringify(revised),
-            }));
+    revised.updatedAt = new Date(
+      Date.parse(revised.updatedAt) + 10000,
+    ).toISOString();
+    const show = revised.events.find((event) => event.id === shenzhen);
+    const originalNote = show.notes;
+    show.notes = "本场票务已售罄";
+    show.sources.push({
+      ...show.sources[0],
+      url: "https://source.invalid/latest",
+      observedAt: revised.updatedAt,
+    });
+    const loadRevision = async () =>
+      assets.set(
+        "assets/favorites.js",
+        await bundle("src/favorites/page.ts", undefined, [
+          {
+            name: "trip-status-fixture",
+            setup(builder) {
+              builder.onLoad({ filter: /[\\/]events\.v1\.json$/ }, () => ({
+                loader: "json",
+                contents: JSON.stringify(revised),
+              }));
+            },
           },
-        },
-      ]),
+        ]),
+      );
+    await loadRevision();
+    await go();
+    check(
+      (await page.locator(".trip-priority").innerText()).includes(
+        "本场票务已售罄",
+      ) &&
+        (await page
+          .locator('[data-trip-group="soon"] #trip-' + shenzhen)
+          .count()) === 1 &&
+        (await item(shenzhen).locator(".trip-diff p").count()) === 1,
+      "只改公开说明时提示售罄，仍按计划场次展示",
     );
+    check(
+      (await source.getAttribute("href")) === "https://source.invalid/latest",
+      "同类来源优先最新主办原文",
+    );
+    show.notes = originalNote;
+    show.status = "cancelled";
+    revised.events.find((event) => event.id === guangzhou).status = "postponed";
+    await loadRevision();
     await page.evaluate(
       ([k, raw]) => window.localStorage.setItem(k, raw),
       [key, before],
@@ -335,6 +457,31 @@ export async function runTripChecks(
     );
     await capture("cancelled", page);
     await item(shenzhen).locator("[data-confirm-trip]").click();
+    await stale
+      .locator("#trip-" + shenzhen + " .trip-warning")
+      .getByText(/旧|冲突/)
+      .waitFor();
+    const protectedCancellation = await state();
+    check(
+      !(await stale
+        .locator("#trip-" + shenzhen + " [data-confirm-trip]")
+        .count()) &&
+        !(await stale.locator("#trip-" + shenzhen + " .trip-times").count()) &&
+        (await stale.locator("#trip-" + shenzhen).innerText()).includes(
+          "已取消",
+        ),
+      "真实双标签旧页面收到新取消后禁止反向确认和旧时段",
+    );
+    const staleWrite = await stale.evaluate((id) => {
+      const store = window.idolTripState.store;
+      const saved = store.read().trips.find((t) => t.id === id);
+      return store.confirm(saved, { ...saved, status: "scheduled" }).ok;
+    }, shenzhen);
+    check(
+      !staleWrite && (await state()) === protectedCancellation,
+      "旧标签直接尝试写回同样被拒，保留新记录原字节",
+    );
+    await stale.close();
     check(
       (await item(shenzhen).isVisible()) &&
         !(await item(shenzhen).locator(".trip-diff").count()) &&
@@ -393,12 +540,14 @@ export async function runTripChecks(
     );
     check(await fits(), "320 暂存反馈与本页导出无溢出");
     await capture("readonly", page);
+    await page.locator("#favorites-clear").click();
+    await page.locator("#favorites-confirm-yes").click();
     const pending = page.waitForEvent("download");
-    await page.locator("#favorites-events .trip-feedback button").click();
+    await page.locator("#trip-temporary button").click();
     const temp = await readFile(await (await pending).path(), "utf8");
     check(
       JSON.parse(temp).trips[0].id === shenzhen,
-      "拒写后能实际导出当页变更",
+      "拒写后重绘关注列表仍能实际导出当页变更",
     );
     await page.addInitScript(() => {
       Object.defineProperty(window, "localStorage", {
@@ -413,6 +562,67 @@ export async function runTripChecks(
         (await page.locator("#favorites-storage").innerText()).includes("暂存"),
       "禁用整个本机存储时两套状态各自降级",
     );
+    for (const file of ["discover.html", "styles/discover.css"])
+      assets.set(file, await read(file));
+    assets.set("assets/discover.js", await bundle("src/discover/page.ts"));
+    await page.goto(base + "discover.html?city=深圳&when=upcoming");
+    await page
+      .locator('#discover-agenda [data-trip-id="' + shenzhen + '"]')
+      .click();
+    await page.locator("#discover-active-city").selectOption("广州");
+    await page.locator("#trip-temporary summary").click();
+    check(
+      !(await page
+        .locator('#discover-agenda [data-trip-id="' + shenzhen + '"]')
+        .count()) &&
+        (await page.locator("#trip-temporary").innerText()).includes(
+          "青空偶像纪",
+        ) &&
+        (await page.locator("#trip-temporary button").isVisible()) &&
+        (await fits()),
+      "禁用存储时发现页切换城市，清单及导出持续可达",
+    );
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture("temporary", page);
+
+    const clockPage = await context.newPage();
+    clockPage.setDefaultTimeout(4000);
+    await clockPage.goto(base + "favorites.html");
+    await clockPage.evaluate(
+      ([k, raw, p]) => {
+        window.localStorage.setItem(k, raw);
+        window.localStorage.setItem("idol.preferences.v1", JSON.stringify(p));
+      },
+      [key, before, preferences],
+    );
+    await clockPage.reload();
+    const elapsed = (id) =>
+      clockPage.locator('[data-trip-group="ended"] #trip-' + id);
+    const upcoming = (id) =>
+      clockPage.locator('#favorites-upcoming [data-trip-id="' + id + '"]');
+    await advance("2026-12-27T05:59:59Z");
+    check(await upcoming(shenzhen).isVisible(), "结束前 1 秒仍在关注近期清单");
+    await advance("2026-12-27T06:00:00Z");
+    check(
+      (await elapsed(shenzhen).isVisible()) &&
+        !(await upcoming(shenzhen).count()) &&
+        (await upcoming(guangzhou).isVisible()),
+      "持续可见跨过结束时刻，关注与行程同步归档",
+    );
+    await elapsed(shenzhen).locator("button[data-trip-id]").click();
+    check(
+      !(await clockPage
+        .locator('#favorites-events [data-trip-id="' + shenzhen + '"]:visible')
+        .count()),
+      "已结束记录可移除但不可重新加入",
+    );
+    await advance("2026-12-27T16:00:00Z");
+    check(
+      (await elapsed(guangzhou).isVisible()) &&
+        !(await upcoming(guangzhou).count()),
+      "结束时刻未知的场次在北京时间零点归档",
+    );
+    await clockPage.close();
     assert.deepEqual(errors, []);
     return { checks, errors };
   } finally {

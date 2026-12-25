@@ -1,5 +1,6 @@
 import verificationInput from "../../data/event-verifications.v1.json";
 import type { EventRecord } from "../events/model";
+import { preferredEventSource } from "../events/facts";
 import {
   eventFieldLabel,
   SOURCE_ROLE_LABELS,
@@ -10,7 +11,7 @@ import {
 import { eventUrl } from "../discover/model";
 import { element, link, required } from "../groups/dom";
 import type { PreferenceStore } from "../preferences/model";
-import { MAX_TRIP_BYTES } from "../preferences/trips";
+import { MAX_TRIP_BYTES, parseTrips } from "../preferences/trips";
 import {
   downloadTrips,
   getTripStore,
@@ -35,30 +36,54 @@ const checkedTime = new Intl.DateTimeFormat("zh-CN", {
 });
 
 function sourceLink(event: EventRecord) {
-  const source =
-    event.sources.find(
-      (s) => s.kind === "organizer" || s.kind === "official",
-    ) ?? event.sources[0];
+  const source = preferredEventSource(event);
+  if (!source) return element("span", "来源待核");
   return link(SOURCE_ROLE_LABELS[source.kind] + "原文 ↗", source.url, true);
+}
+
+function summaryText(value: string, other: string) {
+  const chars = [...value];
+  if (chars.length <= 96) return value;
+  const compare = [...other];
+  let index = 0;
+  while (index < chars.length && chars[index] === compare[index]) index++;
+  const start = Math.max(0, index - 32);
+  return (
+    (start ? "…" : "") +
+    chars.slice(start, start + 96).join("") +
+    (start + 96 < chars.length ? "…" : "")
+  );
 }
 
 function importantChanges(rows: TripReview[]) {
   const block = element("section", "", "trip-priority");
   block.append(element("h3", "出发前先核对 · " + rows.length + " 场"));
   const list = element("ul");
-  for (const { event, saved, changes } of rows) {
+  for (const { event, saved, changes, outdated } of rows) {
     const item = element("li");
     const title = event?.title ?? saved.title;
     const anchor = link("", "#trip-" + saved.id);
     const summary = element("div");
-    if (!event) summary.append(element("strong", "当前资料无法核实"));
+    if (!event)
+      summary.append(
+        element(
+          "strong",
+          outdated
+            ? "资料版本待核 · 上次确认" + statusText[saved.status]
+            : "当前资料无法核实",
+        ),
+      );
     const important = changes.filter((change) => change.risk <= 1);
     const top = important.length ? important : changes.slice(0, 1);
     for (const change of top)
       summary.append(
         element(
           "strong",
-          change.label + " · " + change.before + " → " + change.after,
+          change.label +
+            " · " +
+            summaryText(change.before, change.after) +
+            " → " +
+            summaryText(change.after, change.before),
         ),
       );
     if (changes.length > top.length)
@@ -167,21 +192,23 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
         );
         diff.append(line);
       }
-      const confirm = element("button", "已查看，确认变化");
-      confirm.type = "button";
-      confirm.dataset.confirmTrip = event.id;
-      confirm.setAttribute("aria-label", "已查看，确认变化 · " + event.title);
-      confirm.addEventListener("click", () => {
-        const store = getTripStore();
-        const result = store.confirm(saved, event);
-        const status = required("trip-status");
-        status.textContent = result.message;
-        if (!result.ok || store.mode() !== "persistent") {
-          status.textContent += " " + tripStorageMessage(store);
-          status.scrollIntoView({ block: "nearest" });
-        }
-      });
-      diff.append(confirm);
+      if (!row.historical) {
+        const confirm = element("button", "已查看，确认变化");
+        confirm.type = "button";
+        confirm.dataset.confirmTrip = event.id;
+        confirm.setAttribute("aria-label", "已查看，确认变化 · " + event.title);
+        confirm.addEventListener("click", () => {
+          const store = getTripStore();
+          const result = store.confirm(saved, event);
+          const status = required("trip-status");
+          status.textContent = result.message;
+          if (!result.ok || store.mode() !== "persistent") {
+            status.textContent += " " + tripStorageMessage(store);
+            status.scrollIntoView({ block: "nearest" });
+          }
+        });
+        diff.append(confirm);
+      }
       body.append(diff);
     }
     body.append(
@@ -202,7 +229,14 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
     body.append(
       element(
         "p",
-        "当前资料无法读取或已撤下。请另查公告，不能据此认定取消。",
+        row.outdated
+          ? (saved.dataTime === null
+              ? "旧清单未记录资料时间，无法确认后续安排。"
+              : "本页资料较旧或版本冲突。") +
+              "上次确认" +
+              statusText[saved.status] +
+              "，请核对最新公告。"
+          : "当前资料无法读取或已撤下。请另查公告，不能据此认定取消。",
         "trip-warning",
       ),
     );
@@ -227,23 +261,21 @@ export function mountTripReview(
   const feedback = required("trip-backup-status");
   let verification: Map<string, EventVerificationRecord> | undefined;
   const known = new Set(events?.map((event) => event.id));
-  let lastReview = 0;
   function render() {
     const focused = board.contains(document.activeElement)
       ? document.activeElement?.closest<HTMLElement>(".trip-item")?.id
       : undefined;
     const { trips, mode } = store.read();
     const now = new Date();
-    lastReview = now.getTime();
     const { rows, priority } = reviewTrips(
       trips,
       events ?? [],
       preferences.read().group,
       now,
+      store.dataTime,
     );
     required("trip-count").textContent = trips.length + " 场";
     required("trip-status").textContent = "";
-    feedback.textContent = "";
     const storage = required("trip-storage");
     storage.textContent = tripStorageMessage(store);
     storage.classList.toggle("trip-warning", mode !== "persistent");
@@ -311,10 +343,21 @@ export function mountTripReview(
     required<HTMLDetailsElement>("trip-backup").open = true;
   });
   backup.addEventListener("click", () => downloadTrips(store));
+  const preview = element("div", "", "trip-preview");
+  preview.hidden = true;
+  feedback.before(preview);
+  let pendingRead = 0;
+  function dismiss() {
+    preview.hidden = true;
+    preview.replaceChildren();
+  }
   restore.addEventListener("change", async () => {
     const file = restore.files?.[0];
     restore.value = "";
     if (!file) return;
+    const readId = ++pendingRead;
+    dismiss();
+    feedback.textContent = "";
     if (file.size > MAX_TRIP_BYTES) {
       feedback.textContent = "文件超过 1 MB，清单未更改。";
       return;
@@ -325,20 +368,75 @@ export function mountTripReview(
         await file.arrayBuffer(),
       );
     } catch {
+      if (readId !== pendingRead) return;
       feedback.textContent = "无法读取 UTF-8 备份文件，清单未更改。";
       return;
     }
-    const result = store.restore(raw, known);
-    feedback.textContent = result.message + " " + tripStorageMessage(store);
+    if (readId !== pendingRead) return;
+    const entries = parseTrips(raw);
+    if (!entries?.length) {
+      feedback.textContent = "备份格式、版本或内容无效，清单未更改。";
+      return;
+    }
+    const missing = entries.filter((entry) => !store.has(entry.id));
+    const unknown = missing.filter((entry) => !known.has(entry.id));
+    const available = missing.length - unknown.length;
+    if (!missing.length) {
+      feedback.textContent = "这些场次已在清单中，保留本机记录。";
+      return;
+    }
+    preview.append(
+      element("strong", "恢复预览"),
+      element(
+        "p",
+        "可核对 " +
+          available +
+          " 场 · 未收录 " +
+          unknown.length +
+          " 场 · 本机已有 " +
+          (entries.length - missing.length) +
+          " 场。已有记录不会覆盖。",
+      ),
+    );
+    if (unknown.length) {
+      preview.append(
+        element(
+          "p",
+          "未收录的场次只保留上次记录，单列为待核实，不参与行程比较。若只恢复已收录的场次，请保留原文件。",
+        ),
+      );
+      const list = element("ul");
+      for (const trip of unknown)
+        list.append(
+          element("li", trip.date + " · " + trip.title + "（" + trip.id + "）"),
+        );
+      preview.append(list);
+    }
+    function action(label: string, selection: "all" | "known" | "cancel") {
+      const button = element("button", label);
+      button.type = "button";
+      button.dataset.tripRestore = selection;
+      button.addEventListener("click", () => {
+        if (selection === "cancel")
+          feedback.textContent = "已取消恢复，清单未更改。";
+        else {
+          const result = store.restore(raw, known, selection);
+          feedback.textContent =
+            result.message + " " + tripStorageMessage(store);
+          if (!result.ok) return;
+        }
+        dismiss();
+        restore.focus({ preventScroll: true });
+      });
+      preview.append(button);
+    }
+    action(unknown.length ? "全部恢复，未收录场次待核" : "确认恢复", "all");
+    if (unknown.length && available) action("仅恢复已收录的场次", "known");
+    action("取消", "cancel");
+    preview.hidden = false;
+    preview.querySelector("button")?.focus();
   });
   store.subscribe(render);
   preferences.subscribe(render);
-  document.addEventListener("visibilitychange", () => {
-    if (
-      !document.hidden &&
-      Math.floor(Date.now() / 60000) !== Math.floor(lastReview / 60000)
-    )
-      store.refresh();
-  });
   render();
 }
