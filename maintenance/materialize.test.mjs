@@ -107,6 +107,14 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
   // 已更新的发行文件保留首次迁移指纹，同时固定实际打包内容。
   const packagedChanges = new Map(
     Object.entries({
+      "maintenance/runtime/private/src/eventApplication.ts": [
+        "e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d",
+        "966ba1632181f2ca3d52e979ce24819755882c76d9f9ed4994228727761d9c95",
+      ],
+      "maintenance/runtime/private/src/sourceCapture.ts": [
+        "85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc",
+        "227b48a2ebf2649749e2da810a6b3bbf292eaf1d6fd2c350d920f332cec431f4",
+      ],
       "maintenance/runtime/private/src/pipeline.ts": [
         "f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887",
         "e99d05db23ede76d3b61c783ee42f58da8b829ddd4bae357559e4691852a7052",
@@ -152,7 +160,6 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
     } else if (
       [
         "maintenance/runtime/private/cli.ts",
-        "maintenance/runtime/private/src/eventApplication.ts",
         "maintenance/runtime/private/src/weeklyReconciliation.ts",
         "maintenance/runtime/private/src/weeklyRuntime.ts",
         "maintenance/runtime/private/src/weeklyRuntimeApplication.ts",
