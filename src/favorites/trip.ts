@@ -1,0 +1,180 @@
+import eventInput from "../../data/events.v1.json";
+import { readCatalog } from "../catalog/runtime";
+import { validateEventDataset, type EventRecord } from "../events/model";
+import { publishedGroupIds } from "../preferences/browser";
+import { createTrips, TRIPS_KEY, type TripStore } from "../preferences/trips";
+
+type Button = HTMLButtonElement;
+type Binding = { event: EventRecord | undefined; note?: HTMLElement };
+declare global {
+  interface Window {
+    idolTripState?: { store: TripStore; bindings: WeakMap<Button, Binding> };
+  }
+}
+
+let fallback: readonly EventRecord[] | undefined;
+function checkedEvents(): readonly EventRecord[] {
+  if (fallback) return fallback;
+  let ids = publishedGroupIds();
+  if (!ids) {
+    const catalog = readCatalog();
+    if (!catalog.valid) return [];
+    ids = catalog.data.groups.map((group) => group.id);
+  }
+  const checked = validateEventDataset(eventInput, ids);
+  if (!checked.valid) return [];
+  fallback = checked.data.events;
+  return fallback;
+}
+
+export function tripStorageMessage(store: TripStore): string {
+  switch (store.mode()) {
+    case "memory":
+      return "浏览器无法保存，准备去仅暂存于当前页面。请在离开或刷新前导出备份。";
+    case "protected":
+      return "原清单损坏或版本不兼容，已保留原数据。更改仅在当前页面有效，请先导出备份。";
+    default:
+      return "只保存在此浏览器，不上传。清除网站数据会丢失清单和关注。";
+  }
+}
+
+const selector = "button[data-trip-id]";
+export function downloadTrips(store: TripStore): void {
+  const url = URL.createObjectURL(
+    new Blob([store.backup()], { type: "application/json" }),
+  );
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "chikaidol-trips.json";
+  try {
+    anchor.click();
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+function paint(button: Button, binding: Binding, store: TripStore) {
+  const { event } = binding;
+  const active = store.has(button.dataset.tripId ?? "");
+  const unavailable =
+    !event || event.status === "postponed" || event.status === "cancelled";
+  button.disabled = !active && unavailable;
+  button.classList.add("trip-button");
+  button.setAttribute("aria-pressed", String(active));
+  const label = active
+    ? "取消准备去"
+    : button.disabled
+      ? "暂不可加入"
+      : "准备去";
+  button.textContent =
+    active && !button.closest("#trips") ? "已准备去 · 移除" : label;
+  button.setAttribute(
+    "aria-label",
+    label + " · " + (event?.title ?? button.dataset.tripId),
+  );
+}
+
+/** 同页面不同脚本共用清单。弱引用使被替换的卡片可以回收。 */
+export function getTripStore(): TripStore {
+  if (window.idolTripState) return window.idolTripState.store;
+  let storage: Storage | undefined;
+  try {
+    storage = window.localStorage;
+  } catch {
+    // 禁用站点存储时保留当页操作。
+  }
+  const store = createTrips(storage);
+  const bindings = new WeakMap<Button, Binding>();
+  window.idolTripState = { store, bindings };
+  store.subscribe(() => {
+    document.querySelectorAll<Button>(selector).forEach((button) => {
+      const binding = bindings.get(button);
+      if (binding) {
+        binding.note?.remove();
+        paint(button, binding, store);
+      }
+    });
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === TRIPS_KEY || e.key === null) store.refresh();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) store.refresh();
+  });
+  return store;
+}
+
+/** 可重复挂载。传入页面已校验的 events 时直接复用事件对象。 */
+export function mountTripButtons(
+  root: ParentNode,
+  events?: readonly EventRecord[],
+): void {
+  const buttons =
+    root instanceof HTMLButtonElement && root.matches(selector)
+      ? [root]
+      : root.querySelectorAll<Button>(selector);
+  if (!buttons.length) return;
+  const store = getTripStore();
+  const { bindings } = window.idolTripState!;
+  const byId = new Map(
+    (events ?? checkedEvents()).map((event) => [event.id, event]),
+  );
+  for (const button of buttons) {
+    const event = byId.get(button.dataset.tripId ?? "");
+    let binding = bindings.get(button);
+    if (!binding) {
+      binding = { event };
+      bindings.set(button, binding);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        const current = bindings.get(button)!;
+        const id = button.dataset.tripId ?? "";
+        if (current.event && current.event.id !== id) return;
+        const remove = button.getAttribute("aria-pressed") === "true";
+        if (!remove && !current.event) return;
+        const inReview = button.closest("#trip-board") !== null;
+        const result = remove ? store.remove(id) : store.add(current.event!);
+        const status = document.getElementById("trip-status");
+        if (status && inReview) {
+          status.textContent =
+            result.message +
+            (store.mode() === "persistent"
+              ? ""
+              : " " + tripStorageMessage(store));
+          if (!result.ok || store.mode() !== "persistent")
+            status.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        const note = current.note ?? document.createElement("span");
+        current.note = note;
+        note.className = "trip-feedback";
+        note.setAttribute("role", "status");
+        button.after(note);
+        note.textContent =
+          result.message +
+          " " +
+          (store.mode() === "persistent"
+            ? result.ok && !remove
+              ? "仅保存在本机。"
+              : ""
+            : tripStorageMessage(store));
+        if (store.mode() === "persistent" && result.ok && !remove) {
+          const link = document.createElement("a");
+          link.href = status ? "#trips" : "favorites.html#trips";
+          link.textContent = "查看清单";
+          note.append(" ", link);
+        } else if (store.mode() !== "persistent" && store.read().trips.length) {
+          const backup = document.createElement("button");
+          backup.type = "button";
+          backup.textContent = "导出当页清单";
+          backup.addEventListener("click", () => downloadTrips(store));
+          note.append(" ", backup);
+        }
+      });
+    } else {
+      binding.note?.remove();
+      binding.event = event;
+    }
+    paint(button, binding, store);
+  }
+}

@@ -1,4 +1,7 @@
-.follow-button {
+.follow-button,
+.trip-button,
+.trip-feedback button,
+#trips button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -14,14 +17,17 @@
   font-size: 14px;
   transition: transform 120ms ease-out;
 }
-.follow-button[aria-pressed="true"] {
+.follow-button[aria-pressed="true"],
+.trip-button[aria-pressed="true"] {
   color: var(--accent-hot);
   border-color: var(--accent-hot);
 }
-.follow-button:active {
+.follow-button:active,
+.trip-button:active {
   transform: scale(0.96);
 }
-.follow-button:focus-visible {
+.follow-button:focus-visible,
+.trip-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 4px;
 }
@@ -32,15 +38,284 @@
   padding-block: 16px;
 }
 @media (hover: hover) {
-  .follow-button:hover {
+  .follow-button:hover,
+  .trip-button:hover,
+  #trips button:hover {
     background: var(--surface-3);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .follow-button {
+  .follow-button,
+  .trip-button {
     transition: none;
   }
-  .follow-button:active {
+  .follow-button:active,
+  .trip-button:active {
     transform: none;
+  }
+}
+
+.trip-button:not(:disabled):not([aria-pressed="true"]),
+#trips .trip-diff button {
+  color: var(--accent-hot);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.trip-button:disabled,
+#trips button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.trip-feedback {
+  flex-basis: 100%;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+.trip-feedback a {
+  color: var(--accent-hot);
+  text-underline-offset: 4px;
+}
+.trip-feedback button {
+  display: flex;
+}
+.trip-follow-actions {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trip-follow-actions .trip-button {
+  margin: 0;
+}
+.city-header.trip-header,
+.trip-header nav,
+.trip-heading,
+.trip-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.city-header.trip-header,
+.trip-heading {
+  justify-content: space-between;
+  padding-block: 16px;
+}
+.city-header.trip-header h1,
+.trip-heading h2,
+#favorites-title {
+  margin: 0;
+  font: 600 27px/1.35 var(--font-display);
+  letter-spacing: -0.02em;
+}
+.trip-header nav a,
+.trip-heading a,
+.trip-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+}
+.trip-header nav a {
+  text-decoration: none;
+}
+.trip-heading a,
+.trip-header nav a:first-child,
+#trips .trip-actions a:first-child {
+  color: var(--accent-hot);
+}
+#trips #trip-backup-link {
+  color: var(--text-soft);
+  font-size: 14px;
+}
+#trips {
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  padding: 8px 0 20px;
+  border-bottom: 1px solid var(--line-strong);
+}
+#trip-count {
+  margin-left: 8px;
+  font: 500 16px var(--font-body);
+  color: var(--text-soft);
+}
+#trips p {
+  margin: 4px 0;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+#trips #trip-storage {
+  margin-top: -8px;
+}
+#trips :is(.trip-warning, #trip-status, #trip-backup-status) {
+  color: var(--accent-hot);
+}
+#trips :is(.trip-empty, .trip-priority) {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  margin-block: 16px;
+  padding: 16px 20px;
+}
+#trips .trip-empty,
+#trips .trip-venue {
+  font-size: 16px;
+  color: var(--text);
+}
+#trips h3 {
+  font: 600 19px/1.45 var(--font-display);
+  margin: 0;
+}
+#trips ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trip-priority a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0 16px;
+  padding-block: 8px;
+  min-height: 44px;
+  text-decoration: none;
+}
+.trip-priority strong {
+  display: block;
+  color: var(--accent-hot);
+}
+.trip-priority a > span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.trip-priority span {
+  color: var(--text-soft);
+  font-size: 14px;
+}
+.trip-priority li + li {
+  border-top: 1px solid var(--line);
+}
+#trips .trip-note {
+  margin-top: 12px;
+}
+.trip-group {
+  margin-top: 24px;
+}
+.trip-item {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  padding-block: 20px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 16px;
+}
+.trip-item:target {
+  border-top-color: var(--accent-hot);
+}
+.trip-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px 12px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+.trip-meta time {
+  font: 600 18px/1.5 var(--font-display);
+  color: var(--accent-hot);
+}
+.trip-body h4 {
+  margin: 0;
+  font: 600 20px/1.45 var(--font-display);
+}
+.trip-body h4 a {
+  text-decoration: none;
+}
+.trip-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 12px 0;
+}
+.trip-times dt {
+  font-size: 14px;
+  color: var(--text-soft);
+}
+.trip-times dd {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+#trips :is(.trip-warning, .trip-check) {
+  margin-top: 12px;
+}
+#trips summary {
+  width: fit-content;
+  padding-block: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 15px;
+}
+#trips :is(input, summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.trip-diff {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent-hot);
+}
+.trip-diff strong {
+  color: var(--text);
+}
+.trip-backup {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.trip-backup label {
+  display: block;
+  margin-top: 12px;
+}
+.trip-backup input {
+  display: block;
+  max-width: 100%;
+  font-size: 14px;
+  min-height: 44px;
+  padding-block: 8px;
+}
+.trip-backup input::file-selector-button {
+  padding: 10px 12px;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .trip-follow-actions {
+    grid-column: 1;
+  }
+  .trip-header nav,
+  .trip-actions {
+    gap: 0 14px;
+  }
+  .trip-priority a,
+  .trip-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trip-meta {
+    flex-flow: row wrap;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .trip-body h4 {
+    font-size: 18px;
+  }
+  .trip-times {
+    gap: 8px 16px;
+  }
+  .trip-times dd {
+    font-size: 16px;
+  }
+  #trips :is(.trip-empty, .trip-priority) {
+    padding: 12px;
   }
 }

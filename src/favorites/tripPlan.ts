@@ -1,0 +1,214 @@
+import type { EventRecord, EventStatus } from "../events/model";
+import { discoveryDate } from "../discover/model.ts";
+import type { Trip } from "../preferences/trips";
+
+export const tripGroups = {
+  soon: "近 48 小时",
+  pending: "待核实",
+  future: "未来",
+  ended: "已结束 / 日期已过",
+  cancelled: "已取消",
+};
+export const statusText: Record<EventStatus, string> = {
+  scheduled: "计划举行",
+  postponed: "已延期，原安排失效",
+  cancelled: "整场已取消",
+  unconfirmed: "安排待确认",
+};
+const labels = {
+  status: "整场状态",
+  date: "日期",
+  province: "省份",
+  city: "城市",
+  venue: "场馆",
+  address: "地址",
+  opensAt: "入场",
+  startsAt: "开演",
+  endsAt: "结束",
+  title: "名称",
+};
+type Change = { label: string; before: string; after: string; risk: number };
+type Group = keyof typeof tripGroups;
+export interface TripReview {
+  saved: Trip;
+  event: EventRecord | undefined;
+  group: Group;
+  changes: Change[];
+  conflicts: string[];
+}
+
+function changesSince(
+  saved: Trip,
+  event: EventRecord,
+  following: Set<string>,
+): Change[] {
+  const changes: Change[] = [];
+  for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
+    if (saved[key] === event[key]) continue;
+    const display = (row: Trip) =>
+      key === "status" ? statusText[row.status] : (row[key] ?? "未知");
+    const risk = key === "status" ? 0 : key === "title" ? 4 : 1;
+    changes.push({
+      label: labels[key],
+      before: display(saved),
+      after: display(event),
+      risk,
+    });
+  }
+
+  // 同一 ID 更名不算退出。无 ID 的场次只比较原文，不据同名推断身份。
+  const remaining = [...event.performers];
+  for (const old of saved.performers) {
+    const index = remaining.findIndex((p) =>
+      old.groupId !== null
+        ? old.groupId === p.groupId
+        : p.groupId === null && p.name === old.name,
+    );
+    const followed = old.groupId !== null && following.has(old.groupId);
+    if (index < 0) {
+      changes.push({
+        label: followed ? "关注团阵容变动" : "阵容变动",
+        before: old.name,
+        after: event.performers.some((p) => p.name === old.name)
+          ? "原档案关联已变，请核对身份"
+          : "当前阵容未列出，原因待核",
+        risk: followed ? 1 : 2,
+      });
+    } else {
+      const [current] = remaining.splice(index, 1);
+      if (current.name !== old.name)
+        changes.push({
+          label: "团名更新",
+          before: old.name,
+          after: current.name,
+          risk: 3,
+        });
+    }
+  }
+  for (const p of remaining)
+    changes.push({
+      label: "当前阵容",
+      before: "原清单未列此项",
+      after: p.name,
+      risk: 3,
+    });
+  return changes.sort((a, b) => a.risk - b.risk);
+}
+
+const at = (date: string, time: string) =>
+  Date.parse(date + "T" + time + ":00+08:00");
+
+export function tripGroup(event: EventRecord | undefined, now: Date): Group {
+  if (!event || event.status === "postponed") return "pending";
+  if (event.status === "cancelled") return "cancelled";
+  if (
+    event.date < discoveryDate(now) ||
+    (event.endsAt && at(event.date, event.endsAt) <= now.getTime())
+  )
+    return "ended";
+  const limit = now.getTime() + 48 * 60 * 60 * 1000;
+  if (event.startsAt)
+    return at(event.date, event.startsAt) <= limit ? "soon" : "future";
+  // 只知道日期时按整天判断。边界日不借入场时间或零点代替开演。
+  const boundary = discoveryDate(new Date(limit));
+  return event.date < boundary
+    ? "soon"
+    : event.date > boundary
+      ? "future"
+      : "pending";
+}
+
+function compareTimes(first: EventRecord, second: EventRecord) {
+  if (!first.startsAt || !second.startsAt)
+    return { priority: 1, text: "开演时间不全，无法判断是否冲突" };
+  if (first.startsAt === second.startsAt)
+    return { priority: 0, text: "开演时间相同" };
+  if (!first.endsAt)
+    return { priority: 1, text: "前场结束时间未知，无法判断是否冲突" };
+  if (first.endsAt > second.startsAt)
+    return { priority: 0, text: "已知时段重叠" };
+  if (first.city && second.city && first.city !== second.city)
+    return { priority: 2, text: "跨城，未计路程，请核对交通" };
+  return null;
+}
+
+function timeLabel(event: EventRecord): string {
+  return (
+    (event.city ?? "城市待核") +
+    " · " +
+    event.title +
+    "（" +
+    (event.startsAt ?? "开演待核") +
+    " – " +
+    (event.endsAt ?? "结束待核") +
+    "）"
+  );
+}
+
+function compareRows(a: TripReview, b: TripReview): number {
+  const x = a.event ?? a.saved;
+  const y = b.event ?? b.saved;
+  return (
+    x.date.localeCompare(y.date) ||
+    (x.startsAt ?? "99:99").localeCompare(y.startsAt ?? "99:99") ||
+    x.id.localeCompare(y.id)
+  );
+}
+
+export function reviewTrips(
+  trips: readonly Trip[],
+  events: readonly EventRecord[],
+  followed: readonly string[],
+  now: Date,
+) {
+  const byId = new Map(events.map((event) => [event.id, event]));
+  const following = new Set(followed);
+  const rows: TripReview[] = trips.map((saved) => {
+    const event = byId.get(saved.id);
+    return {
+      saved,
+      event,
+      group: tripGroup(event, now),
+      changes: event ? changesSince(saved, event, following) : [],
+      conflicts: [],
+    };
+  });
+  rows.sort(compareRows);
+  const active = rows.flatMap((row) =>
+    row.event?.status === "scheduled" && row.group !== "ended"
+      ? [
+          {
+            row,
+            event: row.event,
+            notices: [] as { priority: number; text: string }[],
+          },
+        ]
+      : [],
+  );
+  for (let i = 0; i < active.length; i++) {
+    const first = active[i];
+    for (let j = i + 1; j < active.length; j++) {
+      const second = active[j];
+      if (first.event.date !== second.event.date) break;
+      const reason = compareTimes(first.event, second.event);
+      if (reason) {
+        first.notices.push({
+          priority: reason.priority,
+          text: reason.text + " · " + timeLabel(second.event),
+        });
+        second.notices.push({
+          priority: reason.priority,
+          text: reason.text + " · " + timeLabel(first.event),
+        });
+      }
+    }
+    first.row.conflicts = first.notices
+      .sort((a, b) => a.priority - b.priority)
+      .map((notice) => notice.text);
+  }
+  const risk = (row: TripReview) => row.changes[0]?.risk ?? 0;
+  const priority = rows
+    .filter((row) => !row.event || row.changes.length)
+    .sort((a, b) => risk(a) - risk(b) || compareRows(a, b));
+  return { rows, priority };
+}

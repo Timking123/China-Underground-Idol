@@ -9,10 +9,10 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="我的关注，来自可核对的已收录地下偶像团体与演出资料；关注仅保存在浏览器。"
+      content="在本机查看准备去的演出、核对时间场馆和阵容变化，管理关注的团体、城市和演出。"
     />
     <link rel="icon" href="data:," />
-    <title>我的关注 · 地下偶像资料档案</title>
+    <title>准备去与我的关注 · 地下偶像资料档案</title>
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="styles/site.css" />
     <link rel="stylesheet" href="styles/groups.css" />
@@ -23,7 +23,7 @@
     <script src="assets/metrics.js" defer></script>
   </head>
   <body class="city-page">
-    <a class="skip-link" href="#favorites-content">跳至主要内容</a>
+    <a class="skip-link" href="#my-content">跳至主要内容</a>
     <nav class="site-nav" aria-label="主导航">
       <a href="discover.html">发现</a>
       <a href="groups.html">团体</a>
@@ -35,26 +35,74 @@
       <a href="favorites.html" aria-current="page">我的关注</a>
     </nav>
     <div class="city-shell">
-      <header class="city-header">
-        <p class="city-kicker">CN-IDOL / FOLLOWING</p>
-        <h1 id="favorites-title" tabindex="-1">我的关注</h1>
-        <p id="favorites-storage" role="status">
-          关注仅保存在此浏览器，不上传服务器。
-        </p>
-        <div class="city-actions">
-          <span id="favorites-count"></span
-          ><a href="updates.html?following=1">关注对象的更新</a
-          ><a href="subscriptions.html">订阅日历</a
-          ><button type="button" id="favorites-clear">清空关注</button>
-        </div>
-        <div id="favorites-confirm" class="city-confirm" hidden>
-          <p>清空此浏览器里的团体、城市和演出关注？此操作无法撤销。</p>
-          <button type="button" id="favorites-confirm-yes">确认清空</button
-          ><button type="button" id="favorites-confirm-no">保留关注</button>
-        </div>
+      <header class="city-header trip-header">
+        <h1>我的</h1>
+        <nav aria-label="本页快捷入口">
+          <a href="#trips">准备去</a>
+          <a href="#following">我的关注</a>
+          <a href="subscriptions.html">订阅日历</a>
+        </nav>
       </header>
-      <main id="favorites-content" tabindex="-1" aria-busy="true">
-        <p role="status">正在读取本地关注…</p>
+      <main id="my-content" tabindex="-1">
+        <section id="trips" aria-labelledby="trip-title">
+          <div class="trip-heading">
+            <h2 id="trip-title" tabindex="-1">
+              准备去 <span id="trip-count"></span>
+            </h2>
+            <div class="trip-actions">
+              <a href="discover.html">找演出</a>
+              <a href="#trip-backup" id="trip-backup-link">备份与恢复</a>
+            </div>
+          </div>
+          <p id="trip-storage">
+            清单只保存在此浏览器。清除网站数据会丢失清单和关注。
+          </p>
+          <p id="trip-status" role="status"></p>
+          <div id="trip-board" aria-busy="true">
+            <p>正在读取本机清单…</p>
+          </div>
+          <details class="trip-backup" id="trip-backup">
+            <summary>备份与恢复</summary>
+            <p>
+              备份只含准备去的场次和上次确认的安排，不含关注与偏好。文件会透露行程，请妥善保管。
+            </p>
+            <button type="button" disabled id="trip-export">导出清单</button>
+            <p>
+              选择本站导出的 JSON 文件（最多 1
+              MB）。校验通过后只添加缺少的场次，不覆盖本机记录。
+            </p>
+            <label for="trip-import">从备份恢复</label>
+            <input
+              id="trip-import"
+              type="file"
+              accept=".json,application/json"
+            />
+            <p id="trip-backup-status" role="status"></p>
+          </details>
+        </section>
+        <section id="following" aria-labelledby="favorites-title">
+          <div class="city-header">
+            <h2 id="favorites-title" tabindex="-1">我的关注</h2>
+            <p id="favorites-storage" role="status">
+              关注仅保存在此浏览器，不上传服务器。
+            </p>
+            <div class="city-actions">
+              <span id="favorites-count"></span
+              ><a href="updates.html?following=1">关注对象的更新</a
+              ><button type="button" id="favorites-clear">清空关注</button>
+            </div>
+            <div id="favorites-confirm" class="city-confirm" hidden>
+              <p>
+                清空此浏览器里的团体、城市和演出关注？此操作无法撤销。准备去清单和已选城市将保留。
+              </p>
+              <button type="button" id="favorites-confirm-yes">确认清空</button
+              ><button type="button" id="favorites-confirm-no">保留关注</button>
+            </div>
+          </div>
+          <div id="favorites-content" tabindex="-1" aria-busy="true">
+            <p role="status">正在读取本地关注…</p>
+          </div>
+        </section>
       </main>
       <footer class="city-footer">
         <p>公益资料整理 · 收录不完整，不是实时或完整日程。</p>
@@ -73,7 +121,7 @@
         >
       </footer>
       <noscript
-        >请启用 JavaScript 以读取我的关注；也可<a href="groups.html"
+        >请启用 JavaScript 以读取准备去清单和我的关注。也可<a href="groups.html"
           >浏览团体档案</a
         >。</noscript
       >
