@@ -127,15 +127,7 @@ export function mountFavoritesPage(): void {
       state.event.length ? eventList : element("p", "尚未关注单场演出。"),
     );
     root.append(cities, groups, events);
-    for (const follow of root.querySelectorAll<HTMLButtonElement>(
-      ".city-event-row button[data-follow-id]",
-    )) {
-      const actions = element("div", "", "trip-follow-actions");
-      const trip = element("button", "准备去");
-      trip.dataset.tripId = follow.dataset.followId;
-      follow.replaceWith(actions);
-      actions.append(follow, trip);
-    }
+    // 收藏区和城市页共享 eventRow，按场次只保留一个行程按钮。
     mountTripButtons(root, records);
     unbind = bindFollowButtons();
     if (focus?.type) {

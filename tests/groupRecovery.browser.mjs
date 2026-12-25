@@ -254,7 +254,7 @@ try {
       );
       const complete = ["slow", "ok", "recover"].includes(mode);
       if (complete) {
-        for (const field of ["activity", "officialUrl"])
+        for (const field of ["activityCity", "officialUrl"])
           assert.equal(
             await page
               .locator(

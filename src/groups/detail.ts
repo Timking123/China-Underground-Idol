@@ -340,7 +340,7 @@ export function mountGroupPage(result = readCatalog()): void {
     actions.append(link("查看公开官号", group.officialUrl, true));
   if (group.wikiUrl) actions.append(link("Wiki 资料页", group.wikiUrl, true));
   actions.append(
-    correctionLink(group.id, "activity", "补充活动城市"),
+    correctionLink(group.id, "activityCity", "补充活动城市"),
     correctionLink(group.id, "officialUrl", "核对官号"),
   );
   information.append(actions);
@@ -367,7 +367,7 @@ export function mountGroupPage(result = readCatalog()): void {
 
 function correctionLink(
   id: string,
-  field: "name" | "activity" | "officialUrl",
+  field: "name" | "activityCity" | "officialUrl",
   label: string,
 ) {
   return link(

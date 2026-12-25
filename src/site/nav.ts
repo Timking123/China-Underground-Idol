@@ -1,5 +1,8 @@
 // 只增强原生菜单的收起方式。与访问统计互不依赖，无需额外网络请求。
-const menu = document.querySelector<HTMLDetailsElement>(".site-nav .site-more");
+const menu =
+  typeof document === "undefined"
+    ? null
+    : document.querySelector?.<HTMLDetailsElement>(".site-nav .site-more");
 if (menu) {
   document.addEventListener("click", (e) => {
     if (menu.open && e.target instanceof Node && !menu.contains(e.target))

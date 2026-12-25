@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -57,7 +57,7 @@ export async function runBrowserChecks(
       "周末区块取代近期重复内容",
     );
     check(
-      (await page.locator("#city-upcoming .city-note").innerText()).includes(
+      (await page.locator("#city-upcoming > .city-note").innerText()).includes(
         "UTC+8",
       ),
       "周末明确日期范围",
@@ -69,14 +69,14 @@ export async function runBrowserChecks(
     );
     await page.locator("#city-actions button").click();
     await page.locator("#city-groups button").first().click();
-    await page.locator("#city-upcoming button").first().click();
+    await page.locator("#city-upcoming button[data-follow-type=event]").first().click();
     check(
       (await page
         .locator("#city-actions button")
         .getAttribute("aria-pressed")) === "true",
       "城市关注状态反馈",
     );
-    await page.getByRole("link", { name: "我的关注", exact: true }).click();
+    await page.getByRole("link", { name: "我的", exact: true }).click();
     await page.locator('#favorites-content[aria-busy="false"]').waitFor();
     check(
       (await page.locator("#favorites-count").innerText()).startsWith("3 /"),
@@ -143,7 +143,11 @@ export async function runBrowserChecks(
         (await page.locator("#favorites-clear").isHidden()),
       "空关注只保留一次引导，并可分别前往团体、城市和演出",
     );
-    await page.clock.setFixedTime(new Date("2026-10-18T01:00:00Z"));
+    const archivedData = JSON.parse(
+      await readFile(new URL("../data/events.v1.json", import.meta.url), "utf8"),
+    );
+    const lastDay = archivedData.events.map((item) => item.date).sort().at(-1);
+    await page.clock.setFixedTime(new Date(Date.parse(lastDay + "T01:00:00Z") + 86400000));
     await page.locator('#favorites-empty a[href="city.html"]').click();
     await page.locator('#city-content[aria-busy="false"]').waitFor();
     check(
