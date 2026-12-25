@@ -1,6 +1,7 @@
 import type { EventRecord, EventStatus } from "../events/model";
 import { discoveryDate } from "../discover/model.ts";
-import type { Trip } from "../preferences/trips";
+import { eventHasEnded } from "../events/facts.ts";
+import { outdatedTrip, type Trip } from "../preferences/trips.ts";
 
 export const tripGroups = {
   soon: "近 48 小时",
@@ -32,6 +33,8 @@ type Group = keyof typeof tripGroups;
 export interface TripReview {
   saved: Trip;
   event: EventRecord | undefined;
+  outdated: boolean;
+  historical: boolean;
   group: Group;
   changes: Change[];
   conflicts: string[];
@@ -45,7 +48,7 @@ function changesSince(
   const changes: Change[] = [];
   for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
     if (saved[key] === event[key]) continue;
-    const display = (row: Trip) =>
+    const display = (row: Pick<Trip, keyof typeof labels>) =>
       key === "status" ? statusText[row.status] : (row[key] ?? "未知");
     const risk = key === "status" ? 0 : key === "title" ? 4 : 1;
     changes.push({
@@ -56,25 +59,28 @@ function changesSince(
     });
   }
 
-  // 同一 ID 更名不算退出。无 ID 的场次只比较原文，不据同名推断身份。
+  if (saved.notes !== event.notes && (saved.notes !== null || event.notes)) {
+    changes.push({
+      label: event.notes.includes("售罄")
+        ? "公开说明（售罄不代表取消）"
+        : "公开说明",
+      before: saved.notes === null ? "旧清单未记录" : saved.notes || "无",
+      after: event.notes || "无",
+      risk: 1,
+    });
+  }
+
+  // 沿用日历修订的两轮配对顺序，先消耗稳定 ID，再匹配其余同名项。
   const remaining = [...event.performers];
+  const unmatched: Trip["performers"] = [];
   for (const old of saved.performers) {
     const index = remaining.findIndex((p) =>
       old.groupId !== null
         ? old.groupId === p.groupId
         : p.groupId === null && p.name === old.name,
     );
-    const followed = old.groupId !== null && following.has(old.groupId);
-    if (index < 0) {
-      changes.push({
-        label: followed ? "关注团阵容变动" : "阵容变动",
-        before: old.name,
-        after: event.performers.some((p) => p.name === old.name)
-          ? "原档案关联已变，请核对身份"
-          : "当前阵容未列出，原因待核",
-        risk: followed ? 1 : 2,
-      });
-    } else {
+    if (index < 0) unmatched.push(old);
+    else {
       const [current] = remaining.splice(index, 1);
       if (current.name !== old.name)
         changes.push({
@@ -84,6 +90,28 @@ function changesSince(
           risk: 3,
         });
     }
+  }
+  for (const old of unmatched) {
+    const position = remaining.findIndex((p) => p.name === old.name);
+    const followed = old.groupId !== null && following.has(old.groupId);
+    if (position >= 0) {
+      const [current] = remaining.splice(position, 1);
+      changes.push({
+        label: "档案关联更正 · " + old.name,
+        before: old.groupId ?? "未绑定",
+        after: current.groupId ?? "未绑定",
+        risk:
+          followed || (current.groupId && following.has(current.groupId))
+            ? 1
+            : 2,
+      });
+    } else
+      changes.push({
+        label: followed ? "关注团阵容变动" : "阵容变动",
+        before: old.name,
+        after: "当前阵容未列出，原因待核",
+        risk: followed ? 1 : 2,
+      });
   }
   for (const p of remaining)
     changes.push({
@@ -101,11 +129,7 @@ const at = (date: string, time: string) =>
 export function tripGroup(event: EventRecord | undefined, now: Date): Group {
   if (!event || event.status === "postponed") return "pending";
   if (event.status === "cancelled") return "cancelled";
-  if (
-    event.date < discoveryDate(now) ||
-    (event.endsAt && at(event.date, event.endsAt) <= now.getTime())
-  )
-    return "ended";
+  if (eventHasEnded(event, now)) return "ended";
   const limit = now.getTime() + 48 * 60 * 60 * 1000;
   if (event.startsAt)
     return at(event.date, event.startsAt) <= limit ? "soon" : "future";
@@ -160,15 +184,23 @@ export function reviewTrips(
   events: readonly EventRecord[],
   followed: readonly string[],
   now: Date,
+  dataTime: number | null = null,
 ) {
   const byId = new Map(events.map((event) => [event.id, event]));
   const following = new Set(followed);
   const rows: TripReview[] = trips.map((saved) => {
-    const event = byId.get(saved.id);
+    const record = byId.get(saved.id);
+    const outdated = !!record && outdatedTrip(saved, record, dataTime);
+    const event = outdated ? undefined : record;
     return {
       saved,
       event,
-      group: tripGroup(event, now),
+      outdated,
+      historical: !!event && eventHasEnded(event, now),
+      group:
+        outdated && saved.status === "cancelled"
+          ? "cancelled"
+          : tripGroup(event, now),
       changes: event ? changesSince(saved, event, following) : [],
       conflicts: [],
     };
@@ -208,7 +240,7 @@ export function reviewTrips(
   }
   const risk = (row: TripReview) => row.changes[0]?.risk ?? 0;
   const priority = rows
-    .filter((row) => !row.event || row.changes.length)
+    .filter((row) => !row.event || (!row.historical && row.changes.length))
     .sort((a, b) => risk(a) - risk(b) || compareRows(a, b));
   return { rows, priority };
 }

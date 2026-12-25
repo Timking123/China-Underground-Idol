@@ -2,6 +2,7 @@ import { normalizeRegionName } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
 import { chinaToday } from "../events/navigation";
+import { watchEventClock } from "../events/facts";
 import eventInput from "../../data/events.v1.json";
 import { element, link, required } from "../groups/dom";
 import {
@@ -12,7 +13,7 @@ import {
 } from "../preferences/browser";
 import { appendEvents, eventRow, groupRow, section } from "../city/views";
 import { followedEvents } from "./model";
-import { mountTripButtons } from "./trip";
+import { getTripStore, mountTripButtons } from "./trip";
 import { mountTripReview } from "./tripView";
 
 export function mountFavoritesPage(): void {
@@ -40,7 +41,8 @@ export function mountFavoritesPage(): void {
     root.replaceChildren();
     root.setAttribute("aria-busy", "false");
     const state = store.read();
-    const today = chinaToday();
+    const now = new Date();
+    const today = chinaToday(now);
     required("favorites-storage").textContent = storageMessage();
     const total = state.group.length + state.city.length + state.event.length;
     required("favorites-count").textContent = `${total} / 500 项关注`;
@@ -69,7 +71,7 @@ export function mountFavoritesPage(): void {
     if (checked?.valid)
       appendEvents(
         upcoming,
-        followedEvents(records, state, today, normalizeRegionName),
+        followedEvents(records, state, now, normalizeRegionName),
         "尚未收录与你关注对象相关的近期演出。这不表示他们没有活动。",
         today,
         records,
@@ -127,15 +129,6 @@ export function mountFavoritesPage(): void {
       state.event.length ? eventList : element("p", "尚未关注单场演出。"),
     );
     root.append(cities, groups, events);
-    for (const follow of root.querySelectorAll<HTMLButtonElement>(
-      ".city-event-row button[data-follow-id]",
-    )) {
-      const actions = element("div", "", "trip-follow-actions");
-      const trip = element("button", "准备去");
-      trip.dataset.tripId = follow.dataset.followId;
-      follow.replaceWith(actions);
-      actions.append(follow, trip);
-    }
     mountTripButtons(root, records);
     unbind = bindFollowButtons();
     if (focus?.type) {
@@ -163,6 +156,10 @@ export function mountFavoritesPage(): void {
     required("favorites-title").focus();
   });
   store.subscribe(render);
+  watchEventClock(records, () => {
+    getTripStore().refresh();
+    render();
+  });
   render();
 }
 if (

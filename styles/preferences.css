@@ -1,6 +1,6 @@
 .follow-button,
 .trip-button,
-.trip-feedback button,
+#trip-temporary button,
 #trips button {
   display: inline-flex;
   align-items: center;
@@ -77,17 +77,35 @@
   color: var(--accent-hot);
   text-underline-offset: 4px;
 }
-.trip-feedback button {
-  display: flex;
+#trip-temporary {
+  max-width: 1216px;
+  margin: 12px auto;
+  padding: 12px 20px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent-hot);
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
-.trip-follow-actions {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.trip-follow-actions .trip-button {
+#trip-temporary p {
   margin: 0;
+}
+#trip-temporary summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: var(--accent-hot);
+}
+#trip-temporary ul,
+.trip-preview ul {
+  padding-inline-start: 20px;
+}
+.trip-preview {
+  padding: 12px;
+  margin-top: 12px;
+  background: var(--surface-2);
+}
+.trip-preview button {
+  margin-right: 8px;
 }
 .city-header.trip-header,
 .trip-header nav,
@@ -290,9 +308,6 @@
   cursor: pointer;
 }
 @media (max-width: 760px) {
-  .trip-follow-actions {
-    grid-column: 1;
-  }
   .trip-header nav,
   .trip-actions {
     gap: 0 14px;

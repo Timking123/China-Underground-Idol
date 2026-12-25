@@ -10,6 +10,7 @@ import {
 } from "../src/preferences/trips.ts";
 import { PREFERENCES_KEY } from "../src/preferences/model.ts";
 import { reviewTrips, tripGroup } from "../src/favorites/tripPlan.ts";
+import { followedEvents } from "../src/favorites/model.ts";
 
 const { events } = JSON.parse(
   readFileSync(new URL("../data/events.v1.json", import.meta.url), "utf8"),
@@ -39,7 +40,7 @@ const second = {
   endsAt: null,
 };
 const now = new Date("2026-12-25T04:00:00Z");
-const json = (...trips) => JSON.stringify({ version: 1, trips });
+const json = (...trips) => JSON.stringify({ version: 2, trips });
 const known = new Set([first.id, second.id]);
 function memory(raw) {
   const data = new Map([[PREFERENCES_KEY, "原有偏好字节"]]);
@@ -56,7 +57,7 @@ test("主档可逐场快照并回读，备份不含来源链接、海报或关�
   for (const event of events) {
     const trip = snapshot(event);
     assert.deepEqual(parseTrips(json(trip)), [trip], event.id);
-    for (const field of ["poster", "notes", "sources", "group", "activeCity"])
+    for (const field of ["poster", "sources", "group", "activeCity"])
       assert.ok(!(field in trip));
   }
 });
@@ -65,30 +66,30 @@ test("重复添加保留原始基线，确认只更新对应场次，跨标签�
   const storage = memory();
   const a = createTrips(storage),
     b = createTrips(storage);
-  a.add(first);
+  a.add(first, now);
   const changed = { ...first, venue: "新馆" };
-  b.add(second);
-  a.add(changed);
+  b.add(second, now);
+  a.add(changed, now);
   const previous = a.read().trips[0];
   assert.equal(previous.venue, "旧馆");
   assert.equal(a.read().trips.length, 2);
   previous.performers[0].name = "外部修改";
   assert.equal(a.read().trips[0].performers[0].name, "甲团");
   const stale = a.read().trips[0];
-  assert.equal(a.confirm(stale, changed).ok, true);
-  assert.equal(b.confirm(stale, first).ok, false);
+  assert.equal(a.confirm(stale, changed, now).ok, true);
+  assert.equal(b.confirm(stale, first, now).ok, false);
   assert.equal(b.read().trips[0].venue, "新馆");
   b.remove(first.id);
-  assert.equal(a.confirm(snapshot(changed), first).ok, false);
+  assert.equal(a.confirm(snapshot(changed), first, now).ok, false);
   assert.deepEqual(a.read().trips, [snapshot(second)]);
   assert.equal(storage.data.get(PREFERENCES_KEY), "原有偏好字节");
 });
 
 test("损坏、未知版本、拒绝访问和空间不足均不覆盖原数据", () => {
-  for (const raw of ["{", "null", '{"version":2,"trips":[]}']) {
+  for (const raw of ["{", "null", '{"version":3,"trips":[]}']) {
     const storage = memory(raw),
       store = createTrips(storage);
-    store.add(first);
+    store.add(first, now);
     assert.equal(store.mode(), "protected");
     assert.equal(storage.getItem(TRIPS_KEY), raw);
     assert.equal(store.has(first.id), true);
@@ -99,7 +100,7 @@ test("损坏、未知版本、拒绝访问和空间不足均不覆盖原数据",
       throw new Error("拒绝");
     };
     const store = createTrips(storage);
-    store.add(second);
+    store.add(second, now);
     assert.equal(store.mode(), "memory");
     assert.equal(store.has(second.id), true);
     assert.equal(storage.data.get(TRIPS_KEY), json(snapshot(first)));
@@ -111,7 +112,7 @@ test("备份原子校验、身份限制和合并，不覆盖已确认的版本",
   const store = createTrips(memory());
   const a = snapshot(first),
     b = snapshot(second);
-  store.add(first);
+  store.add(first, now);
   const before = store.backup();
   for (const raw of [
     "",
@@ -120,7 +121,6 @@ test("备份原子校验、身份限制和合并，不覆盖已确认的版本",
     " ".repeat(MAX_TRIP_BYTES + 1),
     json(),
     json(b, b),
-    json(a, { ...b, id: "e-unknown" }),
     '{"version":1,"trips":[],"__proto__":{}}',
     JSON.stringify({ version: 1, trips: [a], other: true }),
     json(...Array.from({ length: 501 }, (_, i) => ({ ...a, id: "e-" + i }))),
@@ -138,6 +138,11 @@ test("备份原子校验、身份限制和合并，不覆盖已确认的版本",
       { opensAt: "12:30" },
       { endsAt: "12:00" },
       { status: "soldout" },
+      { dataTime: "newer" },
+      { dataTime: 1.5 },
+      { notes: "<script>" },
+      { notes: "字".repeat(4001) },
+      { notes: null, dataTime: 1000 },
       { address: undefined },
       { sources: [] },
       { performers: [{ groupId: "g001", name: "甲团", url: "javascript:1" }] },
@@ -208,10 +213,10 @@ test("取消优先、已关注团缺席单独提示，团名和档案变化不�
     ...first,
     performers: [{ groupId: "g005", name: "甲团" }, first.performers[1]],
   };
-  assert.match(
-    reviewTrips([a], [rebound], ["g001"], now).rows[0].changes[0].after,
-    /身份/,
-  );
+  const binding = reviewTrips([a], [rebound], ["g001"], now).rows[0].changes;
+  assert.deepEqual(binding, [
+    { label: "档案关联更正 · 甲团", before: "g001", after: "g005", risk: 1 },
+  ]);
   assert.equal(
     reviewTrips(
       [a],
@@ -244,7 +249,12 @@ test("同日已知时段、缺时、跨城衔接及取消延期均不猜测交�
     opensAt: null,
   };
   const three = [earlier, first, second];
-  const middle = reviewTrips(three.map(snapshot), three, [], now).rows[1];
+  const middle = reviewTrips(
+    three.map((event) => snapshot(event)),
+    three,
+    [],
+    now,
+  ).rows[1];
   assert.match(middle.conflicts[0], /重叠/);
   assert.match(middle.conflicts[1], /结束时间未知/);
   for (const patch of [
@@ -254,4 +264,141 @@ test("同日已知时段、缺时、跨城衔接及取消延期均不猜测交�
     { startsAt: "14:00", city: "深圳" },
   ])
     assert.deepEqual(compare(first, { ...second, ...patch }), []);
+});
+
+test("旧页即使已经刷新清单也不能把新版取消记录改回计划举行", () => {
+  const storage = memory();
+  const old = createTrips(storage, 1000),
+    current = createTrips(storage, 2000);
+  assert.ok(old.add(first, now).ok);
+  current.refresh();
+  assert.ok(
+    current.confirm(
+      current.read().trips[0],
+      { ...first, status: "cancelled" },
+      now,
+    ).ok,
+  );
+  const frozen = storage.getItem(TRIPS_KEY);
+  for (const tab of [old, createTrips(storage, 2000), createTrips(storage)]) {
+    tab.refresh();
+    const saved = tab.read().trips[0];
+    assert.equal(saved.status, "cancelled");
+    const view = reviewTrips([saved], [first], [], now, tab.dataTime);
+    assert.equal(view.rows[0].outdated, true);
+    assert.equal(view.rows[0].group, "cancelled");
+    assert.deepEqual(view.rows[0].changes, []);
+    assert.equal(tab.confirm(saved, first, now).ok, false);
+    assert.equal(storage.getItem(TRIPS_KEY), frozen);
+  }
+  const corrected = createTrips(storage, 3000);
+  assert.ok(corrected.confirm(corrected.read().trips[0], first, now).ok);
+  assert.equal(corrected.read().trips[0].status, "scheduled");
+  const unversioned = createTrips(memory());
+  unversioned.add(first, now);
+  assert.ok(
+    unversioned.confirm(
+      unversioned.read().trips[0],
+      { ...first, status: "cancelled" },
+      now,
+    ).ok,
+  );
+  assert.equal(
+    unversioned.confirm(unversioned.read().trips[0], first, now).ok,
+    false,
+  );
+});
+
+test("同日结束前后关注与新增使用同一时钟，历史只读可移除，缺时间保留至次日", () => {
+  const before = new Date("2026-12-27T05:59:59.999Z"),
+    end = new Date("2026-12-27T06:00:00Z");
+  const prefs = { group: [], city: [], event: [first.id, second.id] };
+  const ids = (at) =>
+    followedEvents([first, second], prefs, at, String).map((e) => e.id);
+  assert.deepEqual(ids(before), [first.id, second.id]);
+  assert.deepEqual(ids(end), [second.id]);
+  assert.deepEqual(ids(new Date("2026-12-27T16:00:00Z")), []);
+  const store = createTrips(memory());
+  assert.equal(store.add(first, end).ok, false);
+  for (const status of ["cancelled", "postponed"])
+    assert.equal(store.add({ ...first, status }, before).ok, false);
+  assert.ok(store.add(first, before).ok);
+  assert.equal(
+    store.confirm(store.read().trips[0], { ...first, venue: "另馆" }, end).ok,
+    false,
+  );
+  assert.equal(store.read().trips[0].venue, first.venue);
+  assert.ok(store.remove(first.id).ok);
+  assert.ok(!store.has(first.id));
+});
+
+test("v1 原件不原位改写，混合备份可选择全部暂存或只恢复可核对项", () => {
+  const legacy = snapshot(first);
+  delete legacy.notes;
+  delete legacy.dataTime;
+  const orphan = { ...legacy, id: "e-removed", title: "已撤下" };
+  const raw = JSON.stringify({ version: 1, trips: [legacy, orphan] });
+  const storage = memory(raw),
+    old = createTrips(storage, 3000);
+  assert.equal(old.read().trips[0].notes, null);
+  assert.equal(storage.getItem(TRIPS_KEY), raw);
+  assert.equal(parseTrips(old.backup()).length, 2);
+  assert.equal(JSON.parse(old.backup()).version, 1);
+  const oldCancellation = JSON.stringify({
+    version: 1,
+    trips: [{ ...legacy, status: "cancelled" }],
+  });
+  const cancelled = createTrips(memory(oldCancellation), 3000);
+  assert.equal(
+    cancelled.confirm(cancelled.read().trips[0], first, now).ok,
+    false,
+  );
+  assert.equal(cancelled.read().trips[0].status, "cancelled");
+  const store = createTrips(memory());
+  assert.match(store.restore(raw, known, "known").message, /原备份/);
+  assert.deepEqual(
+    store.read().trips.map((x) => x.id),
+    [first.id],
+  );
+  assert.match(store.restore(raw, known).message, /待核实/);
+  const waiting = reviewTrips(store.read().trips, [first], [], now).rows.find(
+    (x) => x.saved.id === orphan.id,
+  );
+  assert.equal(waiting.group, "pending");
+  assert.equal(waiting.event, undefined);
+  assert.deepEqual(waiting.conflicts, []);
+  assert.equal(parseTrips(store.backup()).length, 2);
+  assert.equal(
+    parseTrips(
+      JSON.stringify({ version: 1, trips: [{ ...legacy, notes: "夹带" }] }),
+    ),
+    null,
+  );
+});
+
+test("只改说明也置顶，售罄与取消分开；先配稳定 ID 再处理同名错绑", () => {
+  const before = { ...first, notes: "票务在售" };
+  const next = { ...first, notes: "本场售罄" };
+  const plan = reviewTrips([snapshot(before, 1000)], [next], [], now, 2000);
+  assert.equal(plan.priority.length, 1);
+  assert.match(plan.priority[0].changes[0].after, /售罄/);
+  assert.equal(plan.rows[0].group, "soon");
+  const lineup = [
+    { name: "甲团", groupId: "g001" },
+    { name: "甲团", groupId: "g002" },
+  ];
+  const rebound = [
+    { name: "甲团", groupId: "g002" },
+    { name: "甲团", groupId: null },
+  ];
+  const diff = reviewTrips(
+    [snapshot({ ...first, performers: lineup })],
+    [{ ...first, performers: rebound }],
+    [],
+    now,
+  );
+  assert.deepEqual(
+    diff.rows[0].changes.map((c) => [c.before, c.after]),
+    [["g001", "未绑定"]],
+  );
 });

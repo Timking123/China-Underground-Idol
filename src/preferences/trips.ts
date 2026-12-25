@@ -1,4 +1,5 @@
 import type { EventRecord } from "../events/model";
+import { eventHasEnded } from "../events/facts.ts";
 import {
   eventVerificationSnapshot,
   type EventVerificationSnapshot,
@@ -8,20 +9,66 @@ import type { PreferenceStorage, PreferenceSnapshot } from "./model";
 export const TRIPS_KEY = "idol.trips.v1";
 export const MAX_TRIP_BYTES = 1024 * 1024;
 const LIMIT = 500;
-export type Trip = EventVerificationSnapshot &
+type LegacyTrip = EventVerificationSnapshot &
   Pick<EventRecord, "id" | "performers">;
+export type Trip = LegacyTrip & {
+  dataTime: number | null;
+  notes: string | null;
+};
 type Mode = PreferenceSnapshot["storage"];
 type Result = { ok: boolean; message: string };
 
-export function snapshot(event: EventRecord): Trip {
+export function snapshot(
+  event: EventRecord,
+  dataTime: number | null = null,
+): Trip {
   return {
     id: event.id,
+    dataTime,
+    notes: event.notes,
     ...eventVerificationSnapshot(event),
     performers: event.performers.map(({ groupId, name }) => ({
       groupId,
       name,
     })),
   };
+}
+
+export function canAddTrip(event: EventRecord, now = new Date()): boolean {
+  return (
+    event.status !== "cancelled" &&
+    event.status !== "postponed" &&
+    !eventHasEnded(event, now)
+  );
+}
+
+/** 以主档编辑时间判定资料先后，不使用用户点击时刻。相同代际的矛盾信息也不能反向覆盖。 */
+export function outdatedTrip(
+  saved: Trip,
+  event: EventRecord,
+  dataTime: number | null,
+): boolean {
+  if (saved.dataTime === null) {
+    // 旧清单不能证明复办公告晚于取消或延期，不把缺失的时间当成最早版本。
+    return (
+      (saved.status === "cancelled" && event.status !== "cancelled") ||
+      (saved.status === "postponed" &&
+        (event.status === "scheduled" || event.status === "unconfirmed"))
+    );
+  }
+  if (dataTime === null || dataTime < saved.dataTime) return true;
+  if (dataTime > saved.dataTime) return false;
+  const current = snapshot(event, dataTime);
+  return (Object.keys(current) as (keyof Trip)[]).some((key) =>
+    key === "performers"
+      ? current.performers.length !== saved.performers.length ||
+        current.performers.some(
+          (p, i) =>
+            p.groupId !== saved.performers[i].groupId ||
+            p.name !== saved.performers[i].name,
+        )
+      : current[key] !== saved[key],
+  );
 }
 
 function exact(
@@ -61,9 +108,9 @@ const fields = [
   "endsAt",
   "performers",
 ];
-function validTrip(row: unknown): row is Trip {
+function validLegacyFields(row: unknown, keys = fields): row is LegacyTrip {
   if (
-    !exact(row, fields) ||
+    !exact(row, keys) ||
     !text(row.id, 100) ||
     !/^e-[a-z0-9-]+$/u.test(row.id) ||
     !text(row.title, 160) ||
@@ -113,6 +160,26 @@ function validTrip(row: unknown): row is Trip {
   );
 }
 
+function validTrip(row: unknown): row is Trip {
+  if (!validLegacyFields(row, [...fields, "dataTime", "notes"])) return false;
+  const { dataTime, notes } = row as Trip;
+  if (
+    dataTime !== null &&
+    (!Number.isSafeInteger(dataTime) ||
+      !Number.isFinite(new Date(dataTime).getTime()))
+  )
+    return false;
+  if (notes === null) return dataTime === null;
+  // 公开说明允许换行，展示仍只用 textContent。
+  return (
+    typeof notes === "string" &&
+    [...notes].length <= 4000 &&
+    !/[<>\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(
+      notes.replace(/[\t\r\n]/gu, ""),
+    )
+  );
+}
+
 function fits(raw: string): boolean {
   return (
     raw.length <= MAX_TRIP_BYTES &&
@@ -127,13 +194,19 @@ export function parseTrips(raw: string): Trip[] | null {
     const value: unknown = JSON.parse(raw);
     if (
       !exact(value, ["version", "trips"]) ||
-      value.version !== 1 ||
+      (value.version !== 1 && value.version !== 2) ||
       !Array.isArray(value.trips) ||
-      value.trips.length > LIMIT ||
-      !value.trips.every(validTrip)
+      value.trips.length > LIMIT
     )
       return null;
-    const trips: Trip[] = value.trips;
+    // 只在内存展开旧快照。没有记录的版本和公开说明不能由本页资料代填。
+    const trips: Trip[] = [];
+    for (const row of value.trips) {
+      if (value.version === 1 && validLegacyFields(row))
+        trips.push({ ...row, dataTime: null, notes: null });
+      else if (value.version === 2 && validTrip(row)) trips.push(row);
+      else return null;
+    }
     return new Set(trips.map((item) => item.id)).size === trips.length
       ? trips
       : null;
@@ -142,11 +215,28 @@ export function parseTrips(raw: string): Trip[] | null {
   }
 }
 
-const encode = (trips: Trip[]) => JSON.stringify({ version: 1, trips });
+function encode(trips: Trip[]): string {
+  // 纯旧版清单保留紧凑格式，避免补写空字段使临近容量上限的旧备份无法再导入。
+  if (
+    trips.length &&
+    trips.every((trip) => trip.dataTime === null && trip.notes === null)
+  ) {
+    const legacy = trips.map((row) =>
+      Object.fromEntries(
+        fields.map((field) => [field, row[field as keyof LegacyTrip]]),
+      ),
+    );
+    return JSON.stringify({ version: 1, trips: legacy });
+  }
+  return JSON.stringify({ version: 2, trips });
+}
 const fail = (message: string): Result => ({ ok: false, message });
 
 /** 与关注独立保存。每次变更先读最新副本，添加、移除与确认均按明确意图执行。 */
-export function createTrips(storage?: PreferenceStorage) {
+export function createTrips(
+  storage?: PreferenceStorage,
+  dataTime: number | null = null,
+) {
   let trips: Trip[] = [];
   let mode: Mode = storage ? "persistent" : "memory";
   const listeners = new Set<() => void>();
@@ -182,21 +272,18 @@ export function createTrips(storage?: PreferenceStorage) {
   }
 
   return {
+    dataTime,
     read: () => ({ trips: structuredClone(trips), mode }),
     mode: () => mode,
     has: (id: string) => trips.some((item) => item.id === id),
-    add(event: EventRecord): Result {
+    add(event: EventRecord, now = new Date()): Result {
       reload();
       if (trips.some((item) => item.id === event.id)) {
         notify();
         return { ok: true, message: "此场已在准备去清单中。" };
       }
-      const entry = snapshot(event);
-      if (
-        !validTrip(entry) ||
-        event.status === "cancelled" ||
-        event.status === "postponed"
-      )
+      const entry = snapshot(event, dataTime);
+      if (!validTrip(entry) || !canAddTrip(event, now))
         return fail("此场安排暂不可加入，请查看演出详情。");
       return save([...trips, entry], "已加入准备去。");
     },
@@ -207,10 +294,10 @@ export function createTrips(storage?: PreferenceStorage) {
         "已取消准备去标记。",
       );
     },
-    confirm(previous: Trip, event: EventRecord): Result {
+    confirm(previous: Trip, event: EventRecord, now = new Date()): Result {
       reload();
       const current = trips.find((item) => item.id === event.id);
-      const entry = snapshot(event);
+      const entry = snapshot(event, dataTime);
       if (
         !current ||
         JSON.stringify(current) !== JSON.stringify(previous) ||
@@ -219,28 +306,46 @@ export function createTrips(storage?: PreferenceStorage) {
         notify();
         return fail("清单或资料已变化，请重新查看。");
       }
+      if (outdatedTrip(current, event, dataTime))
+        return fail("本页资料较旧或版本冲突，已保留上次确认。请刷新页面。");
+      if (eventHasEnded(event, now)) return fail("历史场次仅供查看或移除。");
       return save(
         trips.map((item) => (item.id === event.id ? entry : item)),
         "已确认本场变化。",
       );
     },
     backup: () => encode(trips),
-    restore(raw: string, known: ReadonlySet<string>): Result {
+    restore(
+      raw: string,
+      known: ReadonlySet<string>,
+      selection: "all" | "known" = "all",
+    ): Result {
       const entries = parseTrips(raw);
       if (!entries || !entries.length)
         return fail("备份格式、版本或内容无效，清单未更改。");
-      if (entries.some((entry) => !known.has(entry.id)))
-        return fail("备份含当前无法核实的场次，整份未导入。请保留原文件。");
       reload();
       const existing = new Set(trips.map((item) => item.id));
-      const added = entries.filter((item) => !existing.has(item.id));
+      const missing = entries.filter((item) => !existing.has(item.id));
+      const unknown = missing.filter((item) => !known.has(item.id)).length;
+      const added =
+        selection === "known"
+          ? missing.filter((item) => known.has(item.id))
+          : missing;
+      const notice = !unknown
+        ? ""
+        : selection === "known"
+          ? "另有 " + unknown + " 场未收录，仅保留在原备份中，请保管原文件。"
+          : "其中 " + unknown + " 场未收录，已单列待核实。";
       if (!added.length) {
         notify();
-        return { ok: true, message: "这些场次已在清单中，保留本机记录。" };
+        return {
+          ok: true,
+          message: notice || "这些场次已在清单中，保留本机记录。",
+        };
       }
       return save(
         [...trips, ...added],
-        "已恢复 " + added.length + " 场，原有记录未覆盖。",
+        "已恢复 " + added.length + " 场，原有记录未覆盖。" + notice,
       );
     },
     subscribe(listener: () => void) {

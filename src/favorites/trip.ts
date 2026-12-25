@@ -2,7 +2,12 @@ import eventInput from "../../data/events.v1.json";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import { publishedGroupIds } from "../preferences/browser";
-import { createTrips, TRIPS_KEY, type TripStore } from "../preferences/trips";
+import {
+  canAddTrip,
+  createTrips,
+  TRIPS_KEY,
+  type TripStore,
+} from "../preferences/trips";
 
 type Button = HTMLButtonElement;
 type Binding = { event: EventRecord | undefined; note?: HTMLElement };
@@ -56,9 +61,9 @@ export function downloadTrips(store: TripStore): void {
 function paint(button: Button, binding: Binding, store: TripStore) {
   const { event } = binding;
   const active = store.has(button.dataset.tripId ?? "");
-  const unavailable =
-    !event || event.status === "postponed" || event.status === "cancelled";
+  const unavailable = !event || !canAddTrip(event);
   button.disabled = !active && unavailable;
+  button.hidden = button.disabled;
   button.classList.add("trip-button");
   button.setAttribute("aria-pressed", String(active));
   const label = active
@@ -74,6 +79,47 @@ function paint(button: Button, binding: Binding, store: TripStore) {
   );
 }
 
+/** 放在筛选结果的重绘范围之外，跨页前始终可以导出当页记录。 */
+function showTemporaryTrips(store: TripStore) {
+  const id = "trip-temporary";
+  let panel = document.getElementById(id);
+  const trips = store.mode() === "persistent" ? [] : store.read().trips;
+  if (!trips.length) {
+    panel?.remove();
+    return;
+  }
+  if (!panel) {
+    panel = document.createElement("aside");
+    panel.id = id;
+    panel.setAttribute("aria-label", "本页暂存的准备去");
+    const message = document.createElement("p");
+    message.textContent =
+      tripStorageMessage(store) + " 备份含行程，请妥善保管。";
+    const details = document.createElement("details");
+    details.append(
+      document.createElement("summary"),
+      document.createElement("ul"),
+    );
+    const backup = document.createElement("button");
+    backup.type = "button";
+    backup.textContent = "导出当页清单";
+    backup.addEventListener("click", () => downloadTrips(store));
+    panel.append(message, details, backup);
+    const nav = document.querySelector("body > .site-nav");
+    if (nav) nav.after(panel);
+    else document.body.prepend(panel);
+  }
+  panel.querySelector("summary")!.textContent =
+    "本页暂存 · " + trips.length + " 场";
+  panel.querySelector("ul")!.replaceChildren(
+    ...trips.map((trip) => {
+      const row = document.createElement("li");
+      row.textContent = trip.date + " · " + trip.title;
+      return row;
+    }),
+  );
+}
+
 /** 同页面不同脚本共用清单。弱引用使被替换的卡片可以回收。 */
 export function getTripStore(): TripStore {
   if (window.idolTripState) return window.idolTripState.store;
@@ -83,10 +129,11 @@ export function getTripStore(): TripStore {
   } catch {
     // 禁用站点存储时保留当页操作。
   }
-  const store = createTrips(storage);
+  const store = createTrips(storage, Date.parse(eventInput.updatedAt));
   const bindings = new WeakMap<Button, Binding>();
   window.idolTripState = { store, bindings };
   store.subscribe(() => {
+    showTemporaryTrips(store);
     document.querySelectorAll<Button>(selector).forEach((button) => {
       const binding = bindings.get(button);
       if (binding) {
@@ -163,12 +210,11 @@ export function mountTripButtons(
           link.href = status ? "#trips" : "favorites.html#trips";
           link.textContent = "查看清单";
           note.append(" ", link);
-        } else if (store.mode() !== "persistent" && store.read().trips.length) {
-          const backup = document.createElement("button");
-          backup.type = "button";
-          backup.textContent = "导出当页清单";
-          backup.addEventListener("click", () => downloadTrips(store));
-          note.append(" ", backup);
+        } else if (document.getElementById("trip-temporary")) {
+          const link = document.createElement("a");
+          link.href = "#trip-temporary";
+          link.textContent = "查看与导出";
+          note.append(" ", link);
         }
       });
     } else {
