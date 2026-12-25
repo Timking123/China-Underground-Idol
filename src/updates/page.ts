@@ -1,5 +1,6 @@
 import rawUpdates from "../../data/updates.v1.json";
 import { eventUrl } from "../discover/model";
+import { lineupChangeMessages } from "../events/revisions";
 import { getPreferences, storageMessage } from "../preferences/browser";
 import {
   formatUpdateValue,
@@ -86,10 +87,26 @@ function appendDetails(details: HTMLDetailsElement, entry: UpdateEntry): void {
   const changes = node("dl", "", "updates-diff");
   for (const change of entry.changes) {
     const item = node("div");
+    // 同名团体须按稳定 ID 对照，同时保留整份前后阵容，便于核对其余出演者。
+    const messages: string[] = [];
+    if (change.field === "performers") {
+      try {
+        messages.push(...lineupChangeMessages(change));
+      } catch {
+        messages.push("阵容差异暂时无法核对，请查看前后记录与来源。");
+      }
+    }
     item.append(
       node("dt", updateFieldLabel(change.field)),
-      node("dd", `修订前：${formatUpdateValue(change.before, change.field)}`),
-      node("dd", `修订后：${formatUpdateValue(change.after, change.field)}`),
+      ...messages.map((line) => node("dd", line)),
+      node(
+        "dd",
+        `修订前：${formatUpdateValue(change.before, change.field, true)}`,
+      ),
+      node(
+        "dd",
+        `修订后：${formatUpdateValue(change.after, change.field, true)}`,
+      ),
     );
     changes.append(item);
   }

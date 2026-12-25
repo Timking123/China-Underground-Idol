@@ -3,7 +3,8 @@ import rawUpdates from "../../data/updates.v1.json";
 import { validateUpdates } from "../updates/model";
 import { checkSubscriptionRevisions } from "../events/revisions";
 import { eventUrl } from "../discover/model";
-import { chinaToday } from "../events/navigation";
+import { eventHasEnded, watchEventClock } from "../events/facts";
+import { isNearEvent } from "../events/navigation";
 import { readCatalog } from "../catalog/runtime";
 import { getPreferences, storageMessage } from "../preferences/browser";
 import {
@@ -44,6 +45,25 @@ function start(): void {
     const isHttp = protocol === "http:" || protocol === "https:";
     let selected: FeedManifestEntry | undefined;
     let desired: string | null = null;
+    // 时间边界只更新计数，不重建用户正在阅读的更正或覆盖已选择的订阅地址。
+    const refreshCount = () => {
+      const scope = selected;
+      const records = scope ? recordsForScope(state, scope) : [];
+      const now = new Date();
+      const upcoming = records.filter(
+        (record) =>
+          scope &&
+          currentInScope(record, scope) &&
+          record.snapshot.event.status === "scheduled" &&
+          !eventHasEnded(record.snapshot.event, now),
+      );
+      const near = upcoming.filter((record) =>
+        isNearEvent(record.snapshot.event, now),
+      ).length;
+      element("feed-count").textContent = scope
+        ? `共 ${records.length} 条记录，范围内尚未过原定时段的计划场次 ${upcoming.length} 场，其中近 48 小时 ${near} 场（仅计已知开演时间）。保留历史和原归属记录，便于追踪更正。`
+        : "可以取消关注筛选，或先到「我的关注」添加范围。";
+    };
     const renderSelection = (push = false): void => {
       selected = manifest.feeds.find(
         (feed) => feed.type === type.value && feed.id === range.value,
@@ -53,15 +73,7 @@ function start(): void {
       element("feed-selected-name").textContent =
         selected?.label ?? "当前没有可选范围";
       const records = selected ? recordsForScope(state, selected) : [];
-      const today = chinaToday();
       const scope = selected;
-      const upcoming = records.filter(
-        (record) =>
-          record.snapshot.event.date >= today &&
-          scope &&
-          currentInScope(record, scope) &&
-          record.snapshot.event.status === "scheduled",
-      ).length;
       const corrections = element("feed-corrections");
       const list = element("feed-correction-list");
       list.replaceChildren();
@@ -97,18 +109,18 @@ function start(): void {
               (record.sequence ? "（修订 " + record.sequence + "）" : ""),
           ),
         );
-        const messages = revisions.get(event.id)?.messages;
-        if (messages?.length && !withdrawn) {
+        const summary = revisions.get(event.id)?.summary;
+        if (summary && !withdrawn) {
           const note = document.createElement("p");
-          note.textContent = messages.join(" / ");
+          note.textContent =
+            `重要变化 · 第 ${summary.sequence} 次修订 · ` +
+            summary.messages.join(" / ");
           row.append(note);
         }
         list.append(row);
       }
       corrections.hidden = !list.childElementCount;
-      element("feed-count").textContent = selected
-        ? `共 ${records.length} 条记录，当前范围内今天起计划举行 ${upcoming} 场。保留历史和原归属记录，便于追踪更正。`
-        : "可以取消关注筛选，或先到「我的关注」添加范围。";
+      refreshCount();
       element("feed-mode").textContent = !isHttp
         ? "当前从本地文件打开。请下载 ICS 后手动导入；file 地址不能作为日历订阅网址。"
         : ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
@@ -225,6 +237,10 @@ function start(): void {
         "已请求下载 ICS 文件。手动导入不会自动跟随以后修订。";
     });
     restore();
+    watchEventClock(
+      state.records.map((record) => record.snapshot.event),
+      refreshCount,
+    );
     element("feeds-workspace").hidden = false;
   } catch {
     status.hidden = false;

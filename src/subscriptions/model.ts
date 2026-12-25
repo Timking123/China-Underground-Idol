@@ -1,9 +1,11 @@
 import { normalizeRegionName, type GroupCatalog } from "../catalog/model.ts";
 import {
+  calendarSummaryLines,
   validateEventDataset,
   type EventRecord,
   type CalendarRevision,
 } from "../events/model.ts";
+import { preferredEventSource } from "../events/facts.ts";
 import { eventUrl } from "../discover/model.ts";
 
 export interface FeedVerification {
@@ -371,9 +373,10 @@ function renderSubscription(
         : scope.type === "city"
           ? "原城市已变更，请核对新地点"
           : "该团已不在当前关联阵容，请核对出演或档案更正";
-    // 与既有手动导出的日程状态映射一致；字段核验不替代活动本身的状态。
-    const status =
-      event.status === "cancelled"
+    // 撤下只说明资料不可用。保留同一 UID 传递更正，旧日期仅占位，原时段和地点只入历史说明。
+    const status = withdrawn
+      ? "TENTATIVE"
+      : event.status === "cancelled"
         ? "CANCELLED"
         : event.status === "scheduled"
           ? "CONFIRMED"
@@ -387,7 +390,15 @@ function renderSubscription(
           : event.status === "unconfirmed"
             ? "安排待确认"
             : "计划举行";
-    const placeholder = event.startsAt === null || event.status === "postponed";
+    const placeholder =
+      withdrawn || event.startsAt === null || event.status === "postponed";
+    const location = [event.city, event.venue, event.address]
+      .filter(Boolean)
+      .join(" · ");
+    const primary =
+      !withdrawn && record.sequence > 0
+        ? preferredEventSource(event)
+        : undefined;
     lines.push(
       "BEGIN:VEVENT",
       `UID:${record.uid}`,
@@ -408,10 +419,15 @@ function renderSubscription(
     const description = [
       `状态：${label}。日期经过不等于实际举办。`,
       correction,
-      ...(revision?.messages ?? []),
+      ...calendarSummaryLines(revision),
+      ...(primary ? ["优先核对原文：" + primary.url] : []),
       "中国当地时间 UTC+8；部分收录，出发前请核对官宣。",
-      `字段核验：${verification?.outcome === "verified" ? "已核实" : verification?.outcome === "partial" ? "部分核实" : "尚未核实"}；不改变主档日程状态。`,
-      ...(placeholder
+      ...(withdrawn
+        ? []
+        : [
+            `字段核验：${verification?.outcome === "verified" ? "已核实" : verification?.outcome === "partial" ? "部分核实" : "尚未核实"}；不改变主档日程状态。`,
+          ]),
+      ...(placeholder && !withdrawn
         ? [
             event.status === "postponed"
               ? "延期记录保留原收录日期以便追踪；新安排请核对来源，不代表在该日举行。"
@@ -419,16 +435,32 @@ function renderSubscription(
           ]
         : []),
       ...(withdrawn
-        ? ["当前资料已撤下，保留最后已知安排供追溯；来源缺席不等于取消。"]
+        ? [
+            "当前资料已撤下，来源缺席不等于取消。原日期仅占位，请勿按旧安排出发。",
+            [
+              "历史安排（仅供追溯）",
+              event.date,
+              event.opensAt && "原定入场 " + event.opensAt,
+              event.startsAt && "原定开演 " + event.startsAt,
+              event.endsAt && "原定结束 " + event.endsAt,
+              location,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ]
         : []),
-      ...(event.opensAt
+      ...(event.opensAt && !withdrawn
         ? [
             `${event.status === "postponed" ? "原定入场" : "入场"}：${event.opensAt}`,
           ]
         : []),
-      `收录阵容：${event.performers.map((p) => p.name).join("、") || "尚未收录"}`,
-      `当前城市：${event.city ?? "尚未确认"}；订阅保留曾归属范围以传达更正。`,
-      event.notes,
+      `${withdrawn ? "原收录阵容" : "收录阵容"}：${event.performers.map((p) => p.name).join("、") || "尚未收录"}`,
+      ...(!withdrawn
+        ? [
+            `当前城市：${event.city ?? "尚未确认"}；订阅保留曾归属范围以传达更正。`,
+          ]
+        : []),
+      withdrawn && event.notes ? "历史备注：" + event.notes : event.notes,
       ...event.sources.map(
         (source) =>
           `${source.label}（${source.publisher}；观察于 ${source.observedAt}）：${source.url}`,
@@ -440,7 +472,11 @@ function renderSubscription(
     lines.push(
       `SUMMARY:${escapeIcsText(`【${label}】${correction ? "【" + correction + "】" : ""}${event.title}${placeholder ? "（日期占位）" : ""}`)}`,
       `DESCRIPTION:${escapeIcsText(description)}`,
-      `${event.status === "postponed" ? "COMMENT:原场地待重新确认 · " : "LOCATION:"}${escapeIcsText([event.city, event.venue, event.address].filter(Boolean).join(" · "))}`,
+      ...(withdrawn
+        ? []
+        : [
+            `${event.status === "postponed" ? "COMMENT:原场地待重新确认 · " : "LOCATION:"}${escapeIcsText(location)}`,
+          ]),
       `STATUS:${status}`,
       "TRANSP:TRANSPARENT",
       ...(withdrawn ? [] : [`URL:https://chikaidol.cn/${eventUrl(event)}`]),

@@ -1,6 +1,13 @@
 import rawDataset from "../../data/events.v1.json";
 import rawVerificationDataset from "../../data/event-verifications.v1.json";
 import rawUpdates from "../../data/updates.v1.json";
+import rawState from "../../data/feed-state.v1.json";
+import {
+  eventHasEnded,
+  nextEventBoundary,
+  preferredEventSource,
+  watchEventClock,
+} from "./facts";
 import {
   bindFollowButtons,
   followButton,
@@ -25,7 +32,7 @@ import {
   validateEventDataset,
   type EventDataset,
   type EventRecord,
-  type CalendarRevision,
+  type ManualCalendarRevision,
 } from "./model";
 import {
   ARCHIVE_PREVIEW_LIMIT,
@@ -33,6 +40,7 @@ import {
   emptyFilters,
   hasControlCharacters,
   invalidFilterScope,
+  isNearEvent,
   isValidPageDate,
   parseFilters,
   resolveEventLocation,
@@ -176,17 +184,34 @@ export function formatVerificationTime(timestamp: string): string {
   return verificationTimeFormatter.format(new Date(timestamp));
 }
 
-function correction(
-  event: EventRecord,
-  field: keyof EventRecord,
-  label: string,
-): HTMLAnchorElement {
-  const link = element("a", "纠错", "events-correct");
-  link.href =
-    "contribute.html?" +
-    new URLSearchParams({ kind: "event", id: event.id, field });
-  link.setAttribute("aria-label", "纠正" + label + " · " + event.title);
-  return link;
+function correctionFields(event: EventRecord): HTMLDetailsElement {
+  const menu = element("details", "", "events-corrections");
+  const summary = element("summary", "纠错");
+  summary.setAttribute("aria-label", "纠错，选择字段 · " + event.title);
+  const fields = element("div");
+  for (const [field, label] of [
+    ["date", "日期"],
+    ["status", "整场状态"],
+    ["opensAt", "入场时间"],
+    ["startsAt", "整场开演"],
+    ["endsAt", "结束时间"],
+    ["venue", "场馆"],
+    ["address", "地址"],
+    ["performers", "阵容或档案关联"],
+  ] satisfies [keyof EventRecord, string][]) {
+    const link = element("a", label, "events-correct");
+    link.href =
+      "contribute.html?" +
+      new URLSearchParams({ kind: "event", id: event.id, field });
+    link.setAttribute("aria-label", "纠正" + label + " · " + event.title);
+    fields.append(link);
+  }
+  menu.append(
+    summary,
+    element("p", "请选择需要更正的资料", "events-meta"),
+    fields,
+  );
+  return menu;
 }
 
 function changeSummary(
@@ -202,32 +227,29 @@ function changeSummary(
     scheduled: "",
   }[event.status];
   if (warning) panel.append(element("strong", warning));
-  if (revision?.messages.length) {
+  const summary = revision?.summary;
+  const changeEntry =
+    summary &&
+    revision?.entries.find((entry) => entry.sequence === summary.sequence);
+  if (summary) {
     panel.append(
       element(
         "strong",
         "第 " +
-          revision.sequence +
+          summary.sequence +
           " 次修订 · " +
-          formatVerificationTime(revision.modifiedAt),
+          formatVerificationTime(summary.recordedAt),
       ),
     );
-    for (const message of revision.messages)
-      panel.append(element("p", message));
+    for (const message of summary.messages) panel.append(element("p", message));
     if (
       event.notes &&
-      revision.entries
-        .at(-1)
-        ?.changes.some((change) => change.field === "notes")
+      changeEntry?.changes.some((change) => change.field === "notes")
     )
       panel.append(element("p", event.notes, "events-notes"));
   }
   for (const change of verification?.changes ?? []) {
-    if (
-      revision?.entries
-        .at(-1)
-        ?.changes.some((item) => item.field === change.field)
-    )
+    if (changeEntry?.changes.some((item) => item.field === change.field))
       continue;
     const value = (raw: string | null) =>
       raw === null
@@ -284,20 +306,24 @@ function eventEntry(
   date.append(
     element("strong", event.date.slice(5).replace("-", ".")),
     element("span", event.date.slice(0, 4)),
-    correction(event, "date", "日期"),
   );
   const body = element("div");
   const badges = element("div", "", "events-badges");
   const temporal = getEventTemporalState(event, now);
+  const ended = eventHasEnded(event, now);
   if (event.status === "cancelled" || event.status === "postponed")
     badges.append(element("span", "原定日期", "events-badge"));
   else if (temporal === "past")
     badges.append(element("span", "日期已过 · 历史归档", "events-badge"));
+  else if (ended)
+    badges.append(element("span", "原定时段已过 · 历史归档", "events-badge"));
   else if (temporal === "today")
     badges.append(element("span", "今天", "events-badge"));
+  else if (isNearEvent(event, now))
+    badges.append(element("span", "近 48 小时", "events-badge"));
   const status = element(
     "span",
-    temporal === "past" && event.status === "scheduled"
+    ended && event.status === "scheduled"
       ? "原计划举行"
       : STATUS_LABELS[event.status],
     "events-badge",
@@ -313,19 +339,19 @@ function eventEntry(
   );
   verificationBadge.dataset.verification =
     verification?.outcome || "unverified";
-  badges.append(verificationBadge, correction(event, "status", "整场状态"));
+  badges.append(verificationBadge);
   const title = element("h3", event.title);
   const summary = changeSummary(event, verification, revision);
   if (summary.childElementCount) body.append(summary);
-  if (temporal === "past") body.append(title, badges);
+  if (ended) body.append(title, badges);
   else body.append(badges, title);
   if (verification)
     body.append(
       element(
         "p",
         verification.verifiedAt
-          ? `核验于 ${formatVerificationTime(verification.verifiedAt)} · 非实时确认`
-          : `最近尝试 ${formatVerificationTime(verification.checkedAt)} · 尚未取得充分原文`,
+          ? `原文核验 ${formatVerificationTime(verification.verifiedAt)} · 非实时确认`
+          : `最近检查 ${formatVerificationTime(verification.checkedAt)} · 尚未取得充分原文`,
         "events-meta",
       ),
     );
@@ -341,7 +367,6 @@ function eventEntry(
       field === "startsAt" ? "整场开演" : VERIFICATION_FIELD_LABELS[field];
     const block = element("div");
     const term = element("dt", label);
-    term.append(correction(event, field, label));
     const text = eventFieldLabel(event, verification, field);
     const value = element("dd", text);
     if (field.endsWith("At") && event[field] && text !== event[field]) {
@@ -359,10 +384,7 @@ function eventEntry(
   }
   body.append(facts);
   const performers = element("div", "", "events-performers");
-  performers.append(
-    element("span", "收录阵容"),
-    correction(event, "performers", "阵容或档案关联"),
-  );
+  performers.append(element("span", "收录阵容"));
   if (!event.performers.length)
     performers.append(element("span", "阵容尚未核实"));
   for (const performer of event.performers) {
@@ -373,16 +395,7 @@ function eventEntry(
     } else performers.append(element("span", performer.name));
   }
   body.append(performers);
-  const primary = [
-    "organizer",
-    "official",
-    "venue",
-    "ticketing",
-    "aggregator",
-    "wiki",
-  ]
-    .map((kind) => event.sources.find((source) => source.kind === kind))
-    .find(Boolean);
+  const primary = preferredEventSource(event);
   if (primary) {
     const source = element("div", "", "events-primary-source");
     source.append(
@@ -402,7 +415,7 @@ function eventEntry(
   if (navigation) actions.append(externalLink(navigation, "查看场馆地图 ↗"));
   const permalink = element("a", "这场活动的链接");
   permalink.href = eventUrl(event);
-  actions.append(permalink);
+  actions.append(permalink, correctionFields(event));
   body.append(actions);
   const details = element("details", "", "events-detail");
   details.append(element("summary", "详情、全部来源与日历"));
@@ -577,9 +590,6 @@ function eventDetails(
     ),
     guide,
   );
-  const correction = element("a", "补充或纠正这场活动");
-  correction.href = `contribute.html?event=${encodeURIComponent(event.id)}&page=events&kind=event`;
-  detailBody.append(correction);
   if (event.poster) {
     const src = safePosterUrl(event.poster.src);
     if (src) {
@@ -654,11 +664,11 @@ export function mountEventsPage(
   let anchor: EventRecord | null = null;
   let withdrawn: UpdateEntry | undefined;
   let index = new Map<string, EventRevision>();
-  let revisions: Map<string, CalendarRevision> | undefined;
+  let revisions: Map<string, ManualCalendarRevision> | undefined;
   try {
     const history = validateUpdates(rawUpdates);
     index = indexEventRevisions(history);
-    revisions = calendarRevisions(dataset.events, history, index);
+    revisions = calendarRevisions(dataset.events, history, rawState);
   } catch {
     index.clear();
     required("events-revision-warning").hidden = false;
@@ -865,12 +875,18 @@ export function mountEventsPage(
     }
     required("events-show-month").hidden = !selectedDate;
   };
-  const render = (at: Date = readNow(), resetMonth = false): void => {
+  let boundary = 0;
+  const render = (
+    at: Date = readNow(),
+    resetMonth = false,
+    reading?: Map<string, HTMLElement>,
+  ): void => {
     today = chinaToday(at);
+    boundary = nextEventBoundary(dataset.events, at.getTime());
     required("events-today").setAttribute(
       "aria-pressed",
       String(
-        filters.period === "all" &&
+        filters.period === "upcoming" &&
           filters.from === today &&
           filters.to === today,
       ),
@@ -879,7 +895,7 @@ export function mountEventsPage(
     required("events-weekend").setAttribute(
       "aria-pressed",
       String(
-        filters.period === "all" &&
+        filters.period === "upcoming" &&
           filters.from === weekend.from &&
           filters.to === weekend.to,
       ),
@@ -946,17 +962,26 @@ export function mountEventsPage(
       view === "month"
         ? selectedDate || `${month} 整月`
         : filters.period === "past"
-          ? "最近日期优先 · 日期已过不代表实际举办"
-          : "按日期排列 · 状态以已收录官宣为准";
+          ? "最近日期优先 · 原定时段已过不代表实际举办"
+          : "按日期排列 · 出发前请核对最新公告";
     if (view === "month") renderCalendar();
     unbindFollowButtons?.();
-    const entry = (event: EventRecord) =>
-      eventEntry(
+    const entry = (event: EventRecord) => {
+      const fresh = eventEntry(
         event,
         at,
         verificationById.get(event.id),
         index.get(event.id),
       );
+      const kept = reading?.get(event.id);
+      if (!kept) return fresh;
+      // 自动刷新只替换时效标记，保留已展开的来源、纠错菜单及正在操作的节点。
+      kept
+        .querySelector(".events-badges")!
+        .replaceWith(fresh.querySelector(".events-badges")!);
+      reading!.delete(event.id);
+      return kept;
+    };
     linked.replaceChildren();
     if (withdrawn) linked.append(withdrawnNotice(withdrawn));
     if (anchor && !visible.includes(anchor) && !preview.includes(anchor)) {
@@ -971,10 +996,24 @@ export function mountEventsPage(
         entry(anchor),
       );
     }
-    linked.hidden = !linked.childElementCount;
     list.replaceChildren(...visible.map(entry));
     archiveList.replaceChildren(...preview.map(entry));
+    if (reading?.size) {
+      linked.append(
+        element(
+          "p",
+          "正在查看的场次已过原定时段，不计入近期筛选或下载。",
+          "events-help",
+        ),
+      );
+      for (const event of dataset.events)
+        if (reading.has(event.id)) linked.append(entry(event));
+    }
+    linked.hidden = !linked.childElementCount;
     archive.hidden = !preview.length;
+    if (preview.length)
+      archive.querySelector(".events-help")!.textContent =
+        "原定时段已过，不代表实际举办，不计入近期或下载。";
     required("events-archive-heading").textContent =
       `最近归档 · ${preview.length} 场`;
     unbindFollowButtons = bindFollowButtons(root);
@@ -1017,7 +1056,10 @@ export function mountEventsPage(
     y: window.scrollY,
     advanced: advanced.open,
     regions: regionsPanel.open,
-    expanded: [...root.querySelectorAll(".events-entry details[open]")].map(
+    expanded: [...root.querySelectorAll(".events-detail[open]")].map(
+      (node) => node.closest("article")!.id,
+    ),
+    corrections: [...root.querySelectorAll(".events-corrections[open]")].map(
       (node) => node.closest("article")!.id,
     ),
   });
@@ -1077,11 +1119,19 @@ export function mountEventsPage(
     render(readNow(), !previous);
     if (previous) {
       for (const id of previous.expanded) {
-        const details = document.getElementById(id)?.querySelector("details");
+        const details = document
+          .getElementById(id)
+          ?.querySelector<HTMLDetailsElement>(".events-detail");
         if (details) {
           details.open = true;
           details.dispatchEvent(new Event("toggle"));
         }
+      }
+      for (const id of previous.corrections ?? []) {
+        document
+          .getElementById(id)
+          ?.querySelector(".events-corrections")
+          ?.setAttribute("open", "");
       }
       // 惰性详情在 toggle 后补齐高度，待布局稳定再恢复原位置。
       requestAnimationFrame(() =>
@@ -1093,7 +1143,7 @@ export function mountEventsPage(
     } else if (anchor || withdrawn) {
       const target = document.getElementById(parsed.requestedId);
       target
-        ?.querySelector<HTMLDetailsElement>("details")
+        ?.querySelector<HTMLDetailsElement>(".events-detail")
         ?.setAttribute("open", "");
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: "start" });
@@ -1189,7 +1239,7 @@ export function mountEventsPage(
     choosePeriod("past"),
   );
   const chooseDates = (range: { from: string; to: string }): void => {
-    filters = { ...filters, ...range, period: "all" };
+    filters = { ...filters, ...range, period: "upcoming" };
     notice.textContent = "";
     save(true);
   };
@@ -1267,14 +1317,46 @@ export function mountEventsPage(
     },
     { passive: true },
   );
-  document.addEventListener("visibilitychange", () => {
-    const at = readNow();
-    if (!document.hidden && today !== chinaToday(at)) render(at);
-  });
+  const refreshClock = (at = readNow()) => {
+    const focus = document.activeElement;
+    const date =
+      focus instanceof HTMLButtonElement && grid.contains(focus)
+        ? focus.dataset.date
+        : undefined;
+    const reading = new Map<string, HTMLElement>();
+    for (const article of root.querySelectorAll<HTMLElement>(".events-entry")) {
+      if (article.contains(focus) || article.querySelector("details[open]"))
+        reading.set(article.id, article);
+    }
+    const top =
+      focus instanceof HTMLElement && focus.closest(".events-entry")
+        ? focus.getBoundingClientRect().top
+        : undefined;
+    render(at, false, reading);
+    if (date)
+      grid
+        .querySelector<HTMLButtonElement>(`[data-date="${date}"]`)
+        ?.focus({ preventScroll: true });
+    else if (
+      top !== undefined &&
+      focus instanceof HTMLElement &&
+      focus.isConnected
+    ) {
+      (focus.matches(":disabled")
+        ? focus.closest<HTMLElement>(".events-entry")
+        : focus
+      )?.focus({ preventScroll: true });
+      window.scrollBy({
+        top: focus.getBoundingClientRect().top - top,
+        behavior: "instant",
+      });
+    }
+  };
+  if (!now) watchEventClock(dataset.events, refreshClock);
   exportButton.addEventListener("click", () => {
     // 同一次时刻用于成员、日期标签和 ICS，刷新结果不能回填未提交的表单草稿。
     const at = readNow();
-    if (today !== chinaToday(at)) render(at);
+    if (at.getTime() >= boundary || today !== chinaToday(at)) refreshClock(at);
     if (!matches.length || !revisions) return;
     try {
       const content = buildCalendarIcs(matches, at, revisions);

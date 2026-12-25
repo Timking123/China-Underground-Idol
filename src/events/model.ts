@@ -466,13 +466,30 @@ export interface CalendarRevision {
   createdAt: string;
   modifiedAt: string;
   messages: readonly string[];
+  summary?: { sequence: number };
+}
+
+export interface ManualCalendarRevision extends CalendarRevision {
+  sourceUrl: string;
+  serializedEvent: string;
+}
+
+export function calendarSummaryLines(
+  revision?: CalendarRevision,
+): readonly string[] {
+  return revision?.summary
+    ? [
+        `重要变化 · 第 ${revision.summary.sequence} 次修订`,
+        ...revision.messages,
+      ]
+    : (revision?.messages ?? []);
 }
 
 /** 手动下载与订阅使用相同修订。保留旧双参数接口，未提供台账时不伪造版本。 */
 export function buildCalendarIcs(
   events: readonly EventRecord[],
   generatedAt: Date,
-  revisions?: ReadonlyMap<string, CalendarRevision>,
+  revisions?: ReadonlyMap<string, ManualCalendarRevision>,
 ): string {
   const stamp = icsTimestamp(generatedAt);
   // 重验导出边界，避免调用者绕过数据加载校验后注入日历属性。
@@ -511,6 +528,8 @@ export function buildCalendarIcs(
     if (
       revisions &&
       (!revision ||
+        revision.serializedEvent !== JSON.stringify(event) ||
+        !event.sources.some((source) => source.url === revision.sourceUrl) ||
         !Number.isSafeInteger(revision.sequence) ||
         revision.sequence < 0 ||
         !isTimestamp(revision.createdAt) ||
@@ -558,7 +577,7 @@ export function buildCalendarIcs(
     lines.push(`SUMMARY:${escapeIcsText(prefix + event.title)}`);
     const description = [
       `状态：${STATUS_LABELS[event.status]}；日期经过不等于已实际举办。`,
-      ...(revision?.messages ?? []),
+      ...calendarSummaryLines(revision),
       "手动导入不会自动更新。改期或改场后请核对旧条目，避免重复导入。",
       "中国当地时间 UTC+8；资料为部分收录，请在出发前核对官宣。",
       ...(event.opensAt === null || postponed
@@ -594,8 +613,13 @@ export function buildCalendarIcs(
       lines.push(`LOCATION:${escapeIcsText(location)}`);
     if (postponed && location)
       lines.push(`COMMENT:${escapeIcsText("原场地：" + location)}`);
-    const source = event.sources[0];
-    if (source) lines.push(`URL:${source.url}`);
+    // 旧双参数接口没有核准的主来源，多来源时链接到场次页，正文始终保留全部原文。
+    const url =
+      revision?.sourceUrl ??
+      (event.sources.length === 1
+        ? event.sources[0].url
+        : `https://chikaidol.cn/events.html?period=all#${event.id}`);
+    lines.push(`URL:${url}`);
     lines.push(
       `STATUS:${event.status === "cancelled" ? "CANCELLED" : event.status === "scheduled" ? "CONFIRMED" : "TENTATIVE"}`,
       "TRANSP:TRANSPARENT",

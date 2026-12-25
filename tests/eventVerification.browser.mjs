@@ -6,6 +6,52 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = process.cwd();
+const readData = async (name) =>
+  JSON.parse(
+    await readFile(path.join(root, "data", name + ".v1.json"), "utf8"),
+  );
+const master = await readData("events");
+const verification = await readData("event-verifications");
+const byId = new Map(verification.records.map((row) => [row.eventId, row]));
+const archiveTime = new Date("2026-09-19T01:00:00Z");
+const lastDate = master.events
+  .map((row) => row.date)
+  .sort()
+  .at(-1);
+const afterLast = new Date(Date.parse(lastDate + "T00:00:00+08:00") + 86400000);
+// 独立按中国当地时间和原始核验字段计算预期，不复用待测页面的筛选或导航实现。
+const expected = master.events
+  .filter((event) => {
+    const end = event.endsAt
+      ? Date.parse(event.date + "T" + event.endsAt + ":00+08:00")
+      : Date.parse(event.date + "T00:00:00+08:00") + 86400000;
+    return end > archiveTime.getTime();
+  })
+  .map((event) => {
+    const record = byId.get(event.id);
+    return {
+      id: event.id,
+      outcome: record?.outcome ?? "unverified",
+      map: !!(
+        event.city &&
+        event.venue &&
+        event.address &&
+        !["cancelled", "postponed"].includes(event.status) &&
+        record?.fields.venue === "verified" &&
+        record.fields.address === "verified"
+      ),
+    };
+  })
+  .sort((a, b) => a.id.localeCompare(b.id, "en"));
+const countOutcome = (outcome) =>
+  expected.filter((row) => row.outcome === outcome).length;
+const maps = expected.filter((row) => row.map).length;
+assert.ok(
+  maps &&
+    countOutcome("verified") &&
+    countOutcome("partial") &&
+    countOutcome("unverified"),
+);
 const output = path.join(root, "reports/city-upgrade-a");
 const preview = path.join(output, "preview");
 await mkdir(preview, { recursive: true });
@@ -73,26 +119,47 @@ try {
     reducedMotion: "reduce",
     locale: "zh-CN",
   });
+  const localOnly = (route) =>
+    new URL(route.request().url()).origin === base
+      ? route.continue()
+      : route.abort();
+  await context.route("**/*", localOnly);
   const page = await context.newPage();
-  const archiveTime = new Date("2026-09-19T01:00:00Z");
+  page.setDefaultTimeout(10000);
   await page.clock.setFixedTime(archiveTime);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${base}/events.html`);
   await page.locator(".events-entry").first().waitFor();
-  assert.equal(await page.locator(".events-entry").count(), 45);
+  assert.equal(await page.locator(".events-entry").count(), expected.length);
+  assert.deepEqual(
+    await page.locator("#events-list .events-entry").evaluateAll((nodes) =>
+      nodes
+        .map((node) => ({
+          id: node.id,
+          outcome: node.querySelector("[data-verification]")?.dataset
+            .verification,
+          map: !!node.querySelector(
+            ".events-entry-actions a[href^='https://uri.amap.com/']",
+          ),
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id, "en")),
+    ),
+    expected,
+  );
   assert.equal(await page.locator(".events-detail-body").count(), 0);
-  assert.match(
+  assert.equal(
     await page.locator("#events-verification-summary").textContent(),
-    /核心安排已核验 3 场.*部分核验 6 场.*36 场/u,
+    `核心安排已核验 ${countOutcome("verified")} 场 · 部分核验 ${countOutcome("partial")} 场 · 待核实或无本轮记录 ${countOutcome("unverified")} 场`,
   );
   assert.equal(
     await page
       .locator(".events-entry-actions a[href^='https://uri.amap.com/']")
       .count(),
-    4,
+    maps,
   );
   const flower = "#e-board-213e82626ff7719e1f0720152daff7d6";
-  await page.locator(`${flower} summary`).click();
+  await page.locator(`${flower} .events-detail > summary`).click();
+  assert.match(await page.locator(flower).textContent(), /原文核验.*最近检查/u);
   assert.match(
     await page.locator(`${flower} .events-verification`).textContent(),
     /资料变化/u,
@@ -122,7 +189,7 @@ try {
   );
   await page.goto(`${base}/events.html?q=不存在${flower}`);
   assert.equal(
-    await page.locator(`${flower} details`).getAttribute("open"),
+    await page.locator(`${flower} .events-detail`).getAttribute("open"),
     "",
   );
   assert.match(
@@ -164,7 +231,7 @@ try {
     fullPage: false,
   });
   findings.push(
-    "1440px：核验计数、4 条可靠地图、真实变化详情、关注/刷新/移除、空态、冲突深链、键盘焦点与无溢出通过。",
+    `1440px 逐场核对 ${expected.length} 场、${maps} 条可靠地图、真实变化详情、关注/刷新/移除、空态、冲突深链、键盘焦点与无溢出通过。`,
   );
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`${base}/events.html?city=北京${flower}`);
@@ -177,7 +244,7 @@ try {
     true,
   );
   assert.equal(
-    await page.locator(`${flower} details`).getAttribute("open"),
+    await page.locator(`${flower} .events-detail`).getAttribute("open"),
     "",
   );
   await page.screenshot({
@@ -201,7 +268,7 @@ try {
   findings.push(
     "375px：展开详情及长来源可换行，无水平溢出；减少动画设置生效。",
   );
-  await page.clock.setFixedTime(new Date("2026-10-18T01:00:00Z"));
+  await page.clock.setFixedTime(afterLast);
   await page.goto(`${base}/events.html`);
   assert.equal(await page.locator("#events-empty").isVisible(), true);
   assert.equal(
@@ -227,6 +294,14 @@ try {
     .locator("#events-archive time")
     .evaluateAll((dates) => dates.map((date) => date.dateTime));
   assert.deepEqual(recentDates, [...recentDates].sort().reverse());
+  assert.deepEqual(
+    recentDates,
+    master.events
+      .map((row) => row.date)
+      .sort()
+      .reverse()
+      .slice(0, 5),
+  );
   assert.ok(
     (await page.locator("#events-archive .events-entry").allInnerTexts()).every(
       (text) => text.includes("日期已过 · 历史归档"),
@@ -245,18 +320,22 @@ try {
       .evaluateAll((dates) => dates.slice(0, 5).map((date) => date.dateTime)),
     recentDates,
   );
-  assert.ok((await page.locator(".events-entry").count()) > 0);
+  assert.equal(
+    await page.locator(".events-entry").count(),
+    master.events.length,
+  );
   assert.equal(
     await page.locator("#events-verification-summary").isVisible(),
     true,
   );
   findings.push(
-    "收录末场之后不显示重复零计数，核验说明可达，切换历史恢复核验统计。",
+    `末场 ${lastDate} 次日不显示重复零计数，核验说明可达，切换历史恢复 ${master.events.length} 场和核验统计。`,
   );
   await page.clock.setFixedTime(archiveTime);
   const blocked = await browser.newContext({
     viewport: { width: 375, height: 812 },
   });
+  await blocked.route("**/*", localOnly);
   await blocked.addInitScript(() =>
     Object.defineProperty(window, "localStorage", {
       get() {
@@ -321,9 +400,6 @@ try {
   findings.push("损坏核验层：主档仍可浏览，明确降级，地图与确认徽标全部关闭。");
   // 合成状态只进入内存测试包，不进入正式活动数据或共享资产。
   const stamp = "2026-09-18T12:00:00Z";
-  const master = JSON.parse(
-    await readFile(path.join(root, "data/events.v1.json"), "utf8"),
-  );
   const cases = ["cancelled", "postponed", "scheduled"].map((status, i) => ({
     ...master.events[0],
     id: `e-test-browser-${i}`,
@@ -445,7 +521,7 @@ try {
       0,
     );
   }
-  await page.locator("#e-test-browser-2 summary").click();
+  await page.locator("#e-test-browser-2 .events-detail > summary").click();
   assert.match(
     await page.locator("#e-test-browser-2 .events-detail-body").textContent(),
     /入场：尚未公布.*整场开演：尚未核实/u,
