@@ -59,9 +59,15 @@
 
       <main id="events-app">
         <aside class="events-verification-intro" aria-label="资料核验说明">
-          <p class="events-verification-title">安排有变化，先看核验</p>
+          <p>
+            <span class="events-verification-title">出发前核对安排　</span>
+            <a href="favorites.html#trips">我的准备去 →</a>
+          </p>
           <p id="events-verification-summary" role="status">
             正在读取核验记录…
+          </p>
+          <p id="events-revision-warning" role="alert" hidden>
+            修订记录暂不可用，已暂停下载。请查看各场官宣。
           </p>
           <details class="events-verification-help">
             <summary>核验口径与日历订阅</summary>
@@ -209,6 +215,10 @@
               <a href="subscriptions.html">日历订阅</a>
             </div>
           </div>
+          <p class="events-help events-ics-hint">
+            下载仅保存本次筛选，导入后不会自动更新。订阅可能延迟，出发前请核对官宣。
+          </p>
+          <div id="events-linked" hidden></div>
           <div id="events-calendar" hidden>
             <div class="events-month-controls">
               <button id="events-prev-month" type="button" aria-label="上个月">

@@ -461,10 +461,18 @@ function icsTimestamp(date: Date): string {
     .replace(/\.\d{3}Z$/, "Z");
 }
 
-/** 输出用于手动导入的日历；结束时间未知时不补造时长。 */
+export interface CalendarRevision {
+  sequence: number;
+  createdAt: string;
+  modifiedAt: string;
+  messages: readonly string[];
+}
+
+/** 手动下载与订阅使用相同修订。保留旧双参数接口，未提供台账时不伪造版本。 */
 export function buildCalendarIcs(
   events: readonly EventRecord[],
   generatedAt: Date,
+  revisions?: ReadonlyMap<string, CalendarRevision>,
 ): string {
   const stamp = icsTimestamp(generatedAt);
   // 重验导出边界，避免调用者绕过数据加载校验后注入日历属性。
@@ -499,12 +507,36 @@ export function buildCalendarIcs(
     "CALSCALE:GREGORIAN",
   ];
   for (const event of events) {
+    const revision = revisions?.get(event.id);
+    if (
+      revisions &&
+      (!revision ||
+        !Number.isSafeInteger(revision.sequence) ||
+        revision.sequence < 0 ||
+        !isTimestamp(revision.createdAt) ||
+        !isTimestamp(revision.modifiedAt) ||
+        Date.parse(revision.createdAt) > Date.parse(revision.modifiedAt))
+    )
+      throw new TypeError("缺失或无效的日历修订");
+    const modified = revision
+      ? icsTimestamp(new Date(revision.modifiedAt))
+      : stamp;
     lines.push(
       "BEGIN:VEVENT",
       `UID:${event.id}@idol-events.local`,
-      `DTSTAMP:${stamp}`,
+      `DTSTAMP:${modified}`,
+      ...(revision
+        ? [
+            `CREATED:${icsTimestamp(new Date(revision.createdAt))}`,
+            `LAST-MODIFIED:${modified}`,
+            `SEQUENCE:${revision.sequence}`,
+          ]
+        : []),
     );
-    if (event.startsAt === null) {
+    const postponed = event.status === "postponed";
+    // 旧双参数接口用于追溯当时的原定时段。页面下载始终传修订表，延期仅保留日期。
+    const dateOnly = event.startsAt === null || (postponed && !!revision);
+    if (dateOnly) {
       const next = new Date(Date.parse(`${event.date}T00:00:00Z`) + DAY_MS);
       lines.push(`DTSTART;VALUE=DATE:${event.date.replace(/-/g, "")}`);
       // 最后可表示日期省略 DTEND，RFC 的单日全天默认语义仍成立。
@@ -526,9 +558,21 @@ export function buildCalendarIcs(
     lines.push(`SUMMARY:${escapeIcsText(prefix + event.title)}`);
     const description = [
       `状态：${STATUS_LABELS[event.status]}；日期经过不等于已实际举办。`,
+      ...(revision?.messages ?? []),
+      "手动导入不会自动更新。改期或改场后请核对旧条目，避免重复导入。",
       "中国当地时间 UTC+8；资料为部分收录，请在出发前核对官宣。",
-      ...(event.opensAt === null ? [] : [`入场：${event.opensAt}`]),
-      ...(event.startsAt === null ? ["开演时间未确认，按全天日程导出。"] : []),
+      ...(event.opensAt === null || postponed
+        ? []
+        : [`入场：${event.opensAt}`]),
+      ...(postponed
+        ? [
+            dateOnly
+              ? "延期未定，原日期占位，请勿按原安排出发。"
+              : "延期未定，仅保留原定时段供追溯，请勿按原安排出发。",
+          ]
+        : event.startsAt === null
+          ? ["开演时间未确认，日期占位不表示全天演出。"]
+          : []),
       ...(event.performers.length
         ? [
             `已收录出演：${event.performers.map((performer) => performer.name).join("、")}`,
@@ -546,7 +590,10 @@ export function buildCalendarIcs(
     const location = [event.province, event.city, event.venue, event.address]
       .filter(Boolean)
       .join(" ");
-    if (location) lines.push(`LOCATION:${escapeIcsText(location)}`);
+    if (location && !postponed)
+      lines.push(`LOCATION:${escapeIcsText(location)}`);
+    if (postponed && location)
+      lines.push(`COMMENT:${escapeIcsText("原场地：" + location)}`);
     const source = event.sources[0];
     if (source) lines.push(`URL:${source.url}`);
     lines.push(

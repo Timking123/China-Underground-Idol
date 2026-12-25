@@ -1,9 +1,15 @@
 import rawState from "../../data/feed-state.v1.json";
+import rawUpdates from "../../data/updates.v1.json";
+import { validateUpdates } from "../updates/model";
+import { checkSubscriptionRevisions } from "../events/revisions";
+import { eventUrl } from "../discover/model";
+import { chinaToday } from "../events/navigation";
 import { readCatalog } from "../catalog/runtime";
 import { getPreferences, storageMessage } from "../preferences/browser";
 import {
   buildFeedManifest,
   buildSubscriptionIcs,
+  currentInScope,
   recordsForScope,
   requestedFeedId,
   validateFeedState,
@@ -22,6 +28,10 @@ function start(): void {
     const catalog = readCatalog();
     if (!catalog.valid) throw new Error(catalog.errors.join("；"));
     const state = validateFeedState(rawState);
+    const revisions = checkSubscriptionRevisions(
+      state,
+      validateUpdates(rawUpdates),
+    );
     const manifest = buildFeedManifest(catalog.data, state);
     const store = getPreferences();
     const type = element<HTMLSelectElement>("feed-type");
@@ -32,12 +42,9 @@ function start(): void {
     const actionStatus = element("feed-action-status");
     const protocol = window.location.protocol;
     const isHttp = protocol === "http:" || protocol === "https:";
-    const params = new URLSearchParams(window.location.search);
-    type.value = params.get("type") === "group" ? "group" : "city";
-    following.checked = params.get("following") === "1";
     let selected: FeedManifestEntry | undefined;
-    let desired = requestedFeedId(params);
-    const renderSelection = (): void => {
+    let desired: string | null = null;
+    const renderSelection = (push = false): void => {
       selected = manifest.feeds.find(
         (feed) => feed.type === type.value && feed.id === range.value,
       );
@@ -46,23 +53,69 @@ function start(): void {
       element("feed-selected-name").textContent =
         selected?.label ?? "当前没有可选范围";
       const records = selected ? recordsForScope(state, selected) : [];
-      const today = new Date(Date.now() + 8 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10);
+      const today = chinaToday();
+      const scope = selected;
       const upcoming = records.filter(
         (record) =>
           record.snapshot.event.date >= today &&
-          !record.snapshot.withdrawn &&
-          !["cancelled", "postponed"].includes(record.snapshot.event.status),
+          scope &&
+          currentInScope(record, scope) &&
+          record.snapshot.event.status === "scheduled",
       ).length;
+      const corrections = element("feed-corrections");
+      const list = element("feed-correction-list");
+      list.replaceChildren();
+      for (const record of records
+        .filter(
+          (item) =>
+            item.sequence > 0 || item.snapshot.event.status !== "scheduled",
+        )
+        .sort((a, b) => Date.parse(b.modifiedAt) - Date.parse(a.modifiedAt))) {
+        const { event, withdrawn } = record.snapshot;
+        const row = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = eventUrl(event);
+        link.textContent = event.title + " ↗";
+        const change = withdrawn
+          ? "资料撤下，不能据此认定取消"
+          : event.status === "cancelled"
+            ? "整场已取消"
+            : event.status === "postponed"
+              ? "延期未定，原日期仅占位"
+              : scope && !currentInScope(record, scope)
+                ? scope.type === "group"
+                  ? "当前阵容不再关联该团"
+                  : "已不在原城市"
+                : event.status === "unconfirmed"
+                  ? "安排待确认"
+                  : "资料有修订";
+        row.append(
+          link,
+          document.createTextNode(
+            " · " +
+              change +
+              (record.sequence ? "（修订 " + record.sequence + "）" : ""),
+          ),
+        );
+        const messages = revisions.get(event.id)?.messages;
+        if (messages?.length && !withdrawn) {
+          const note = document.createElement("p");
+          note.textContent = messages.join(" / ");
+          row.append(note);
+        }
+        list.append(row);
+      }
+      corrections.hidden = !list.childElementCount;
       element("feed-count").textContent = selected
-        ? `已收录 ${records.length} 条记录，其中 ${upcoming} 条为今日或未来安排（仍需核对状态）。历史与撤下记录保留以便追踪更正。`
+        ? `共 ${records.length} 条记录，当前范围内今天起计划举行 ${upcoming} 场。保留历史和原归属记录，便于追踪更正。`
         : "可以取消关注筛选，或先到「我的关注」添加范围。";
       element("feed-mode").textContent = !isHttp
         ? "当前从本地文件打开。请下载 ICS 后手动导入；file 地址不能作为日历订阅网址。"
         : ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
           ? "当前是本机预览地址，仅用于本机 HTTP 验证。手机无法通过此地址访问；可先下载手动导入。"
           : "复制固定地址，在日历应用中选择通过网址订阅。客户端自行决定何时刷新。";
+      url.value = "";
+      element<HTMLAnchorElement>("feed-open").removeAttribute("href");
       if (selected && isHttp) {
         url.value = new URL(selected.path, window.location.href).href;
         element<HTMLAnchorElement>("feed-open").href = url.value;
@@ -71,16 +124,20 @@ function start(): void {
       const next = new URL(window.location.href);
       next.search = "";
       next.searchParams.set("type", type.value);
-      if (selected) next.searchParams.set("id", selected.id);
+      if (desired !== null || selected)
+        next.searchParams.set("id", desired ?? selected!.id);
       if (following.checked) next.searchParams.set("following", "1");
       try {
-        window.history.replaceState(null, "", next);
+        if (next.href !== location.href) {
+          if (push) window.history.pushState(null, "", next);
+          else window.history.replaceState(null, "", next);
+        }
       } catch {
         /* file 或受限上下文保留当前选择。 */
       }
     };
-    const renderOptions = (): void => {
-      const saved = desired ?? range.value;
+    const renderOptions = (push = false): void => {
+      const saved = desired;
       const prefs = store.read();
       const related = (feed: FeedManifestEntry): boolean =>
         (feed.type === "group" && prefs.group.includes(feed.id)) ||
@@ -100,26 +157,39 @@ function start(): void {
         ...options.map((feed) => new Option(feed.label, feed.id)),
       );
       range.disabled = options.length === 0;
-      if (options.some((feed) => feed.id === saved)) range.value = saved;
+      if (saved !== null && options.some((feed) => feed.id === saved))
+        range.value = saved;
       else if (desired !== null) range.selectedIndex = -1;
       status.hidden = desired === null || range.selectedIndex !== -1;
       if (!status.hidden)
         status.textContent =
           "链接中的订阅范围未收录或不在当前筛选中，请重新选择。";
-      desired = null;
+      if (desired === null && range.value) desired = range.value;
       element("feed-range-state").textContent = options.length
         ? `${options.length} 个可选${type.value === "city" ? "城市" : "团体"}。尚未收录演出的范围也有固定地址。`
         : "尚未关注此类范围，或当前范围尚未收录。";
       element("feed-storage").textContent = storageMessage();
-      renderSelection();
+      renderSelection(push);
     };
-    type.addEventListener("change", renderOptions);
-    following.addEventListener("change", renderOptions);
+    const restore = () => {
+      const params = new URLSearchParams(window.location.search);
+      type.value = params.get("type") === "group" ? "group" : "city";
+      following.checked = params.get("following") === "1";
+      desired = requestedFeedId(params);
+      renderOptions();
+    };
+    window.addEventListener("popstate", restore);
+    type.addEventListener("change", () => {
+      desired = null;
+      renderOptions(true);
+    });
+    following.addEventListener("change", () => renderOptions(true));
     range.addEventListener("change", () => {
       status.hidden = true;
-      renderSelection();
+      desired = range.value;
+      renderSelection(true);
     });
-    store.subscribe(renderOptions);
+    store.subscribe(() => renderOptions());
     element("feed-copy").addEventListener("click", () => {
       if (!selected || !isHttp) return;
       void (async () => {
@@ -137,9 +207,12 @@ function start(): void {
     });
     download.addEventListener("click", () => {
       if (!selected) return;
-      const blob = new Blob([buildSubscriptionIcs(selected, state)], {
-        type: "text/calendar;charset=utf-8",
-      });
+      const blob = new Blob(
+        [buildSubscriptionIcs(selected, state, revisions)],
+        {
+          type: "text/calendar;charset=utf-8",
+        },
+      );
       const href = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = href;
@@ -151,9 +224,11 @@ function start(): void {
       actionStatus.textContent =
         "已请求下载 ICS 文件。手动导入不会自动跟随以后修订。";
     });
-    renderOptions();
+    restore();
     element("feeds-workspace").hidden = false;
   } catch {
+    status.hidden = false;
+    element("feeds-workspace").hidden = true;
     status.textContent =
       "订阅资料读取失败，请刷新重试。当前不能生成可靠日历；仍可到演出页查看来源。";
   }

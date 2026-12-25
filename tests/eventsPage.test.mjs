@@ -102,10 +102,9 @@ test("URL 保留省市混选并去重，序列化可往返", () => {
   );
 });
 
-test("重复单值、未知团体、无效日期和倒置范围安全降级", () => {
+test("合法但未收录的团体不回到全国，重复单值、无效日期和倒置范围安全降级", () => {
   for (const query of [
     "?group=g001&group=g002",
-    "?group=g999",
     "?from=2026-02-30",
     "?from=2026-09-09&to=2026-09-01",
     "?group=g001%0a",
@@ -116,6 +115,16 @@ test("重复单值、未知团体、无效日期和倒置范围安全降级", ()
     assert.deepEqual(parsed.filters, page.emptyFilters());
   }
   assert.equal(page.parseFilters("?group=g303", options).filters.group, "g303");
+  const unknown = page.parseFilters("?group=g999", options);
+  assert.equal(unknown.filters.group, "g999");
+  assert.deepEqual(
+    page.selectPageEvents(
+      [fixture({})],
+      unknown.filters,
+      new Date("2026-09-05"),
+    ),
+    [],
+  );
 });
 
 test("超长地址、超多地区、控制字符和未知参数均受限", () => {

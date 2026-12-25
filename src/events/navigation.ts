@@ -93,8 +93,11 @@ export function parseFilters(
   filters.to = single("to", (value) => value === "" || isValidPageDate(value));
   filters.group = single(
     "group",
-    (value) => value === "" || options.groupIds.has(value),
+    (value) =>
+      value === "" || options.groupIds.has(value) || /^g\d{3,8}$/u.test(value),
   );
+  // 兼容原页面的异常范围提示，同时保留合法 ID，避免无结果时改查全部团体。
+  if (filters.group && !options.groupIds.has(filters.group)) ignored = true;
   const multiple = (key: string, allowed: ReadonlySet<string>): string[] => {
     const values = params.getAll(key);
     if (values.length > 32) {
@@ -103,15 +106,15 @@ export function parseFilters(
     }
     const accepted: string[] = [];
     for (const value of values) {
-      if (!value || value.length > 64 || hasControlCharacters(value)) {
+      if (!value.trim() || value.length > 64 || hasControlCharacters(value)) {
         ignored = true;
         continue;
       }
       const match = [...allowed].find(
         (item) => normalizeRegionName(item) === normalizeRegionName(value),
       );
-      if (match) accepted.push(match);
-      else ignored = true;
+      // 未收录的有效地名仍是用户明确选择的范围，空数组会错误地查到全国。
+      accepted.push(match ?? value.trim());
     }
     return [...new Set(accepted)].sort();
   };
@@ -147,6 +150,19 @@ export function parseFilters(
       ignored = true;
   }
   return { filters, ignored };
+}
+
+/** 对已超限或无法解析的明确范围停止展示，不把错误的单项链接放宽到全国。 */
+export function invalidFilterScope(
+  search: string,
+  filters: PageFilters,
+): boolean {
+  if (search.length > 8192) return true;
+  const params = new URLSearchParams(search);
+  return (["province", "city", "group", "from", "to", "q"] as const).some(
+    (key) =>
+      params.getAll(key).some((value) => value.trim()) && !filters[key].length,
+  );
 }
 
 export function serializeFilters(filters: PageFilters): string {
@@ -217,6 +233,7 @@ export function resolveEventLocation(
   now = new Date(),
 ): ReturnType<typeof parseFilters> & {
   anchor: EventRecord | null;
+  requestedId: string;
   adjusted: boolean;
   invalidAnchor: boolean;
 } {
@@ -249,7 +266,14 @@ export function resolveEventLocation(
   );
   return {
     ...parsed,
-    filters: adjusted ? { ...emptyFilters(), period: "all" } : parsed.filters,
+    // 只放宽没有显式条件的默认近期。冲突深链在列表外单独定位，不改变导出范围。
+    filters:
+      adjusted &&
+      !serializeFilters(parsed.filters) &&
+      !new URLSearchParams(search).has("period")
+        ? { ...emptyFilters(), period: "all" }
+        : parsed.filters,
+    requestedId: /^e-[a-z0-9-]+$/u.test(id) ? id : "",
     anchor,
     adjusted,
     invalidAnchor,

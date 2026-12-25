@@ -1,6 +1,19 @@
 import rawDataset from "../../data/events.v1.json";
 import rawVerificationDataset from "../../data/event-verifications.v1.json";
-import { bindFollowButtons, followButton } from "../preferences/browser";
+import rawUpdates from "../../data/updates.v1.json";
+import {
+  bindFollowButtons,
+  followButton,
+  getPreferences,
+} from "../preferences/browser";
+import { mountTripButtons } from "../favorites/trip";
+import { validateUpdates, type UpdateEntry } from "../updates/model";
+import {
+  calendarRevisions,
+  indexEventRevisions,
+  revisionMessages,
+  type EventRevision,
+} from "./revisions";
 import { readCatalog } from "../catalog/runtime";
 import { normalizeRegionName } from "../catalog/model";
 import { knownCityNames } from "../city/model";
@@ -12,12 +25,14 @@ import {
   validateEventDataset,
   type EventDataset,
   type EventRecord,
+  type CalendarRevision,
 } from "./model";
 import {
   ARCHIVE_PREVIEW_LIMIT,
   chinaToday,
   emptyFilters,
   hasControlCharacters,
+  invalidFilterScope,
   isValidPageDate,
   parseFilters,
   resolveEventLocation,
@@ -161,10 +176,105 @@ export function formatVerificationTime(timestamp: string): string {
   return verificationTimeFormatter.format(new Date(timestamp));
 }
 
+function correction(
+  event: EventRecord,
+  field: keyof EventRecord,
+  label: string,
+): HTMLAnchorElement {
+  const link = element("a", "纠错", "events-correct");
+  link.href =
+    "contribute.html?" +
+    new URLSearchParams({ kind: "event", id: event.id, field });
+  link.setAttribute("aria-label", "纠正" + label + " · " + event.title);
+  return link;
+}
+
+function changeSummary(
+  event: EventRecord,
+  verification?: EventVerificationRecord,
+  revision?: EventRevision,
+) {
+  const panel = element("div", "", "events-change");
+  const warning = {
+    cancelled: "整场已取消，请勿按原安排出发。",
+    postponed: "延期未定。下方保留原日期和场地，请等待重新定档。",
+    unconfirmed: "整场安排待确认，出发前请核对最新公告。",
+    scheduled: "",
+  }[event.status];
+  if (warning) panel.append(element("strong", warning));
+  if (revision?.messages.length) {
+    panel.append(
+      element(
+        "strong",
+        "第 " +
+          revision.sequence +
+          " 次修订 · " +
+          formatVerificationTime(revision.modifiedAt),
+      ),
+    );
+    for (const message of revision.messages)
+      panel.append(element("p", message));
+    if (
+      event.notes &&
+      revision.entries
+        .at(-1)
+        ?.changes.some((change) => change.field === "notes")
+    )
+      panel.append(element("p", event.notes, "events-notes"));
+  }
+  for (const change of verification?.changes ?? []) {
+    if (
+      revision?.entries
+        .at(-1)
+        ?.changes.some((item) => item.field === change.field)
+    )
+      continue;
+    const value = (raw: string | null) =>
+      raw === null
+        ? "未收录"
+        : change.field === "status"
+          ? STATUS_LABELS[raw as EventRecord["status"]] || raw
+          : raw;
+    const row = element(
+      "p",
+      VERIFICATION_FIELD_LABELS[change.field] +
+        " · " +
+        value(change.previous) +
+        " → " +
+        value(change.current) +
+        " ",
+    );
+    row.append(externalLink(change.sourceUrl, "核对原文 ↗"));
+    panel.append(row);
+  }
+  return panel;
+}
+
+function withdrawnNotice(entry: UpdateEntry): HTMLElement {
+  const article = element("article", "", "events-change");
+  article.id = entry.eventId;
+  article.tabIndex = -1;
+  article.append(
+    element("h3", entry.title),
+    element("strong", "资料已撤下，不能据此认定整场取消。请勿按旧安排出发。"),
+    element(
+      "p",
+      formatVerificationTime(entry.recordedAt) + " 记录 · " + entry.reason,
+    ),
+  );
+  for (const source of entry.sources)
+    article.append(externalLink(source.url, source.label + " ↗ "));
+  const link = element("a", "查看修订历史");
+  link.href = "updates.html";
+  article.append(link);
+  return article;
+}
+
 function eventEntry(
   event: EventRecord,
   now: Date,
   verification?: EventVerificationRecord,
+  revision?: EventRevision,
 ): HTMLElement {
   const article = element("article", "", "events-entry");
   article.id = event.id;
@@ -174,11 +284,14 @@ function eventEntry(
   date.append(
     element("strong", event.date.slice(5).replace("-", ".")),
     element("span", event.date.slice(0, 4)),
+    correction(event, "date", "日期"),
   );
   const body = element("div");
   const badges = element("div", "", "events-badges");
   const temporal = getEventTemporalState(event, now);
-  if (temporal === "past")
+  if (event.status === "cancelled" || event.status === "postponed")
+    badges.append(element("span", "原定日期", "events-badge"));
+  else if (temporal === "past")
     badges.append(element("span", "日期已过 · 历史归档", "events-badge"));
   else if (temporal === "today")
     badges.append(element("span", "今天", "events-badge"));
@@ -200,8 +313,10 @@ function eventEntry(
   );
   verificationBadge.dataset.verification =
     verification?.outcome || "unverified";
-  badges.append(verificationBadge);
+  badges.append(verificationBadge, correction(event, "status", "整场状态"));
   const title = element("h3", event.title);
+  const summary = changeSummary(event, verification, revision);
+  if (summary.childElementCount) body.append(summary);
   if (temporal === "past") body.append(title, badges);
   else body.append(badges, title);
   if (verification)
@@ -214,20 +329,40 @@ function eventEntry(
         "events-meta",
       ),
     );
-  body.append(
-    element(
-      "p",
-      `${[event.province, event.city].filter(Boolean).join(" · ") || "地区尚未核实"} / ${eventFieldLabel(event, verification, "venue")}`,
-    ),
-  );
-  body.append(
-    element(
-      "p",
-      `整场开演：${eventFieldLabel(event, verification, "startsAt")}${event.startsAt ? "（UTC+8）" : ""}`,
-    ),
-  );
+  const facts = element("dl", "", "events-facts");
+  for (const field of [
+    "opensAt",
+    "startsAt",
+    "endsAt",
+    "venue",
+    "address",
+  ] as const) {
+    const label =
+      field === "startsAt" ? "整场开演" : VERIFICATION_FIELD_LABELS[field];
+    const block = element("div");
+    const term = element("dt", label);
+    term.append(correction(event, field, label));
+    const text = eventFieldLabel(event, verification, field);
+    const value = element("dd", text);
+    if (field.endsWith("At") && event[field] && text !== event[field]) {
+      value.replaceChildren(
+        event[field],
+        element("span", "尚未核实", "events-time-check"),
+      );
+    }
+    if (field === "venue") {
+      const places = [...new Set([event.province, event.city].filter(Boolean))];
+      value.prepend((places.join(" · ") || "地区待核") + " / ");
+    }
+    block.append(term, value);
+    facts.append(block);
+  }
+  body.append(facts);
   const performers = element("div", "", "events-performers");
-  performers.append(element("span", "出演："));
+  performers.append(
+    element("span", "收录阵容"),
+    correction(event, "performers", "阵容或档案关联"),
+  );
   if (!event.performers.length)
     performers.append(element("span", "阵容尚未核实"));
   for (const performer of event.performers) {
@@ -238,8 +373,31 @@ function eventEntry(
     } else performers.append(element("span", performer.name));
   }
   body.append(performers);
+  const primary = [
+    "organizer",
+    "official",
+    "venue",
+    "ticketing",
+    "aggregator",
+    "wiki",
+  ]
+    .map((kind) => event.sources.find((source) => source.kind === kind))
+    .find(Boolean);
+  if (primary) {
+    const source = element("div", "", "events-primary-source");
+    source.append(
+      externalLink(
+        primary.url,
+        SOURCE_ROLE_LABELS[primary.kind] + "原文 · " + primary.publisher + " ↗",
+      ),
+    );
+    body.append(source);
+  }
   const actions = element("div", "", "events-entry-actions");
-  actions.append(followButton("event", event.id, event.title));
+  const trip = element("button", "准备去");
+  trip.type = "button";
+  trip.dataset.tripId = event.id;
+  actions.append(trip, followButton("event", event.id, event.title));
   const navigation = buildVenueNavigationUrl(event, verification);
   if (navigation) actions.append(externalLink(navigation, "查看场馆地图 ↗"));
   const permalink = element("a", "这场活动的链接");
@@ -247,10 +405,10 @@ function eventEntry(
   actions.append(permalink);
   body.append(actions);
   const details = element("details", "", "events-detail");
-  details.append(element("summary", "展开详情与信息来源"));
+  details.append(element("summary", "详情、全部来源与日历"));
   const fillDetails = () => {
-    if (!details.open) return;
-    details.append(eventDetails(event, verification, navigation));
+    if (!details.open || details.querySelector(".events-detail-body")) return;
+    details.append(eventDetails(event, verification, navigation, revision));
     details.removeEventListener("toggle", fillDetails);
   };
   details.addEventListener("toggle", fillDetails);
@@ -263,6 +421,7 @@ function eventDetails(
   event: EventRecord,
   verification: EventVerificationRecord | undefined,
   navigation: string | null,
+  revision?: EventRevision,
 ): HTMLElement {
   const detailBody = element("div", "", "events-detail-body");
   detailBody.append(
@@ -339,12 +498,34 @@ function eventDetails(
     }
     detailBody.append(review);
   }
-  if (event.notes) detailBody.append(element("p", event.notes, "events-notes"));
-  if (event.status === "postponed")
-    detailBody.append(
-      element("p", "此处保留已收录日期；延期后的日期与安排请以最新官宣为准。"),
-    );
+  if (revision?.entries.length) {
+    const log = element("ol");
+    for (const entry of [...revision.entries].reverse()) {
+      const kind = {
+        added: "首次收录",
+        changed: "修订",
+        restored: "恢复",
+        withdrawn: "撤下",
+      }[entry.kind];
+      const item = element(
+        "li",
+        formatVerificationTime(entry.recordedAt) +
+          " · " +
+          kind +
+          " #" +
+          entry.sequence,
+      );
+      for (const line of revisionMessages(entry, false))
+        item.append(element("p", line));
+      item.append(element("p", entry.reason));
+      for (const source of entry.sources)
+        item.append(externalLink(source.url, source.label + " ↗ "));
+      log.append(item);
+    }
+    detailBody.append(element("h4", "本站记录时间与修订历史"), log);
+  }
   const sources = element("ul");
+  const ticketing = element("ul");
   for (const source of event.sources) {
     const item = element("li");
     item.append(
@@ -360,9 +541,42 @@ function eventDetails(
         "events-meta",
       ),
     );
-    sources.append(item);
+    (source.kind === "ticketing" ? ticketing : sources).append(item);
   }
-  detailBody.append(element("p", "资料来源"), sources);
+  if (sources.childElementCount)
+    detailBody.append(element("h4", "资料来源"), sources);
+  detailBody.append(element("h4", "票务与日历"));
+  if (ticketing.childElementCount) detailBody.append(ticketing);
+  else detailBody.append(element("p", "尚未收录票务链接。"));
+  detailBody.append(
+    element("p", "票务以主办或售票平台为准。售罄不表示演出取消。"),
+  );
+  const subscribe = element(
+    "a",
+    event.city ? "订阅" + event.city + "演出" : "按城市或团体订阅",
+  );
+  subscribe.href = event.city
+    ? "subscriptions.html?city=" + encodeURIComponent(event.city)
+    : "subscriptions.html";
+  const guide = element("a", "查看观演指南");
+  guide.href = "guide.html";
+  detailBody.append(
+    subscribe,
+    element(
+      "p",
+      "订阅可能延迟。手动导入的 ICS 不会自动更新，改期或改场请先核对旧条目。",
+      "events-meta",
+    ),
+    element("h4", "观演须知"),
+  );
+  if (event.notes) detailBody.append(element("p", event.notes, "events-notes"));
+  detailBody.append(
+    element(
+      "p",
+      "单团上台、特典、摄影、分厅和无障碍入口请按本场公告核对，未列信息请向主办确认。",
+    ),
+    guide,
+  );
   const correction = element("a", "补充或纠正这场活动");
   correction.href = `contribute.html?event=${encodeURIComponent(event.id)}&page=events&kind=event`;
   detailBody.append(correction);
@@ -432,6 +646,23 @@ export function mountEventsPage(
   const list = required("events-list");
   const archive = required("events-archive");
   const archiveList = required("events-archive-list");
+  const linked = required("events-linked");
+  const root = required("events-app");
+  const advanced = required<HTMLDetailsElement>("events-advanced");
+  const regionsPanel =
+    form.querySelector<HTMLDetailsElement>(".events-regions")!;
+  let anchor: EventRecord | null = null;
+  let withdrawn: UpdateEntry | undefined;
+  let index = new Map<string, EventRevision>();
+  let revisions: Map<string, CalendarRevision> | undefined;
+  try {
+    const history = validateUpdates(rawUpdates);
+    index = indexEventRevisions(history);
+    revisions = calendarRevisions(dataset.events, history, index);
+  } catch {
+    index.clear();
+    required("events-revision-warning").hidden = false;
+  }
   const resetButton = form.querySelector<HTMLButtonElement>(
     'button[type="reset"]',
   )!;
@@ -509,16 +740,40 @@ export function mountEventsPage(
       ),
     );
   required("events-updated").textContent =
-    `资料更新时间：${dataset.updatedAt} · 收录范围：部分活动`;
+    `主档编辑于 ${formatVerificationTime(dataset.updatedAt)}（UTC+8），各场核验、检查与来源观察时间见详情。仅部分收录。`;
   let filters = emptyFilters();
+  let invalidScope = false;
   let matches: EventRecord[] = [];
   let view: "list" | "month" = "list";
   let month = today.slice(0, 7);
   let selectedDate = "";
   let unbindFollowButtons: (() => void) | undefined;
 
+  // 未收录的深链条件也必须成为表单值，否则下一次提交会悄悄扩大范围。
+  const extraRegions = element("fieldset");
+  regionRoot.prepend(extraRegions);
+  const fixedCheckboxes = checkboxes.length;
   const syncForm = (): void => {
     today = chinaToday(readNow());
+    checkboxes.length = fixedCheckboxes;
+    extraRegions.replaceChildren(element("legend", "本站暂未收录"));
+    for (const node of form.querySelectorAll("[data-unknown]")) node.remove();
+    const unknownOption = (select: HTMLSelectElement, value: string) => {
+      const option = new Option(value + " · 暂未收录", value);
+      option.dataset.unknown = "";
+      select.append(option);
+    };
+    if (filters.group && !options.groupIds.has(filters.group))
+      unknownOption(group, filters.group);
+    for (const key of ["province", "city"] as const) {
+      for (const value of filters[key]) {
+        if ((key === "city" ? options.cities : options.provinces).has(value))
+          continue;
+        extraRegions.append(checkbox(key, value, value));
+        if (key === "city") unknownOption(cityShortcut, value);
+      }
+    }
+    extraRegions.hidden = extraRegions.childElementCount === 1;
     query.value = filters.q;
     from.value = filters.from;
     to.value = filters.to;
@@ -529,7 +784,7 @@ export function mountEventsPage(
         ? "__multiple__"
         : filters.city[0] || "";
     const customDates = Boolean(filters.from || filters.to);
-    const isDefault = !serializeFilters(filters);
+    const isDefault = !invalidScope && !serializeFilters(filters);
     resetButton.hidden = isDefault;
     required("events-empty-reset").hidden = isDefault;
     for (const button of form.querySelectorAll<HTMLButtonElement>(
@@ -630,7 +885,7 @@ export function mountEventsPage(
       ),
     );
     // 领域筛选是唯一事实来源；页面仅对月历当前可见日期做展示切片。
-    matches = selectPageEvents(dataset.events, filters, at);
+    matches = invalidScope ? [] : selectPageEvents(dataset.events, filters, at);
     if (resetMonth) {
       month = (
         filters.from ||
@@ -650,7 +905,7 @@ export function mountEventsPage(
           );
     // 归档预览与当前结果分开，保留关键词、团体和地区，不影响月历、统计或 ICS。
     const history =
-      !visible.length && filters.period !== "past"
+      !invalidScope && !visible.length && filters.period !== "past"
         ? selectPageEvents(
             dataset.events,
             { ...filters, period: "past", from: "", to: "" },
@@ -671,7 +926,7 @@ export function mountEventsPage(
     status.textContent = preview.length
       ? "近期暂无收录"
       : `${rangeLabel} · 共 ${matches.length} 场已收录活动${view === "month" ? `，当前${selectedDate ? "日期" : "月份"} ${visible.length} 场` : ""}`;
-    exportButton.disabled = matches.length === 0;
+    exportButton.disabled = !revisions || matches.length === 0;
     exportButton.setAttribute(
       "aria-label",
       `下载当前筛选的 ${matches.length} 场活动 ICS`,
@@ -696,15 +951,34 @@ export function mountEventsPage(
     if (view === "month") renderCalendar();
     unbindFollowButtons?.();
     const entry = (event: EventRecord) =>
-      eventEntry(event, at, verificationById.get(event.id));
+      eventEntry(
+        event,
+        at,
+        verificationById.get(event.id),
+        index.get(event.id),
+      );
+    linked.replaceChildren();
+    if (withdrawn) linked.append(withdrawnNotice(withdrawn));
+    if (anchor && !visible.includes(anchor) && !preview.includes(anchor)) {
+      linked.append(
+        element(
+          "p",
+          matches.includes(anchor)
+            ? "链接指向的场次 · 不在当前月历视图内"
+            : "链接指向的场次 · 不计入当前筛选或下载",
+          "events-help",
+        ),
+        entry(anchor),
+      );
+    }
+    linked.hidden = !linked.childElementCount;
     list.replaceChildren(...visible.map(entry));
     archiveList.replaceChildren(...preview.map(entry));
     archive.hidden = !preview.length;
     required("events-archive-heading").textContent =
       `最近归档 · ${preview.length} 场`;
-    unbindFollowButtons = bindFollowButtons(
-      preview.length ? archiveList : list,
-    );
+    unbindFollowButtons = bindFollowButtons(root);
+    mountTripButtons(root, dataset.events);
     const verificationStatus = document.getElementById(
       "events-verification-summary",
     );
@@ -731,10 +1005,39 @@ export function mountEventsPage(
       ? `最晚记录 ${preview[0].date}，不代表此后没有活动。`
       : matches.length && view === "month"
         ? "当前日期或月份暂无结果。可切换月份、显示整月，或切回日程查看全部筛选结果。"
-        : "尚未收录不代表没有活动。试试其他日期或城市，也可补充可靠官宣。";
+        : "本站暂未收录符合条件的演出。尚未收录不代表没有活动。试试其他日期或城市，也可补充可靠官宣。";
     required("events-empty-history").hidden = !history.length;
   };
+  // 仅在本条浏览历史记录视图和滚动位置，跨页返回或前进后退时重新套用。
+  const currentState = () => ({
+    url: location.href,
+    view,
+    month,
+    selectedDate,
+    y: window.scrollY,
+    advanced: advanced.open,
+    regions: regionsPanel.open,
+    expanded: [...root.querySelectorAll(".events-entry details[open]")].map(
+      (node) => node.closest("article")!.id,
+    ),
+  });
+  let activeUrl = location.href;
+  const remember = () => {
+    if (location.href !== activeUrl) return;
+    try {
+      window.history.replaceState(
+        { ...window.history.state, eventsView: currentState() },
+        "",
+      );
+    } catch {
+      /* 受限浏览器仍可按 URL 恢复已应用的筛选。 */
+    }
+  };
   const restore = (): void => {
+    activeUrl = location.href;
+    const saved = window.history.state?.eventsView as
+      ReturnType<typeof currentState> | undefined;
+    const previous = saved?.url === activeUrl ? saved : undefined;
     const parsed = resolveEventLocation(
       window.location.search,
       window.location.hash,
@@ -743,22 +1046,52 @@ export function mountEventsPage(
       readNow(),
     );
     filters = parsed.filters;
+    invalidScope =
+      parsed.ignored && invalidFilterScope(window.location.search, filters);
+    anchor = parsed.anchor;
+    const latest = index.get(parsed.requestedId)?.entries.at(-1);
+    withdrawn = !anchor && latest?.kind === "withdrawn" ? latest : undefined;
     notice.textContent = [
-      parsed.ignored ? "链接中部分筛选参数无效，已忽略；有效条件仍保留。" : "",
+      invalidScope
+        ? "链接中的筛选条件无效，请重新选择或清除筛选。"
+        : parsed.ignored
+          ? "链接中有无效参数或未收录的团体，保留可用条件和指定范围。"
+          : "",
       parsed.adjusted
-        ? "为显示链接中的活动，已切换至全部日期并清除冲突筛选。"
+        ? "为显示链接中的活动，已定位原场次。明确指定的筛选仍保留。"
         : "",
-      parsed.invalidAnchor
+      parsed.invalidAnchor && !withdrawn
         ? "链接中的活动标识无效或尚未收录，仍可浏览下方日程。"
         : "",
     ]
       .filter(Boolean)
       .join(" ");
-    if (parsed.anchor) view = "list";
+    view = previous?.view === "month" ? "month" : "list";
+    advanced.open = previous?.advanced ?? false;
+    regionsPanel.open = previous?.regions ?? false;
+    if (previous) {
+      month = previous.month;
+      selectedDate = previous.selectedDate;
+    }
     syncForm();
-    render(readNow(), true);
-    if (parsed.anchor) {
-      const target = document.getElementById(parsed.anchor.id);
+    render(readNow(), !previous);
+    if (previous) {
+      for (const id of previous.expanded) {
+        const details = document.getElementById(id)?.querySelector("details");
+        if (details) {
+          details.open = true;
+          details.dispatchEvent(new Event("toggle"));
+        }
+      }
+      // 惰性详情在 toggle 后补齐高度，待布局稳定再恢复原位置。
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (previous.url === location.href)
+            window.scrollTo({ top: previous.y, behavior: "instant" });
+        }),
+      );
+    } else if (anchor || withdrawn) {
+      const target = document.getElementById(parsed.requestedId);
       target
         ?.querySelector<HTMLDetailsElement>("details")
         ?.setAttribute("open", "");
@@ -766,21 +1099,28 @@ export function mountEventsPage(
       target?.scrollIntoView({ block: "start" });
     }
   };
-  const save = (): void => {
+  const save = (returnToList = false): void => {
+    invalidScope = false;
     const search = serializeFilters(filters);
     if (search !== window.location.search || window.location.hash) {
+      remember();
       try {
         window.history.pushState(
           null,
           "",
           `${window.location.pathname}${search}`,
         );
+        activeUrl = location.href;
+        anchor = null;
+        withdrawn = undefined;
       } catch {
         notice.textContent = "当前浏览器未允许更新地址，筛选仍可使用。";
       }
     }
+    if (returnToList) view = "list";
     syncForm();
     render(readNow(), true);
+    remember();
   };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -794,8 +1134,18 @@ export function mountEventsPage(
     for (const [key, value] of new FormData(form))
       if (typeof value === "string" && value) params.append(key, value);
     const parsed = parseFilters(params.toString(), options);
+    if (
+      parsed.ignored &&
+      invalidFilterScope(params.toString(), parsed.filters)
+    ) {
+      notice.textContent =
+        "筛选条件无效或超出上限，请减少选项后重试。已保留原结果。";
+      return;
+    }
     filters = parsed.filters;
-    notice.textContent = parsed.ignored ? "部分筛选内容无效，已忽略。" : "";
+    notice.textContent = parsed.ignored
+      ? "部分筛选无效或团体未收录，保留可用条件和指定范围。"
+      : "";
     save();
   });
   form.addEventListener("input", () => {
@@ -816,6 +1166,9 @@ export function mountEventsPage(
   cityShortcut.addEventListener("change", () => {
     filters.city = cityShortcut.value ? [cityShortcut.value] : [];
     filters.province = [];
+    getPreferences().setActiveCity(
+      cityShortcut.value ? normalizeRegionName(cityShortcut.value) : null,
+    );
     notice.textContent = "";
     save();
   });
@@ -823,9 +1176,8 @@ export function mountEventsPage(
     filters.period = period;
     filters.from = "";
     filters.to = "";
-    view = "list";
     notice.textContent = "";
-    save();
+    save(true);
   };
   for (const button of form.querySelectorAll<HTMLButtonElement>(
     "[data-period]",
@@ -838,9 +1190,8 @@ export function mountEventsPage(
   );
   const chooseDates = (range: { from: string; to: string }): void => {
     filters = { ...filters, ...range, period: "all" };
-    view = "list";
     notice.textContent = "";
-    save();
+    save(true);
   };
   required("events-today").addEventListener("click", () => {
     const date = chinaToday(readNow());
@@ -852,9 +1203,8 @@ export function mountEventsPage(
   query.addEventListener("search", () => form.requestSubmit());
   const reset = (): void => {
     filters = emptyFilters();
-    view = "list";
     notice.textContent = "";
-    save();
+    save(true);
   };
   form.addEventListener("reset", (event) => {
     event.preventDefault();
@@ -893,8 +1243,30 @@ export function mountEventsPage(
     render();
     required("events-month-heading").focus();
   });
+  if ("scrollRestoration" in window.history)
+    window.history.scrollRestoration = "manual";
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.target instanceof Element && event.target.closest("a"))
+        remember();
+    },
+    true,
+  );
+  window.addEventListener("pagehide", remember);
   window.addEventListener("popstate", restore);
-  window.addEventListener("hashchange", restore);
+  window.addEventListener("hashchange", () => {
+    if (activeUrl !== location.href) restore();
+  });
+  let scrollTimer = 0;
+  window.addEventListener(
+    "scroll",
+    () => {
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(remember, 150);
+    },
+    { passive: true },
+  );
   document.addEventListener("visibilitychange", () => {
     const at = readNow();
     if (!document.hidden && today !== chinaToday(at)) render(at);
@@ -902,10 +1274,10 @@ export function mountEventsPage(
   exportButton.addEventListener("click", () => {
     // 同一次时刻用于成员、日期标签和 ICS，刷新结果不能回填未提交的表单草稿。
     const at = readNow();
-    render(at);
-    if (!matches.length) return;
+    if (today !== chinaToday(at)) render(at);
+    if (!matches.length || !revisions) return;
     try {
-      const content = buildCalendarIcs(matches, at);
+      const content = buildCalendarIcs(matches, at, revisions);
       const url = URL.createObjectURL(
         new Blob([content], { type: "text/calendar;charset=utf-8" }),
       );
@@ -916,7 +1288,7 @@ export function mountEventsPage(
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      status.textContent = `已生成 ${matches.length} 场活动的 ICS 文件，请手动导入日历应用。`;
+      status.textContent = `已生成 ${matches.length} 场活动的 ICS 文件。手动导入不会自动更新，请先核对旧条目，避免重复。`;
     } catch {
       status.textContent = "日历文件生成失败，请重新筛选后再试。";
     }

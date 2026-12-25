@@ -32,9 +32,10 @@ async function loadModel(relative) {
     `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`
   );
 }
-const [feeds, updates] = await Promise.all([
+const [feeds, updates, revisions] = await Promise.all([
   loadModel("src/subscriptions/model.ts"),
   loadModel("src/updates/model.ts"),
+  loadModel("src/events/revisions.ts"),
 ]);
 
 async function readOrdinary(root, relative) {
@@ -81,6 +82,13 @@ async function writeOrdinary(root, relative, content) {
     const stat = await lstat(target);
     if (stat.isSymbolicLink() || !stat.isFile())
       throw new Error("订阅输出必须为普通文件");
+    // 内容相同不更新 mtime，避免客户端把普通重建当成订阅变更。
+    if (
+      stat.size === Buffer.byteLength(content) &&
+      (await readFile(target)).equals(Buffer.from(content))
+    )
+      return;
+    if (stat.nlink > 1) throw new Error("订阅输出不可覆盖共享硬链接");
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
@@ -138,11 +146,17 @@ export function validateFeedLedger(state, history) {
       last
         ? last.sequence !== record.sequence ||
           last.afterHash !== record.fingerprint ||
-          last.recordedAt !== record.modifiedAt
-        : record.sequence !== 0 || record.createdAt !== state.initializedAt
+          last.recordedAt !== record.modifiedAt ||
+          (revisions[0].kind === "added" &&
+            revisions[0].recordedAt !== record.createdAt)
+        : record.sequence !== 0 ||
+          record.createdAt !== state.initializedAt ||
+          record.modifiedAt !== record.createdAt ||
+          record.snapshot.withdrawn
     )
       throw new Error("订阅状态与更新末次修订不一致");
     let cursor = structuredClone(record.snapshot);
+    const scopeHistory = [];
     for (const entry of [...revisions].reverse()) {
       if (
         sha256(feeds.canonical(cursor)) !== entry.afterHash ||
@@ -150,6 +164,7 @@ export function validateFeedLedger(state, history) {
       )
         throw new Error("更新记录无法回溯到当前快照");
       const wasWithdrawn = cursor.withdrawn;
+      scopeHistory.push({ entry, current: feeds.eventScopes(cursor.event) });
       const fields = new Set();
       if (entry.kind === "added") {
         if (
@@ -185,6 +200,15 @@ export function validateFeedLedger(state, history) {
       )
         throw new Error("更新类别与记录状态不一致");
     }
+    // 范围不在快照哈希内。沿已校验的修订链复原并集，防止旧城或原团漏收更正。
+    let scopes = feeds.eventScopes(cursor.event);
+    for (const { entry, current } of scopeHistory.reverse()) {
+      scopes = feeds.mergeScopes(scopes, current);
+      if (feeds.canonical(scopes) !== feeds.canonical(entry.scopes))
+        throw new Error("更新记录缺失或误加订阅范围");
+    }
+    if (feeds.canonical(scopes) !== feeds.canonical(record.scopes))
+      throw new Error("当前订阅范围与历次更正不一致");
   }
   if (
     history.entries.some(
@@ -492,10 +516,8 @@ export async function generateFeeds(
     )
       throw new Error(`活动 ${record.snapshot.event.id} 撤下尚未对账`);
   const manifest = feeds.buildFeedManifest(catalog, state);
-  const artifacts = manifest.feeds.map((feed) => ({
-    path: feed.path,
-    text: feeds.buildSubscriptionIcs(feed, state),
-  }));
+  const index = revisions.indexEventRevisions(history);
+  const artifacts = feeds.buildFeedFiles(manifest, state, index);
   for (const artifact of artifacts)
     await writeOrdinary(outputRoot, artifact.path, artifact.text);
   await writeOrdinary(outputRoot, "feeds/v1/manifest.json", jsonText(manifest));
