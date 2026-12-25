@@ -16,6 +16,12 @@ import {
 } from "./contracts";
 import { regionMap, trendChart } from "./charts";
 import { renderEditorial } from "./editorial";
+import {
+  displayValue,
+  fieldLabel,
+  reviewedCurrent,
+  sourceTime,
+} from "../content/correction";
 
 const view = required("view");
 const login = required("login");
@@ -316,13 +322,115 @@ async function renderRegions(): Promise<HTMLElement> {
   root.append(detail);
   return root;
 }
+function feedbackTitle(item: Feedback): string {
+  return item.correction
+    ? item.correction.title + " · " + fieldLabel(item.correction)
+    : kindLabels[item.kind] + " · " + item.target;
+}
+function feedbackFlags(item: Feedback): string {
+  const ref = item.correction,
+    review = item.review;
+  if (!ref || !review) return "";
+  return (
+    [
+      review.urgent ? "近 48 小时优先" : "",
+      ref.manual ? "须第二人复核" : "",
+      !review.current
+        ? "原档暂不可用"
+        : review.current.version !== ref.version
+          ? reviewedCurrent(ref, review)
+            ? "已复核新版"
+            : "原档已变，需复核"
+          : ref.checked && !reviewedCurrent(ref, review)
+            ? "另有建议，需复核"
+            : "",
+      ref.submissions > 1 ? "同源 " + ref.submissions + " 次" : "",
+      review.same ? "同值另有 " + review.same + " 条" : "",
+      review.conflicts ? "冲突 " + review.conflicts + " 条" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ") || "常规核对"
+  );
+}
+function correctionDetails(
+  item: Feedback,
+  host: HTMLElement,
+  details: HTMLElement,
+) {
+  const ref = item.correction!,
+    review = item.review!;
+  const diff = element("section", "", "editorial-diff-row");
+  diff.append(element("h4", feedbackFlags(item)));
+  for (const [label, text, style] of [
+    ["投稿时记录", displayValue(ref, ref.before), "editorial-before"],
+    ["建议改为", displayValue(ref, item.details), "editorial-after"],
+  ]) {
+    const column = element("div", "", style);
+    column.append(element("small", label), element("p", text));
+    diff.append(column);
+  }
+  host.append(diff);
+  const row = (label: string, text: string) =>
+    details.append(element("dt", label), element("dd", text));
+  row("条目与版本", ref.id + " · " + ref.version.slice(0, 12));
+  if (review.current?.version !== ref.version)
+    row(
+      "当前公开记录",
+      review.current
+        ? displayValue(ref, review.current.value) +
+            " · " +
+            review.current.version.slice(0, 12)
+        : "暂时无法核对，不能结案",
+    );
+  row("影响范围", ref.affected);
+  row("修改理由", ref.reason || "未填写");
+  if (ref.otherReasons?.length)
+    row("近期补充理由", ref.otherReasons.join("\n"));
+  row(
+    "复核要求",
+    ref.manual
+      ? "转交第二人独立核对，单一管理员只能跟进或退回。"
+      : "对照原文和冲突建议，缺证据时保留原档。",
+  );
+  if (ref.submissions > 1) row("最近重复提交", date(ref.lastSubmittedAt));
+  if (ref.checked)
+    row(
+      "编辑核对",
+      ref.checked.by +
+        " · " +
+        date(ref.checked.at) +
+        " · 版本 " +
+        ref.checked.version.slice(0, 12) +
+        "\n原文观察于 " +
+        date(Date.parse(ref.checked.observedAt)),
+    );
+  for (const source of ref.sources) {
+    const cell = element("dd");
+    cell.append(
+      link(source.label + " ↗", source.url, true),
+      " · " + sourceTime(source.observedAt),
+    );
+    details.append(element("dt", "原条目出处"), cell);
+  }
+  for (const peer of review.peers) {
+    const cell = element("dd");
+    cell.append(
+      displayValue(ref, peer.details) + " · ",
+      link("出处 ↗", peer.source, true),
+      " · " + peer.submissions + " 次 · " + peer.id,
+    );
+    details.append(element("dt", peer.same ? "同值建议" : "冲突建议"), cell);
+  }
+  if (review.conflicts + review.same > review.peers.length)
+    row("其余建议", "仅列前 8 条，冲突优先。其余建议保留在收件箱。");
+}
 async function renderFeedback(): Promise<HTMLElement> {
   const data = await api<PageResult<Feedback>>(
     `feedback?page=${feedbackPage}&status=${feedbackFilter}`,
   );
   const root = panel(
     "反馈收件箱",
-    "仅管理员可见，处理状态不会自动发送邮件或公开内容",
+    "优先显示近 48 小时的待核场次。只供编辑核对，保存不会发信或公开内容。",
   );
   const toolbar = element("div", "", "toolbar");
   const control = element("div");
@@ -351,18 +459,24 @@ async function renderFeedback(): Promise<HTMLElement> {
   );
   root.append(toolbar);
   const list = table(["类型 / 内容", "收到时间", "状态", "操作"]);
+  list.wrapper.classList.add("feedback-table");
   const detail = element("section", "", "detail-panel");
   detail.hidden = true;
   for (const item of data.items) {
     const row = element("tr");
     const content = element("td");
+    const flags = element("span", feedbackFlags(item), "feedback-flags");
     content.append(
+      element("span", feedbackTitle(item), "feedback-target"),
+      flags,
       element(
         "span",
-        `${kindLabels[item.kind]} · ${item.target}`,
-        "feedback-target",
+        (item.correction
+          ? displayValue(item.correction, item.details)
+          : item.details
+        ).slice(0, 75),
+        "feedback-excerpt",
       ),
-      element("span", item.details.slice(0, 75), "feedback-excerpt"),
     );
     const status = element("td");
     status.append(badge(item.status));
@@ -370,6 +484,7 @@ async function renderFeedback(): Promise<HTMLElement> {
     const open = button("查看处理", () =>
       openFeedback(item, detail, open, (updated) => {
         Object.assign(item, updated);
+        flags.textContent = feedbackFlags(item);
         status.replaceChildren(badge(updated.status));
         if (!root.isConnected) return;
         if (feedbackFilter && updated.status !== feedbackFilter) {
@@ -381,7 +496,7 @@ async function renderFeedback(): Promise<HTMLElement> {
         }
       }),
     );
-    open.setAttribute("aria-label", `查看处理：${item.target}`);
+    open.setAttribute("aria-label", `查看处理：${feedbackTitle(item)}`);
     action.append(open);
     row.append(content, element("td", date(item.createdAt)), status, action);
     list.body.append(row);
@@ -407,15 +522,22 @@ function openFeedback(
   if (host.getAttribute("aria-busy") === "true") return;
   host.replaceChildren();
   host.hidden = false;
-  const title = element("h3", `${kindLabels[item.kind]} · ${item.target}`);
+  const title = element("h3", feedbackTitle(item));
   title.tabIndex = -1;
   host.append(title);
   const details = element("dl", "", "detail-grid");
+  const ref = item.correction,
+    review = item.review;
+  if (ref && review) correctionDetails(item, host, details);
   for (const [label, value] of [
     ["提交编号", item.id],
     ["收到时间", date(item.createdAt)],
-    ["具体内容", item.details],
-    ["联系方式", item.contact || "未填写"],
+    ...(ref
+      ? []
+      : [
+          ["具体内容", item.details],
+          ["联系方式", item.contact || "未填写"],
+        ]),
     ["提交 IP", item.ip || "已按期限清理"],
   ])
     details.append(element("dt", label), element("dd", value));
@@ -429,10 +551,10 @@ function openFeedback(
     }
     value.append(
       safeSource
-        ? link("查看公开来源 ↗", item.source, true)
+        ? link(ref ? item.source + " ↗" : "查看公开来源 ↗", item.source, true)
         : element("span", item.source),
     );
-    details.append(element("dt", "来源链接"), value);
+    details.append(element("dt", ref ? "待核原文" : "来源链接"), value);
   }
   host.append(details);
   const form = element("form", "", "editor-form");
@@ -440,10 +562,56 @@ function openFeedback(
   status.id = "review-status";
   for (const name of feedbackStatuses) {
     const option = element("option", statusLabels[name]);
+    if (
+      ref &&
+      name === "resolved" &&
+      (ref.manual ||
+        !review?.current ||
+        (ref.version !== review.current.version &&
+          !reviewedCurrent(ref, review)))
+    )
+      option.disabled = true;
+    if (ref?.manual && name === "reviewing") option.textContent = "转人工复核";
     option.value = name;
     status.append(option);
   }
   status.value = item.status;
+  const checked = element("input");
+  const observed = element("input");
+  if (ref && review) {
+    if (item.status === "pending" || status.selectedOptions[0]?.disabled)
+      status.value = "reviewing";
+    checked.type = "checkbox";
+    checked.id = "review-checked";
+    checked.disabled = !review.current;
+    observed.type = "datetime-local";
+    observed.id = "review-observed";
+    const confirm = element("label", "", "review-confirm");
+    confirm.append(checked, "我已打开原文，对照当前版本和其他建议逐项核实");
+    const observation = field("原文实际观察时间（北京时间）", observed);
+    const sync = () => {
+      checked.disabled =
+        !review.current || !["reviewing", "resolved"].includes(status.value);
+      if (checked.disabled) checked.checked = false;
+      observed.required = checked.checked;
+      observation.hidden = !checked.checked;
+      checked.required = status.value === "resolved";
+    };
+    checked.addEventListener("change", sync);
+    status.addEventListener("change", sync);
+    sync();
+    form.append(
+      confirm,
+      observation,
+      element(
+        "small",
+        ref.manual
+          ? "选「转人工复核」记录处理意见。单一管理员不能批准或发布。"
+          : "保存「核实中」可记录新版复核。处理意见只在后台保留，不会直接发布。",
+        "muted",
+      ),
+    );
+  }
   const note = element("textarea");
   note.id = "review-note";
   note.maxLength = 2000;
@@ -462,6 +630,14 @@ function openFeedback(
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (save.disabled) return;
+    const observedTime = checked.checked
+      ? Date.parse(observed.value + "+08:00")
+      : null;
+    if (observedTime !== null && !Number.isFinite(observedTime)) {
+      result.textContent = "请填写有效的原文观察时间。";
+      observed.focus();
+      return;
+    }
     const epoch = sessionEpoch;
     host.setAttribute("aria-busy", "true");
     const openButtons = Array.from(
@@ -472,15 +648,37 @@ function openFeedback(
     save.disabled = true;
     status.disabled = true;
     note.disabled = true;
+    const wasDisabled = checked.disabled;
+    checked.disabled = observed.disabled = true;
     result.textContent = "正在加密保存…";
     void api<Feedback>(`feedback/${encodeURIComponent(item.id)}`, "PATCH", {
       status: status.value,
       note: note.value,
+      ...(review
+        ? {
+            reviewToken: review.token,
+            checked: checked.checked,
+            observedAt:
+              observedTime === null
+                ? undefined
+                : new Date(observedTime).toISOString(),
+          }
+        : {}),
     })
       .then((updated) => {
         if (epoch !== sessionEpoch) return;
         if (form.isConnected) result.textContent = "处理结果已加密保存。";
         onSaved(updated);
+        if (
+          updated.correction &&
+          form.isConnected &&
+          (!feedbackFilter || feedbackFilter === updated.status)
+        ) {
+          host.setAttribute("aria-busy", "false");
+          openFeedback(item, host, trigger, onSaved);
+          host.querySelector<HTMLElement>(".form-status")!.textContent =
+            "处理结果已加密保存。";
+        }
       })
       .catch((error) => {
         if (form.isConnected)
@@ -495,6 +693,8 @@ function openFeedback(
         save.disabled = false;
         status.disabled = false;
         note.disabled = false;
+        checked.disabled = wasDisabled;
+        observed.disabled = false;
       });
   });
   const close = (): void => {
@@ -509,15 +709,23 @@ function openFeedback(
   host.onkeydown = (event) => {
     if (event.key === "Escape") close();
   };
-  host.append(
-    form,
-    button("整理活动修订", () => {
-      if (save.disabled) return;
-      editorialFeedback = item;
-      window.location.hash = "editorial";
-    }),
-    button("关闭详情", close),
-  );
+  host.append(form);
+  if (
+    !ref ||
+    (ref.kind === "event" &&
+      !ref.manual &&
+      review &&
+      reviewedCurrent(ref, review) &&
+      ["reviewing", "resolved"].includes(item.status))
+  )
+    host.append(
+      button("整理活动修订", () => {
+        if (save.disabled) return;
+        editorialFeedback = item;
+        window.location.hash = "editorial";
+      }),
+    );
+  host.append(button("关闭详情", close));
   title.focus();
   host.scrollIntoView({ block: "nearest" });
 }

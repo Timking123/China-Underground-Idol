@@ -466,7 +466,8 @@ export async function renderEditorial(
     const form = element("form", "", "editor-form");
     const feedbackId = input(revision?.feedbackId ?? feedback?.id ?? "", 24);
     feedbackId.required = true;
-    feedbackId.readOnly = Boolean(revision);
+    const proposed = !revision ? feedback?.correction : undefined;
+    feedbackId.readOnly = Boolean(revision || proposed);
     const eventSelect = element("select");
     eventSelect.required = true;
     const placeholder = element("option", "请选择需修订的活动");
@@ -484,7 +485,7 @@ export async function renderEditorial(
       revision?.target.id ??
       current.events.find((event) => event.id === feedback?.target)?.id ??
       "";
-    eventSelect.disabled = Boolean(revision);
+    eventSelect.disabled = Boolean(revision || proposed);
     const patchHost = element("div", "", "editorial-patch-fields");
     const preview = element("div");
     const controls = new Map<
@@ -538,14 +539,18 @@ export async function renderEditorial(
         const enabled = input();
         enabled.type = "checkbox";
         enabled.checked = Boolean(
-          revision && Object.hasOwn(revision.patch, name),
+          (revision && Object.hasOwn(revision.patch, name)) ||
+          proposed?.field === name,
         );
+        if (proposed) enabled.disabled = true;
         const toggle = field(`修订${editorialFieldLabels[name]}`, enabled);
         toggle.classList.add("editorial-toggle");
         const raw =
           revision && Object.hasOwn(revision.patch, name)
             ? revision.patch[name]!
-            : event[name];
+            : proposed?.field === name
+              ? feedback!.details
+              : event[name];
         let value: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
         if (name === "status") {
           value = element("select");
@@ -629,7 +634,14 @@ export async function renderEditorial(
         kind.append(option);
       }
       kind.value = initial?.kind ?? "official";
-      const observed = input(initial?.observedAt ?? "", 32);
+      const observed = input(
+        initial?.observedAt ??
+          (evidenceReaders.length === 0
+            ? proposed?.checked?.observedAt
+            : undefined) ??
+          "",
+        32,
+      );
       observed.placeholder = "实际观察时间，如 2026-09-19T01:00:00Z";
       observed.required = true;
       const excerpt = element("textarea");
@@ -641,7 +653,8 @@ export async function renderEditorial(
       for (const name of editorialFields) {
         const choice = input();
         choice.type = "checkbox";
-        choice.checked = initial?.supports.includes(name) ?? false;
+        choice.checked =
+          initial?.supports.includes(name) ?? proposed?.field === name;
         supported.set(name, choice);
         const item = field(editorialFieldLabels[name], choice);
         item.classList.add("editorial-toggle");

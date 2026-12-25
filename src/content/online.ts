@@ -5,10 +5,15 @@ import type {
   FeedbackKind,
 } from "../admin/contracts";
 import { element } from "../groups/dom";
-import { buildMailDraft } from "./contribute";
+import { buildMailDraft, type ContributionContext } from "./contribute";
+import { correctionError } from "./correction";
+import { statusLabels, type FeedbackStatus } from "../admin/contracts";
 
 /** 在线提交与邮件草稿共用输入；只在点击时发送，不保存草稿到浏览器存储。 */
-export function mountOnlineContribution(root: Document): void {
+export function mountOnlineContribution(
+  root: Document,
+  correction?: ContributionContext["correction"],
+): void {
   const form = root.querySelector<HTMLFormElement>("#contribute-form");
   const fields = root.querySelector<HTMLFieldSetElement>("#draft-fields");
   const status = root.querySelector<HTMLElement>("#draft-status");
@@ -47,7 +52,9 @@ export function mountOnlineContribution(root: Document): void {
   consent.id = "online-consent";
   consentLabel.append(
     consent,
-    "我已阅读隐私说明，同意将本次反馈和选填联系方式提交给管理员核查。",
+    correction
+      ? "我已阅读隐私说明，同意将本条建议交给编辑核对。"
+      : "我已阅读隐私说明，同意将本次反馈和选填联系方式提交给管理员核查。",
   );
   const notice = element(
     "p",
@@ -64,14 +71,26 @@ export function mountOnlineContribution(root: Document): void {
   trap.tabIndex = -1;
   trap.autocomplete = "off";
   trap.setAttribute("aria-hidden", "true");
-  for (const node of [contactField, consentLabel, notice, trap, submit])
+  for (const node of [
+    ...(correction ? [] : [contactField]),
+    consentLabel,
+    notice,
+    trap,
+    submit,
+  ])
     fields.insertBefore(node, draftButton);
   let busy = false;
   let available = false;
   let interacted = false;
   // 超时不代表服务器未收到：相同载荷的重试沿用编号，修改后才生成新编号。
   let attempt:
-    { signature: string; requestId: string; accepted: boolean } | undefined;
+    | {
+        signature: string;
+        requestId: string;
+        accepted: boolean;
+        receipt?: string;
+      }
+    | undefined;
   const input = (selector: string): string =>
     root.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)
       ?.value ?? "";
@@ -104,8 +123,30 @@ export function mountOnlineContribution(root: Document): void {
       contact: contact.value,
       consent: true,
       website: trap.value,
+      ...(correction
+        ? {
+            correction: {
+              kind: correction.snapshot.kind,
+              id: correction.snapshot.id,
+              field: correction.snapshot.field,
+              version: correction.version,
+              reason: input("#correction-reason"),
+            },
+          }
+        : {}),
     };
     try {
+      if (correction && values.correction) {
+        const error = correctionError(
+          correction.snapshot,
+          values.details,
+          values.correction.reason,
+          values.source,
+        );
+        if (error) throw new Error(error);
+        if (values.details.trim() === correction.snapshot.before?.trim())
+          throw new Error("建议与现值相同，请核对。");
+      }
       buildMailDraft(values);
     } catch (error) {
       status.textContent =
@@ -120,7 +161,8 @@ export function mountOnlineContribution(root: Document): void {
         accepted: false,
       };
     if (attempt.accepted) {
-      status.textContent = "这份内容已经提交，请等待管理员核查。";
+      status.textContent =
+        attempt.receipt ?? "这份内容已经提交，请等待管理员核查。";
       submit.disabled = true;
       return;
     }
@@ -143,17 +185,51 @@ export function mountOnlineContribution(root: Document): void {
         body: JSON.stringify(payload),
       })
       .then(async (response) => {
-        const result = (await response.json()) as ApiResult<{ id: string }>;
+        const result = (await response.json()) as ApiResult<{
+          id: string;
+          status: FeedbackStatus;
+          duplicate: boolean;
+        }>;
+        if (
+          correction &&
+          !response.ok &&
+          result?.code === response.status &&
+          [400, 404, 409, 429, 503].includes(response.status)
+        ) {
+          status.textContent =
+            (
+              {
+                400: "建议或出处未通过校验，请检查输入。",
+                404: "该条目已不在当前资料中，请返回原页核对。",
+                409: "资料或提交编号已变化，请先复制建议，再刷新核对现值。",
+                429: "提交过于频繁，请稍后再试。",
+                503: "暂时无法核对资料，可生成邮件草稿。",
+              } as Record<number, string>
+            )[response.status] + " 输入已保留。";
+          return;
+        }
         if (
           !response.ok ||
           result?.code !== 0 ||
           typeof result.data?.id !== "string" ||
           !result.data.id ||
-          result.data.id.length > 100
+          result.data.id.length > 100 ||
+          (correction &&
+            (!Object.hasOwn(statusLabels, result.data.status) ||
+              typeof result.data.duplicate !== "boolean"))
         )
           throw new Error("提交结果暂未确认");
         current.accepted = true;
         status.textContent = `已提交。反馈编号：${result.data.id}。内容仅供管理员核查，不会自动公开；如需追问，请保留编号。`;
+        if (correction)
+          status.textContent =
+            (result.data.duplicate ? "相同建议已受理" : "已提交") +
+            " · " +
+            statusLabels[result.data.status] +
+            "。反馈编号：" +
+            result.data.id +
+            "。编辑核对后处理，不会自动公开。";
+        if (correction) current.receipt = status.textContent;
         const resultPanel = root.querySelector<HTMLElement>("#draft-result");
         if (resultPanel) resultPanel.hidden = true;
       })
@@ -186,11 +262,14 @@ export function mountOnlineContribution(root: Document): void {
       signal: controller.signal,
     })
     .then(async (response) => {
-      const result = (await response.json()) as ApiResult<ConsoleSettings>;
+      const result = (await response.json()) as ApiResult<
+        ConsoleSettings & { fieldCorrections?: boolean }
+      >;
       if (
         !response.ok ||
         result?.code !== 0 ||
-        typeof result.data?.acceptFeedback !== "boolean"
+        typeof result.data?.acceptFeedback !== "boolean" ||
+        (correction && result.data.fieldCorrections !== true)
       )
         throw new Error("投稿接口不可用");
       available = result.data.acceptFeedback;

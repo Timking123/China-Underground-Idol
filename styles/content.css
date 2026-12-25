@@ -126,6 +126,78 @@
   margin: 0;
   min-width: 0;
 }
+.content-form [hidden] {
+  display: none;
+}
+.field-contribution .content-header {
+  padding-block: 20px 8px;
+}
+.field-contribution .skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+.field-contribution :is(.content-kicker, .content-meta, .content-lead) {
+  display: none;
+}
+#correction-card {
+  margin-bottom: 24px;
+  padding: 14px 20px;
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent-hot);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+#correction-card h2 {
+  margin: 8px 0;
+  font-size: 20px;
+}
+#correction-current {
+  white-space: pre-wrap;
+  max-height: 11em;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+#correction-card details {
+  font-size: 14px;
+  padding: 0;
+}
+.correction-meta,
+#correction-alternatives {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.correction-meta {
+  justify-content: space-between;
+}
+.correction-meta button {
+  font: inherit;
+  color: var(--text-soft);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+#correction-card :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.field-contribution .content-field textarea {
+  min-height: 84px;
+}
+@media (max-width: 680px) {
+  .field-contribution .content-toc {
+    order: 2;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #correction-card {
+    padding: 10px 14px;
+  }
+}
 .content-form legend {
   font-weight: 600;
   font-size: 20px;

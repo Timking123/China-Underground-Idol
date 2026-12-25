@@ -1,0 +1,302 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import path from "node:path";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { setup, ref, proposal } from "../tests/correction-fixture.mjs";
+import { editorialDataset } from "../tests/editorial-fixture.mjs";
+
+// 定向验收使用正常浏览器入口和本机管理服务，仅代入合成团档和演出。
+const { chromium } = await import(
+  process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href
+    : "playwright"
+);
+test("真实浏览器完成字段深链、投稿回执、冲突并列、复核与修订预填", async (t) => {
+  const f = await setup(t, true);
+  await mkdir(path.join(f.site, "styles"));
+  for (const file of [
+    "contribute.html",
+    "styles/content.css",
+    "styles/site.css",
+    "app.css",
+  ])
+    await copyFile(file, path.join(f.site, file));
+  for (const file of ["index.html", "admin.css"])
+    await copyFile(
+      "maintenance/console/public/" + file,
+      path.join(f.admin, file),
+    );
+  for (const [entry, dest] of [
+    ["content", "assets/contribute.js"],
+    ["metrics", "assets/metrics.js"],
+    ["admin", "admin.js"],
+  ]) {
+    const output = await build({
+      entryPoints: ["src/" + entry + "/page.ts"],
+      write: false,
+      format: "iife",
+      bundle: true,
+      platform: "browser",
+      charset: "utf8",
+      target: "es2022",
+      minify: entry !== "admin",
+      plugins: [
+        {
+          name: "synthetic-events",
+          setup(builder) {
+            builder.onLoad({ filter: /[\\/]events\.v1\.json$/ }, () => ({
+              contents: JSON.stringify(editorialDataset),
+              loader: "json",
+            }));
+          },
+        },
+      ],
+    });
+    await writeFile(
+      path.join(entry === "admin" ? f.admin : f.site, dest),
+      output.outputFiles[0].contents,
+    );
+  }
+  const browser = await chromium.launch({
+    headless: true,
+    channel: process.env.PLAYWRIGHT_CHANNEL ?? "msedge",
+    args: ["--disable-gpu", "--disable-background-networking"],
+  });
+  const checks = [];
+  try {
+    const context = await browser.newContext({
+      locale: "zh-CN",
+      timezoneId: "Asia/Shanghai",
+      viewport: { width: 320, height: 830 },
+      reducedMotion: "reduce",
+    });
+    const errors = [];
+    await context.route("**/*", (route) =>
+      new URL(route.request().url()).origin === f.base
+        ? route.continue()
+        : route.abort(),
+    );
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    page.on("pageerror", (error) => errors.push(error.message));
+    const sent = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/v1/feedback"))
+        sent.push(request.postDataJSON());
+    });
+    const screenshot = async (name, locator = page) =>
+      locator.screenshot({
+        path: path.join(f.root, name + ".png"),
+        ...(locator === page ? { fullPage: true } : {}),
+      });
+    const fits = async (name) => {
+      const size = await page.evaluate(() => [
+        document.documentElement.scrollWidth,
+        innerWidth,
+      ]);
+      assert.ok(size[0] <= size[1], name + " " + size);
+      checks.push(name);
+    };
+    const go = async (query) => {
+      await page.goto(f.base + "/contribute.html?" + query);
+      await page.waitForSelector("#online-submit:enabled");
+    };
+    const venue =
+      "kind=event&id=" + ref.id + "&field=venue&oldValue=伪造&version=0";
+    await go(venue);
+    assert.equal(await page.locator("#online-contact").count(), 0);
+    assert.match(
+      await page.locator("#correction-current").textContent(),
+      /暂无记录/u,
+    );
+    assert.match(
+      await page.locator("#correction-version").textContent(),
+      /^版本 [a-f0-9]{10}$/u,
+    );
+    assert.equal(await page.locator("#draft-source").inputValue(), "");
+    assert.ok(!(await page.locator("body").textContent()).includes("伪造"));
+    await page.locator("#correction-references summary").click();
+    assert.match(
+      await page.locator("#correction-references").textContent(),
+      /2026-09-18/u,
+    );
+    await page.locator("#correction-switch").click();
+    assert.equal(await page.locator("#correction-alternatives a").count(), 11);
+    await page.locator("#correction-switch").click();
+    const fill = async (value) => {
+      await page.locator("#draft-details").fill(value);
+      await page.locator("#draft-source").fill(proposal().source);
+      await page.locator("#online-consent").check();
+    };
+    await fill("<script>不应提交</script>");
+    await page.locator("#online-submit").click();
+    assert.match(await page.locator("#draft-status").textContent(), /纯文字/u);
+    await fill(proposal().details);
+    await page.getByRole("button", { name: "生成邮件草稿" }).click();
+    assert.match(
+      await page.locator("#draft-preview").inputValue(),
+      /合成验收演出 · 场馆[\s\S]+合成星光现场/u,
+    );
+    assert.equal(sent.length, 0);
+    await page.locator("#correction-reason").fill("合成主办方公布了场馆。");
+    await fits("投稿页 320");
+    await screenshot("01-投稿页-320");
+    const accept = async (text) => {
+      await page.locator("#online-submit").click();
+      await page.locator("#draft-status").filter({ hasText: text }).waitFor();
+    };
+    await accept("已提交 · 待处理");
+    const receipt = await page.locator("#draft-status").textContent();
+    await page.locator("#online-consent").uncheck();
+    await page.locator("#online-consent").check();
+    await page.locator("#online-submit").click();
+    assert.equal(await page.locator("#draft-status").textContent(), receipt);
+    assert.equal(sent.length, 1);
+    assert.equal(Object.hasOwn(sent[0].correction, "before"), false);
+    assert.equal(sent[0].correction.version.length, 64);
+    await go(venue);
+    await fill(proposal().details);
+    await accept("相同建议已受理");
+    checks.push("旧值注入、执行内容、邮件草稿、重复状态");
+    await go("kind=event&id=" + ref.id + "&field=startsAt");
+    assert.equal(
+      await page.locator("#draft-details").getAttribute("type"),
+      "time",
+    );
+    await go("kind=event&id=" + ref.id + "&field=status");
+    assert.equal(await page.locator("#draft-details option").count(), 5);
+    await go("kind=city&id=深圳市");
+    assert.match(
+      await page.locator("#correction-title").textContent(),
+      /深圳现场/u,
+    );
+    await go("kind=group&id=g101&field=name");
+    assert.match(
+      await page.locator("#correction-current").textContent(),
+      /合成星团/u,
+    );
+    assert.equal(
+      await page.locator("#correction-reason").getAttribute("required"),
+      "",
+    );
+    await fill("合成新团名");
+    await page.locator("#correction-reason").fill("新的官号公告，需复核身份。");
+    await accept("已提交");
+    await go("page=events&kind=event");
+    assert.equal(await page.locator("#correction-card").isVisible(), false);
+    assert.equal(await page.locator("#online-contact").isVisible(), true);
+    assert.equal(await page.locator("#draft-target").inputValue(), "演出");
+    checks.push("时间、状态、城市、团档、旧入口");
+    assert.equal((await f.submit(proposal(ref, "另一合成场馆"))).status, 201);
+    await page.setViewportSize({ width: 1440, height: 980 });
+    await page.goto(f.base + "/admin/#feedback");
+    await page.locator("#username").fill(f.username);
+    await page.locator("#password").fill(f.password);
+    await page.locator("#login-submit").click();
+    const open = async (name) =>
+      page
+        .locator("tbody tr")
+        .filter({ hasText: name })
+        .getByRole("button")
+        .click();
+    await open("合成星团");
+    assert.equal(
+      await page
+        .locator('#review-status option[value="resolved"]')
+        .isDisabled(),
+      true,
+    );
+    assert.equal(await page.getByText("整理活动修订").count(), 0);
+    await open("合成星光现场");
+    const detail = page.locator(".detail-panel");
+    for (const text of [
+      "近 48 小时优先",
+      "另一合成场馆",
+      "同源 2 次",
+      "影响范围",
+      "合成星光现场",
+    ])
+      assert.ok((await detail.textContent()).includes(text), text);
+    await page.locator("#review-checked").check();
+    await page.locator("#review-observed").fill("2026-09-19T09:00");
+    await page
+      .locator("#review-note")
+      .fill("已核对主办方原文，需跟进另一场馆的来源。");
+    await screenshot("02-编辑核对-1440", detail);
+    await page.setViewportSize({ width: 375, height: 900 });
+    await fits("管理端 375");
+    assert.ok(
+      await page
+        .locator(".feedback-table")
+        .evaluate((node) => node.scrollWidth <= node.clientWidth),
+    );
+    await screenshot("04-收件箱-375", page.locator(".feedback-table"));
+    await screenshot("03-编辑核对-375", detail);
+    await page.getByRole("button", { name: "保存处理结果" }).click();
+    await page.getByRole("button", { name: "整理活动修订" }).click();
+    await page
+      .locator(".editorial-workspace .editorial-patch-fields")
+      .waitFor();
+    assert.equal(
+      await page.getByLabel("场馆", { exact: true }).first().inputValue(),
+      proposal().details,
+    );
+    assert.equal(
+      await page.getByLabel("公开来源链接", { exact: true }).inputValue(),
+      proposal().source,
+    );
+    assert.equal(
+      await page
+        .getByLabel("真实观察时间（UTC）", { exact: true })
+        .inputValue(),
+      "2026-09-19T01:00:00.000Z",
+    );
+    await page.locator("#logout").click();
+    await page
+      .locator("#login-status")
+      .filter({ hasText: "已安全退出" })
+      .waitFor();
+    assert.equal(await page.locator(".detail-panel").count(), 0);
+    checks.push("登录、高风险转人工、对照原文、修订预填与退出");
+    f.replace({ venue: "新版场馆" });
+    await go(venue);
+    await fill("新建议");
+    await accept("刷新核对现值");
+    assert.equal(await page.locator("#draft-details").inputValue(), "新建议");
+    checks.push("版本漂移保留未提交内容");
+    await page.route("**/api/v1/public-config", (route) =>
+      route.fulfill({
+        json: { code: 0, data: { acceptFeedback: true, feedbackNotice: "" } },
+      }),
+    );
+    await page.goto(f.base + "/contribute.html?" + venue);
+    await page
+      .locator("#draft-status")
+      .filter({ hasText: "网页提交暂不可用" })
+      .waitFor();
+    assert.equal(await page.locator("#online-submit").isDisabled(), true);
+    await fill(proposal().details);
+    await page.getByRole("button", { name: "生成邮件草稿" }).click();
+    assert.match(
+      await page.locator("#draft-preview").inputValue(),
+      /资料版本/u,
+    );
+    checks.push("旧接口仅开放邮件回退");
+    assert.deepEqual(errors, []);
+    const evidence = {
+      browser: browser.version(),
+      checks,
+      errors,
+      submitted: sent.length,
+    };
+    console.log(evidence);
+    await writeFile(
+      path.join(f.root, "browser.json"),
+      JSON.stringify(evidence, null, 2) + "\n",
+    );
+  } finally {
+    await browser.close();
+  }
+});

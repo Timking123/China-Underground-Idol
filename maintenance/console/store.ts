@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync, lstatSync } from "node:fs";
 import path from "node:path";
 import { Vault } from "./crypto.ts";
+import { HttpError } from "./validation.ts";
 import { privateDirectory, privateFile, privateReadFile } from "./security.ts";
 import type {
   Audit,
@@ -122,6 +123,11 @@ export class ConsoleStore {
       }
       // 检索标签不含可还原的状态或 IP；清理只读取到期反馈，不扫描全部私人正文。
       this.transaction(() => {
+        // 密钥校验通过后才补队列索引。来源与正文仍只保存在反馈密文内。
+        this.db.exec(`CREATE TABLE IF NOT EXISTS correction_queue (
+          feedback_id TEXT PRIMARY KEY, field_tag TEXT NOT NULL, value_tag TEXT NOT NULL,
+          urgent_from INTEGER, urgent_to INTEGER);
+          CREATE INDEX IF NOT EXISTS correction_field ON correction_queue(field_tag,value_tag);`);
         const columns = this.db.prepare("PRAGMA table_info(records)").all() as {
           name: string;
         }[];
@@ -212,6 +218,7 @@ export class ConsoleStore {
     page: number,
     pageSize: number,
     status = "",
+    prioritizeAt?: number,
   ): PageResult<T> {
     const state = status ? this.vault.tag("feedback-state", status) : null;
     const where = state ? "bucket=? AND state_tag=?" : "bucket=?";
@@ -221,12 +228,26 @@ export class ConsoleStore {
         .prepare(`SELECT count(*) AS total FROM records WHERE ${where}`)
         .get(...parameters) as { total: number }
     ).total;
+    const priority =
+      prioritizeAt === undefined
+        ? ""
+        : `CASE WHEN state_tag IN (?,?) AND EXISTS (
+      SELECT 1 FROM correction_queue WHERE feedback_id=records.id AND ? BETWEEN urgent_from AND urgent_to
+    ) THEN 0 ELSE 1 END, `;
+    const order = priority
+      ? [
+          this.vault.tag("feedback-state", "pending"),
+          this.vault.tag("feedback-state", "reviewing"),
+          prioritizeAt!,
+        ]
+      : [];
     const rows = this.db
       .prepare(
-        `SELECT id,payload FROM records WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`,
+        `SELECT id,payload FROM records WHERE ${where} ORDER BY ${priority}created_at DESC,id DESC LIMIT ? OFFSET ?`,
       )
       .all(
         ...parameters,
+        ...order,
         pageSize,
         (page - 1) * pageSize,
       ) as unknown as RecordRow[];
@@ -278,6 +299,7 @@ export class ConsoleStore {
     );
   }
   createFeedback(input: FeedbackInput, ip: string, now: number): Feedback {
+    if (input.correction) throw new HttpError(400, "字段投稿须先核对公开版本");
     const id = this.vault
       .tag("feedback-id", `${ip}/${input.requestId}`)
       .slice(0, 24);
@@ -295,6 +317,8 @@ export class ConsoleStore {
       ip,
     };
     return this.transaction(() => {
+      if (this.get("correction-request", id))
+        throw new HttpError(409, "提交编号已用于其他内容");
       const existing = this.get<Feedback>("feedback", id);
       if (existing) return existing;
       this.put("feedback", id, feedback, now);
@@ -302,8 +326,12 @@ export class ConsoleStore {
       return feedback;
     });
   }
-  feedbackPage(page: number, status: string): PageResult<Feedback> {
-    return this.recordPage<Feedback>("feedback", page, 25, status);
+  feedbackPage(
+    page: number,
+    status: string,
+    now?: number,
+  ): PageResult<Feedback> {
+    return this.recordPage<Feedback>("feedback", page, 25, status, now);
   }
   reviewFeedback(
     id: string,
@@ -312,11 +340,17 @@ export class ConsoleStore {
     actor: string,
     now: number,
     authorize?: () => void,
+    checkCorrection?: (record: Feedback) => void,
   ): Feedback | null {
     return this.transaction(() => {
       authorize?.();
       const record = this.get<Feedback>("feedback", id);
       if (!record) return null;
+      if (record.correction) {
+        if (!checkCorrection)
+          throw new HttpError(409, "请刷新并核对本条字段建议");
+        checkCorrection(record);
+      }
       const updated: Feedback = { ...record, status, note, updatedAt: now };
       this.put("feedback", id, updated, now);
       this.audit("处理反馈", `${id} / ${status}`, actor, now);
@@ -431,6 +465,11 @@ export class ConsoleStore {
         .prepare("DELETE FROM visits WHERE created_at<?")
         .run(now - RETENTION_DAYS * DAY);
       this.db.prepare("DELETE FROM limits WHERE expires<=?").run(now);
+      this.db
+        .prepare(
+          "DELETE FROM records WHERE bucket='correction-request' AND created_at<?",
+        )
+        .run(now - RETENTION_DAYS * DAY);
       this.db
         .prepare("DELETE FROM records WHERE bucket='sessions' AND created_at<?")
         .run(now - 8 * 3600000);
