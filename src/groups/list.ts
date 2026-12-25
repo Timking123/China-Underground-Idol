@@ -63,6 +63,13 @@ function makeCard(
       ),
     );
   content.append(followButton("group", group.id, group.name));
+  if (!group.activity.city)
+    content.append(
+      link(
+        "查本团场次",
+        `events.html?group=${encodeURIComponent(group.id)}&period=all`,
+      ),
+    );
   card.append(content);
   return card;
 }
@@ -79,6 +86,7 @@ export function mountGroupsPage(): void {
       "暂时无法读取团体资料",
       "资料文件缺失或未通过校验，请稍后重试。这不表示没有收录团体。",
     );
+    results.append(link("打开静态团体目录", "groups/index.html"));
     return;
   }
   const catalog: GroupCatalog = result.data;
@@ -91,6 +99,7 @@ export function mountGroupsPage(): void {
   const regions = required("groups-region-options");
   const notice = required("groups-notice");
   const pagination = required("groups-pagination");
+  const advanced = required<HTMLDetailsElement>("groups-advanced");
   const previous = required<HTMLButtonElement>("groups-prev");
   const next = required<HTMLButtonElement>("groups-next");
   let filters: CatalogFilters = defaultCatalogFilters();
@@ -243,8 +252,14 @@ export function mountGroupsPage(): void {
     }
     const address = `${window.location.pathname}${prepared.search}`;
     try {
-      if (push) window.history.pushState({ groupsPage: page }, "", address);
-      else window.history.replaceState({ groupsPage: page }, "", address);
+      const state = { groupsPage: page, groupsAdvanced: advanced.open };
+      if (push) window.history.pushState(state, "", address);
+      else
+        window.history.replaceState(
+          { ...window.history.state, ...state, groupsScroll: undefined },
+          "",
+          address,
+        );
     } catch {
       setNotice(
         "筛选已应用；当前浏览器无法保存地址，请使用支持静态页面历史记录的浏览器分享条件。",
@@ -252,7 +267,28 @@ export function mountGroupsPage(): void {
     }
   };
 
+  // 位置只属于当前历史项。刷新、前进和后退均不会串用另一份筛选的页码。
+  const savePosition = (): void => {
+    try {
+      window.history.replaceState(
+        {
+          ...window.history.state,
+          groupsPage: page,
+          groupsScroll: window.scrollY,
+          groupsAdvanced: advanced.open,
+          groupsRegions: [...regions.querySelectorAll("details")].map(
+            (section) => section.open,
+          ),
+        },
+        "",
+      );
+    } catch {
+      // 禁止改写历史时仍保留地址中的已应用条件。
+    }
+  };
+
   const resetFilters = (): void => {
+    savePosition();
     filters = defaultCatalogFilters();
     sort = "archive";
     page = 1;
@@ -288,6 +324,7 @@ export function mountGroupsPage(): void {
       setNotice(prepared.message);
       return;
     }
+    savePosition();
     filters = prepared.filters;
     sort = prepared.sort;
     page = 1;
@@ -301,10 +338,17 @@ export function mountGroupsPage(): void {
     const parsed = parseGroupListSearch(window.location.search, catalog);
     filters = parsed.filters;
     sort = parsed.sort;
-    page = storedPage(window.history.state as unknown);
+    const state = window.history.state;
+    page = storedPage(state);
     syncForm();
+    advanced.open = state?.groupsAdvanced === true;
+    regions.querySelectorAll("details").forEach((section, i) => {
+      section.open = state?.groupsRegions?.[i] === true;
+    });
     setNotice(parsed.ignored ? "地址中含无效或不支持的条件，已安全忽略。" : "");
     render();
+    if (Number.isFinite(state?.groupsScroll) && state.groupsScroll >= 0)
+      window.scrollTo({ top: state.groupsScroll, behavior: "instant" });
   };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -329,6 +373,15 @@ export function mountGroupsPage(): void {
   };
   previous.addEventListener("click", () => movePage(-1));
   next.addEventListener("click", () => movePage(1));
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.target instanceof Element && event.target.closest("a[href]"))
+        savePosition();
+    },
+    true,
+  );
+  window.addEventListener("pagehide", savePosition);
   window.addEventListener("popstate", restore);
   restore();
 }

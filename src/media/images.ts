@@ -37,7 +37,11 @@ function imageFor(src: string) {
 /** prefix 用于目录下的静态页；外链与尚无变体的图片原样降级。 */
 export function responsiveImage(
   src: string,
-  options: { kind: "avatar" | "card" | "detail"; prefix?: string },
+  options: {
+    kind: "avatar" | "card" | "detail";
+    prefix?: string;
+    groupPage?: boolean;
+  },
 ): {
   src: string;
   srcset?: string;
@@ -49,21 +53,34 @@ export function responsiveImage(
   const original = src.startsWith("assets/") ? `${prefix}${src}` : src;
   const entry = imageFor(src);
   if (!entry?.variants.length) return { src: original };
-  const target = { avatar: 96, card: 320, detail: 640 }[options.kind];
+  const variants =
+    options.groupPage && options.kind === "avatar"
+      ? entry.variants.filter((variant) => variant.width <= 180)
+      : entry.variants;
+  const target = {
+    avatar: 96,
+    card: 320,
+    detail: options.groupPage ? 320 : 640,
+  }[options.kind];
   const selected =
-    entry.variants.find((variant) => variant.width >= target) ??
-    entry.variants.at(-1)!;
+    variants.find((variant) => variant.width >= target) ??
+    variants.at(-1) ??
+    entry.variants[0];
   return {
     src: `${prefix}${selected.src}`,
-    srcset: entry.variants
+    srcset: (variants.length ? variants : [selected])
       .map((variant) => `${prefix}${variant.src} ${variant.width}w`)
       .join(", "),
     sizes:
       options.kind === "avatar"
-        ? "64px"
+        ? options.groupPage
+          ? "80px"
+          : "64px"
         : options.kind === "card"
           ? "(max-width: 600px) calc(100vw - 48px), 320px"
-          : "(max-width: 760px) calc(100vw - 48px), 480px",
+          : options.groupPage
+            ? "(max-width: 640px) calc(100vw - 32px), (max-width: 1320px) calc(45vw - 36px), 553px"
+            : "(max-width: 760px) calc(100vw - 48px), 480px",
     width: entry.width,
     height: entry.height,
   };

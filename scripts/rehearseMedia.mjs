@@ -1,0 +1,215 @@
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+import { planSite, releaseBudget } from "./packageSite.mjs";
+import { validateMedia, MEDIA_MANIFEST, sha256 } from "./validateMedia.mjs";
+import { readAtlas } from "./mapAtlas.mjs";
+import { isPublicImage } from "./siteManifest.mjs";
+import { buildGroupCatalog } from "./groupCatalog.mjs";
+import { readEventAssets } from "./eventAssets.mjs";
+
+const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
+const optimized = "assets/media-optimized/";
+const original = (name) =>
+  isPublicImage(name) || name.startsWith("assets/event-posters/");
+const sum = (records) =>
+  records.reduce((total, record) => total + record.bytes, 0);
+
+function volume(records) {
+  const hashes = new Map();
+  for (const record of records) {
+    const matching = hashes.get(record.sha256) ?? [];
+    matching.push(record);
+    hashes.set(record.sha256, matching);
+  }
+  const bytes = sum(records);
+  const uniqueBytes = sum(Array.from(hashes.values(), (items) => items[0]));
+  return {
+    files: records.length,
+    bytes,
+    uniqueBytes,
+    duplicateBytes: bytes - uniqueBytes,
+  };
+}
+
+// 只认可原地址上的同一份内容。相同哈希可提示复核，绝不能据此丢弃另一个 URL。
+export function splitProjection(records) {
+  const originals = records.filter((item) =>
+    original(item.path.replace(/\.gz$/u, "")),
+  );
+  const optimizedFiles = records.filter((item) =>
+    item.path.startsWith(optimized),
+  );
+  const media = [...originals, ...optimizedFiles];
+  const formal = releaseBudget(sum(records));
+  const scenario = (items) => ({
+    media: volume(items),
+    staticPackage: releaseBudget(formal.totalBytes - sum(items)),
+  });
+  return {
+    formal,
+    originals: volume(originals),
+    optimized: volume(optimizedFiles),
+    originalsOnly: scenario(originals),
+    allMedia: scenario(media),
+  };
+}
+
+export function verifyOriginalLink(html, name, src, variants) {
+  const links = [...html.matchAll(/<a\s+href="([^"]+)"[^>]*>查看原图<\/a>/gu)];
+  if (links.length !== 1 || links[0][1] !== `../${src}`)
+    throw new Error(`原图链接缺失或错配：${name} → ${src}`);
+  if (variants) {
+    const expected = variants
+      .map((item) => `../${item.src} ${item.width}w`)
+      .join(", ");
+    const preview = html.match(/<img\s+src="([^"]+)"\s+srcset="([^"]+)"/u);
+    if (
+      !preview ||
+      !variants.some((item) => preview[1] === `../${item.src}`) ||
+      preview[2] !== expected
+    )
+      throw new Error(`缩略图与原图错配：${name} → ${src}`);
+  }
+}
+
+// 字面路径用于定位影响文件。内容指纹拼接的运行时 URL 另外由原图与变体关系补齐。
+export function mediaInventory(
+  records,
+  manifest,
+  atlas,
+  textFiles,
+  expectedLinks,
+) {
+  const inventory = new Map();
+  for (const item of records) {
+    const name = item.path.replace(/\.gz$/u, "");
+    if (!original(name) && !name.startsWith(optimized)) continue;
+    if (inventory.has(item.path)) throw new Error(`重复媒体路径：${item.path}`);
+    inventory.set(item.path, {
+      ...item,
+      role: original(name)
+        ? "original"
+        : name === MEDIA_MANIFEST
+          ? "manifest"
+          : name === atlas?.file
+            ? "atlas"
+            : "variant",
+      references: new Set(),
+      derivedFrom: new Set(),
+      originalLinks: [],
+    });
+  }
+  const requireItem = (name, from, expected) => {
+    const item = inventory.get(name);
+    if (!item) throw new Error(`媒体引用缺失：${from} → ${name}`);
+    if (
+      expected &&
+      (item.sha256 !== expected.sha256 || item.bytes !== expected.bytes)
+    )
+      throw new Error(`媒体指纹或字节不符：${name}`);
+    return item;
+  };
+  for (const [src, image] of Object.entries(manifest.images)) {
+    requireItem(src, MEDIA_MANIFEST, image);
+    for (const variant of image.variants)
+      requireItem(variant.src, src, variant).derivedFrom.add(src);
+  }
+  if (atlas) requireItem(atlas.file, "头像图集");
+  for (const [file, body] of textFiles) {
+    if (file === "assets/public-artifacts.v1.json" || file === MEDIA_MANIFEST)
+      continue;
+    for (const [token] of body.matchAll(
+      /assets\/[a-z-]+\/[a-z0-9_.-]+\.(?:png|jpe?g|webp|svg)\b/giu,
+    )) {
+      if (original(token) || token.startsWith(optimized))
+        requireItem(token, file).references.add(file);
+    }
+  }
+  for (const [name, src] of expectedLinks) {
+    const image = requireItem(src, name);
+    const variants = manifest.images[src]?.variants;
+    if (!variants?.length) throw new Error(`缺少原图变体：${src}`);
+    verifyOriginalLink(textFiles.get(name) ?? "", name, src, variants);
+    image.originalLinks.push(name);
+  }
+  const byHash = new Map();
+  for (const item of inventory.values()) {
+    if (item.role === "variant" && !item.derivedFrom.size)
+      throw new Error(`清单外变体：${item.path}`);
+    const paths = byHash.get(item.sha256) ?? [];
+    paths.push(item.path);
+    byHash.set(item.sha256, paths);
+  }
+  return [...inventory.values()].map((item) => ({
+    ...item,
+    derivedFrom: [...item.derivedFrom].sort(),
+    references: [...item.references].sort(),
+    sameContent: byHash.get(item.sha256).filter((name) => name !== item.path),
+  }));
+}
+
+export async function rehearseMedia(root = defaultRoot) {
+  const textFiles = new Map();
+  const { records, manifest: checksums } = await planSite(
+    root,
+    (name, bytes) => {
+      if (/\.(?:html|js|css|json|svg|ics)$/u.test(name))
+        textFiles.set(name, bytes.toString("utf8"));
+    },
+  );
+  const { manifest } = await validateMedia(root);
+  const atlas = await readAtlas(root, manifest);
+  const catalog = await buildGroupCatalog(root);
+  const { dataset } = await readEventAssets(root);
+  const links = new Map();
+  for (const group of catalog.groups) {
+    const src = (group.visual ?? group.avatar)?.src;
+    if (src) links.set(`groups/${group.id}.html`, src);
+  }
+  for (const event of dataset.events) {
+    const src = event.poster?.src;
+    if (src?.startsWith("assets/")) links.set(`events/${event.id}.html`, src);
+  }
+  const files = mediaInventory(records, manifest, atlas, textFiles, links);
+  const projection = splitProjection(records);
+  const affected = new Set(files.flatMap((file) => file.references));
+  const summary = {
+    ...projection,
+    formalFiles: records.length,
+    checksumBytes: Buffer.byteLength(checksums),
+    checksumSha256: sha256(checksums),
+    originalLinks: links.size,
+    affectedFiles: affected.size,
+    originalsWithoutLiteralUse: files.filter(
+      (file) => file.role === "original" && !file.references.length,
+    ).length,
+    variantsWithoutLiteralUse: files.filter(
+      (file) => file.role === "variant" && !file.references.length,
+    ).length,
+  };
+  return {
+    schemaVersion: "idol-media-rehearsal-v1",
+    summary,
+    scope:
+      "只读预演。旧地址全部保留，独立媒体按各路径首次完整传输计；指纹去重仅作参考。字面引用不含两份登记清单，未命中字面引用不代表未使用。未模拟缓存、路由切换或权限。",
+    affectedFiles: [...affected].sort(),
+    files,
+  };
+}
+
+if (
+  process.argv[1] &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+) {
+  const report = await rehearseMedia();
+  console.log(
+    JSON.stringify(
+      process.argv.includes("--json")
+        ? report
+        : { ...report.summary, scope: report.scope },
+      null,
+      2,
+    ),
+  );
+  if (report.summary.formal.status === "blocked") process.exitCode = 1;
+}
