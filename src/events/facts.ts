@@ -1,0 +1,62 @@
+import type { EventRecord, EventSource } from "./model.ts";
+
+const day = 86400000;
+const offset = 8 * 3600000;
+const inChina = (date: string, time: string) => Date.parse(date + "T" + time + ":00+08:00");
+
+/** 只使用确知的当日结束时间。没有具体结束时间时，次日才归档。 */
+export function eventHasEnded(event: Pick<EventRecord, "date" | "endsAt">, now = new Date()): boolean {
+  return now.getTime() >= (event.endsAt ? inChina(event.date, event.endsAt) : inChina(event.date, "00:00") + day);
+}
+
+/** 新的主办方核验与团体原文优先于聚合页。观察时间相同则保持原顺序。 */
+export function preferredEventSource(event: Pick<EventRecord, "sources">): EventSource | undefined {
+  let best: EventSource | undefined;
+  let priority = 0;
+  for (const candidate of event.sources) {
+    const rank = candidate.kind === "official" || candidate.kind === "organizer" ? 3 : candidate.kind === "venue" ? 2 : 1;
+    if (!best || rank > priority || (rank === priority && Date.parse(candidate.observedAt) > Date.parse(best.observedAt))) {
+      best = candidate;
+      priority = rank;
+    }
+  }
+  return best;
+}
+
+/** 只在跨日、实际结束或进入 48 小时范围时重新计算，页面隐藏时不做后台轮询。 */
+export function nextEventBoundary(events: readonly EventRecord[], now: number) {
+  let next = (Math.floor((now + offset) / day) + 1) * day - offset;
+  for (const e of events) {
+    const end = e.endsAt ? inChina(e.date, e.endsAt) : NaN;
+    const soon = e.startsAt ? inChina(e.date, e.startsAt) - 2 * day : NaN;
+    if (end > now && end < next) next = end;
+    if (soon > now && soon < next) next = soon;
+  }
+  return next;
+}
+
+export function watchEventClock(events: readonly EventRecord[], refresh: () => void) {
+  let timer = 0;
+  let deadline = nextEventBoundary(events, Date.now());
+  const check = () => {
+    window.clearTimeout(timer);
+    if (document.visibilityState === "hidden") return;
+    const now = Date.now();
+    if (deadline <= now) {
+      deadline = nextEventBoundary(events, now);
+      refresh();
+    }
+    timer = window.setTimeout(check, Math.max(1, deadline - now));
+  };
+  const pause = () => window.clearTimeout(timer);
+  window.addEventListener("pagehide", pause);
+  window.addEventListener("pageshow", check);
+  document.addEventListener("visibilitychange", check);
+  check();
+  return () => {
+    pause();
+    window.removeEventListener("pagehide", pause);
+    window.removeEventListener("pageshow", check);
+    document.removeEventListener("visibilitychange", check);
+  };
+}
