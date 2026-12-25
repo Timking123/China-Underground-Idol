@@ -214,6 +214,21 @@ export function captureBrowserProof(
   };
 }
 
+/** 每条维护证据都要匹配它指向的那份归档，不能从其他证据借用发布者或观察时间。 */
+export function matchesCaptureSource(
+  capture: SourceCapture,
+  source: unknown,
+): boolean {
+  return (
+    object(source) &&
+    source.url === capture.source.sourceUrl &&
+    source.label === capture.source.label &&
+    source.publisher === capture.source.publisher &&
+    source.kind === capture.source.kind &&
+    source.observedAt === capture.source.observedAt
+  );
+}
+
 export function verifyCapture(
   capture: unknown,
   source: RegisteredSource,

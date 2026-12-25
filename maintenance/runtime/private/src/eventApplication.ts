@@ -8,6 +8,7 @@ import { isMinimalAggregationCreate } from "./eventDiscovery.ts";
 import {
   encode,
   isTimestamp,
+  matchesCaptureSource,
   sha256,
   verifyCapture,
   type SourceCapture,
@@ -22,7 +23,11 @@ import {
 export interface ReviewedEventChange {
   event: EventRecord;
   action: "create" | "update";
-  evidence: { captureId: string; excerpt: string; supports: string[] }[];
+  evidence: ({
+    captureId: string;
+    excerpt: string;
+    supports: string[];
+  } & Partial<EventRecord["sources"][number]>)[];
   rationale: string;
 }
 export interface EventUpdateDraft {
@@ -99,6 +104,14 @@ export function prepareEventUpdate(
     );
     const cited: SourceCapture[] = [];
     const supported = new Set<string>();
+    // 既有维护稿只携带编号、摘录和支持字段。编辑候选自带完整出处，必须逐项比对。
+    const attributed = change.evidence.some(
+      (row) =>
+        object(row) &&
+        ["url", "label", "publisher", "kind", "observedAt"].some((key) =>
+          Object.hasOwn(row, key),
+        ),
+    );
     for (const evidence of change.evidence) {
       requireState(
         object(evidence) &&
@@ -114,6 +127,33 @@ export function prepareEventUpdate(
         capture && capture.bodyText.includes(evidence.excerpt),
         "review_excerpt_not_in_capture",
       );
+      requireState(
+        Date.parse(capture.source.observedAt) <= Date.parse(draft.reviewedAt),
+        "capture_observed_after_review",
+      );
+      if (attributed) {
+        requireState(
+          matchesCaptureSource(capture, evidence) &&
+            !cited.includes(capture) &&
+            Array.isArray(change.event.sources) &&
+            change.event.sources.some((source) =>
+              matchesCaptureSource(capture, source),
+            ),
+          "review_capture_source_mismatch",
+        );
+        requireState(
+          evidence.supports.length > 0 &&
+            new Set(evidence.supports).size === evidence.supports.length &&
+            evidence.supports.every(
+              (field) =>
+                Object.hasOwn(change.event, field) &&
+                (!old ||
+                  JSON.stringify(change.event[field as keyof EventRecord]) !==
+                    JSON.stringify(old[field as keyof EventRecord])),
+            ),
+          "review_capture_field_mismatch",
+        );
+      }
       cited.push(capture);
       for (const field of evidence.supports) supported.add(field);
     }
@@ -167,14 +207,7 @@ export function prepareEventUpdate(
         continue;
       requireState(
         aggregationCreate ||
-          cited.some(
-            (capture) =>
-              source.url === capture.source.sourceUrl &&
-              source.label === capture.source.label &&
-              source.publisher === capture.source.publisher &&
-              source.kind === capture.source.kind &&
-              source.observedAt === capture.source.observedAt,
-          ),
+          cited.some((capture) => matchesCaptureSource(capture, source)),
         "public_source_provenance_mismatch",
       );
     }

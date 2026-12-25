@@ -1,0 +1,320 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import {
+  resolveField,
+  reviewedCurrent,
+  correctionError,
+} from "../../../src/content/correction.ts";
+import { editorialSha256, getEditorialHandoff } from "../editorial.ts";
+import {
+  editorialDataset,
+  editorialTime,
+  editorialBytes,
+} from "./editorial-fixture.mjs";
+import {
+  setup,
+  ref,
+  catalog,
+  proposal,
+  checked,
+} from "./correction-fixture.mjs";
+
+async function read(f, id) {
+  const item = (await f.list()).find((row) => row.id === id);
+  assert.ok(item);
+  return item;
+}
+async function review(f, id, status = "reviewing") {
+  const result = await f.review(id, {
+    ...checked,
+    checked: status !== "rejected",
+    status,
+    reviewToken: (await read(f, id)).review.token,
+  });
+  assert.equal(result.status, 200, result.message);
+  return result.data;
+}
+async function submit(f, input, n = 21) {
+  const result = await f.submit(input, {
+    "x-console-client-ip": "192.0.2." + n,
+  });
+  assert.ok([200, 201].includes(result.status), result.message);
+  return result.data.id;
+}
+async function handoff(f, id) {
+  const created = await f.edit(id);
+  assert.equal(created.status, 201, created.message);
+  const parent = "admin/editorial/" + created.data.id;
+  const approved = await f.request(parent + "/review", "POST", {
+    decision: "approve",
+    note: "逐条核对",
+    expectedVersion: 1,
+    requestId: randomUUID(),
+  });
+  assert.equal(approved.status, 200, approved.message);
+  const result = await f.request(parent + "/handoff", "POST", {
+    expectedVersion: 2,
+    requestId: randomUUID(),
+  });
+  assert.equal(result.status, 200, result.message);
+  return result.data;
+}
+
+test("同源新增理由重新排队，保留所有补充及上次核对，纯重试不重开", async (t) => {
+  const f = await setup(t);
+  const body = proposal();
+  const id = await submit(f, body);
+  const done = await review(f, id, "resolved");
+  assert.equal(reviewedCurrent(done.correction, done.review), true);
+  await submit(f, { ...body, requestId: randomUUID() });
+  assert.equal((await read(f, id)).status, "resolved");
+  for (let i = 0; i < 7; i++)
+    assert.equal(
+      await submit(f, proposal(ref, body.details, "补充场馆依据" + i), 30 + i),
+      id,
+    );
+  let changed = await read(f, id);
+  assert.equal(changed.status, "pending");
+  assert.equal(changed.review.urgent, true);
+  assert.equal(changed.correction.otherReasons.length, 7);
+  assert.equal(changed.correction.otherReasons[0], "补充场馆依据0");
+  assert.deepEqual(
+    changed.correction.history.at(1).checked,
+    done.correction.checked,
+  );
+  assert.equal(changed.correction.history.at(1).note, checked.note);
+  assert.equal(changed.correction.checked, undefined);
+  assert.equal(reviewedCurrent(changed.correction, changed.review), false);
+  assert.equal((await f.edit(id)).status, 409);
+  await review(f, id, "resolved");
+  await submit(f, proposal(ref, body.details, "涉及身份争议"));
+  changed = await read(f, id);
+  assert.equal(changed.correction.manual, true);
+  assert.equal(changed.status, "pending");
+  assert.equal(changed.review.urgent, true);
+  assert.equal(
+    (
+      await f.review(id, {
+        ...checked,
+        status: "resolved",
+        reviewToken: changed.review.token,
+      })
+    ).status,
+    409,
+  );
+});
+
+test("关联建议理由改变但数量不变仍使审核令牌、上次核对和已交付候选失效", async (t) => {
+  const f = await setup(t);
+  const id = await submit(f, proposal());
+  const other = proposal(ref, "另一地点");
+  await submit(f, other);
+  const first = await review(f, id, "resolved");
+  const revision = await handoff(f, id);
+  const take = () => getEditorialHandoff(f.store, revision.id, editorialBytes);
+  assert.equal(take().candidateSha256, revision.candidateSha256);
+  assert.equal(Object.hasOwn(take().candidate, "fieldBasis"), false);
+  await submit(f, proposal(ref, other.details, "补充主办方新说明"));
+  const current = await read(f, id);
+  assert.equal(current.review.conflicts, first.review.conflicts);
+  assert.notEqual(current.review.basis, first.review.basis);
+  assert.equal(
+    (await f.review(id, { ...checked, reviewToken: first.review.token }))
+      .status,
+    409,
+  );
+  assert.throws(take, /人工复核|核对/u);
+  await review(f, id);
+  // 即使重新核对了投稿，也不能让旧修订复用新依据。提交事务必须再检查一次。
+  assert.throws(() => f.store.transaction(take), /依据已变化/u);
+  assert.equal(f.store.get("editorial", revision.id).receipt, null);
+});
+
+for (const reason of ["冲突建议", "风险升级", "退回投稿"])
+  test("取件后至最终提交之间发生" + reason + "，事务拒绝旧候选", async (t) => {
+    const f = await setup(t);
+    const id = await submit(f, proposal());
+    await review(f, id);
+    const revision = await handoff(f, id);
+    const take = () =>
+      getEditorialHandoff(f.store, revision.id, editorialBytes);
+    assert.equal(take().candidateSha256, revision.candidateSha256);
+    if (reason === "冲突建议") await submit(f, proposal(ref, "其他合成场馆"));
+    if (reason === "风险升级")
+      await submit(f, proposal(ref, proposal().details, "身份存疑"));
+    if (reason === "退回投稿") await review(f, id, "rejected");
+    assert.throws(() => f.store.transaction(take), /人工复核|核对/u);
+  });
+
+function save(f, patch, updatedAt = editorialDataset.updatedAt) {
+  const data = {
+    ...editorialDataset,
+    updatedAt,
+    events: [{ ...editorialDataset.events[0], ...patch }],
+  };
+  writeFileSync(path.join(f.site, "data/events.v1.json"), JSON.stringify(data));
+  return { ...catalog, ...data };
+}
+function versioned(target, details, data, legacy = false) {
+  const body = proposal(target, details);
+  const field = resolveField(target, data);
+  body.correction.version = editorialSha256(
+    legacy ? field.legacyMaterial : field.material,
+  );
+  return body;
+}
+
+test("优先队列在分页前综合核对明日建议与当前安排，变更后展示新影响范围和出处", async (t) => {
+  const f = await setup(t);
+  const data = save(f, { date: "2026-10-20" });
+  const dateId = await submit(
+    f,
+    versioned({ ...ref, field: "date" }, "2026-09-20", data),
+  );
+  const placeId = await submit(f, versioned(ref, "合成建议", data));
+  assert.equal((await read(f, placeId)).review.urgent, false);
+  for (let i = 0; i < 26; i++)
+    f.store.createFeedback(
+      { ...proposal(), correction: undefined, requestId: randomUUID() },
+      "192.0.2.230",
+      editorialTime + 1,
+    );
+  assert.equal((await f.list())[0].id, dateId);
+  assert.equal((await read(f, dateId)).review.urgent, true);
+  save(f, {
+    date: "2026-09-20",
+    city: "广州",
+    venue: "新版场馆",
+    sources: [
+      {
+        ...editorialDataset.events[0].sources[0],
+        url: "https://example.org/new",
+      },
+    ],
+  });
+  const current = await read(f, placeId);
+  assert.equal(current.review.urgent, true);
+  assert.equal(current.review.current.value, "新版场馆");
+  assert.match(current.review.current.affected, /广州/u);
+  assert.match(current.correction.affected, /深圳/u);
+  assert.equal(
+    current.review.current.sources[0].url,
+    "https://example.org/new",
+  );
+  save(f, { date: "2026-10-18" });
+  assert.equal(
+    (await f.list()).some((item) => item.id === placeId),
+    false,
+  );
+});
+
+test("全站更新时间不拆分同一建议，兼容旧页面摘要。当前异议优先，旧版与退回记录可翻页", async (t) => {
+  const f = await setup(t);
+  const first = await submit(f, proposal());
+  const data = save(f, {}, "2026-09-18T02:00:00.000Z");
+  assert.equal(
+    await submit(f, versioned(ref, proposal().details, data, true)),
+    first,
+  );
+  assert.equal(
+    await submit(f, versioned(ref, proposal().details, data)),
+    first,
+  );
+  for (let i = 0; i < 9; i++)
+    await submit(f, proposal(ref, "旧地点" + i), 40 + i);
+  const next = save(f, { title: "更新活动名" });
+  const id = await submit(f, versioned(ref, "新建议", next));
+  await submit(f, versioned(ref, "新异议", next));
+  const rejected = await submit(f, versioned(ref, "退回的地点", next));
+  await review(f, rejected, "rejected");
+  const item = await read(f, id);
+  assert.equal(item.review.conflicts, 1);
+  assert.equal(item.review.same, 0);
+  assert.equal(item.review.peers[0].details, "新异议");
+  assert.equal(item.review.peers[0].active, true);
+  assert.equal(item.review.totalPeers, 12);
+  const more = await f.request("admin/feedback?related=" + id + "&page=2");
+  const all = [...item.review.peers, ...more.data.peers];
+  assert.equal(new Set(all.map((peer) => peer.id)).size, 12);
+  assert.ok(all.every((peer) => peer.version.length === 64));
+  assert.equal(all.find((peer) => peer.id === rejected).status, "rejected");
+  assert.equal(
+    (
+      await f.request(
+        "admin/feedback?related=" + id + "&page=2",
+        "GET",
+        undefined,
+        { cookie: "" },
+      )
+    ).status,
+    401,
+  );
+});
+
+test("私人联系方式在公开说明、修订依据与编码后的来源网址都被拦截", async (t) => {
+  const f = await setup(t);
+  const phone = "１３８ ００００ ００００";
+  for (const value of [
+    phone,
+    "微信号：synthetic123",
+    "synthetic@example.invalid",
+    "QQ 12345678",
+  ]) {
+    assert.match(
+      correctionError({ ...ref, field: "notes" }, value, "", proposal().source),
+      /私人联系方式/u,
+    );
+    assert.equal(
+      (
+        await f.edit(f.feedback.id, {
+          patch: { notes: value },
+          evidence: [{ ...f.input.evidence[0], supports: ["notes"] }],
+        })
+      ).status,
+      400,
+    );
+  }
+  assert.equal(
+    (
+      await f.edit(f.feedback.id, {
+        rationale: "合成修订依据，不得公开" + phone,
+      })
+    ).status,
+    400,
+  );
+  const url = proposal().source + "?text=" + encodeURIComponent(phone);
+  assert.equal((await f.submit({ ...proposal(), source: url })).status, 400);
+  assert.equal(
+    (
+      await f.edit(f.feedback.id, {
+        evidence: [{ ...f.input.evidence[0], url }],
+      })
+    ).status,
+    400,
+  );
+});
+
+test("普通反馈仅允许原请求原内容在暂停期间重放，保留原返回契约", async (t) => {
+  const f = await setup(t);
+  const { correction, ...legacy } = proposal();
+  const first = await f.submit(legacy);
+  assert.equal(first.status, 201);
+  f.store.put(
+    "settings",
+    "main",
+    { ...f.store.settings(), acceptFeedback: false },
+    editorialTime,
+  );
+  assert.deepEqual((await f.submit(legacy)).data, first.data);
+  assert.equal(
+    (await f.submit({ ...legacy, details: "其他内容" })).status,
+    409,
+  );
+  assert.equal(
+    (await f.submit(legacy, { "x-console-client-ip": "192.0.2.18" })).status,
+    503,
+  );
+});

@@ -57,12 +57,20 @@ const server = createConsoleServer({
   },
 });
 await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.PLAYWRIGHT_CHANNEL,
+});
 const page = await browser.newPage({
   viewport: { width: 1440, height: 1050 },
   locale: "zh-CN",
 });
 const errors = [];
+await page.route("**/*", (route) =>
+  new URL(route.request().url()).origin === origin
+    ? route.continue()
+    : route.abort(),
+);
 page.on("pageerror", (error) => errors.push(error.message));
 const checks = [];
 function check(name, value) {
@@ -200,6 +208,14 @@ try {
   await page
     .getByLabel("内部处理说明", { exact: true })
     .fill("已核验合成归档来源与所改字段");
+  check(
+    "公开预览须先核对隐私",
+    await page
+      .getByRole("button", { name: "核验通过", exact: true })
+      .isDisabled(),
+  );
+  await screenshot("desktop-privacy");
+  await page.getByLabel("已核对公开字段", { exact: false }).check();
   await page.getByRole("button", { name: "核验通过", exact: true }).click();
   await page
     .getByRole("heading", { name: "已审核待交付 · 第 3 版", exact: true })

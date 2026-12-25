@@ -77,6 +77,8 @@ export const editorialStatusLabels = {
 } as const;
 export type EditorialStatus = keyof typeof editorialStatusLabels;
 export interface EditorialRevision extends EditorialInput {
+  /** 仅保存在加密管理库，不增加公开候选字段。 */
+  fieldBasis?: string;
   id: string;
   version: number;
   status: EditorialStatus;

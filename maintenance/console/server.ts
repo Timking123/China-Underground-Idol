@@ -406,18 +406,45 @@ export function createConsoleServer(options: ServerOptions) {
       }
       if (method === "POST" && route.pathname === "/api/v1/feedback") {
         sameOrigin(request);
+        const body = await readJson(request);
+        if (
+          !store.settings().acceptFeedback &&
+          !Object.hasOwn(object(body), "requestId")
+        )
+          throw new HttpError(503, "暂时暂停接收投稿，请使用邮件联系");
+        const input = feedbackInput(body);
+        if (input.website) throw new HttpError(400, "提交未通过校验");
+        // 仍须通过同源、请求体、同一来源和全局限频校验。只回读同一内容，不能借此写入新材料。
+        const replay = input.correction
+          ? retryCorrection(store, input, ip)
+          : store.retryFeedback(input, ip);
+        if (replay)
+          return input.correction
+            ? reply(
+                response,
+                200,
+                { id: replay.id, status: replay.status, duplicate: true },
+                "已收到，仅供编辑核对",
+              )
+            : reply(
+                response,
+                201,
+                { id: replay.id, createdAt: replay.createdAt },
+                "已收到，内容仅供管理员核查",
+              );
         if (!store.settings().acceptFeedback)
           throw new HttpError(503, "暂时暂停接收投稿，请使用邮件联系");
-        const input = feedbackInput(await readJson(request));
-        if (input.website) throw new HttpError(400, "提交未通过校验");
         if (!store.allow("feedback", ip, 6, 3600000, now()))
           throw new HttpError(429, "本小时提交较多，请稍后再试");
         if (input.correction) {
-          const replay = retryCorrection(store, input, ip);
-          const data = replay ? null : await correctionData(pinRelease);
-          const { saved, duplicate } = replay
-            ? { saved: replay, duplicate: true }
-            : createCorrection(store, input, ip, now(), data!);
+          const data = await correctionData(pinRelease);
+          const { saved, duplicate } = createCorrection(
+            store,
+            input,
+            ip,
+            now(),
+            data,
+          );
           return reply(
             response,
             duplicate ? 200 : 201,
@@ -667,19 +694,38 @@ export function createConsoleServer(options: ServerOptions) {
         const status = route.searchParams.get("status") ?? "";
         if (status && !feedbackStatuses.includes(status as FeedbackStatus))
           throw new HttpError(400, "处理状态不正确");
-        const page = store.feedbackPage(
-          positivePage(route.searchParams.get("page")),
-          status,
-          now(),
-        );
-        if (page.items.some((item) => item.correction)) {
-          // 公开目录缺失时仍能看投稿原件，但不能完成核验。
-          const data = await correctionData(pinRelease).catch(() => null);
-          stillAuthorized();
-          for (const item of page.items)
-            if (item.correction)
-              item.review = fieldReview(store, item, data, now());
+        const index = positivePage(route.searchParams.get("page"));
+        const hasFields = store.db
+          .prepare("SELECT 1 FROM correction_queue LIMIT 1")
+          .get();
+        // 先按同一公开版本计算紧急场次再分页。公开目录缺失时保留原件，禁止结案。
+        const data = hasFields
+          ? await correctionData(pinRelease).catch(() => null)
+          : null;
+        stillAuthorized();
+        const time = now();
+        const related = route.searchParams.get("related");
+        if (related !== null) {
+          const item =
+            /^[a-f0-9]{24}$/u.test(related) &&
+            store.get<Feedback>("feedback", related);
+          if (!item || !item.correction)
+            throw new HttpError(404, "关联投稿不存在");
+          return reply(
+            response,
+            200,
+            fieldReview(store, item, data, time, index),
+          );
         }
+        const page = store.feedbackPage(
+          index,
+          status,
+          hasFields ? time : undefined,
+          data,
+        );
+        for (const item of page.items)
+          if (item.correction)
+            item.review = fieldReview(store, item, data, time);
         return reply(response, 200, page);
       }
       const reviewId = /^\/api\/v1\/admin\/feedback\/([a-f0-9]{24})$/u.exec(

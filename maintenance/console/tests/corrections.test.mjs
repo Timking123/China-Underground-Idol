@@ -217,7 +217,31 @@ test("合成 HTTP 并发去重与跨来源冲突并列，近 48 小时先于分�
   assert.equal(review.status, 200);
   assert.equal(review.data.correction.checked.by, "editorial-admin");
   assert.equal((await f.submit(body)).data.status, "reviewing");
-  assert.equal((await f.submit(body)).status, 429);
+  assert.equal((await f.submit(body)).status, 200);
+  // 并发首投可能同时进入限频，再由写事务去重。把剩余额度耗尽后单独验证网络重放。
+  for (let i = 0; i < 6; i++)
+    f.store.allow("feedback", "192.0.2.21", 6, 3600000, editorialTime);
+  assert.equal(
+    (await f.submit({ ...body, requestId: randomUUID() })).status,
+    429,
+  );
+  assert.equal((await f.submit(body)).data.status, "reviewing");
+  f.store.put(
+    "settings",
+    "main",
+    { ...f.store.settings(), acceptFeedback: false },
+    editorialTime,
+  );
+  assert.deepEqual((await f.submit(body)).data, {
+    id,
+    status: "reviewing",
+    duplicate: true,
+  });
+  assert.equal(
+    (await f.submit({ ...body, requestId: randomUUID() })).status,
+    503,
+  );
+  assert.equal((await f.submit({ ...body, details: "改写正文" })).status, 409);
   for (const filename of [f.store.filename, f.store.filename + "-wal"]) {
     if (!existsSync(filename)) continue;
     const bytes = readFileSync(filename);

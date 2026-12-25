@@ -19,7 +19,14 @@ import {
   type EditorialRevision,
 } from "../../src/admin/editorial-contracts.ts";
 import type { Feedback } from "../../src/admin/contracts.ts";
-import { manualReview, resolveField } from "../../src/content/correction.ts";
+import {
+  executable,
+  manualReview,
+  publicSource,
+  reviewedCurrent,
+  sensitiveContact,
+} from "../../src/content/correction.ts";
+import { fieldReview } from "./corrections.ts";
 import { ConsoleStore } from "./store.ts";
 import { HttpError, object, textField } from "./validation.ts";
 
@@ -65,6 +72,7 @@ function safeUrl(value: unknown): string {
   }
   const host = url.hostname.toLowerCase();
   if (
+    !publicSource(text) ||
     !["http:", "https:"].includes(url.protocol) ||
     url.username ||
     url.password ||
@@ -79,6 +87,11 @@ function safeUrl(value: unknown): string {
 }
 function publicText(value: unknown, maximum: number, required = true): string {
   const text = textField(value, maximum, required);
+  if (sensitiveContact(text) || executable(text))
+    throw new HttpError(
+      400,
+      "公开修订不能包含私人联系方式、证件号码或可执行内容",
+    );
   if (
     /\b(?:authorization|set-cookie|cookie|access_token|refresh_token|client_secret|password)\s*["']?\s*[:=]|\bbearer\s+[a-z0-9._~-]{12,}/iu.test(
       text,
@@ -136,8 +149,8 @@ export function editorialBaseline(bytes: Uint8Array): EditorialBaseline {
 function checkFieldLink(
   store: ConsoleStore,
   input: EditorialInput,
-  bytes: Uint8Array,
-): void {
+  bytes?: Uint8Array,
+): string | undefined {
   const feedback = store.get<Feedback>("feedback", input.feedbackId);
   if (!feedback) throw new HttpError(404, "关联投稿不存在");
   const ref = feedback.correction;
@@ -156,23 +169,31 @@ function checkFieldLink(
     )
   )
     throw new HttpError(409, "此投稿须人工复核或修订目标与原字段不符");
-  const current = resolveField(ref, {
-    ...baselineData(bytes),
-    groups: [],
-    archiveDate: "",
-  });
-  const count = store.db
-    .prepare(
-      "SELECT count(*) AS n FROM correction_queue WHERE field_tag=(SELECT field_tag FROM correction_queue WHERE feedback_id=?)",
-    )
-    .get(input.feedbackId)?.n;
-  if (
-    !current ||
-    !ref.checked ||
-    ref.checked.version !== editorialSha256(current.material) ||
-    count !== ref.checked.candidates
-  )
+  if (!bytes || editorialSha256(bytes) !== input.baselineSha256)
+    throw new HttpError(409, "公开基线已变化，请重新载入并核对修订");
+  const review = fieldReview(
+    store,
+    feedback,
+    {
+      ...baselineData(bytes),
+      groups: [],
+      archiveDate: "",
+    },
+    feedback.updatedAt,
+  );
+  if (!reviewedCurrent(ref, review))
     throw new HttpError(409, "请先在投稿收件箱核对当前版本及原文");
+  return editorialSha256(
+    canonical([review.token, feedback.status, ref.checked]),
+  );
+}
+function verifyFieldBasis(
+  store: ConsoleStore,
+  revision: EditorialRevision,
+  bytes?: Uint8Array,
+) {
+  if (checkFieldLink(store, revision, bytes) !== revision.fieldBasis)
+    throw new HttpError(409, "关联投稿核对依据已变化，请重新审核修订");
 }
 function parseInput(value: unknown, now: number): EditorialInput {
   const data = strict(value, [
@@ -255,6 +276,18 @@ function parseInput(value: unknown, now: number): EditorialInput {
   const captureIds = evidence.map((item) => item.captureId).filter(Boolean);
   if (new Set(captureIds).size !== captureIds.length)
     throw new HttpError(400, "证据档案编号重复");
+  for (const item of evidence) {
+    if (
+      evidence.some(
+        (other) =>
+          new URL(other.url).href === new URL(item.url).href &&
+          (item.publisher !== other.publisher ||
+            item.kind !== other.kind ||
+            item.label !== other.label),
+      )
+    )
+      throw new HttpError(400, "同一原文的来源归属不一致，请逐条核对归档");
+  }
   const rationale = publicText(data.rationale, 2000);
   if (rationale.length < 11)
     throw new HttpError(400, "请至少用 11 个字符说明修订依据");
@@ -286,6 +319,7 @@ function applyInput(
     }
   const event = { ...structuredClone(old), ...input.patch } as EventRecord;
   // 公开来源只从已验证格式的证据映射，不接受任意 sources 对象。
+  const observations: EventRecord["sources"] = [];
   for (const item of input.evidence) {
     const source = {
       url: item.url,
@@ -294,11 +328,35 @@ function applyInput(
       kind: item.kind,
       observedAt: item.observedAt,
     };
-    event.sources = event.sources.filter(
-      (existing) => existing.url !== source.url,
-    );
-    event.sources.push(source);
+    const matches = (existing: (typeof event.sources)[number]) =>
+      new URL(existing.url).href === new URL(source.url).href;
+    if (
+      event.sources.some(
+        (existing) =>
+          matches(existing) &&
+          Date.parse(existing.observedAt) > Date.parse(source.observedAt),
+      )
+    )
+      throw new HttpError(409, "同一原文已有较新的观察记录，请重新核对");
+    event.sources = event.sources.filter((existing) => !matches(existing));
+    // 同一网页可能有多次观察或不同摘录，只合并元数据完全一致的出处。
+    if (
+      !observations.some(
+        (other) =>
+          other.url === source.url && other.observedAt === source.observedAt,
+      )
+    )
+      observations.push(source);
   }
+  event.sources.unshift(...observations);
+  // 只在本次编辑的候选内排序。相同观察时间优先本次核对的公告，原档不回写。
+  const primary = (kind: string) =>
+    Number(kind === "official" || kind === "organizer");
+  event.sources.sort(
+    (a, b) =>
+      primary(b.kind) - primary(a.kind) ||
+      Date.parse(b.observedAt) - Date.parse(a.observedAt),
+  );
   const checked = validateEventDataset(
     {
       ...data,
@@ -501,6 +559,7 @@ export function mutateEditorial(
           reviewedBy: null,
           reviewedAt: null,
           reviewNote: "",
+          fieldBasis: undefined,
         };
       }
     } else {
@@ -525,7 +584,18 @@ export function mutateEditorial(
         const note = textField(data.note, 2000, true);
         if (data.decision === "approve") {
           if (!bytes) throw new HttpError(503, "公开基线不可用");
-          checkFieldLink(store, revision, bytes);
+          revision.fieldBasis = checkFieldLink(store, revision, bytes);
+          parseInput(
+            {
+              feedbackId: revision.feedbackId,
+              baselineSha256: revision.baselineSha256,
+              target: revision.target,
+              patch: revision.patch,
+              evidence: revision.evidence,
+              rationale: revision.rationale,
+            },
+            now,
+          );
           applyInput(revision, bytes);
           if (revision.evidence.some((item) => !item.captureId))
             throw new HttpError(409, "来源尚未关联受信维护归档，修订仍待核验");
@@ -550,7 +620,7 @@ export function mutateEditorial(
         )
           throw new HttpError(409, "仅已审核修订可交付");
         if (!bytes) throw new HttpError(503, "公开基线不可用");
-        checkFieldLink(store, revision, bytes);
+        verifyFieldBasis(store, revision, bytes);
         const candidate: EditorialCandidate = {
           schemaVersion: "idol-editorial-candidate-v1",
           candidateId: randomUUID(),
@@ -618,6 +688,7 @@ export function mutateEditorial(
 export function getEditorialHandoff(
   store: ConsoleStore,
   revisionId: string,
+  bytes?: Uint8Array,
 ): { candidate: EditorialCandidate; candidateSha256: string } {
   const revision = getEditorialRevision(store, revisionId);
   if (
@@ -626,6 +697,7 @@ export function getEditorialHandoff(
     !revision.candidateSha256
   )
     throw new HttpError(409, "候选未交付、已撤回或已有结果");
+  verifyFieldBasis(store, revision, bytes);
   return {
     candidate: revision.candidate,
     candidateSha256: revision.candidateSha256,
