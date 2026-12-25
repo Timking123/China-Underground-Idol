@@ -21,6 +21,7 @@ import {
   fieldLabel,
   reviewedCurrent,
   sourceTime,
+  type FieldReview,
 } from "../content/correction";
 
 const view = required("view");
@@ -382,10 +383,13 @@ function correctionDetails(
             review.current.version.slice(0, 12)
         : "暂时无法核对，不能结案",
     );
-  row("影响范围", ref.affected);
+  if (review.current && review.current.title !== ref.title)
+    row("当前条目", review.current.title);
+  row("影响范围", review.current?.affected ?? ref.affected);
+  if (review.current && review.current.affected !== ref.affected)
+    row("投稿时影响范围", ref.affected);
   row("修改理由", ref.reason || "未填写");
-  if (ref.otherReasons?.length)
-    row("近期补充理由", ref.otherReasons.join("\n"));
+  if (ref.otherReasons?.length) row("补充理由", ref.otherReasons.join("\n"));
   row(
     "复核要求",
     ref.manual
@@ -404,25 +408,119 @@ function correctionDetails(
         "\n原文观察于 " +
         date(Date.parse(ref.checked.observedAt)),
     );
-  for (const source of ref.sources) {
-    const cell = element("dd");
-    cell.append(
-      link(source.label + " ↗", source.url, true),
-      " · " + sourceTime(source.observedAt),
+  if (ref.history?.length) {
+    const history = element("details");
+    history.append(
+      element("summary", "处理记录（" + ref.history.length + "）"),
     );
-    details.append(element("dt", "原条目出处"), cell);
-  }
-  for (const peer of review.peers) {
+    for (const entry of ref.history) {
+      const check = entry.checked;
+      history.append(
+        element(
+          "p",
+          [
+            date(entry.at),
+            entry.by,
+            "变更前" + statusLabels[entry.status],
+            entry.note,
+            check &&
+              [
+                check.by + " 核对于 " + date(check.at),
+                "版本 " + check.version.slice(0, 12),
+                displayValue(ref, check.value),
+                sourceTime(check.observedAt),
+                "共 " + check.candidates + " 条建议",
+              ].join(" · "),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+    }
     const cell = element("dd");
-    cell.append(
-      displayValue(ref, peer.details) + " · ",
-      link("出处 ↗", peer.source, true),
-      " · " + peer.submissions + " 次 · " + peer.id,
-    );
-    details.append(element("dt", peer.same ? "同值建议" : "冲突建议"), cell);
+    cell.append(history);
+    details.append(element("dt", "历史核对"), cell);
   }
-  if (review.conflicts + review.same > review.peers.length)
-    row("其余建议", "仅列前 8 条，冲突优先。其余建议保留在收件箱。");
+  function sourceRows(label: string, sources: typeof ref.sources) {
+    for (const source of sources) {
+      const cell = element("dd");
+      cell.append(
+        link(source.label + " ↗", source.url, true),
+        " · " + sourceTime(source.observedAt),
+      );
+      details.append(element("dt", label), cell);
+    }
+  }
+  if (review.current) sourceRows("当前条目出处", review.current.sources);
+  if (
+    !review.current ||
+    JSON.stringify(ref.sources) !== JSON.stringify(review.current.sources)
+  )
+    sourceRows("投稿时出处", ref.sources);
+  const endOfPeers = document.createComment("关联建议末尾");
+  details.append(endOfPeers);
+  function showPeers(data: FieldReview) {
+    for (const peer of data.peers) {
+      const cell = element("dd");
+      cell.append(
+        displayValue(ref, peer.details) + " · ",
+        link("出处 ↗", peer.source, true),
+        " · " +
+          peer.submissions +
+          " 次 · " +
+          peer.id +
+          " · " +
+          statusLabels[peer.status] +
+          " · 版本 " +
+          peer.version.slice(0, 12) +
+          (peer.manual ? " · 须人工复核" : ""),
+      );
+      if (peer.reasons.length)
+        cell.append(element("p", peer.reasons.join("\n")));
+      endOfPeers.before(
+        element(
+          "dt",
+          !peer.active ? "历史关联" : peer.same ? "同值建议" : "冲突建议",
+        ),
+        cell,
+      );
+    }
+  }
+  showPeers(review);
+  let loaded = review.peers.length,
+    page = 1;
+  if (review.totalPeers > loaded) {
+    const more = button("查看更多关联建议", () => {
+      more.disabled = true;
+      void api<FieldReview>(
+        "feedback?related=" + item.id + "&page=" + (page + 1),
+      )
+        .then((next) => {
+          if (
+            next.token !== review.token ||
+            next.totalPeers !== review.totalPeers
+          ) {
+            more.textContent = "关联建议已变，请刷新后核对";
+            return;
+          }
+          page++;
+          showPeers(next);
+          loaded += next.peers.length;
+          if (loaded >= next.totalPeers) {
+            cell.remove();
+            label.remove();
+          } else more.disabled = false;
+        })
+        .catch(() => {
+          more.textContent = "读取失败，重新加载关联建议";
+          more.disabled = false;
+        });
+    });
+    const cell = element("dd");
+    cell.append(more);
+    const label = element("dt", "共 " + review.totalPeers + " 条关联建议");
+    details.append(label, cell);
+  }
 }
 async function renderFeedback(): Promise<HTMLElement> {
   const data = await api<PageResult<Feedback>>(
@@ -1070,6 +1168,8 @@ async function renderSecurity(): Promise<HTMLElement> {
 async function loadView(): Promise<void> {
   if (!loggedIn) return;
   const name = currentView();
+  const origin = editorialFeedback;
+  editorialFeedback = null;
   const version = ++generation;
   const focusId = document.activeElement?.id;
   const [title, description] = descriptions[name];
@@ -1095,7 +1195,7 @@ async function loadView(): Promise<void> {
           : name === "feedback"
             ? renderFeedback()
             : name === "editorial"
-              ? renderEditorial(api, editorialFeedback)
+              ? renderEditorial(api, origin)
               : name === "visits"
                 ? renderVisits()
                 : name === "content"

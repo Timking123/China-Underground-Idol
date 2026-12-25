@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type {
   Feedback,
@@ -8,6 +9,7 @@ import { validateCatalog } from "../../src/catalog/model.ts";
 import { validateEventDataset } from "../../src/events/model.ts";
 import {
   manualReview,
+  eventWindow,
   resolveField,
   reviewedCurrent,
   type FieldData,
@@ -16,8 +18,10 @@ import {
 } from "../../src/content/correction.ts";
 import type { SiteFile } from "./security.ts";
 import type { ConsoleStore } from "./store.ts";
-import { editorialSha256 } from "./editorial.ts";
 import { HttpError } from "./validation.ts";
+
+const digest = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
 
 type ResolveFile = (name: string) => Promise<SiteFile>;
 
@@ -77,15 +81,19 @@ function valueTag(store: ConsoleStore, details: string) {
     details.normalize("NFC").replace(/\s+/gu, " "),
   );
 }
-function correctionKeys(store: ConsoleStore, input: FeedbackInput, ip: string) {
-  const ref = input.correction!;
-  const field = fieldTag(store, ref);
+function correctionKeys(
+  store: ConsoleStore,
+  input: FeedbackInput,
+  ip: string,
+  version = input.correction!.version,
+) {
+  const field = fieldTag(store, input.correction!);
   const value = valueTag(store, input.details);
   const key = JSON.stringify([
     field,
     value,
     new URL(input.source).href,
-    ref.version,
+    version,
   ]);
   const id = store.vault.tag("feedback-proposal", key).slice(0, 24);
   const request = store.vault
@@ -100,7 +108,7 @@ export function retryCorrection(
   input: FeedbackInput,
   ip: string,
 ) {
-  const { id, request, hash } = correctionKeys(store, input, ip);
+  const { request, hash } = correctionKeys(store, input, ip);
   const previous = store.get<{ id: string; hash: string }>(
     "correction-request",
     request,
@@ -110,9 +118,9 @@ export function retryCorrection(
       throw new HttpError(409, "提交编号已用于其他内容");
     return null;
   }
-  if (previous.id !== id || previous.hash !== hash)
+  if (previous.hash !== hash)
     throw new HttpError(409, "提交编号已用于其他内容");
-  const saved = store.get<Feedback>("feedback", id);
+  const saved = store.get<Feedback>("feedback", previous.id);
   if (!saved?.correction) throw new HttpError(503, "暂时无法核对原受理状态");
   return saved;
 }
@@ -126,18 +134,26 @@ export function createCorrection(
   const ref = input.correction!;
   const resolved = resolveField(ref, data);
   if (!resolved) throw new HttpError(404, "当前公开资料没有此条目");
-  if (editorialSha256(resolved.material) !== ref.version)
+  const version = digest(resolved.material);
+  const legacyVersion = digest(resolved.legacyMaterial);
+  if (version !== ref.version && legacyVersion !== ref.version)
     throw new HttpError(409, "资料版本已变化，请刷新页面后重新核对");
   const { snapshot } = resolved;
   if (snapshot.before?.trim() === input.details)
     throw new HttpError(400, "建议与现值相同");
-  const { id, request, hash, field, value } = correctionKeys(store, input, ip);
+  const keys = correctionKeys(store, input, ip, version);
+  const { request, hash, field, value } = keys;
   return store.transaction(() => {
     const replay = retryCorrection(store, input, ip);
     if (replay) return { saved: replay, duplicate: true };
     if (!store.settings().acceptFeedback)
       throw new HttpError(503, "暂时暂停接收投稿");
-    const existing = store.get<Feedback>("feedback", id);
+    const legacyId = correctionKeys(store, input, ip, legacyVersion).id;
+    const existing =
+      store.get<Feedback>("feedback", keys.id) ??
+      store.get<Feedback>("feedback", legacyId);
+    const id = existing?.id ?? keys.id;
+    let changed = !existing;
     let saved: Feedback;
     if (existing) {
       if (!existing.correction) throw new HttpError(409, "受理编号冲突");
@@ -150,11 +166,11 @@ export function createCorrection(
         ref.reason !== prior.reason &&
         !prior.otherReasons?.includes(ref.reason)
       ) {
-        prior.otherReasons = [...(prior.otherReasons ?? []), ref.reason].slice(
-          -5,
-        );
+        prior.otherReasons = [...(prior.otherReasons ?? []), ref.reason];
         prior.manual ||= manualReview(ref, input.details, ref.reason);
-        prior.revision++;
+        prior.evidenceRevision = (prior.evidenceRevision ?? 1) + 1;
+        reopen(store, existing, now, "收到新增理由");
+        changed = true;
       }
       saved = existing;
     } else {
@@ -172,7 +188,7 @@ export function createCorrection(
         ip,
         correction: {
           ...snapshot,
-          version: ref.version,
+          version,
           reason: ref.reason,
           manual: manualReview(ref, input.details, ref.reason),
           submissions: 1,
@@ -193,57 +209,224 @@ export function createCorrection(
         );
       store.audit("收到字段补充", id, "访客", now);
     }
+    if (changed) {
+      // 新理由或新建议会影响同字段的已核对结论；相同请求与无实质变化的同源补充不打断审核。
+      for (const peer of related(store, saved)) {
+        const check = peer.correction!.checked;
+        if (
+          check &&
+          (check.version === version || check.version === legacyVersion) &&
+          peer.status !== "rejected"
+        ) {
+          reopen(store, peer, now, "同字段证据变动");
+          store.put("feedback", peer.id, peer, now);
+        }
+      }
+    }
     store.put("feedback", id, saved, now);
     store.put("correction-request", request, { id, hash }, now);
     return { saved, duplicate: !!existing };
   });
 }
 
-/** 同字段跨页核对，冲突优先列出，绝不从公开响应返回其他人的建议或处理意见。 */
+function remember(item: Feedback, at: number, by: string) {
+  const ref = item.correction!;
+  (ref.history ??= []).push({
+    at,
+    by,
+    status: item.status,
+    note: item.note,
+    checked: ref.checked,
+  });
+  delete ref.checked;
+}
+
+function reopen(
+  store: ConsoleStore,
+  item: Feedback,
+  now: number,
+  reason: string,
+) {
+  remember(item, now, reason);
+  item.correction!.revision++;
+  item.status = "pending";
+  item.note = "";
+  item.updatedAt = now;
+  store.audit(reason, item.id, "系统", now);
+}
+
+function related(store: ConsoleStore, item: Feedback): Feedback[] {
+  return store.db
+    .prepare(
+      "SELECT feedback_id FROM correction_queue WHERE field_tag=? AND feedback_id<>? ORDER BY rowid DESC",
+    )
+    .all(fieldTag(store, item.correction!), item.id)
+    .map((row) => {
+      const peer = store.get<Feedback>("feedback", String(row.feedback_id));
+      if (!peer?.correction) throw new HttpError(503, "关联建议暂时无法核对");
+      return peer;
+    });
+}
+
+function pending(item: Feedback) {
+  return item.status === "pending" || item.status === "reviewing";
+}
+
+/** 同时保留原安排、建议安排和当前公开安排；不能把两段相距数月的窗口连成一段。 */
+function urgent(
+  item: Feedback,
+  now: number,
+  current?: [number, number] | null,
+) {
+  const ref = item.correction!;
+  if (!pending(item) || ref.kind !== "event") return false;
+  const inside = (range: [number, number] | null) =>
+    !!range && range[0] <= now && now <= range[1];
+  if (inside(ref.window)) return true;
+  const windows = current ? [ref.window, current] : [ref.window];
+  if (current && inside(current)) return true;
+  if (!["date", "opensAt", "startsAt", "endsAt"].includes(ref.field))
+    return false;
+  for (const range of windows) {
+    if (!range) continue;
+    const start = range[0] + 48 * 3600000;
+    const day = new Date(start + 8 * 3600000).toISOString().slice(0, 10);
+    const midnight = Date.parse(day + "T00:00+08:00");
+    if (ref.field === "date") {
+      const shift = Date.parse(item.details + "T00:00+08:00") - midnight;
+      if (inside([range[0] + shift, range[1] + shift])) return true;
+    } else {
+      const time = Date.parse(day + "T" + item.details + "+08:00");
+      if (
+        inside([
+          Math.min(range[0], time - 48 * 3600000),
+          Math.max(range[1], time + 59999),
+        ])
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+export function urgentIds(
+  store: ConsoleStore,
+  data: FieldData | null,
+  now: number,
+) {
+  const windows = new Map(
+    data?.events.map((event) => [event.id, eventWindow(event)]),
+  );
+  const rows = store.db
+    .prepare(
+      "SELECT feedback_id FROM correction_queue JOIN records ON bucket='feedback' AND id=feedback_id WHERE state_tag IN (?,?)",
+    )
+    .all(
+      store.vault.tag("feedback-state", "pending"),
+      store.vault.tag("feedback-state", "reviewing"),
+    );
+  return rows.flatMap((row) => {
+    const item = store.get<Feedback>("feedback", String(row.feedback_id));
+    return item?.correction &&
+      urgent(item, now, windows.get(item.correction.id))
+      ? [item.id]
+      : [];
+  });
+}
+
+function evidence(item: Feedback) {
+  const ref = item.correction!;
+  return [
+    item.id,
+    ref.version,
+    ref.evidenceRevision ?? 1,
+    item.source,
+    item.details,
+    ref.reason,
+    ref.otherReasons ?? [],
+    ref.manual,
+  ];
+}
+
+/** 活跃建议按版本和处理状态筛选。历史意见可翻页查看，不占用本轮冲突数量。 */
 export function fieldReview(
   store: ConsoleStore,
   item: Feedback,
   data: FieldData | null,
   now: number,
+  page = 1,
 ): FieldReview {
   const ref = item.correction!;
   const resolved = data && resolveField(ref, data);
   const current = resolved && {
-    version: editorialSha256(resolved.material),
+    version: digest(resolved.material),
     value: resolved.snapshot.before,
+    affected: resolved.snapshot.affected,
+    sources: resolved.snapshot.sources,
+    title: resolved.snapshot.title,
   };
-  const field = fieldTag(store, ref);
+  const legacy = resolved && digest(resolved.legacyMaterial);
   const value = valueTag(store, item.details);
-  const { same, conflicts } = store.db
-    .prepare(
-      "SELECT count(*) FILTER(WHERE value_tag=?) AS same,count(*) FILTER(WHERE value_tag<>?) AS conflicts FROM correction_queue WHERE field_tag=? AND feedback_id<>?",
-    )
-    .get(value, value, field, item.id) as { same: number; conflicts: number };
-  const peers = store.db
-    .prepare(
-      "SELECT feedback_id,value_tag FROM correction_queue WHERE field_tag=? AND feedback_id<>? ORDER BY value_tag=? ASC,rowid DESC LIMIT 8",
-    )
-    .all(field, item.id, value)
-    .map((row) => {
-      const peer = store.get<Feedback>("feedback", String(row.feedback_id))!;
+  const rows = related(store, item)
+    .map((peer) => {
+      const other = peer.correction!;
+      const active =
+        !!current &&
+        pending(peer) &&
+        (other.version === current.version ||
+          other.version === legacy ||
+          other.checked?.version === current.version);
+      return { peer, active, same: valueTag(store, peer.details) === value };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.active) - Number(a.active) || Number(a.same) - Number(b.same),
+    );
+  const live = rows.filter((row) => row.active);
+  const same = live.filter((row) => row.same).length;
+  const conflicts = live.length - same;
+  const peers = rows
+    .slice((page - 1) * 8, page * 8)
+    .map(({ peer, active, same }) => {
+      const other = peer.correction!;
       return {
         id: peer.id,
         details: peer.details,
         source: peer.source,
-        submissions: peer.correction!.submissions,
-        same: row.value_tag === value,
+        submissions: other.submissions,
+        status: peer.status,
+        version: other.version,
+        active,
+        same,
+        manual: other.manual,
+        reasons: [other.reason, ...(other.otherReasons ?? [])].filter(Boolean),
       };
     });
-  const range = ref.window;
-  const urgent =
-    !!range &&
-    range[0] <= now &&
-    now <= range[1] &&
-    ["pending", "reviewing"].includes(item.status);
-  const token = editorialSha256(
-    JSON.stringify([item.id, ref.revision, current?.version, same, conflicts]),
+  // 业务依据只随证据变化。审核表单令牌还绑定保存版本，避免并发覆盖和互相反复重审。
+  const basis = digest(
+    JSON.stringify([
+      current?.version,
+      evidence(item),
+      live.map(({ peer }) => evidence(peer)),
+    ]),
   );
-  return { current, urgent, same, conflicts, peers, token };
+  const token = digest(
+    JSON.stringify([
+      basis,
+      ref.revision,
+      live.map(({ peer }) => [peer.id, peer.correction!.revision, peer.status]),
+    ]),
+  );
+  return {
+    current,
+    urgent: urgent(item, now, resolved?.snapshot.window),
+    same,
+    conflicts,
+    peers,
+    totalPeers: rows.length,
+    basis,
+    token,
+  };
 }
 export function checkCorrection(
   store: ConsoleStore,
@@ -283,13 +466,18 @@ export function checkCorrection(
       new Date(observedAt).toISOString() !== observedAt
     )
       throw new HttpError(400, "请填写真实且不晚于现在的来源观察时间");
+    remember(item, now, actor);
     ref.checked = {
-      ...current,
+      version: current.version,
+      value: current.value,
+      basis: review.basis,
       by: actor,
       at: now,
       observedAt,
       candidates: review.same + review.conflicts + 1,
     };
+  } else {
+    remember(item, now, actor);
   }
   ref.revision++;
 }

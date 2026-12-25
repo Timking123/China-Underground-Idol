@@ -224,11 +224,15 @@ export async function applyLocalEditorial({
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    const handoff = runtime.getEditorialHandoff(store, revisionId);
     const baseline = Object.fromEntries(
       await Promise.all(
         INPUTS.map(async (name) => [name, await ordinary(root, name)]),
       ),
+    );
+    const handoff = runtime.getEditorialHandoff(
+      store,
+      revisionId,
+      baseline[INPUTS[0]],
     );
     const prepared = runtime.prepareEditorialCandidate(
       handoff.candidate,
@@ -254,13 +258,7 @@ export async function applyLocalEditorial({
           {
             action: "update",
             event: prepared.event,
-            evidence: prepared.candidate.evidence.map(
-              ({ captureId, excerpt, supports }) => ({
-                captureId,
-                excerpt,
-                supports,
-              }),
-            ),
+            evidence: prepared.candidate.evidence,
             rationale: prepared.candidate.rationale,
           },
         ],
@@ -394,7 +392,11 @@ export async function applyLocalEditorial({
     const completed = { candidateSha256: handoff.candidateSha256, receipt };
     // SQLite 写事务阻止撤回与提交点交错；完成标识是唯一不可撤回点。
     store.transaction(() => {
-      const current = runtime.getEditorialHandoff(store, revisionId);
+      const current = runtime.getEditorialHandoff(
+        store,
+        revisionId,
+        baseline[INPUTS[0]],
+      );
       if (current.candidateSha256 !== handoff.candidateSha256)
         throw new Error("提交前候选已变化");
       for (const name of INPUTS)

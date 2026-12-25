@@ -1,4 +1,9 @@
 import { element, link } from "../groups/dom";
+import {
+  executable,
+  publicSource,
+  sensitiveContact,
+} from "../content/correction";
 import type { Feedback, PageResult } from "./contracts";
 import {
   editorialFields,
@@ -15,10 +20,16 @@ import {
 
 type Api = <T>(endpoint: string, method?: string, body?: unknown) => Promise<T>;
 let fieldNumber = 0;
+const sourceKinds = {
+  official: "团体官宣",
+  organizer: "主办方",
+  venue: "场馆",
+  ticketing: "票务平台",
+};
 const display = (value: string | null, name?: EditorialField): string => {
   if (name === "status" && value) {
     const labels: Record<string, string> = {
-      scheduled: "已确认",
+      scheduled: "计划举行",
       unconfirmed: "尚未核实",
       cancelled: "已取消",
       postponed: "已延期",
@@ -230,19 +241,22 @@ export async function renderEditorial(
         ),
       );
     workspace.append(
+      element("h4", "公开内容预览"),
       diffTable(detail.diff, "保存时的公开资料"),
-      element("h4", "修订依据"),
+      element("h4", "公开修订依据"),
       element("p", revision.rationale),
     );
     for (const evidence of revision.evidence) {
       const section = element("section", "", "editorial-evidence");
       section.append(
         link(evidence.label, evidence.url, true),
+        element("p", evidence.url),
         element(
           "p",
-          `${evidence.publisher} · 观察于 ${time(evidence.observedAt)}`,
+          `${sourceKinds[evidence.kind]} · ${evidence.publisher} · 观察于 ${time(evidence.observedAt)}`,
           "muted",
         ),
+        element("p", "以下摘录与归档编号仅供编辑核实"),
         element("blockquote", evidence.excerpt),
         element(
           "p",
@@ -253,7 +267,9 @@ export async function renderEditorial(
         element(
           "p",
           evidence.captureId
-            ? "已关联维护归档，交付时仍须维护流程复核原文。"
+            ? "待比对维护归档 " +
+                evidence.captureId +
+                "，交付后仍须逐项核对原文。"
             : "待核验：来源尚未进入受信维护归档，暂不具备交付条件。",
           "muted",
         ),
@@ -384,12 +400,24 @@ export async function renderEditorial(
       );
     }
     if (["draft", "rejected"].includes(revision.status)) {
+      const privacy = input();
+      privacy.type = "checkbox";
+      const confirmation = field(
+        "已核对公开字段、修订依据和来源，确认无私人联系方式或证件信息",
+        privacy,
+      );
+      confirmation.classList.add("review-confirm");
+      workspace.append(confirmation);
       const approve = button("核验通过", () => {
         void mutate("review", { decision: "approve", note: note.value });
       });
-      approve.disabled =
-        detail.baselineConflict ||
-        revision.evidence.some((item) => !item.captureId);
+      approve.disabled = true;
+      privacy.addEventListener("change", () => {
+        approve.disabled =
+          !privacy.checked ||
+          detail.baselineConflict ||
+          revision.evidence.some((item) => !item.captureId);
+      });
       buttons.append(
         approve,
         button("不予采纳", () => {
@@ -454,19 +482,24 @@ export async function renderEditorial(
   function drawEditor(
     current: EditorialBaseline,
     revision?: EditorialRevision,
+    origin?: Feedback,
   ): void {
     ++detailGeneration;
     if (list.querySelector(".empty-state")) list.hidden = true;
     workspace.replaceChildren();
     const title = element(
       "h3",
-      revision ? "编辑活动修订" : "从投稿整理活动修订",
+      revision
+        ? "编辑活动修订"
+        : origin
+          ? "从投稿整理活动修订"
+          : "新建活动修订",
     );
     title.tabIndex = -1;
     const form = element("form", "", "editor-form");
-    const feedbackId = input(revision?.feedbackId ?? feedback?.id ?? "", 24);
+    const feedbackId = input(revision?.feedbackId ?? origin?.id ?? "", 24);
     feedbackId.required = true;
-    const proposed = !revision ? feedback?.correction : undefined;
+    const proposed = origin?.correction;
     feedbackId.readOnly = Boolean(revision || proposed);
     const eventSelect = element("select");
     eventSelect.required = true;
@@ -483,7 +516,7 @@ export async function renderEditorial(
     }
     eventSelect.value =
       revision?.target.id ??
-      current.events.find((event) => event.id === feedback?.target)?.id ??
+      current.events.find((event) => event.id === origin?.target)?.id ??
       "";
     eventSelect.disabled = Boolean(revision || proposed);
     const patchHost = element("div", "", "editorial-patch-fields");
@@ -548,14 +581,17 @@ export async function renderEditorial(
         const raw =
           revision && Object.hasOwn(revision.patch, name)
             ? revision.patch[name]!
-            : proposed?.field === name
-              ? feedback!.details
+            : proposed?.field === name &&
+                origin &&
+                !sensitiveContact(origin.details) &&
+                !executable(origin.details)
+              ? origin.details
               : event[name];
         let value: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
         if (name === "status") {
           value = element("select");
           for (const [key, label] of [
-            ["scheduled", "已确认"],
+            ["scheduled", "计划举行"],
             ["unconfirmed", "尚未核实"],
             ["cancelled", "已取消"],
             ["postponed", "已延期"],
@@ -615,7 +651,13 @@ export async function renderEditorial(
       section.append(
         element("legend", `公开证据 ${evidenceReaders.length + 1}`),
       );
-      const url = input(initial?.url ?? feedback?.source ?? "", 800);
+      const url = input(
+        initial?.url ??
+          (origin && evidenceReaders.length === 0 && publicSource(origin.source)
+            ? origin.source
+            : ""),
+        800,
+      );
       url.type = "url";
       url.required = true;
       const label = input(initial?.label ?? "", 160);
@@ -623,17 +665,16 @@ export async function renderEditorial(
       const publisher = input(initial?.publisher ?? "", 160);
       publisher.required = true;
       const kind = element("select");
+      kind.required = true;
       for (const [value, text] of [
-        ["official", "团体官宣"],
-        ["organizer", "主办方"],
-        ["venue", "场馆"],
-        ["ticketing", "票务平台"],
+        ["", "核对原文后选择来源类型"],
+        ...Object.entries(sourceKinds),
       ]) {
         const option = element("option", text);
         option.value = value;
         kind.append(option);
       }
-      kind.value = initial?.kind ?? "official";
+      kind.value = initial?.kind ?? "";
       const observed = input(
         initial?.observedAt ??
           (evidenceReaders.length === 0
@@ -729,6 +770,11 @@ export async function renderEditorial(
       patchHost,
       preview,
       element("h4", "证据与核对依据"),
+      element(
+        "p",
+        "投稿链接仅供查找。请独立核实发布者与原文，移除私人联系方式、证件信息和登录参数。",
+        "muted",
+      ),
       evidenceHost,
       button("添加另一条证据", () => addEvidence()),
       field("公开修订依据", rationale),
@@ -806,6 +852,6 @@ export async function renderEditorial(
   );
   drawList(page);
   root.append(actions, listStatus, list, pager, workspace);
-  if (feedback) drawEditor(baseline);
+  if (feedback) drawEditor(baseline, undefined, feedback);
   return root;
 }

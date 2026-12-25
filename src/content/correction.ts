@@ -5,6 +5,7 @@ import {
 } from "../catalog/model.ts";
 import { cityVenues } from "../city/model.ts";
 import type { EventRecord } from "../events/model.ts";
+import type { FeedbackStatus } from "../admin/contracts.ts";
 
 export const fieldLabels = {
   event: {
@@ -66,8 +67,17 @@ export interface Correction extends CorrectionInput, FieldSnapshot {
   submissions: number;
   lastSubmittedAt: number;
   revision: number;
+  evidenceRevision?: number;
   otherReasons?: string[];
+  history?: {
+    at: number;
+    by: string;
+    status: FeedbackStatus;
+    note: string;
+    checked?: Correction["checked"];
+  }[];
   checked?: {
+    basis?: string;
     version: string;
     at: number;
     by: string;
@@ -77,12 +87,24 @@ export interface Correction extends CorrectionInput, FieldSnapshot {
   };
 }
 export interface FieldReview {
-  current: { version: string; value: string | null } | null;
+  current:
+    | (Pick<FieldSnapshot, "affected" | "sources" | "title"> & {
+        version: string;
+        value: string | null;
+      })
+    | null;
+  basis: string;
   urgent: boolean;
   same: number;
   conflicts: number;
+  totalPeers: number;
   peers: {
     id: string;
+    version: string;
+    status: FeedbackStatus;
+    active: boolean;
+    reasons: string[];
+    manual: boolean;
     source: string;
     details: string;
     submissions: number;
@@ -93,6 +115,8 @@ export interface FieldReview {
 export function reviewedCurrent(ref: Correction, review: FieldReview): boolean {
   return (
     !!ref.checked &&
+    !!ref.checked.basis &&
+    ref.checked.basis === review.basis &&
     ref.checked.version === review.current?.version &&
     ref.checked.candidates === review.same + review.conflicts + 1
   );
@@ -197,16 +221,28 @@ export interface FieldData {
   archiveDate: string;
   updatedAt: string;
 }
+export function eventWindow(event: EventRecord): [number, number] {
+  const time = (clock: string) =>
+    Date.parse(event.date + "T" + clock + "+08:00");
+  return [
+    time(event.startsAt ?? "00:00") - 48 * 3600000,
+    time(event.endsAt ?? "23:59") + 59999,
+  ];
+}
 /** 浏览器和管理服务只接受各自校验通过的公开资料。版本覆盖来源与条目，避免等长替换漏检。 */
 export function resolveField(
   ref: FieldRef,
   data: FieldData,
-): { snapshot: FieldSnapshot; material: string } | null {
+): {
+  snapshot: FieldSnapshot;
+  material: string;
+  legacyMaterial: string;
+} | null {
   const { kind, id, field } = ref;
   const { events, groups, archiveDate, updatedAt } = data;
   const result = (
     snapshot: Omit<FieldSnapshot, keyof FieldRef>,
-    record: unknown,
+    legacyRecord: unknown[],
   ) => {
     // 城市全量清单可能很长。限制收件箱中的预览，版本仍覆盖完整原档。
     if (snapshot.before && snapshot.before.length > 4000)
@@ -215,7 +251,14 @@ export function resolveField(
         "…（完整清单见原条目）";
     return {
       snapshot: { kind, id, field, ...snapshot },
-      material: JSON.stringify([kind, id, field, record]),
+      // 站点批次时间不属于条目内容。兼容仍打开旧页面的投稿，但只按目标资料归并。
+      material: JSON.stringify([
+        kind,
+        id,
+        field,
+        legacyRecord.slice(kind === "city" ? 2 : 1),
+      ]),
+      legacyMaterial: JSON.stringify([kind, id, field, legacyRecord]),
     };
   };
   const sources = (items: FieldSnapshot["sources"]) =>
@@ -232,8 +275,6 @@ export function resolveField(
       field === "performers"
         ? names.join("、") || null
         : event[field as Exclude<keyof typeof fieldLabels.event, "performers">];
-    const time = (clock: string) =>
-      Date.parse(event.date + "T" + clock + "+08:00");
     return result(
       {
         title: event.title,
@@ -245,10 +286,7 @@ export function resolveField(
           "出演团体：" + summary(names),
           "演出日历与相关订阅",
         ].join(" · "),
-        window: [
-          time(event.startsAt ?? "00:00") - 48 * 3600000,
-          time(event.endsAt ?? "23:59") + 59999,
-        ],
+        window: eventWindow(event),
       },
       [updatedAt, event],
     );
@@ -342,6 +380,18 @@ export function executable(value: string): boolean {
     )
   );
 }
+/** 拦截明显的私人联系方式。账号主页仍可用，公开前还要逐项人工核查。 */
+export function sensitiveContact(value: string): boolean {
+  const text = value.normalize("NFKC").replace(/[\p{Cf}\s]/gu, "");
+  return (
+    /(?:^|\D)(?:\+?86[-.]?)?1[3-9](?:[-.]?\d){9}(?!\d)/u.test(text) ||
+    /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/iu.test(text) ||
+    /(?:微信(?:号)?|微[信訊]|加微|weixin|wechat|vx|wx|qq(?:号)?|电话|手机|联系方式)[:=：-]?[a-z0-9_-]{5,}/iu.test(
+      text,
+    ) ||
+    (/(?:^|\D)\d{17}[\dX](?!\d)/iu.test(text) && !/^https?:\/\//iu.test(text))
+  );
+}
 export function publicSource(value: string): boolean {
   if (!isSafeCatalogUrl(value) || value.length > 800) return false;
   const url = new URL(value);
@@ -355,6 +405,7 @@ export function publicSource(value: string): boolean {
     !/^\d+(\.\d+){3}$/u.test(host) &&
     !/(^|\.)(?:localhost|local|internal|lan|home|arpa)$/iu.test(host) &&
     !executable(decoded) &&
+    !sensitiveContact(decoded) &&
     !/(?:token|password|secret|authorization|cookie)/iu.test(
       decodeURIComponent(url.search + url.hash),
     )
@@ -370,6 +421,8 @@ export function correctionError(
     return "请填写建议，限 1000 字，理由限 400 字。";
   if (executable(details) || executable(reason))
     return "请使用纯文字，不要输入标签或可执行内容。";
+  if (sensitiveContact(details) || sensitiveContact(reason))
+    return "请移除私人联系方式或证件号码后再提交。";
   if (!publicSource(source)) return "请提供不含登录信息的公开原文链接。";
   if (manualReview(ref, details, reason) && !reason.trim())
     return "请说明更改依据，方便人工复核。";

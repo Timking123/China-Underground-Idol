@@ -683,7 +683,8 @@ td button {
 .detail-panel .editorial-diff-row {
   overflow-wrap: anywhere;
 }
-.detail-panel .editor-form .review-confirm {
+.detail-panel .editor-form .review-confirm,
+.editorial-workspace .review-confirm {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -692,8 +693,12 @@ td button {
 }
 .review-confirm input {
   width: 18px;
+  flex: 0 0 18px;
   min-height: 18px;
   accent-color: var(--accent);
+}
+.editorial-workspace .review-confirm input {
+  order: -1;
 }
 .detail-panel .field[hidden] {
   display: none;

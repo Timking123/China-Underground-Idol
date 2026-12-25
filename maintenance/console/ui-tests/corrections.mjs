@@ -4,8 +4,13 @@ import path from "node:path";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { setup, ref, proposal } from "../tests/correction-fixture.mjs";
-import { editorialDataset } from "../tests/editorial-fixture.mjs";
+import { setup, ref, proposal, catalog } from "../tests/correction-fixture.mjs";
+import {
+  editorialDataset,
+  editorialTime,
+} from "../tests/editorial-fixture.mjs";
+import { createCorrection } from "../corrections.ts";
+import { feedbackInput } from "../validation.ts";
 
 // 定向验收使用正常浏览器入口和本机管理服务，仅代入合成团档和演出。
 const { chromium } = await import(
@@ -15,6 +20,8 @@ const { chromium } = await import(
 );
 test("真实浏览器完成字段深链、投稿回执、冲突并列、复核与修订预填", async (t) => {
   const f = await setup(t, true);
+  const output = path.join(f.root, "review");
+  await mkdir(output, { recursive: true });
   await mkdir(path.join(f.site, "styles"));
   for (const file of [
     "contribute.html",
@@ -88,7 +95,7 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     });
     const screenshot = async (name, locator = page) =>
       locator.screenshot({
-        path: path.join(f.root, name + ".png"),
+        path: path.join(output, name + ".png"),
         ...(locator === page ? { fullPage: true } : {}),
       });
     const fits = async (name) => {
@@ -133,6 +140,12 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     await fill("<script>不应提交</script>");
     await page.locator("#online-submit").click();
     assert.match(await page.locator("#draft-status").textContent(), /纯文字/u);
+    await fill("个人电话 １３８ ００００ ００００");
+    await page.locator("#online-submit").click();
+    assert.match(
+      await page.locator("#draft-status").textContent(),
+      /私人联系方式/u,
+    );
     await fill(proposal().details);
     await page.getByRole("button", { name: "生成邮件草稿" }).click();
     assert.match(
@@ -189,6 +202,15 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     assert.equal(await page.locator("#online-contact").isVisible(), true);
     assert.equal(await page.locator("#draft-target").inputValue(), "演出");
     checks.push("时间、状态、城市、团档、旧入口");
+    // 同一字段的第九条关联意见必须能在详情内查看。
+    for (let i = 0; i < 8; i++)
+      createCorrection(
+        f.store,
+        feedbackInput(proposal(ref, "合成备选地点" + i)),
+        "192.0.2." + (30 + i),
+        editorialTime,
+        { ...catalog, ...editorialDataset },
+      );
     assert.equal((await f.submit(proposal(ref, "另一合成场馆"))).status, 201);
     await page.setViewportSize({ width: 1440, height: 980 });
     await page.goto(f.base + "/admin/#feedback");
@@ -211,6 +233,13 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     assert.equal(await page.getByText("整理活动修订").count(), 0);
     await open("合成星光现场");
     const detail = page.locator(".detail-panel");
+    await detail.getByRole("button", { name: "查看更多关联建议" }).click();
+    await detail.getByText("合成备选地点0", { exact: false }).waitFor();
+    assert.equal(
+      await detail.getByText("冲突建议", { exact: true }).count(),
+      9,
+    );
+    checks.push("关联建议第九条可见，显示版本和处理状态");
     for (const text of [
       "近 48 小时优先",
       "另一合成场馆",
@@ -253,6 +282,40 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
         .inputValue(),
       "2026-09-19T01:00:00.000Z",
     );
+    assert.equal(await page.getByLabel("来源类型").inputValue(), "");
+    assert.equal(
+      await page
+        .locator('.editorial-patch-fields option[value="scheduled"]')
+        .textContent(),
+      "计划举行",
+    );
+    await page.getByRole("button", { name: "新建活动修订" }).click();
+    await page
+      .getByRole("heading", { name: "新建活动修订", exact: true })
+      .waitFor();
+    for (const name of [
+      "关联投稿编号",
+      "目标活动",
+      "公开来源链接",
+      "真实观察时间（UTC）",
+    ]) {
+      const input = page.getByLabel(name, { exact: true });
+      assert.equal(await input.inputValue(), "");
+      assert.ok(await input.isEditable());
+    }
+    await page.getByLabel("目标活动").selectOption(ref.id);
+    assert.equal(
+      await page.getByLabel("修订场馆", { exact: true }).isDisabled(),
+      false,
+    );
+    assert.equal(
+      await page.getByLabel("修订场馆", { exact: true }).isChecked(),
+      false,
+    );
+    await fits("新建修订 375");
+    checks.push(
+      "私人联系方式拦截、来源类型待选、计划举行措辞、一次性投稿与新建清空",
+    );
     await page.locator("#logout").click();
     await page
       .locator("#login-status")
@@ -293,7 +356,7 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     };
     console.log(evidence);
     await writeFile(
-      path.join(f.root, "browser.json"),
+      path.join(output, "browser.json"),
       JSON.stringify(evidence, null, 2) + "\n",
     );
   } finally {

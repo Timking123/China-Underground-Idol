@@ -4,6 +4,8 @@ import { existsSync, writeFileSync, lstatSync } from "node:fs";
 import path from "node:path";
 import { Vault } from "./crypto.ts";
 import { HttpError } from "./validation.ts";
+import { urgentIds } from "./corrections.ts";
+import type { FieldData } from "../../src/content/correction.ts";
 import { privateDirectory, privateFile, privateReadFile } from "./security.ts";
 import type {
   Audit,
@@ -218,7 +220,7 @@ export class ConsoleStore {
     page: number,
     pageSize: number,
     status = "",
-    prioritizeAt?: number,
+    priorityIds?: string[],
   ): PageResult<T> {
     const state = status ? this.vault.tag("feedback-state", status) : null;
     const where = state ? "bucket=? AND state_tag=?" : "bucket=?";
@@ -228,19 +230,10 @@ export class ConsoleStore {
         .prepare(`SELECT count(*) AS total FROM records WHERE ${where}`)
         .get(...parameters) as { total: number }
     ).total;
-    const priority =
-      prioritizeAt === undefined
-        ? ""
-        : `CASE WHEN state_tag IN (?,?) AND EXISTS (
-      SELECT 1 FROM correction_queue WHERE feedback_id=records.id AND ? BETWEEN urgent_from AND urgent_to
-    ) THEN 0 ELSE 1 END, `;
-    const order = priority
-      ? [
-          this.vault.tag("feedback-state", "pending"),
-          this.vault.tag("feedback-state", "reviewing"),
-          prioritizeAt!,
-        ]
-      : [];
+    const priority = priorityIds?.length
+      ? "CASE WHEN id IN (SELECT value FROM json_each(?)) THEN 0 ELSE 1 END, "
+      : "";
+    const order = priority ? [JSON.stringify(priorityIds)] : [];
     const rows = this.db
       .prepare(
         `SELECT id,payload FROM records WHERE ${where} ORDER BY ${priority}created_at DESC,id DESC LIMIT ? OFFSET ?`,
@@ -298,6 +291,23 @@ export class ConsoleStore {
       ).get(tag, now + windowMs, now, now, now, maximum) !== undefined
     );
   }
+  retryFeedback(input: FeedbackInput, ip: string): Feedback | null {
+    const id = this.vault
+      .tag("feedback-id", ip + "/" + input.requestId)
+      .slice(0, 24);
+    if (this.get("correction-request", id))
+      throw new HttpError(409, "提交编号已用于其他内容");
+    const existing = this.get<Feedback>("feedback", id);
+    if (
+      existing &&
+      (existing.correction ||
+        (["kind", "target", "source", "details", "contact"] as const).some(
+          (key) => existing[key] !== input[key],
+        ))
+    )
+      throw new HttpError(409, "提交编号已用于其他内容");
+    return existing;
+  }
   createFeedback(input: FeedbackInput, ip: string, now: number): Feedback {
     if (input.correction) throw new HttpError(400, "字段投稿须先核对公开版本");
     const id = this.vault
@@ -317,9 +327,7 @@ export class ConsoleStore {
       ip,
     };
     return this.transaction(() => {
-      if (this.get("correction-request", id))
-        throw new HttpError(409, "提交编号已用于其他内容");
-      const existing = this.get<Feedback>("feedback", id);
+      const existing = this.retryFeedback(input, ip);
       if (existing) return existing;
       this.put("feedback", id, feedback, now);
       this.audit("收到反馈", id, "访客", now);
@@ -330,8 +338,13 @@ export class ConsoleStore {
     page: number,
     status: string,
     now?: number,
+    data: FieldData | null = null,
   ): PageResult<Feedback> {
-    return this.recordPage<Feedback>("feedback", page, 25, status, now);
+    const ids =
+      now !== undefined && !["resolved", "rejected"].includes(status)
+        ? urgentIds(this, data, now)
+        : undefined;
+    return this.recordPage<Feedback>("feedback", page, 25, status, ids);
   }
   reviewFeedback(
     id: string,
