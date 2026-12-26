@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdir, mkdtemp, copyFile, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -11,7 +11,11 @@ import {
   editorialDataset,
   editorialTime,
 } from "../tests/editorial-fixture.mjs";
-import { recordEditorialReceipt } from "../editorial.ts";
+import {
+  editorialSha256,
+  mutateEditorial,
+  recordEditorialReceipt,
+} from "../editorial.ts";
 
 // 只使用宿主已安装的浏览器工具，所有编译和截图写入 E 独占报告目录。
 const require = createRequire(import.meta.url);
@@ -373,6 +377,73 @@ try {
     ),
   );
   await screenshot("desktop-receipt");
+  // 模拟另一个编辑在同一场次换版后新建、重载修订，原窗口始终不重新登录或刷新整页。
+  const saveOnBaseline = async (event, draft) => {
+    const bytes = Buffer.from(
+      JSON.stringify({ ...editorialDataset, events: [event, second] }),
+    );
+    await writeFile(path.join(fixture.site, "data/events.v1.json"), bytes);
+    return mutateEditorial(
+      fixture.store,
+      draft ? "edit" : "create",
+      draft?.id ?? null,
+      {
+        requestId: randomUUID(),
+        expectedVersion: draft?.version ?? 0,
+        input: { ...fixture.input, baselineSha256: editorialSha256(bytes) },
+      },
+      bytes,
+      "synthetic-editor",
+      editorialTime,
+      () => {},
+    );
+  };
+  const changed = { ...first, venue: "合成改场馆", startsAt: "16:00" };
+  const draft = await saveOnBaseline(changed);
+  await page.getByRole("button", { name: "刷新维护结果" }).click();
+  const pending = page.getByRole("button", { name: "待审核 ·", exact: false });
+  check(
+    "刷新维护结果同步更新场次",
+    eventIdentity(changed, await pending.innerText()),
+  );
+  const latest = { ...first, venue: "合成再改场馆", startsAt: "20:00" };
+  const edited = await saveOnBaseline(latest, draft);
+  await pending.click();
+  await page.getByRole("heading", { name: "待审核 · 第 2 版" }).waitFor();
+  const identity = page.locator(".editorial-detail > p.muted").first();
+  const approval = page.getByRole("button", { name: "核验通过", exact: true });
+  const privacy = page.getByLabel("已核对公开字段", { exact: false });
+  await privacy.check();
+  check(
+    "旧窗口按详情基线展示最新馆名、开演时间和编号后才可审核",
+    eventIdentity(latest, await identity.innerText()) &&
+      eventIdentity(latest, await pending.innerText()) &&
+      (await approval.isEnabled()),
+  );
+  await saveOnBaseline(changed, edited);
+  // 详情返回时基线匹配，但重取场次身份前再次换版。即使勾选隐私核对也不能通过。
+  await page.route(
+    "**/api/v1/admin/editorial/baseline",
+    async (route) => {
+      await writeFile(
+        path.join(fixture.site, "data/events.v1.json"),
+        JSON.stringify({ ...editorialDataset, events: [first, second] }),
+      );
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await pending.click();
+  await page.getByRole("heading", { name: "待审核 · 第 3 版" }).waitFor();
+  await privacy.check();
+  check(
+    "读取场次时再次换版必须提示冲突并禁止通过",
+    eventIdentity(first, await identity.innerText()) &&
+      (await page
+        .getByText("当前公开基线已变化", { exact: false })
+        .isVisible()) &&
+      (await approval.isDisabled()),
+  );
   await page.getByRole("button", { name: "退出登录", exact: true }).click();
   await page.locator("#login").waitFor({ state: "visible" });
   check(

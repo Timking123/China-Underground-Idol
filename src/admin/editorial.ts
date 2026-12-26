@@ -131,9 +131,10 @@ export async function renderEditorial(
     api<PageResult<EditorialRevision>>("editorial?page=1"),
   ]);
   let baseline = initial;
-  function targetLabel(id: string) {
-    const event = baseline.events.find((item) => item.id === id);
-    return event ? sessionLabel(event) : "当前主档无此场次 · ID " + id;
+  let visiblePage = page;
+  function targetLabel(id: string, current = baseline) {
+    const event = current.events.find((item) => item.id === id);
+    return event ? sessionLabel(event) : "未找到该场次 · ID " + id;
   }
   const actions = element("div", "", "toolbar");
   const workspace = element("div", "", "editorial-detail");
@@ -152,6 +153,7 @@ export async function renderEditorial(
     action();
   }
   function drawList(result: PageResult<EditorialRevision>): void {
+    visiblePage = result;
     activePage = result.page;
     list.hidden = false;
     list.replaceChildren();
@@ -164,7 +166,10 @@ export async function renderEditorial(
         ),
       );
     for (const revision of result.items) {
-      const eventTitle = targetLabel(revision.target.id);
+      const eventTitle =
+        revision.baselineSha256 === baseline.baselineSha256
+          ? targetLabel(revision.target.id)
+          : "资料版本不同，请打开核对 · ID " + revision.target.id;
       const row = button(
         `${editorialStatusLabels[revision.status]} · ${eventTitle} · ${time(revision.updatedAt)}`,
         () =>
@@ -196,24 +201,65 @@ export async function renderEditorial(
       );
     }
   }
-  async function refreshList(pageNumber = activePage): Promise<void> {
+  function syncBaseline(
+    current: EditorialBaseline,
+    revision?: EditorialRevision,
+  ) {
+    if (baseline === current) return;
+    baseline = current;
+    drawList({
+      ...visiblePage,
+      items: visiblePage.items.map((item) =>
+        revision?.id === item.id ? revision : item,
+      ),
+    });
+  }
+  async function refreshList(
+    pageNumber = activePage,
+    reloadBaseline = false,
+  ): Promise<void> {
     const generation = ++listGeneration;
+    const previous = baseline;
     try {
-      const result = await api<PageResult<EditorialRevision>>(
-        `editorial?page=${pageNumber}`,
-      );
-      if (generation === listGeneration) drawList(result);
+      const [result, current] = await Promise.all([
+        api<PageResult<EditorialRevision>>(`editorial?page=${pageNumber}`),
+        reloadBaseline
+          ? api<EditorialBaseline>("editorial/baseline")
+          : undefined,
+      ]);
+      if (generation !== listGeneration) return;
+      if (current && baseline === previous) baseline = current;
+      drawList(result);
     } catch (error) {
       listStatus.textContent =
         error instanceof Error ? error.message : "无法载入修订";
     }
   }
+  async function readDetail(id: string) {
+    const detail = await api<EditorialDetail>(`editorial/${id}`);
+    const { revision } = detail;
+    if (revision.id !== id) throw new Error("修订编号不一致，请刷新后重新核对");
+    // 旧窗口可能仍持有另一版同编号场次。重读期间再次换版或活动消失时，保留冲突并禁止通过。
+    const matches = (current: EditorialBaseline) =>
+      current.baselineSha256 === revision.baselineSha256 &&
+      current.events.some((event) => event.id === revision.target.id);
+    if (!detail.baselineConflict && matches(baseline))
+      return { detail, current: baseline };
+    const current = await api<EditorialBaseline>("editorial/baseline");
+    return {
+      current,
+      detail: {
+        ...detail,
+        baselineConflict: detail.baselineConflict || !matches(current),
+      },
+    };
+  }
   async function open(id: string): Promise<void> {
     const generation = ++detailGeneration;
     workspace.replaceChildren(element("p", "正在读取修订与基线…"));
     try {
-      const detail = await api<EditorialDetail>(`editorial/${id}`);
-      if (generation === detailGeneration) drawDetail(detail);
+      const { detail, current } = await readDetail(id);
+      if (generation === detailGeneration) drawDetail(detail, current);
     } catch (error) {
       if (generation === detailGeneration)
         workspace.replaceChildren(
@@ -221,8 +267,13 @@ export async function renderEditorial(
         );
     }
   }
-  function drawDetail(detail: EditorialDetail, retainedNote = ""): void {
+  function drawDetail(
+    detail: EditorialDetail,
+    current: EditorialBaseline,
+    retainedNote = "",
+  ): void {
     const { revision } = detail;
+    syncBaseline(current, revision);
     workspace.replaceChildren();
     const title = element(
       "h3",
@@ -231,7 +282,12 @@ export async function renderEditorial(
     title.tabIndex = -1;
     workspace.append(
       title,
-      element("p", targetLabel(revision.target.id), "muted"),
+      element(
+        "p",
+        (detail.baselineConflict ? "当前主档 · " : "") +
+          targetLabel(revision.target.id, current),
+        "muted",
+      ),
     );
     if (
       detail.baselineConflict &&
@@ -514,8 +570,8 @@ export async function renderEditorial(
       const download = button("下载受限候选", () => {
         if (downloading || pending) return;
         downloading = true;
-        void api<EditorialDetail>(`editorial/${revision.id}`)
-          .then((fresh) => {
+        void readDetail(revision.id)
+          .then(({ detail: fresh, current }) => {
             if (!download.isConnected || pending) return;
             if (
               fresh.baselineConflict ||
@@ -524,7 +580,7 @@ export async function renderEditorial(
               !fresh.revision.candidate ||
               fresh.revision.candidateSha256 !== revision.candidateSha256
             ) {
-              drawDetail(fresh, note.value);
+              drawDetail(fresh, current, note.value);
               return;
             }
             const url = URL.createObjectURL(
@@ -583,7 +639,7 @@ export async function renderEditorial(
     drafts = new Map<string, () => void>(),
   ): void {
     ++detailGeneration;
-    baseline = current;
+    syncBaseline(current);
     if (list.querySelector(".empty-state")) list.hidden = true;
     workspace.replaceChildren();
     const title = element(
@@ -937,7 +993,7 @@ export async function renderEditorial(
       save.disabled = true;
       const stay = button("继续编辑原场次", cancel);
       switching.replaceChildren(
-        element("p", "将切换到 " + targetLabel(next)),
+        element("p", "将切换到 " + targetLabel(next, current)),
         element(
           "p",
           "原场次输入仅暂存于本次编辑中，切回即可继续。保存或离开编辑页后暂存内容会清除。",
@@ -1018,7 +1074,7 @@ export async function renderEditorial(
       guarded(() => {
         ++detailGeneration;
         workspace.replaceChildren();
-        void refreshList();
+        void refreshList(activePage, true);
       }),
     ),
   );

@@ -373,17 +373,8 @@ function applyInput(
       diff.push({ field, before: old[field], after });
     }
   const event = { ...structuredClone(old), ...input.patch } as EventRecord;
-  // 公开来源只从已验证格式的证据映射，不接受任意 sources 对象。
-  const observations: EventRecord["sources"] = [];
   const replaced = new Set<string>();
-  for (const item of input.evidence) {
-    const source = {
-      url: item.url,
-      label: item.label,
-      publisher: item.publisher,
-      kind: item.kind,
-      observedAt: item.observedAt,
-    };
+  for (const source of input.evidence) {
     const url = new URL(source.url).href;
     // 所有观察都对照不变的原档。先合并后比较会使同 URL 的第二条证据漏检。
     if (
@@ -395,34 +386,9 @@ function applyInput(
     )
       throw new HttpError(409, "同一原文已有较新的观察记录，请重新核对");
     replaced.add(url);
-    // 同一网页可能有多次观察或不同摘录，只合并元数据完全一致的出处。
-    if (
-      !observations.some(
-        (other) =>
-          other.url === source.url && other.observedAt === source.observedAt,
-      )
-    )
-      observations.push(source);
   }
   event.sources = event.sources.filter(
     (source) => !replaced.has(new URL(source.url).href),
-  );
-  // 本次改场原文优先于同时补充的地址等信息。
-  const main = cityChanged ? "city" : venueChanged ? "venue" : undefined;
-  const supportsChange = (source: EventRecord["sources"][number]) =>
-    Number(
-      !main ||
-        input.evidence.some(
-          (row) =>
-            row.url === source.url &&
-            row.observedAt === source.observedAt &&
-            row.supports.includes(main),
-        ),
-    );
-  observations.sort(
-    (a, b) =>
-      supportsChange(b) - supportsChange(a) ||
-      Date.parse(b.observedAt) - Date.parse(a.observedAt),
   );
   // 只有单独补入地址时延续仍在首位的改场公告。历史标记、被替换的原文和已失效的安排不回升。
   const first = old.sources[0];
@@ -434,7 +400,7 @@ function applyInput(
     old.status !== "cancelled" &&
     old.status !== "postponed" &&
     !replaced.has(new URL(first.url).href);
-  event.sources.splice(keepMove ? 1 : 0, 0, ...observations);
+  event.sources.splice(keepMove ? 1 : 0, 0, ...orderedObservations(input));
   const checked = validateEventDataset(
     {
       ...data,
@@ -452,6 +418,40 @@ function applyInput(
       `修订不符合公开资料契约：${checked.errors[0]?.message ?? "无效字段"}`,
     );
   return { event, diff };
+}
+/** 公开和交付比对共用来源顺序。改场原文优先，同等优先级且同一时刻保留编辑选择的顺序。 */
+function orderedObservations(input: EditorialInput): EventRecord["sources"] {
+  const observations: EventRecord["sources"] = [];
+  for (const { url, label, publisher, kind, observedAt } of input.evidence) {
+    // 同一原文一次观察的不同摘录只生成一条公开出处，不带入归档编号和摘录。
+    if (
+      !observations.some(
+        (row) => row.url === url && row.observedAt === observedAt,
+      )
+    )
+      observations.push({ url, label, publisher, kind, observedAt });
+  }
+  // 入库时已拒绝城市或场馆与原档相同的无效修改。
+  const main = Object.hasOwn(input.patch, "city")
+    ? "city"
+    : Object.hasOwn(input.patch, "venue")
+      ? "venue"
+      : undefined;
+  const supportsChange = (source: EventRecord["sources"][number]) =>
+    Number(
+      !main ||
+        input.evidence.some(
+          (row) =>
+            row.url === source.url &&
+            row.observedAt === source.observedAt &&
+            row.supports.includes(main),
+        ),
+    );
+  return observations.sort(
+    (a, b) =>
+      supportsChange(b) - supportsChange(a) ||
+      Date.parse(b.observedAt) - Date.parse(a.observedAt),
+  );
 }
 /** 维护侧必须再使用真实 SourceCapture 与 prepareEventUpdate 完成证据和发布验证。 */
 export function prepareEditorialCandidate(
@@ -582,31 +582,57 @@ function canonical(value: unknown): string {
       .join(",")}}`;
   return JSON.stringify(value);
 }
-/** 不同请求键可以形成独立草稿，但不能将相同修订交付两次。逐条读取加密修订，兼容旧库。 */
+/** 只规范化查重副本，保留归档原文、请求幂等键和候选摘要。 */
+function handoffEvidenceKey(input: EditorialInput): string {
+  const evidence = input.evidence.map((row) => ({
+    ...row,
+    observedAt: new Date(row.observedAt).toISOString(),
+    supports: [...row.supports].sort(),
+  }));
+  // 证据逐条绑定归档和支持字段。仅当调序不改变实际公开出处顺序时，才视为同一次交付。
+  const order = orderedObservations({ ...input, evidence }).map((row) => [
+    row.url,
+    row.observedAt,
+  ]);
+  return canonical([evidence.map(canonical).sort(), order]);
+}
+/** 不同请求键可以形成独立草稿，但不能将相同修订交付两次。 */
 function preventDuplicateHandoff(
   store: ConsoleStore,
   revision: EditorialRevision,
 ) {
-  const rows = store.db
-    .prepare("SELECT id FROM records WHERE bucket=?")
-    .iterate(BUCKET);
-  for (const row of rows) {
-    if (row.id === revision.id) continue;
-    const other = getEditorialRevision(store, String(row.id));
-    if (
-      ["handed_off", "withdrawal_requested", "applied"].includes(
-        other.status,
-      ) &&
-      other.feedbackId === revision.feedbackId &&
-      other.baselineSha256 === revision.baselineSha256 &&
-      other.target.id === revision.target.id &&
-      canonical(other.patch) === canonical(revision.patch) &&
-      canonical(other.evidence) === canonical(revision.evidence)
-    )
-      throw new HttpError(
-        409,
-        "相同投稿、基线、修改和证据已有交付记录，请查看修订 " + other.id,
+  const patch = canonical(revision.patch);
+  const evidence = handoffEvidenceKey(revision);
+  // 旧库没有修订状态索引。按主键分批读取密文，避免逐条二次查询和跨解密持有迭代器。
+  const query = store.db.prepare(
+    "SELECT id,payload FROM records WHERE bucket=? AND id>? AND id<>? ORDER BY id LIMIT ?",
+  );
+  const batchSize = 8;
+  let after = "";
+  for (;;) {
+    const rows = query.all(BUCKET, after, revision.id, batchSize);
+    for (const row of rows) {
+      after = String(row.id);
+      const other = store.vault.open<EditorialRevision>(
+        `${BUCKET}/${after}`,
+        row.payload as string,
       );
+      if (
+        ["handed_off", "withdrawal_requested", "applied"].includes(
+          other.status,
+        ) &&
+        other.feedbackId === revision.feedbackId &&
+        other.baselineSha256 === revision.baselineSha256 &&
+        other.target.id === revision.target.id &&
+        canonical(other.patch) === patch &&
+        handoffEvidenceKey(other) === evidence
+      )
+        throw new HttpError(
+          409,
+          "相同投稿、基线、修改和证据已有交付记录，请查看修订 " + other.id,
+        );
+    }
+    if (rows.length < batchSize) return;
   }
 }
 /** 幂等记录与业务修改同事务；失败不消耗请求键，重放不重复审计。 */

@@ -85,8 +85,8 @@ async function fixture(t, extra = {}) {
       expectedVersion: revision.version,
       ...body,
     });
-  const approved = async () => {
-    const created = await create();
+  const approved = async (input = f.input) => {
+    const created = await create(input);
     assert.equal(created.status, 201, created.message);
     const result = await action(created.data, "review", {
       decision: "approve",
@@ -343,6 +343,73 @@ test("不同请求键的相同修订只交付一次，原键可重试，撤回�
     editorialTime,
   );
   assert.equal((await retry()).status, 200);
+});
+test("交付按归档毫秒时刻与支持字段集合查重，不改写候选原文", async (t) => {
+  const f = await fixture(t);
+  const proof = {
+    ...f.input.evidence[0],
+    observedAt: "2026-09-19T09:00:00.1+08:00",
+    supports: ["venue", "address"],
+  };
+  const send = async (row) =>
+    f.action(
+      await f.approved({
+        ...f.input,
+        patch: { ...f.input.patch, address: "合成路一号" },
+        evidence: [row],
+      }),
+      "handoff",
+    );
+  const first = await send(proof);
+  assert.equal(first.status, 200, first.message);
+  assert.deepEqual(first.data.candidate.evidence, [proof]);
+  for (const equivalent of [
+    { ...proof, observedAt: "2026-09-19T01:00:00.100Z" },
+    { ...proof, supports: ["address", "venue"] },
+    {
+      ...proof,
+      observedAt: "2026-09-19T01:00:00.10Z",
+      supports: ["address", "venue"],
+    },
+  ]) {
+    const duplicate = await send(equivalent);
+    assert.equal(duplicate.status, 409);
+    assert.ok(duplicate.message.includes(first.data.id));
+  }
+  assert.equal(
+    (await send({ ...proof, captureId: "synthetic-distinct-archive" })).status,
+    200,
+  );
+});
+test("多来源交付保留同一时刻编辑选择的主原文，仅调换不同时间的证据仍查重", async (t) => {
+  const f = await fixture(t);
+  const a = f.input.evidence[0];
+  const b = {
+    ...a,
+    url: "https://example.org/other-proof",
+    captureId: "synthetic-other-proof",
+  };
+  const send = async (evidence) =>
+    f.action(await f.approved({ ...f.input, evidence }), "handoff");
+  for (const pair of [
+    [a, b],
+    [b, a],
+  ]) {
+    const delivered = await send(pair);
+    assert.equal(delivered.status, 200, delivered.message);
+    const { event } = prepareEditorialCandidate(
+      delivered.data.candidate,
+      editorialBytes,
+      editorialTime,
+    );
+    assert.equal(event.sources[0].url, pair[0].url);
+  }
+  const later = { ...b, observedAt: "2026-09-19T01:00:00.001Z" };
+  const delivered = await send([a, later]);
+  assert.equal(delivered.status, 200, delivered.message);
+  const duplicate = await send([later, a]);
+  assert.equal(duplicate.status, 409);
+  assert.ok(duplicate.message.includes(delivered.data.id));
 });
 test("编辑使审批失效；不能改变关联投稿/目标或修改已交付版本", async (t) => {
   const f = await fixture(t);
