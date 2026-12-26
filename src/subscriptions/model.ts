@@ -316,6 +316,45 @@ export function buildFeedFiles(
   });
 }
 
+// 核心安排通过不等于地址、入场与结束时间全部通过。只列实际写入日历的待核值，空值不补造。
+function verificationNote(
+  event: EventRecord,
+  check: FeedVerification | null,
+): string {
+  const labels = {
+    date: "日期",
+    status: "举行安排",
+    venue: "场馆",
+    address: "详细地址",
+    opensAt: "入场时间",
+    startsAt: "开演时间",
+    endsAt: "结束时间",
+  };
+  const core = ["date", "status", "venue", "startsAt"] as const;
+  const pending =
+    check && check.outcome !== "unverified"
+      ? VERIFICATION_FIELDS.filter(
+          (key) => event[key] !== null && check.fields[key] !== "verified",
+        )
+      : [];
+  const confirmed =
+    check?.outcome === "verified" &&
+    core.every(
+      (key) => check.fields[key] === "verified" && event[key] !== null,
+    );
+  const summary = confirmed
+    ? pending.length
+      ? "核心安排已核验"
+      : "已核实"
+    : check?.outcome === "partial" || check?.outcome === "verified"
+      ? "部分核实"
+      : "尚未核实";
+  const details = pending.length
+    ? "；" + pending.map((key) => labels[key]).join("、") + "尚未核实"
+    : "";
+  return "字段核验：" + summary + details + "；不改变主档日程状态。";
+}
+
 function renderSubscription(
   scope: FeedScope,
   state: FeedState,
@@ -399,11 +438,7 @@ function renderSubscription(
       ...calendarSummaryLines(revision),
       ...(primary ? ["优先核对原文：" + primary.url] : []),
       "中国当地时间 UTC+8；部分收录，出发前请核对官宣。",
-      ...(withdrawn
-        ? []
-        : [
-            `字段核验：${verification?.outcome === "verified" ? "已核实" : verification?.outcome === "partial" ? "部分核实" : "尚未核实"}；不改变主档日程状态。`,
-          ]),
+      ...(withdrawn ? [] : [verificationNote(event, verification)]),
       ...(placeholder && !withdrawn
         ? [
             event.status === "postponed"

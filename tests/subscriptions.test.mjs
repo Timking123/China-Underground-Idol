@@ -454,3 +454,55 @@ test("撤下影响所有旧修订，恢复后重新可达，不受展示次序�
   assert.deepEqual([...withdrawnEventIds([down, changed])], ["e-one"]);
   assert.equal(withdrawnEventIds([back, changed, down]).size, 0);
 });
+
+test("订阅核验只覆盖有依据的安排，不把详细地址、入场和结束时间一并说成已核实", () => {
+  const row = event({
+    venue: "合成场地",
+    address: "合成路 9 号",
+    opensAt: "11:00",
+    startsAt: "12:00",
+    endsAt: "14:00",
+  });
+  for (const outcome of ["verified", "partial"])
+    for (let mask = 0; mask < 8; mask++) {
+      const { state } = initial(dataset([row]));
+      const fields = {
+        date: "verified",
+        status: "verified",
+        venue: "verified",
+        startsAt: "verified",
+        address: "verified",
+        opensAt: "verified",
+        endsAt: "verified",
+      };
+      const pending = [];
+      for (const [i, [key, label]] of [
+        ["address", "详细地址"],
+        ["opensAt", "入场时间"],
+        ["endsAt", "结束时间"],
+      ].entries()) {
+        if (mask & (1 << i)) {
+          fields[key] = "unverified";
+          pending.push(label);
+        }
+      }
+      if (outcome === "partial") {
+        fields.venue = "unverified";
+        pending.unshift("场馆");
+      }
+      state.records[0].snapshot.verification = { outcome, fields };
+      const before = JSON.stringify(state);
+      const ics = unfold(buildSubscriptionIcs(GROUP, state));
+      assert.equal(JSON.stringify(state), before);
+      assert.match(ics, /LOCATION:深圳 · 合成场地 · 合成路 9 号/u);
+      assert.match(ics, /DTEND:20261231T060000Z/u);
+      assert.match(ics, /SEQUENCE:0/u);
+      if (pending.length) {
+        assert.ok(ics.includes(pending.join("、") + "尚未核实"));
+        assert.ok(
+          ics.includes(outcome === "verified" ? "核心安排已核验" : "部分核实"),
+        );
+        assert.doesNotMatch(ics, /字段核验：已核实/u);
+      } else assert.match(ics, /字段核验：已核实/u);
+    }
+});
