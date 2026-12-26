@@ -9,6 +9,8 @@ import {
   correctionError,
 } from "../../../src/content/correction.ts";
 import { editorialSha256, getEditorialHandoff } from "../editorial.ts";
+import { createCorrection } from "../corrections.ts";
+import { feedbackInput } from "../validation.ts";
 import {
   editorialDataset,
   editorialTime,
@@ -251,6 +253,97 @@ test("全站更新时间不拆分同一建议，兼容旧页面摘要。当前�
       )
     ).status,
     401,
+  );
+});
+
+test("换版复核后的建议被新证据重开，仍在当前冲突中，退回或再次换版才退出", async (t) => {
+  const f = await setup(t);
+  const a = await submit(f, proposal());
+  const next = save(f, { venue: "修订后的场馆" });
+  const checkedA = await review(f, a);
+  assert.notEqual(checkedA.correction.version, checkedA.review.current.version);
+  assert.equal(
+    checkedA.correction.applicableVersion,
+    checkedA.review.current.version,
+  );
+  const b = await submit(f, versioned(ref, "另一场馆", next));
+  const reopened = await read(f, a);
+  const latest = await read(f, b);
+  assert.equal(reopened.status, "pending");
+  assert.equal(reopened.correction.checked, undefined);
+  assert.equal(reopened.review.conflicts, 1);
+  assert.equal(latest.review.conflicts, 1);
+  assert.equal(latest.review.peers[0].version, checkedA.review.current.version);
+  assert.equal(latest.review.peers[0].active, true);
+  // 模拟升级前已被重新打开、只有历史记录保存复核版本的投稿。
+  const legacy = f.store.get("feedback", a);
+  delete legacy.correction.applicableVersion;
+  f.store.put("feedback", a, legacy, editorialTime);
+  assert.equal((await read(f, b)).review.conflicts, 1);
+  assert.equal((await read(f, a)).correction.checked, undefined);
+  assert.equal((await f.edit(a)).status, 409);
+  await review(f, a, "rejected");
+  assert.equal((await read(f, b)).review.conflicts, 0);
+  await review(f, a);
+  save(f, { venue: "再次换馆" });
+  assert.equal((await read(f, b)).review.conflicts, 0);
+});
+
+test("分页前排列取消、改场、阵容、身份风险，新增理由重开后按风险重新入队", async (t) => {
+  const f = await setup(t);
+  const status = { ...ref, field: "status" };
+  const cancel = await submit(f, proposal(status, "cancelled"));
+  const move = await submit(f, proposal());
+  const performers = await submit(
+    f,
+    proposal(
+      { ...ref, field: "performers" },
+      "合成星团退演",
+      "主办方发布阵容变化",
+    ),
+  );
+  const identity = await submit(
+    f,
+    proposal(
+      { kind: "group", field: "name", id: "g101" },
+      "合成新名",
+      "可疑认领",
+    ),
+  );
+  await review(f, cancel, "resolved");
+  const plain = { ...ref, field: "notes" };
+  for (let i = 0; i < 27; i++)
+    createCorrection(
+      f.store,
+      feedbackInput(proposal(plain, "普通文字建议" + i)),
+      "192.0.2." + (50 + i),
+      editorialTime + 100 + i,
+      { ...catalog, ...editorialDataset },
+    );
+  assert.deepEqual(
+    (await f.list()).slice(0, 3).map((row) => row.id),
+    [move, performers, identity],
+  );
+  assert.equal(
+    await submit(f, proposal(status, "cancelled", "新增取消依据")),
+    cancel,
+  );
+  for (const route of ["admin/feedback", "admin/feedback?status=pending"]) {
+    const page = (await f.request(route)).data;
+    assert.equal(page.items.length, 25);
+    assert.deepEqual(
+      page.items.slice(0, 4).map((row) => row.id),
+      [cancel, move, performers, identity],
+    );
+    assert.equal(page.items[3].review.urgent, false);
+    assert.equal(page.items[4].correction.field, "notes");
+  }
+  const second = (await f.request("admin/feedback?page=2")).data;
+  assert.equal(
+    second.items.some((row) =>
+      [cancel, move, performers, identity].includes(row.id),
+    ),
+    false,
   );
 });
 

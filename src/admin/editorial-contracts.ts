@@ -12,6 +12,13 @@ export const editorialFields = [
   "notes",
 ] as const;
 export type EditorialField = (typeof editorialFields)[number];
+/** 只开放随地点变化必须重新核对的下级字段。不能借改场投稿改动时间或状态。 */
+export function linkedLocationFields(
+  field?: string,
+): readonly EditorialField[] {
+  if (field === "city") return ["province", "venue", "address"];
+  return field === "venue" ? ["address"] : [];
+}
 export const editorialFieldLabels: Record<EditorialField, string> = {
   title: "演出名称",
   date: "日期",
@@ -105,6 +112,7 @@ export interface EditorialBaseline {
   events: ({ id: string } & Record<EditorialField, string | null>)[];
 }
 export interface EditorialDetail {
+  correctionField?: string;
   revision: EditorialRevision;
   diff: EditorialDiff[];
   baselineConflict: boolean;

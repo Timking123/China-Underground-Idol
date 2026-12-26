@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { setup, ref, proposal, catalog } from "../tests/correction-fixture.mjs";
 import {
-  editorialDataset,
+  editorialDataset as initial,
   editorialTime,
 } from "../tests/editorial-fixture.mjs";
 import { createCorrection } from "../corrections.ts";
@@ -20,7 +20,19 @@ const { chromium } = await import(
 );
 test("真实浏览器完成字段深链、投稿回执、冲突并列、复核与修订预填", async (t) => {
   const f = await setup(t, true);
-  const output = path.join(f.root, "review");
+  const editorialDataset = {
+    ...initial,
+    events: [
+      {
+        ...initial.events[0],
+        venue: "合成旧馆",
+        address: "合成旧址",
+        status: "scheduled",
+      },
+    ],
+  };
+  f.replace(editorialDataset.events[0]);
+  const output = path.join(f.root, "final-location");
   await mkdir(output, { recursive: true });
   await mkdir(path.join(f.site, "styles"));
   for (const file of [
@@ -116,7 +128,7 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     assert.equal(await page.locator("#online-contact").count(), 0);
     assert.match(
       await page.locator("#correction-current").textContent(),
-      /暂无记录/u,
+      /合成旧馆/u,
     );
     assert.match(
       await page.locator("#correction-version").textContent(),
@@ -203,15 +215,20 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     assert.equal(await page.locator("#draft-target").inputValue(), "演出");
     checks.push("时间、状态、城市、团档、旧入口");
     // 同一字段的第九条关联意见必须能在详情内查看。
+    const alternative = (details) => {
+      const body = proposal(ref, details);
+      body.correction.version = sent[0].correction.version;
+      return body;
+    };
     for (let i = 0; i < 8; i++)
       createCorrection(
         f.store,
-        feedbackInput(proposal(ref, "合成备选地点" + i)),
+        feedbackInput(alternative("合成备选地点" + i)),
         "192.0.2." + (30 + i),
         editorialTime,
         { ...catalog, ...editorialDataset },
       );
-    assert.equal((await f.submit(proposal(ref, "另一合成场馆"))).status, 201);
+    assert.equal((await f.submit(alternative("另一合成场馆"))).status, 201);
     await page.setViewportSize({ width: 1440, height: 980 });
     await page.goto(f.base + "/admin/#feedback");
     await page.locator("#username").fill(f.username);
@@ -283,6 +300,32 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
       "2026-09-19T01:00:00.000Z",
     );
     assert.equal(await page.getByLabel("来源类型").inputValue(), "");
+    const address = page.getByLabel("修订地址", { exact: true });
+    assert.ok(await address.isChecked());
+    assert.ok(await address.isDisabled());
+    const addressField = page
+      .locator(".editorial-patch-field")
+      .filter({ has: address });
+    const unknown = addressField.getByLabel("尚未公布 / 未知");
+    assert.ok(await unknown.isChecked());
+    assert.ok(
+      await page.getByLabel("修订活动状态", { exact: true }).isDisabled(),
+    );
+    assert.equal(
+      await page
+        .locator(".editorial-supports")
+        .getByLabel("地址", { exact: true })
+        .isChecked(),
+      false,
+    );
+    const diff = page.locator(".editorial-workspace .editorial-diff");
+    assert.match(await diff.textContent(), /合成旧址[\s\S]+尚未公布/u);
+    await fits("改场修订 375");
+    await screenshot("05-改场联动-375", diff);
+    await unknown.uncheck();
+    await addressField.getByLabel("地址", { exact: true }).fill("合成新址");
+    assert.match(await diff.textContent(), /合成旧址[\s\S]+合成新址/u);
+    checks.push("改场联动清空或重填地址、证据待选、无关字段锁定");
     assert.equal(
       await page
         .locator('.editorial-patch-fields option[value="scheduled"]')

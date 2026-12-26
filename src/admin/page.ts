@@ -3,6 +3,8 @@ import {
   kindLabels,
   statusLabels,
   feedbackStatuses,
+  feedbackPriority,
+  priorityLabels,
   type ApiResult,
   type AdminSession,
   type Audit,
@@ -332,9 +334,11 @@ function feedbackFlags(item: Feedback): string {
   const ref = item.correction,
     review = item.review;
   if (!ref || !review) return "";
+  const priority = feedbackPriority(item, review.urgent);
   return (
     [
       review.urgent ? "近 48 小时优先" : "",
+      priority !== null && priority < 4 ? priorityLabels[priority] : "",
       ref.manual ? "须第二人复核" : "",
       !review.current
         ? "原档暂不可用"
@@ -528,7 +532,7 @@ async function renderFeedback(): Promise<HTMLElement> {
   );
   const root = panel(
     "反馈收件箱",
-    "优先显示近 48 小时的待核场次。只供编辑核对，保存不会发信或公开内容。",
+    "近 48 小时的取消、改场和阵容变动优先，其次是身份争议和其他近场纠错。保存不会发信或公开内容。",
   );
   const toolbar = element("div", "", "toolbar");
   const control = element("div");
