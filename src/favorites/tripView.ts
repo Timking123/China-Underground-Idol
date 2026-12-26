@@ -21,10 +21,11 @@ import {
 import { eventUrl, eventWindowNotice } from "../discover/model";
 import { element, link, required } from "../groups/dom";
 import type { PreferenceStore } from "../preferences/model";
-import { editLocal } from "../preferences/browser";
-import { MAX_TRIP_BYTES, parseTrips, TRIPS_KEY } from "../preferences/trips";
+import { MAX_TRIP_BYTES, parseTrips } from "../preferences/trips";
 import {
   downloadTrips,
+  editTrip,
+  tripPending,
   getTripStore,
   mountTripButtons,
   tripStorageMessage,
@@ -292,7 +293,7 @@ export function renderTrip(
         confirm.dataset.confirmTrip = event.id;
         confirm.setAttribute("aria-label", "已查看，确认变化 · " + event.title);
         confirm.addEventListener("click", () => {
-          editLocal(() => {
+          editTrip(() => {
             const store = getTripStore();
             const result = store.confirm(saved, event);
             const status = required("trip-status");
@@ -301,7 +302,7 @@ export function renderTrip(
               status.textContent += " " + tripStorageMessage(store);
               status.scrollIntoView({ block: "nearest" });
             }
-          }, TRIPS_KEY);
+          });
         });
         diff.append(confirm);
       }
@@ -377,7 +378,7 @@ export function renderTrip(
         upgrade.textContent + " · " + rescheduled.title,
       );
       upgrade.addEventListener("click", () => {
-        editLocal(() => {
+        editTrip(() => {
           const store = getTripStore();
           const result = store.upgradeLegacy(saved, rescheduled);
           const status = required("trip-status");
@@ -387,7 +388,7 @@ export function renderTrip(
               ? ""
               : " " + tripStorageMessage(store));
           status.scrollIntoView({ block: "nearest" });
-        }, TRIPS_KEY);
+        });
       });
       review.append(
         element("summary", "核对重新定档的公告"),
@@ -552,10 +553,10 @@ export function mountTripReview(
     const storage = required("trip-storage");
     storage.textContent = tripStorageMessage(store);
     storage.classList.toggle("trip-warning", mode !== "persistent");
-    backup.disabled = !trips.length;
+    backup.disabled = !trips.length || tripPending();
     if (trips.length && feedback.textContent === emptyBackup)
       feedback.textContent = "";
-    restore.disabled = !events;
+    restore.disabled = !events || tripPending();
     board.replaceChildren();
     if (!events)
       board.append(
@@ -583,6 +584,10 @@ export function mountTripReview(
         : new Map<string, EventVerificationRecord>();
       // 跨页通知和时钟可能尚未送达。列表在点击时发生变化，就先让用户重新确认内容。
       const current = () => {
+        if (tripPending()) {
+          required("trip-status").textContent = saving;
+          return false;
+        }
         store.sync();
         render();
         if (lastView === view) return true;
@@ -660,6 +665,7 @@ export function mountTripReview(
     }
     mountTripButtons(board, events ?? []);
     board.setAttribute("aria-busy", "false");
+    if (tripPending()) busy(true);
     lastView = view;
     restoreReading();
   }
@@ -667,6 +673,7 @@ export function mountTripReview(
     required<HTMLDetailsElement>("trip-backup").open = true;
   });
   backup.addEventListener("click", () => {
+    if (tripPending()) return;
     const raw = store.backupForDownload();
     if (raw === null) {
       feedback.textContent = emptyBackup;
@@ -679,13 +686,35 @@ export function mountTripReview(
   const preview = element("div", "", "trip-preview");
   preview.hidden = true;
   feedback.before(preview);
+  // 只有清单变更确实完成，才允许把它作为新的快照导出或继续恢复。
+  const saving = "正在保存行程，请稍候。";
+  function busy(value: boolean, error?: string) {
+    backup.disabled = value || !store.read().trips.length;
+    restore.disabled = value || !events;
+    for (const button of board.querySelectorAll<HTMLButtonElement>("button")) {
+      if (button.id?.startsWith("trip-output-")) button.disabled = value;
+    }
+    const text = board.querySelector<HTMLTextAreaElement>("#trip-output-text");
+    if (text) text.disabled = value;
+    for (const button of preview.querySelectorAll("button"))
+      button.disabled = value;
+    for (const status of [required("trip-status"), feedback]) {
+      if (error) status.textContent = error;
+      else if (value) status.textContent = saving;
+      else if (status.textContent === saving) status.textContent = "";
+    }
+  }
+  window.idolTripState!.busy = busy;
   let pendingRead = 0;
   function dismiss() {
     preview.hidden = true;
     preview.replaceChildren();
   }
   async function previewBackup() {
-    if (!events) return;
+    if (!events || tripPending()) {
+      restore.value = "";
+      return;
+    }
     const file = restore.files?.[0];
     restore.value = "";
     if (!file) return;
@@ -703,10 +732,18 @@ export function mountTripReview(
       );
     } catch {
       if (readId !== pendingRead) return;
+      if (tripPending()) {
+        feedback.textContent = "行程正在保存，请在保存完成后重新选择备份。";
+        return;
+      }
       feedback.textContent = "无法读取 UTF-8 备份文件，清单未更改。";
       return;
     }
     if (readId !== pendingRead) return;
+    if (tripPending()) {
+      feedback.textContent = "行程正在保存，请在保存完成后重新选择备份。";
+      return;
+    }
     const entries = parseTrips(raw);
     if (!entries?.length) {
       feedback.textContent = "备份格式、版本或内容无效，清单未更改。";
@@ -783,12 +820,13 @@ export function mountTripReview(
       button.type = "button";
       button.dataset.tripRestore = selection;
       button.addEventListener("click", () => {
+        if (tripPending() || readId !== pendingRead || preview.hidden) return;
         if (selection === "cancel")
           feedback.textContent = eligible.length
             ? "已取消恢复，清单未更改。"
             : "版本冲突，清单未更改。请保留原备份，刷新后核对。";
         else {
-          editLocal(() => {
+          editTrip(() => {
             const result = store.restore(
               raw,
               known,
@@ -798,10 +836,13 @@ export function mountTripReview(
             if (readId === pendingRead)
               feedback.textContent =
                 result.message + " " + tripStorageMessage(store);
-          }, TRIPS_KEY);
+          });
         }
         dismiss();
-        restore.focus({ preventScroll: true });
+        if (restore.disabled) {
+          feedback.setAttribute("tabindex", "-1");
+          feedback.focus?.({ preventScroll: true });
+        } else restore.focus({ preventScroll: true });
       });
       preview.append(button);
     }

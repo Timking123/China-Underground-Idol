@@ -2988,9 +2988,15 @@
     const { x, y, width, height } = state.view;
     // 为头像和下方团名保留空间。同屏方向键切换不打断查看，也不改变缩放级别。
     const pad = Math.min(64, width / 4, height / 4);
+    // 只测当前团名。头像内含整张图集，读取组合包围盒会把整张图算进来。
+    const label = nodeElements.get(group.id)?.querySelector?.(".node-name");
+    const margin = Math.min(
+      width / 2,
+      Math.max(pad, (label?.getComputedTextLength?.() || 0) * 0.56 + 5),
+    );
     if (
-      group.x < x + pad ||
-      group.x > x + width - pad ||
+      group.x < x + margin ||
+      group.x > x + width - margin ||
       group.y < y + pad ||
       group.y > y + height - pad
     ) {

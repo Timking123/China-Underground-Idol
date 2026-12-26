@@ -74,26 +74,57 @@ export function getPreferences(): PreferenceStore {
 }
 
 // 关注与行程各用自己的存储键。排队前固定用户意图，取得写入权后才回读、校验和保存。
-// 不支持 Web Locks 的浏览器仍可单页操作。回调一旦开始，任何异常都不得重放该操作。
-export function editLocal(edit: () => void, key = PREFERENCES_KEY): void {
+// 旧浏览器仍可单页保存。支持锁却明确拒绝写入时，不允许回落到无锁覆盖。
+// 回调开始后不论是否抛错都不重放，由完成通知释放导出、恢复等控件。
+export function editLocal(
+  edit: () => void,
+  key = PREFERENCES_KEY,
+  completed?: (message?: string) => void,
+): void {
   let started = false;
-  const run = () => {
-    if (started) return;
-    started = true;
-    edit();
+  let done = false;
+  const finish = (message?: string) => {
+    if (done) return;
+    done = true;
+    completed?.(message);
+    if (message && !completed) {
+      const status =
+        document.getElementById("favorites-storage") ??
+        document.getElementById("follow-status") ??
+        document.getElementById("discover-city-status");
+      if (status) {
+        status.textContent = message;
+        status.scrollIntoView({ block: "nearest" });
+      }
+    }
   };
-  const unavailable = (error: unknown) => {
-    if (started) throw error;
-    run();
+  const run = () => {
+    if (started || done) return;
+    started = true;
+    try {
+      edit();
+    } catch (error) {
+      finish("更新遇到问题，请刷新核对本机清单。");
+      throw error;
+    }
+    finish();
+  };
+  const failed = (error: unknown) => {
+    if (started) {
+      console.error("本机清单更新异常", error);
+      return;
+    }
+    finish("暂时无法安全保存，本次操作未写入。请关闭其他页面后重试。");
   };
   try {
     const locks = window.navigator?.locks;
     if (locks?.request) {
-      void locks.request(key, run).catch(unavailable);
+      void locks.request(key, run).catch(failed);
       return;
     }
   } catch (error) {
-    unavailable(error);
+    if (started) throw error;
+    failed(error);
     return;
   }
   run();

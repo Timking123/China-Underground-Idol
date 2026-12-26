@@ -1751,8 +1751,9 @@ test("旧页预选的备份仅补预览，确认后排队，写入前重新核�
   );
 });
 
-test("锁不可用或拒绝时保留单页写入，回调异常不能重放操作", async () => {
-  const { api, window } = await reviewPage();
+test("仅无锁接口时保留单页写入，拒绝时保留原件，回调异常不能重放操作", async () => {
+  const { api, window, node } = await reviewPage();
+  node("favorites-storage").scrollIntoView = () => {};
   for (const mode of [
     "absent",
     "getter",
@@ -1784,6 +1785,84 @@ test("锁不可用或拒绝时保留单页写入，回调异常不能重放操�
       assert.throws(() => api.editLocal(write), /操作后异常|更新失败/);
     else api.editLocal(write);
     await nextTask();
-    assert.equal(writes, 1, mode);
+    const blocked = ["denied", "sync", "getter"].includes(mode);
+    assert.equal(writes, blocked ? 0 : 1, mode);
+    if (blocked) assert.match(node("favorites-storage").textContent, /未写入/);
   }
+});
+
+test("恢复排队期间不导出旧清单、不误报取消，成功后才可再次选文件和分享", async () => {
+  const { api, window, node, board, preferences, downloads } =
+    await reviewPage();
+  window.localStorage.setItem(TRIPS_KEY, encode(snapshot(shenzhen, version)));
+  api.mountTripReview([target, shenzhen], preferences);
+  const pending = holdLocalWrites(window);
+  const input = node("trip-import");
+  const feedback = node("trip-backup-status");
+  const backup = node("trip-export");
+  const bytes = new TextEncoder().encode(encode(snapshot(target, version)));
+  input.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+  input.dispatchEvent(new Event("change"));
+  await nextTask();
+  const buttons = feedback.previous.querySelectorAll("button");
+  const accept = buttons.find((b) => b.dataset.tripRestore === "all");
+  const cancel = buttons.find((b) => b.dataset.tripRestore === "cancel");
+  const share = board.querySelector("#trip-output-preview");
+  assert.ok(share);
+  accept.click();
+  assert.equal(pending.length, 1);
+  assert.equal(backup.disabled, true);
+  assert.equal(input.disabled, true);
+  assert.equal(share.disabled, true);
+  backup.click();
+  share.click();
+  cancel.click();
+  input.dispatchEvent(new Event("change"));
+  await nextTask();
+  assert.equal(feedback.previous.hidden, true);
+  assert.match(feedback.textContent, /正在保存/);
+  assert.equal(downloads.length, 0);
+  pending[0].run();
+  assert.equal(backup.disabled, false);
+  assert.equal(input.disabled, false);
+  assert.equal(board.querySelector("#trip-output-preview").disabled, false);
+  assert.doesNotMatch(feedback.textContent, /取消|保存中|正在保存/);
+  assert.ok(feedback.textContent);
+  backup.click();
+  assert.equal(downloads.length, 1);
+  assert.equal(JSON.parse(await downloads[0].text()).trips.length, 2);
+});
+
+test("多笔排队全部结束才可输出，申请失败或异步回调失败均结束等待且不重放", async () => {
+  const { api, window, node, preferences } = await reviewPage();
+  window.localStorage.setItem(TRIPS_KEY, encode(snapshot(target, version)));
+  api.mountTripReview([target], preferences);
+  const backup = node("trip-export");
+  const pending = holdLocalWrites(window);
+  api.editTrip(() => {});
+  api.editTrip(() => {});
+  pending[0].run();
+  assert.equal(backup.disabled, true);
+  pending[1].run();
+  assert.equal(backup.disabled, false);
+  let actions = 0;
+  window.navigator.locks.request = async () => {
+    throw Error("拒绝");
+  };
+  api.editTrip(() => {
+    actions++;
+  });
+  await nextTask();
+  assert.equal(actions, 0);
+  assert.equal(backup.disabled, false);
+  assert.match(node("trip-backup-status").textContent, /未写入/);
+  window.navigator.locks.request = async (key, run) => run();
+  api.editTrip(() => {
+    actions++;
+    throw Error("测试异常");
+  });
+  await nextTask();
+  assert.equal(actions, 1);
+  assert.equal(backup.disabled, false);
+  assert.match(node("trip-status").textContent, /刷新核对/);
 });

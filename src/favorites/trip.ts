@@ -16,7 +16,12 @@ type Button = HTMLButtonElement;
 type Binding = { event: EventRecord | undefined; note?: HTMLElement };
 declare global {
   interface Window {
-    idolTripState?: { store: TripStore; bindings: WeakMap<Button, Binding> };
+    idolTripState?: {
+      store: TripStore;
+      bindings: WeakMap<Button, Binding>;
+      pending?: number;
+      busy?: (value: boolean, error?: string) => void;
+    };
   }
 }
 
@@ -49,7 +54,33 @@ export function tripStorageMessage(store: TripStore): string {
 }
 
 const selector = "button[data-trip-id]";
+export function tripPending(): boolean {
+  return Boolean(window.idolTripState?.pending);
+}
+
+// 一页可能同时加载多个入口脚本，排队计数与行程仓库共用同一份状态。
+export function editTrip(action: () => void): void {
+  getTripStore();
+  const state = window.idolTripState!;
+  state.pending = (state.pending ?? 0) + 1;
+  if (state.pending === 1) state.busy?.(true);
+  editLocal(action, TRIPS_KEY, (error) => {
+    state.pending = (state.pending ?? 1) - 1;
+    state.busy?.(!!state.pending, error);
+    if (error && !state.busy) {
+      const status =
+        document.getElementById("trip-status") ??
+        document.getElementById("follow-status");
+      if (status) {
+        status.textContent = error;
+        status.scrollIntoView({ block: "nearest" });
+      }
+    }
+  });
+}
+
 export function downloadTrips(store: TripStore): void {
+  if (tripPending()) return;
   const url = URL.createObjectURL(
     new Blob([store.backup()], { type: "application/json" }),
   );
@@ -120,7 +151,15 @@ function showTemporaryTrips(store: TripStore) {
     const backup = document.createElement("button");
     backup.type = "button";
     backup.textContent = "导出当页清单";
-    backup.addEventListener("click", () => downloadTrips(store));
+    backup.addEventListener("click", () => {
+      if (tripPending()) {
+        message.textContent = "行程还在保存，请稍后再导出当页清单。";
+        return;
+      }
+      message.textContent =
+        tripStorageMessage(store) + " 备份含行程，请妥善保管。";
+      downloadTrips(store);
+    });
     panel.append(message, details, backup);
     const nav = document.querySelector("body > .site-nav");
     if (nav) nav.after(panel);
@@ -242,9 +281,9 @@ export function mountTripButtons(
         const remove = button.getAttribute("aria-pressed") === "true";
         if (!remove && !current.event) return;
         const inReview = button.closest("#trip-board") !== null;
-        const focused = document.activeElement === button;
         const record = current.event;
-        editLocal(() => {
+        editTrip(() => {
+          const focused = document.activeElement === button;
           // 点击后排队期间可能跨过开演点，使用写入时的时间复核。
           const now = new Date();
           const notice = !remove && admissionNotice(record!, now);
@@ -294,7 +333,7 @@ export function mountTripButtons(
             target.tabIndex = -1;
             target.focus({ preventScroll: true });
           }
-        }, TRIPS_KEY);
+        });
       });
     } else {
       binding.note?.remove();

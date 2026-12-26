@@ -183,10 +183,8 @@ function mount(groups: GroupRow[] | null): void {
   });
   required("favorites-confirm-yes").addEventListener("click", () => {
     required("favorites-confirm").hidden = true;
-    editLocal(() => {
-      store.clear();
-      required("favorites-title").focus();
-    });
+    required("favorites-title").focus();
+    editLocal(() => store.clear());
   });
   const onBoundary = () => {
     const restore = keepReadingPlace(required("trip-board"), "trip-title");

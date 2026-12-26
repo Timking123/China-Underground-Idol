@@ -97,7 +97,7 @@ function setup({
     selectGroup = (id) => window.selected.push(id);
     bindInteractions();
     fitWorld(false);
-    window.map = { state, elements, focusGroup, revealKeyboardTarget, formatRegionSlot, loadPreview, clearPreview };
+    window.map = { state, elements, nodeElements, focusGroup, revealKeyboardTarget, formatRegionSlot, loadPreview, clearPreview };
     return;`,
     ),
     {
@@ -343,6 +343,14 @@ test("定位中途转屏保持目标，方向键切至屏外团体后可见且�
   revealKeyboardTarget(near);
   assert.equal(state.view.x, x);
   assert.equal(state.view.y, y);
+  const edge = { id: "long", x: x + 70, y: 1400 };
+  window.map.nodeElements.set("long", {
+    querySelector: (selector) =>
+      selector === ".node-name" ? { getComputedTextLength: () => 154 } : null,
+  });
+  revealKeyboardTarget(edge);
+  assert.equal(state.view.x + width / 2, edge.x);
+  assert.equal(state.view.width, width);
   const far = { x: 2500, y: 1000 };
   focusGroup(goal);
   revealKeyboardTarget(far);
