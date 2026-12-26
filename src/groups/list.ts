@@ -162,10 +162,12 @@ export function mountGroupsPage(): void {
       );
       parent.append(label);
     };
-    for (const [, item] of [...items.entries()].sort(([a], [b]) =>
+    for (const [province, item] of [...items.entries()].sort(([a], [b]) =>
       a.localeCompare(b, "zh-CN"),
     )) {
       const section = element("details");
+      // 空省名对应“其他已知城市”。口径不同，即使同名也不共用展开状态。
+      section.dataset.regionKey = `${regionRole}:${province}`;
       section.append(element("summary", item.province ?? "其他已知城市"));
       if (item.province) appendChoice(section, "province", item.province);
       for (const city of [...item.cities.values()].sort((a, b) =>
@@ -180,7 +182,7 @@ export function mountGroupsPage(): void {
       );
   };
 
-  const syncForm = (openRegions?: readonly boolean[]): void => {
+  const syncForm = (openRegions?: unknown): void => {
     query.value = filters.q;
     status.value = filters.status;
     role.value = filters.regionRole;
@@ -200,8 +202,10 @@ export function mountGroupsPage(): void {
         if (input.checked !== checked) input.checked = checked;
       }
     }
-    regions.querySelectorAll("details").forEach((section, i) => {
-      const open = openRegions?.[i] === true;
+    // 旧版按序号保存的布尔数组没有口径和省名，无法可靠对应当前目录。
+    const opened = new Set(Array.isArray(openRegions) ? openRegions : []);
+    regions.querySelectorAll("details").forEach((section) => {
+      const open = opened.has(section.dataset.regionKey);
       if (section.open !== open) section.open = open;
     });
   };
@@ -286,15 +290,21 @@ export function mountGroupsPage(): void {
   // 位置只属于当前历史项。刷新、前进和后退均不会串用另一份筛选的页码。
   const savePosition = (): void => {
     try {
+      const state = window.history.state;
       window.history.replaceState(
         {
-          ...window.history.state,
+          ...state,
           groupsPage: page,
           groupsScroll: window.scrollY,
           groupsAdvanced: advanced.open,
-          groupsRegions: [...regions.querySelectorAll("details")].map(
-            (section) => section.open,
-          ),
+          // 新口径在提交前只是草稿，不覆盖当前历史项中原口径的展开记录。
+          groupsRegions:
+            regions.dataset.regionRole === filters.regionRole
+              ? Array.from(
+                  regions.querySelectorAll<HTMLDetailsElement>("details[open]"),
+                  (section) => section.dataset.regionKey,
+                )
+              : state?.groupsRegions,
         },
         "",
       );
@@ -315,12 +325,15 @@ export function mountGroupsPage(): void {
   };
 
   const applyFilters = (): void => {
-    const chosen = (kind: string): string[] =>
-      [
-        ...regions.querySelectorAll<HTMLInputElement>(
-          `input[name="${kind}"]:checked`,
-        ),
-      ].map((input) => input.value);
+    const chosen = (kind: "province" | "city"): string[] => {
+      // 跨省同名城市可能同时回填多个勾选框，按共享地址的地区口径计一次，仍交原值校验。
+      const values = new Map<string, string>();
+      for (const input of regions.querySelectorAll<HTMLInputElement>(
+        `input[name="${kind}"]:checked`,
+      ))
+        values.set(normalizeRegionName(input.value), input.value);
+      return [...values.values()];
+    };
     const candidate: CatalogFilters = {
       q: query.value.trim(),
       status: status.value === "all" ? "all" : "active",
@@ -372,8 +385,28 @@ export function mountGroupsPage(): void {
     resetFilters();
   });
   role.addEventListener("change", () => {
+    if (regions.dataset.regionRole === filters.regionRole) savePosition();
     drawRegions(role.value === "founding" ? "founding" : "activity");
     setNotice("已切换地域口径并清除地区选择；点击应用筛选确认。");
+  });
+  // 同文档回退可能早于原生 toggle 通知。在下一次导航前保存展开变化，跳过历史恢复产生的回写。
+  new MutationObserver((changes) => {
+    if (regions.dataset.regionRole !== filters.regionRole) return;
+    const saved = window.history.state?.groupsRegions;
+    for (const { target } of changes) {
+      if (!(target instanceof HTMLDetailsElement) || !regions.contains(target))
+        continue;
+      const wasOpen =
+        Array.isArray(saved) && saved.includes(target.dataset.regionKey);
+      if (target.open !== wasOpen) {
+        savePosition();
+        break;
+      }
+    }
+  }).observe(regions, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["open"],
   });
   const movePage = (direction: number): void => {
     page += direction;

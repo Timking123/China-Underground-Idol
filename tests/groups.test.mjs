@@ -567,19 +567,20 @@ test("完整候选验证保留M3数量门及合法百分号与中文", () => {
   }
 });
 
-test("同口径提交和历史恢复复用地区选项，草稿、同名城市和跨口径条件不串用", async () => {
-  const data = {
-    ...budgetCatalog,
-    groups: [
-      ...budgetCatalog.groups,
-      group("g099", {
-        activity: {
-          province: "广东省",
-          city: budgetCatalog.groups[0].activity.city + "市",
-        },
-      }),
-    ],
-  };
+const duplicateCities = {
+  ...budgetCatalog,
+  groups: [
+    ...budgetCatalog.groups,
+    group("g099", {
+      activity: {
+        province: "广东省",
+        city: budgetCatalog.groups[0].activity.city + "市",
+      },
+    }),
+  ],
+};
+
+async function openDirectory(data) {
   const page = await build({
     entryPoints: [fileURLToPath(new URL("src/groups/list.ts", root))],
     bundle: true,
@@ -616,13 +617,18 @@ test("同口径提交和历史恢复复用地区选项，草稿、同名城市�
     return fields.get(id);
   };
   const regions = field("region-options");
+  let notify;
+  regions.contains = (node) => regions.children.includes(node);
   const inputs = () =>
     regions.children.flatMap((section) =>
       section.children.slice(1).map((label) => label.children[0]),
     );
   regions.querySelectorAll = (selector) =>
-    selector === "details"
-      ? regions.children.filter((item) => item.tag === "details")
+    selector === "details" || selector === "details[open]"
+      ? regions.children.filter(
+          (item) =>
+            item.tag === "details" && (selector === "details" || item.open),
+        )
       : inputs().filter(
           (input) =>
             selector.includes('"' + input.name + '"') &&
@@ -648,6 +654,17 @@ test("同口径提交和历史恢复复用地区选项，草稿、同名城市�
     window,
     URL,
     URLSearchParams,
+    HTMLDetailsElement: Node,
+    MutationObserver: class {
+      constructor(callback) {
+        notify = (target) => callback([{ target }]);
+      }
+      observe(target, options) {
+        assert.equal(target, regions);
+        assert.equal(options.attributeFilter.join(), "open");
+        assert.equal(options.subtree && options.attributes, true);
+      }
+    },
     document: Object.assign(new Node(), {
       getElementById: (id) => field(id.replace(/^groups-/u, "")),
       createTextNode: String,
@@ -655,11 +672,29 @@ test("同口径提交和历史恢复复用地区选项，草稿、同名城市�
     }),
   });
   const submit = () => field("filters").dispatchEvent(new Event("submit"));
-  const back = () => {
-    location.href = history.previous.href;
-    history.state = history.previous.state;
+  const visit = ({ href, state }) => {
+    location.href = href;
+    history.state = state;
     window.dispatchEvent(new Event("popstate"));
   };
+  const back = () => visit(history.previous);
+  return {
+    notify,
+    field,
+    regions,
+    inputs,
+    submit,
+    back,
+    window,
+    location,
+    history,
+    visit,
+  };
+}
+
+test("同口径提交和历史恢复复用地区选项，草稿、同名城市和跨口径条件不串用", async () => {
+  const { field, regions, inputs, submit, back, location } =
+    await openDirectory(duplicateCities);
   const cities = inputs().filter((node) => node.name === "city");
   assert.equal(cities.length, 66);
   const first = cities.find(
@@ -682,6 +717,7 @@ test("同口径提交和历史恢复复用地区选项，草稿、同名城市�
   assert.equal(regions.children[0].open, true);
   assert.equal(inputs().filter((node) => node.checked).length, 66);
   assert.match(field("notice").textContent, /64/u);
+  assert.match(field("notice").textContent, /城市 65 项/u);
   field("filters").dispatchEvent(new Event("reset"));
   assert.equal(inputs().filter((node) => node.checked).length, 0);
   assert.equal(regions.children[0].open, false);
@@ -699,6 +735,109 @@ test("同口径提交和历史恢复复用地区选项，草稿、同名城市�
   back();
   assert.equal(inputs().filter((node) => node.checked).length, 2);
   assert.equal(field("region-role").value, "activity");
+});
+
+test("64 个不同城市回填 65 个勾选框后可改排序，仍按最终 4096 字符地址校验", async () => {
+  const { field, inputs, submit, location } =
+    await openDirectory(duplicateCities);
+  const selected = budgetFilters("").city;
+  for (const input of inputs()) input.checked = selected.includes(input.value);
+  field("status").value = "all";
+  field("query").value = "草".repeat(75);
+  submit();
+  assert.equal(inputs().filter((input) => input.checked).length, 65);
+  assert.equal(location.searchParams.getAll("city").length, 64);
+  field("sort").value = "followers";
+  submit();
+  assert.equal(location.searchParams.get("sort"), "followers");
+  assert.equal(location.search.length, 4096);
+  assert.equal(field("notice").hidden, true);
+  const original = location.href;
+  field("query").value += "x";
+  submit();
+  assert.equal(location.href, original);
+  assert.match(field("notice").textContent, /过长/u);
+  assert.equal(inputs().filter((input) => input.checked).length, 65);
+  // 外部链接仍逐项检查原始参数，不因表单去重而放宽。
+  const excessive = new URLSearchParams();
+  for (let i = 0; i < 65; i++) excessive.append("city", selected[0]);
+  assert.equal(
+    model.parseGroupListSearch(excessive.toString(), duplicateCities).ignored,
+    true,
+  );
+});
+
+test("切换地域口径不把草稿省份写入前一历史项，直辖市、无省城市、旧序号安全恢复", async () => {
+  const rows = [
+    ["北京市", "北京", "上海市", "上海"],
+    ["北京", "北京市", "北京市", "北京"],
+    [null, "独立城", "山东省", null],
+    [null, null, null, null],
+  ];
+  const {
+    field,
+    regions,
+    submit,
+    back,
+    window,
+    location,
+    history,
+    visit,
+    notify,
+  } = await openDirectory({
+    ...catalog,
+    groups: rows.map(([province, city, origin, town], i) =>
+      group("g00" + (i + 1), {
+        activity: { province, city },
+        founding: { province: origin, city: town },
+      }),
+    ),
+  });
+  const section = (title) =>
+    regions.children.find((node) => node.children[0].textContent === title);
+  const open = (root = regions) =>
+    root.children
+      .filter((node) => node.open)
+      .map((node) => node.children[0].textContent);
+  assert.equal(regions.children.length, 2);
+  section("其他已知城市").open = true;
+  field("region-role").value = "founding";
+  field("region-role").dispatchEvent(new Event("change"));
+  section("山东省").open = true;
+  notify(section("山东省"));
+  submit();
+  section("上海市").open = true;
+  notify(section("上海市"));
+  const forward = { href: location.href, state: history.state };
+  back();
+  assert.deepEqual(open(), ["其他已知城市"]);
+  section("北京市").open = true;
+  window.dispatchEvent(new Event("pagehide"));
+  const saved = { href: location.href, state: history.state };
+  visit(forward);
+  assert.deepEqual(open(), ["上海市"]);
+  visit({ href: forward.href, state: saved.state });
+  assert.deepEqual(open(), []);
+  visit(saved);
+  assert.deepEqual(open().sort(), ["其他已知城市", "北京市"].sort());
+  notify(section("北京市"));
+  assert.equal(history.state, saved.state);
+  // 目录更新后，无省城市消失、增加安徽、北京市改用简称，仍只能展开北京。
+  const updated = await openDirectory({
+    ...catalog,
+    groups: [
+      group("g001", { activity: { province: "北京", city: "北京" } }),
+      group("g002", { activity: { province: "安徽省", city: null } }),
+    ],
+  });
+  updated.visit(saved);
+  assert.deepEqual(open(updated.regions), ["北京"]);
+  visit({
+    href: saved.href,
+    state: { groupsAdvanced: true, groupsRegions: [true, true] },
+  });
+  assert.deepEqual(open(), []);
+  assert.equal(field("advanced").open, true);
 });
 
 test("公开两页只声明轻量普通脚本，不旁路读取完整 data.js", async () => {
