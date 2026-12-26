@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { feedbackPriority } from "../../src/admin/contracts.ts";
 import type {
+  EditorialDetail,
+  EditorialInput,
+} from "../../src/admin/editorial-contracts.ts";
+import type {
   Feedback,
   FeedbackInput,
   FeedbackStatus,
@@ -263,11 +267,15 @@ function reopen(
 }
 
 function related(store: ConsoleStore, item: Feedback): Feedback[] {
+  return fieldSuggestions(store, item.correction!, item.id);
+}
+
+function fieldSuggestions(store: ConsoleStore, ref: FieldRef, exclude = "") {
   return store.db
     .prepare(
       "SELECT feedback_id FROM correction_queue WHERE field_tag=? AND feedback_id<>? ORDER BY rowid DESC",
     )
-    .all(fieldTag(store, item.correction!), item.id)
+    .all(fieldTag(store, ref), exclude)
     .map((row) => {
       const peer = store.get<Feedback>("feedback", String(row.feedback_id));
       if (!peer?.correction) throw new HttpError(503, "关联建议暂时无法核对");
@@ -372,6 +380,65 @@ function evidence(item: Feedback) {
     ref.otherReasons ?? [],
     ref.manual,
   ];
+}
+
+/** 联动字段以本次修订值为准。仅纳入同一活动、同一适用版本的未结异议，不受收件箱分页影响。 */
+export function linkedLocationReview(
+  store: ConsoleStore,
+  input: EditorialInput,
+  originField: string | undefined,
+  data?: FieldData,
+): EditorialDetail["linkedReview"] {
+  const conflicts: NonNullable<EditorialDetail["linkedReview"]>["conflicts"] =
+    [];
+  const basis: unknown[] = [];
+  for (const field of ["province", "city", "venue", "address"] as const) {
+    if (field === originField || !Object.hasOwn(input.patch, field)) continue;
+    const target = { ...input.target, field };
+    const proposed = input.patch[field];
+    const proposedTag = proposed == null ? null : valueTag(store, proposed);
+    const peers = fieldSuggestions(store, target).filter(
+      (peer) =>
+        pending(peer) &&
+        (peer.correction!.manual ||
+          proposedTag === null ||
+          valueTag(store, peer.details) !== proposedTag),
+    );
+    if (!peers.length) continue;
+    const resolved = data && resolveField(target, data);
+    if (!resolved) throw new HttpError(409, "请先核对联动地点的当前公开基线");
+    const version = digest(resolved.material);
+    const legacy = digest(resolved.legacyMaterial);
+    for (const peer of peers) {
+      const ref = peer.correction!;
+      const applicable = applicableVersion(ref);
+      if (applicable !== version && applicable !== legacy) continue;
+      conflicts.push({
+        id: peer.id,
+        field,
+        details: peer.details,
+        source: peer.source,
+        reasons: [ref.reason, ...(ref.otherReasons ?? [])].filter(Boolean),
+        manual: ref.manual,
+      });
+      basis.push([
+        field,
+        proposed,
+        version,
+        applicable,
+        evidence(peer),
+        ref.revision,
+        peer.status,
+      ]);
+    }
+  }
+  if (!conflicts.length) return;
+  return {
+    token: digest(
+      JSON.stringify([input.feedbackId, input.baselineSha256, basis]),
+    ),
+    conflicts,
+  };
 }
 
 /** 活跃建议按版本和处理状态筛选。历史意见可翻页查看，不占用本轮冲突数量。 */

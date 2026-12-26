@@ -169,6 +169,173 @@ function versioned(target, details, data, legacy = false) {
   return body;
 }
 
+// 同一场次的修订只允许原字段与联动地点，但每个实际写入项都可能在交付前收到独立异议。
+async function linkedDraft(
+  f,
+  field = "venue",
+  ordinary = false,
+  clear = false,
+) {
+  const patch = {
+    ...(field === "city" ? { city: "广州", province: "广东" } : {}),
+    venue: "合成星光现场",
+    address: clear ? null : "合成新址",
+  };
+  const events = clear
+    ? {
+        ...editorialDataset,
+        events: [
+          {
+            ...editorialDataset.events[0],
+            venue: "合成旧馆",
+            address: "合成旧址",
+          },
+        ],
+      }
+    : editorialDataset;
+  const bytes = clear ? Buffer.from(JSON.stringify(events)) : editorialBytes;
+  if (clear) f.replace(events.events[0]);
+  const data = { ...catalog, ...events };
+  const suggest = (name, value, reason = "") => {
+    const body = versioned({ ...ref, field: name }, value, data);
+    body.correction.reason = reason;
+    return body;
+  };
+  const id = ordinary
+    ? f.feedback.id
+    : await submit(f, suggest(field, patch[field]));
+  if (!ordinary) await review(f, id);
+  const input = {
+    ...f.input,
+    feedbackId: id,
+    baselineSha256: editorialSha256(bytes),
+    patch,
+    evidence: [
+      {
+        ...f.input.evidence[0],
+        supports: Object.keys(patch),
+        excerpt: "合成星光现场已公布改场，原址失效。",
+      },
+    ],
+  };
+  const created = await f.edit(id, input);
+  assert.equal(created.status, 201, created.message);
+  const revision = created.data.id;
+  const url = "admin/editorial/" + revision;
+  const request = (route, version, body = {}) =>
+    f.request(url + route, route ? "POST" : "PATCH", {
+      expectedVersion: version,
+      requestId: randomUUID(),
+      ...body,
+    });
+  return {
+    id,
+    patch,
+    suggest,
+    detail: async () => (await f.request(url)).data,
+    approve: (linkedToken, version = 1) =>
+      request("/review", version, {
+        decision: "approve",
+        note: "已核对改场公告和其他地点意见",
+        linkedToken,
+      }),
+    edit: (version) => request("", version, { input }),
+    handoff: (version = 2, requestId = randomUUID()) =>
+      request("/handoff", version, { requestId }),
+    take: () => getEditorialHandoff(f.store, revision, bytes),
+  };
+}
+
+test("已审核改场新增地址异议暂停交付，旧确认、补充理由及风险升级均需复核", async (t) => {
+  const f = await setup(t);
+  const draft = await linkedDraft(f);
+  assert.equal((await draft.approve()).status, 200);
+  const proposalB = draft.suggest("address", "另一个合成地址");
+  const b = await submit(f, proposalB);
+  assert.equal((await draft.handoff()).status, 409);
+  const stale = await draft.detail();
+  assert.match(stale.reviewIssue, /依据已变化/u);
+  assert.equal(stale.linkedReview.conflicts[0].id, b);
+  assert.equal(stale.linkedReview.conflicts[0].field, "address");
+  assert.equal((await draft.edit(2)).status, 200);
+  assert.equal((await draft.approve(undefined, 3)).status, 409);
+  const old = (await draft.detail()).linkedReview.token;
+  await submit(
+    f,
+    draft.suggest("address", proposalB.details, "新增楼层公告"),
+    32,
+  );
+  assert.equal((await draft.approve(old, 3)).status, 409);
+  const { token, conflicts } = (await draft.detail()).linkedReview;
+  assert.notEqual(token, old);
+  assert.deepEqual(conflicts[0].reasons, ["新增楼层公告"]);
+  assert.equal((await draft.approve(token, 3)).status, 200);
+  await submit(
+    f,
+    draft.suggest("address", proposalB.details, "新增楼层公告"),
+    33,
+  );
+  const key = randomUUID();
+  assert.equal((await draft.handoff(4, key)).status, 200);
+  assert.equal(Object.hasOwn(draft.take().candidate, "linkedReview"), false);
+  await submit(
+    f,
+    draft.suggest("address", proposalB.details, "另有身份争议"),
+    34,
+  );
+  assert.throws(draft.take, /依据已变化|人工复核/u);
+  assert.equal((await draft.handoff(4, key)).status, 409);
+  assert.match((await draft.detail()).reviewIssue, /人工复核/u);
+});
+
+for (const [field, value] of [
+  ["province", "广西"],
+  ["venue", "其他合成场馆"],
+  ["address", "另一个合成地址"],
+]) {
+  test("跨城候选取件后新增" + field + "异议，最终事务拒绝写入", async (t) => {
+    const f = await setup(t);
+    const draft = await linkedDraft(f, "city");
+    assert.equal((await draft.approve()).status, 200);
+    assert.equal((await draft.handoff()).status, 200);
+    const candidate = draft.take();
+    assert.ok(candidate.candidateSha256);
+    await submit(f, draft.suggest(field, value));
+    assert.throws(draft.take, /依据已变化/u);
+    assert.throws(() => f.store.transaction(draft.take), /依据已变化/u);
+  });
+}
+
+test("清空地址也受异议约束，旧版、未写入字段和已退回意见不阻塞", async (t) => {
+  const f = await setup(t);
+  await submit(f, proposal({ ...ref, field: "address" }, "旧版意见"));
+  const draft = await linkedDraft(f, "venue", false, true);
+  await submit(f, draft.suggest("city", "广州"));
+  const retired = await submit(f, draft.suggest("address", "已退回的地址"), 24);
+  await review(f, retired, "rejected");
+  assert.equal((await draft.detail()).linkedReview, undefined);
+  assert.equal((await draft.approve()).status, 200);
+  await submit(f, draft.suggest("address", "新公告的地址"), 25);
+  assert.equal((await draft.handoff()).status, 409);
+  assert.equal((await draft.detail()).linkedReview.conflicts.length, 1);
+});
+
+test("无字段旧投稿的同值意见可继续交付，联动异议不能绕过审核或人工复核", async (t) => {
+  const f = await setup(t);
+  const draft = await linkedDraft(f, "venue", true);
+  await submit(f, draft.suggest("address", draft.patch.address));
+  assert.equal((await draft.approve()).status, 200);
+  assert.equal((await draft.handoff()).status, 200);
+  assert.ok(draft.take().candidateSha256);
+  await submit(f, draft.suggest("address", "待核地址", "存在身份争议"));
+  assert.throws(draft.take, /依据已变化|人工复核/u);
+  const second = await linkedDraft(f, "venue", true);
+  const detail = await second.detail();
+  assert.equal(detail.linkedReview.conflicts.length, 1);
+  assert.match(detail.reviewIssue, /人工复核/u);
+  assert.equal((await second.approve(detail.linkedReview.token)).status, 409);
+});
+
 test("优先队列在分页前综合核对明日建议与当前安排，变更后展示新影响范围和出处", async (t) => {
   const f = await setup(t);
   const data = save(f, { date: "2026-10-20" });

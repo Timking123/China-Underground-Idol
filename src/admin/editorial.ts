@@ -205,7 +205,7 @@ export async function renderEditorial(
         );
     }
   }
-  function drawDetail(detail: EditorialDetail): void {
+  function drawDetail(detail: EditorialDetail, retainedNote = ""): void {
     const { revision } = detail;
     workspace.replaceChildren();
     const title = element(
@@ -277,6 +277,33 @@ export async function renderEditorial(
       );
       workspace.append(section);
     }
+    if (detail.linkedReview) {
+      workspace.append(element("h4", "联动地点的待核异议"));
+      for (const row of detail.linkedReview.conflicts) {
+        const section = element("section", "", "editorial-evidence");
+        section.append(
+          element("strong", editorialFieldLabels[row.field]),
+          element("p", "拟采用 " + display(revision.patch[row.field] ?? null)),
+          element("p", "另有建议 " + row.details),
+          element("p", "投稿编号 " + row.id, "muted"),
+        );
+        for (const reason of row.reasons) section.append(element("p", reason));
+        if (publicSource(row.source))
+          section.append(link("查看异议原文", row.source, true));
+        workspace.append(section);
+      }
+    }
+    if (detail.reviewIssue)
+      workspace.append(
+        element(
+          "p",
+          detail.reviewIssue +
+            (revision.status === "handed_off"
+              ? "。请申请撤回，核对后另建修订。"
+              : "。"),
+          "editorial-warning",
+        ),
+      );
     const details = element("details");
     details.append(element("summary", "追踪编号与操作记录"));
     details.append(
@@ -336,6 +363,7 @@ export async function renderEditorial(
       workspace.append(box);
     }
     const note = element("textarea");
+    note.value = retainedNote;
     note.maxLength = 2000;
     note.placeholder = "核对结果、未采纳原因或撤回原因（内部保存）";
     const feedbackStatus = statusNode();
@@ -414,16 +442,34 @@ export async function renderEditorial(
       );
       confirmation.classList.add("review-confirm");
       workspace.append(confirmation);
+      const linked = input();
+      linked.type = "checkbox";
+      if (detail.linkedReview) {
+        const confirmLinked = field(
+          "已逐项核对联动地点异议和原文，确认本次修订依据",
+          linked,
+        );
+        confirmLinked.classList.add("review-confirm");
+        workspace.append(confirmLinked);
+      }
       const approve = button("核验通过", () => {
-        void mutate("review", { decision: "approve", note: note.value });
+        void mutate("review", {
+          decision: "approve",
+          note: note.value,
+          linkedToken: detail.linkedReview?.token,
+        });
       });
       approve.disabled = true;
-      privacy.addEventListener("change", () => {
+      const updateApproval = () => {
         approve.disabled =
           !privacy.checked ||
+          (!!detail.linkedReview && !linked.checked) ||
+          !!detail.reviewIssue ||
           detail.baselineConflict ||
           revision.evidence.some((item) => !item.captureId);
-      });
+      };
+      privacy.addEventListener("change", updateApproval);
+      linked.addEventListener("change", updateApproval);
       buttons.append(
         approve,
         button("不予采纳", () => {
@@ -435,11 +481,16 @@ export async function renderEditorial(
       const handoff = button("交付维护候选", () => {
         void mutate("handoff", {});
       });
-      handoff.disabled = detail.baselineConflict;
+      handoff.disabled = detail.baselineConflict || !!detail.reviewIssue;
       handoff.className = "primary";
       buttons.append(handoff);
     }
-    if (revision.status === "handed_off" && revision.candidate) {
+    if (
+      revision.status === "handed_off" &&
+      revision.candidate &&
+      !detail.reviewIssue &&
+      !detail.baselineConflict
+    ) {
       workspace.append(
         element(
           "p",
@@ -447,20 +498,47 @@ export async function renderEditorial(
           "editorial-warning",
         ),
       );
-      buttons.append(
-        button("下载受限候选", () => {
-          const url = URL.createObjectURL(
-            new Blob([JSON.stringify(revision.candidate, null, 2) + "\n"], {
-              type: "application/json",
-            }),
-          );
-          const anchor = element("a");
-          anchor.href = url;
-          anchor.download = `editorial-${revision.id}.json`;
-          anchor.click();
-          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }),
-      );
+      // 详情可能已打开很久。下载前重读同一审核依据，不能从旧页面直接导出失效候选。
+      let downloading = false;
+      const download = button("下载受限候选", () => {
+        if (downloading || pending) return;
+        downloading = true;
+        void api<EditorialDetail>(`editorial/${revision.id}`)
+          .then((fresh) => {
+            if (!download.isConnected || pending) return;
+            if (
+              fresh.baselineConflict ||
+              fresh.reviewIssue ||
+              fresh.revision.status !== "handed_off" ||
+              !fresh.revision.candidate ||
+              fresh.revision.candidateSha256 !== revision.candidateSha256
+            ) {
+              drawDetail(fresh, note.value);
+              return;
+            }
+            const url = URL.createObjectURL(
+              new Blob(
+                [JSON.stringify(fresh.revision.candidate, null, 2) + "\n"],
+                {
+                  type: "application/json",
+                },
+              ),
+            );
+            const anchor = element("a");
+            anchor.href = url;
+            anchor.download = `editorial-${revision.id}.json`;
+            anchor.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          })
+          .catch((error: unknown) => {
+            feedbackStatus.textContent =
+              error instanceof Error ? error.message : "候选暂时无法核对";
+          })
+          .finally(() => {
+            downloading = false;
+          });
+      });
+      buttons.append(download);
     }
     if (
       ["draft", "approved", "rejected", "handed_off"].includes(revision.status)

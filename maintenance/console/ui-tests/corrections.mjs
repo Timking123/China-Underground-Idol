@@ -10,6 +10,8 @@ import {
   editorialTime,
 } from "../tests/editorial-fixture.mjs";
 import { createCorrection } from "../corrections.ts";
+import { editorialSha256 } from "../editorial.ts";
+import { resolveField } from "../../../src/content/correction.ts";
 import { feedbackInput } from "../validation.ts";
 
 // 定向验收使用正常浏览器入口和本机管理服务，仅代入合成团档和演出。
@@ -32,7 +34,7 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     ],
   };
   f.replace(editorialDataset.events[0]);
-  const output = path.join(f.root, "final-location");
+  const output = path.join(f.root, "linked-review");
   await mkdir(output, { recursive: true });
   await mkdir(path.join(f.site, "styles"));
   for (const file of [
@@ -332,6 +334,84 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
         .textContent(),
       "计划举行",
     );
+    const action = (name) => page.getByRole("button", { name, exact: true });
+    const value = (name) => page.getByLabel(name, { exact: true });
+    await value("来源标题").fill("合成改场公告");
+    await value("发布者").fill("合成主办方");
+    await value("来源类型").selectOption("organizer");
+    await value("支持修订的原文摘录").fill("合成星光现场的新地址为合成新址。");
+    await page
+      .locator(".editorial-supports")
+      .getByLabel("地址", { exact: true })
+      .check();
+    await page
+      .getByText("维护归档关联（尚未归档可留空）", { exact: true })
+      .click();
+    await value("维护证据编号").fill("synthetic-linked-capture");
+    await value("公开修订依据").fill("逐项对照主办改场公告与新地址原文。");
+    await action("保存修订并待审核").click();
+    await value("内部处理说明").fill("已核对改场原文及具体地址");
+    await page.getByLabel("已核对公开字段").check();
+    await action("核验通过").click();
+    await action("交付维护候选").waitFor();
+    const addressRef = { ...ref, field: "address" };
+    const current = { ...catalog, ...editorialDataset };
+    const objection = proposal(
+      addressRef,
+      "合成异议地址",
+      "场馆补充公告给出了另一地址",
+    );
+    objection.correction.version = editorialSha256(
+      resolveField(addressRef, current).material,
+    );
+    createCorrection(
+      f.store,
+      feedbackInput(objection),
+      "192.0.2.85",
+      editorialTime,
+      current,
+    );
+    await action("交付维护候选").click();
+    await page
+      .locator(".editorial-detail .form-status")
+      .filter({ hasText: "依据已变化" })
+      .waitFor();
+    await page.locator(".editorial-list-item").click();
+    await page.getByText("另有建议 合成异议地址", { exact: true }).waitFor();
+    assert.ok(await action("交付维护候选").isDisabled());
+    await action("编辑修订 / 重载基线").click();
+    await action("保存修订并待审核").click();
+    await value("内部处理说明").fill("已重查异议原文，按经核实的合成新址处理");
+    await page.getByLabel("已核对公开字段").check();
+    assert.ok(await action("核验通过").isDisabled());
+    await page.getByLabel("已逐项核对联动地点异议").check();
+    await fits("联动异议复核 375");
+    await screenshot(
+      "06-地址异议-375",
+      page.locator(".editorial-evidence").filter({ hasText: "合成异议地址" }),
+    );
+    await action("核验通过").click();
+    await action("交付维护候选").click();
+    await action("下载受限候选").waitFor();
+    checks.push("改场后新地址异议暂停交付，重审逐项确认后可交付");
+    const newer = proposal(addressRef, "后到的合成地址");
+    newer.correction.version = objection.correction.version;
+    createCorrection(
+      f.store,
+      feedbackInput(newer),
+      "192.0.2.86",
+      editorialTime,
+      current,
+    );
+    let downloads = 0;
+    page.on("download", () => downloads++);
+    await value("内部处理说明").fill("保留本次核对记录");
+    await action("下载受限候选").click();
+    await page.getByText("另有建议 后到的合成地址", { exact: true }).waitFor();
+    assert.equal(downloads, 0);
+    assert.equal(await action("下载受限候选").count(), 0);
+    assert.equal(await value("内部处理说明").inputValue(), "保留本次核对记录");
+    checks.push("交付后异议使已打开页面停止导出，保留审核输入");
     await page.getByRole("button", { name: "新建活动修订" }).click();
     await page
       .getByRole("heading", { name: "新建活动修订", exact: true })

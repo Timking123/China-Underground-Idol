@@ -113,6 +113,19 @@ export interface EditorialBaseline {
 }
 export interface EditorialDetail {
   correctionField?: string;
+  // 仅在受限审核页展示，异议和确认令牌均不进入公开候选。
+  linkedReview?: {
+    token: string;
+    conflicts: {
+      id: string;
+      field: EditorialField;
+      details: string;
+      source: string;
+      reasons: string[];
+      manual: boolean;
+    }[];
+  };
+  reviewIssue?: string;
   revision: EditorialRevision;
   diff: EditorialDiff[];
   baselineConflict: boolean;

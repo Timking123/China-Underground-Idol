@@ -27,7 +27,7 @@ import {
   reviewedCurrent,
   sensitiveContact,
 } from "../../src/content/correction.ts";
-import { fieldReview } from "./corrections.ts";
+import { fieldReview, linkedLocationReview } from "./corrections.ts";
 import { ConsoleStore } from "./store.ts";
 import { HttpError, object, textField } from "./validation.ts";
 
@@ -151,51 +151,57 @@ function checkFieldLink(
   store: ConsoleStore,
   input: EditorialInput,
   bytes?: Uint8Array,
-): string | undefined {
+): { basis?: string; linkedReview?: EditorialDetail["linkedReview"] } {
   const feedback = store.get<Feedback>("feedback", input.feedbackId);
   if (!feedback) throw new HttpError(404, "关联投稿不存在");
   const ref = feedback.correction;
-  if (!ref) return;
   if (
-    ref.manual ||
-    ref.kind !== "event" ||
-    ref.id !== input.target.id ||
-    Object.keys(input.patch).some(
-      (key) =>
-        key !== ref.field &&
-        !linkedLocationFields(ref.field).includes(key as EditorialField),
-    ) ||
-    !Object.hasOwn(input.patch, ref.field) ||
-    !["reviewing", "resolved"].includes(feedback.status) ||
-    Object.values(input.patch).some((value) =>
-      manualReview(ref, value ?? "", input.rationale),
-    )
+    ref &&
+    (ref.manual ||
+      ref.kind !== "event" ||
+      ref.id !== input.target.id ||
+      Object.keys(input.patch).some(
+        (key) =>
+          key !== ref.field &&
+          !linkedLocationFields(ref.field).includes(key as EditorialField),
+      ) ||
+      !Object.hasOwn(input.patch, ref.field) ||
+      !["reviewing", "resolved"].includes(feedback.status) ||
+      Object.values(input.patch).some((value) =>
+        manualReview(ref, value ?? "", input.rationale),
+      ))
   )
     throw new HttpError(409, "此投稿须人工复核或修订目标与原字段不符");
-  if (!bytes || editorialSha256(bytes) !== input.baselineSha256)
+  if (bytes && editorialSha256(bytes) !== input.baselineSha256)
     throw new HttpError(409, "公开基线已变化，请重新载入并核对修订");
-  const review = fieldReview(
-    store,
-    feedback,
-    {
-      ...baselineData(bytes),
-      groups: [],
-      archiveDate: "",
-    },
-    feedback.updatedAt,
-  );
-  if (!reviewedCurrent(ref, review))
-    throw new HttpError(409, "请先在投稿收件箱核对当前版本及原文");
-  return editorialSha256(
-    canonical([review.token, feedback.status, ref.checked]),
-  );
+  const data = bytes
+    ? { ...baselineData(bytes), groups: [], archiveDate: "" }
+    : undefined;
+  let origin: string | undefined;
+  if (ref) {
+    if (!data) throw new HttpError(409, "请先核对当前公开基线");
+    const review = fieldReview(store, feedback, data, feedback.updatedAt);
+    if (!reviewedCurrent(ref, review))
+      throw new HttpError(409, "请先在投稿收件箱核对当前版本及原文");
+    origin = editorialSha256(
+      canonical([review.token, feedback.status, ref.checked]),
+    );
+  }
+  const linkedReview = linkedLocationReview(store, input, ref?.field, data);
+  // 没有联动异议时沿用原摘要，兼容已审核修订及未带字段的旧投稿。
+  return {
+    basis: linkedReview
+      ? editorialSha256(canonical([origin ?? null, linkedReview.token]))
+      : origin,
+    linkedReview,
+  };
 }
 function verifyFieldBasis(
   store: ConsoleStore,
   revision: EditorialRevision,
   bytes?: Uint8Array,
 ) {
-  if (checkFieldLink(store, revision, bytes) !== revision.fieldBasis)
+  if (checkFieldLink(store, revision, bytes).basis !== revision.fieldBasis)
     throw new HttpError(409, "关联投稿核对依据已变化，请重新审核修订");
 }
 function parseInput(value: unknown, now: number): EditorialInput {
@@ -505,7 +511,32 @@ export function editorialDetail(
   const diff = store.get<EditorialDiff[]>("editorial-diff", id) ?? [];
   const correctionField = store.get<Feedback>("feedback", revision.feedbackId)
     ?.correction?.field;
-  return { revision, diff, baselineConflict, correctionField };
+  const detail: EditorialDetail = {
+    revision,
+    diff,
+    baselineConflict,
+    correctionField,
+  };
+  if (
+    !baselineConflict &&
+    ["draft", "rejected", "approved", "handed_off"].includes(revision.status)
+  ) {
+    try {
+      const { basis, linkedReview } = checkFieldLink(store, revision, bytes);
+      detail.linkedReview = linkedReview;
+      if (linkedReview?.conflicts.some((row) => row.manual))
+        detail.reviewIssue = "联动地点有高风险异议，请先在收件箱转交人工复核";
+      else if (
+        ["approved", "handed_off"].includes(revision.status) &&
+        basis !== revision.fieldBasis
+      )
+        detail.reviewIssue = "关联投稿核对依据已变化，请重新审核修订";
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 409) throw error;
+      detail.reviewIssue = error.message;
+    }
+  }
+  return detail;
 }
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -552,6 +583,8 @@ export function mutateEditorial(
     if (previous) {
       if (previous.hash !== requestHash)
         throw new HttpError(409, "请求编号已用于不同内容");
+      if (action === "handoff")
+        verifyFieldBasis(store, previous.result, bytes ?? undefined);
       return previous.result;
     }
     let revision: EditorialRevision;
@@ -609,7 +642,7 @@ export function mutateEditorial(
         "requestId",
         "expectedVersion",
         ...(action === "review"
-          ? ["decision", "note"]
+          ? ["decision", "note", "linkedToken"]
           : action === "withdraw"
             ? ["note"]
             : []),
@@ -626,7 +659,22 @@ export function mutateEditorial(
         const note = textField(data.note, 2000, true);
         if (data.decision === "approve") {
           if (!bytes) throw new HttpError(503, "公开基线不可用");
-          revision.fieldBasis = checkFieldLink(store, revision, bytes);
+          const { basis, linkedReview } = checkFieldLink(
+            store,
+            revision,
+            bytes,
+          );
+          if (linkedReview?.conflicts.some((row) => row.manual))
+            throw new HttpError(
+              409,
+              "联动地点有高风险异议，请先在收件箱转交人工复核",
+            );
+          if (linkedReview?.token !== data.linkedToken)
+            throw new HttpError(
+              409,
+              "联动地点异议已变化，请刷新修订并逐项核对",
+            );
+          revision.fieldBasis = basis;
           parseInput(
             {
               feedbackId: revision.feedbackId,
