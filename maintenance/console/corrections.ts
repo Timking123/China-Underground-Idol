@@ -519,7 +519,9 @@ export function linkedLocationReview(
           (field !== originField &&
             (written ||
               !relatedStatus ||
-              ["cancelled", "postponed", "unconfirmed"].includes(peer.details)) &&
+              ["cancelled", "postponed", "unconfirmed"].includes(
+                peer.details,
+              )) &&
             (proposedTag === null ||
               valueTag(store, peer.details) !== proposedTag))),
     );

@@ -349,26 +349,29 @@ test("本机治理：普通投稿、修订值、依据和摘录的高风险均�
   }
 });
 for (const field of ["venue", "date"]) {
-  test("本机治理：待确认状态的异议会暂停" + field + "交付，退回后恢复", async (t) => {
-    const f = await localReview(t, {
-      ...editorialDataset.events[0],
-      status: "scheduled",
-      venue: "原合成场馆",
-    });
-    const patch =
-      field === "venue" ? { venue: "新合成场馆" } : { date: "2026-09-21" };
-    const change = f.draft(patch);
-    const approved = f.approve(change);
-    const doubt = f.suggest("status", "unconfirmed");
-    const review = f.detail(change).linkedReview;
-    assert.deepEqual(
-      review?.conflicts.map((row) => [row.id, row.field]),
-      [[doubt.id, "status"]],
-    );
-    assert.throws(() => f.handoff(approved), /依据已变化/u);
-    f.review(doubt, "rejected");
-    assert.equal(f.detail(change).linkedReview, undefined);
-  });
+  test(
+    "本机治理：待确认状态的异议会暂停" + field + "交付，退回后恢复",
+    async (t) => {
+      const f = await localReview(t, {
+        ...editorialDataset.events[0],
+        status: "scheduled",
+        venue: "原合成场馆",
+      });
+      const patch =
+        field === "venue" ? { venue: "新合成场馆" } : { date: "2026-09-21" };
+      const change = f.draft(patch);
+      const approved = f.approve(change);
+      const doubt = f.suggest("status", "unconfirmed");
+      const review = f.detail(change).linkedReview;
+      assert.deepEqual(
+        review?.conflicts.map((row) => [row.id, row.field]),
+        [[doubt.id, "status"]],
+      );
+      assert.throws(() => f.handoff(approved), /依据已变化/u);
+      f.review(doubt, "rejected");
+      assert.equal(f.detail(change).linkedReview, undefined);
+    },
+  );
 }
 test("本机治理：交付后出现待确认异议时停发取件，不影响无关的修改", async (t) => {
   const f = await localReview(t, {
