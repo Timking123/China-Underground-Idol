@@ -263,14 +263,18 @@ function createVersionGuard(
   dataTime: number | null,
   ids: Set<string>,
   onNewer: (saved: Trip & { dataTime: number }) => void,
+  changed?: () => void,
 ) {
   const legacy = new Set<string>();
   function block(saved: Trip) {
     // 只有无代际的延期可以明确核对升级。取消和有版本的冲突不能被旧文件降级或解锁。
     if (saved.dataTime === null && saved.status === "postponed") {
       if (!ids.has(saved.id)) legacy.add(saved.id);
-    } else legacy.delete(saved.id);
-    ids.add(saved.id);
+    } else if (legacy.delete(saved.id)) changed?.();
+    if (!ids.has(saved.id)) {
+      ids.add(saved.id);
+      changed?.();
+    }
   }
 
   function remember(
@@ -292,8 +296,10 @@ function createVersionGuard(
         saved.dataTime !== null &&
         saved.dataTime === pageTime &&
         legacy.delete(saved.id)
-      )
+      ) {
         ids.delete(saved.id);
+        changed?.();
+      }
     }
   }
 
@@ -353,13 +359,15 @@ export function createTripGuard(
   storage: PreferenceStorage | undefined,
   dataTime: number | null,
   ids = new Set<string>(),
+  changed?: () => void,
 ) {
   const newer = new Map<string, Trip>();
-  const guard = createVersionGuard(storage, dataTime, ids, remember);
+  const guard = createVersionGuard(storage, dataTime, ids, remember, changed);
   function remember(saved: Trip & { dataTime: number }) {
     if (saved.dataTime <= (newer.get(saved.id)?.dataTime ?? -Infinity)) return;
     // 先看新版归属时原场次可能不在本次筛选中。两份证据同时保留，切回原范围仍须复核。
     newer.set(saved.id, copyTrip(saved));
+    changed?.();
     guard.block(saved);
   }
   return {
@@ -426,9 +434,16 @@ export function createTrips(
   let mode: Mode = storage ? "persistent" : "memory";
   let lastRead: string | null = null;
   const conflicts = new Set<string>();
-  const guard = createTripGuard(storage, dataTime, conflicts);
+  // 读盘和核对通知两端可能同时发现变化，合并到一次通知中，避免在只读核对时递归重绘。
+  let pending = false;
+  const guard = createTripGuard(storage, dataTime, conflicts, () => {
+    pending = true;
+  });
   const listeners = new Set<() => void>();
-  const notify = () => [...listeners].forEach((listener) => listener());
+  const notify = () => {
+    pending = false;
+    [...listeners].forEach((listener) => listener());
+  };
   function replaceLocal(next: Trip[]) {
     // 通知可能仍在排队。本机读取后即可能移除或重新加载，不能等到下一次页面筛选才留证。
     for (const saved of next)
@@ -439,6 +454,7 @@ export function createTrips(
     if (!storage || mode !== "persistent") return;
     try {
       const raw = storage.getItem(TRIPS_KEY);
+      if (raw === lastRead) return;
       const parsed = raw === null ? [] : parseTrips(raw);
       if (parsed) {
         replaceLocal(parsed);
@@ -447,8 +463,20 @@ export function createTrips(
     } catch {
       mode = "memory";
     }
+    pending = true;
   }
   reload();
+  pending = false;
+
+  function publishChanges() {
+    reload();
+    if (pending) notify();
+  }
+
+  // 聚焦、重新可见和导出都可能先于 storage 通知。暂存清单仍只使用本页副本。
+  function sync() {
+    if (mode === "persistent") publishChanges();
+  }
 
   function save(next: Trip[], message: string): Result {
     if (next.length > LIMIT) return fail("准备去最多保存 500 场，清单未更改。");
@@ -532,9 +560,8 @@ export function createTrips(
       return guard.conflicts(events, pageTime, { trips, lastRead, mode });
     },
     receive(change: TripChange, events: readonly EventRecord[]) {
-      if (!guard.observe(change, events)) return;
-      reload();
-      notify();
+      // 即使盘面没有变化，通知两端仍可能是改场后立即移除留下的唯一证据。
+      if (guard.observe(change, events)) publishChanges();
     },
     has: (id: string) => trips.some((item) => item.id === id),
     add(event: EventRecord, now = new Date()): Result {
@@ -619,7 +646,10 @@ export function createTrips(
         guard.conflicts([event], dataTime, { trips, lastRead, mode });
       return result;
     },
-    backup: () => encode(trips),
+    backup() {
+      sync();
+      return encode(trips);
+    },
     restore(
       raw: string,
       known: RestoreCatalog,
@@ -683,6 +713,7 @@ export function createTrips(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    sync,
     refresh() {
       reload();
       notify();

@@ -52,7 +52,7 @@ class Element extends globalThis.EventTarget {
   }
 }
 
-async function page(entry, calendar) {
+async function page(entry, { calendar, favorites } = {}) {
   const { outputFiles, metafile } = await build({
     absWorkingDir: fileURLToPath(root),
     ...(entry === "review"
@@ -76,6 +76,20 @@ async function page(entry, calendar) {
         __PUBLISHED_EVENT_CALENDAR__: "true",
         __EVENT_CALENDAR__: JSON.stringify(calendar),
       },
+    }),
+    ...(favorites && {
+      loader: { ".json": "empty" },
+      plugins: [
+        {
+          name: "favorites-fixture",
+          setup(builder) {
+            builder.onLoad({ filter: /[\\/]events\.v1\.json$/ }, () => ({
+              contents: JSON.stringify(favorites),
+              loader: "json",
+            }));
+          },
+        },
+      ],
     }),
     bundle: true,
     write: false,
@@ -163,6 +177,14 @@ async function page(entry, calendar) {
     // 用合成主档手动挂载日历，模拟没有原生深复制的浏览器。
     document.readyState = "loading";
     delete context.structuredClone;
+  } else if (favorites) {
+    // 待可交互的节点就绪后再手动挂载实际关注页，不加载站点目录。
+    document.getElementById = () => null;
+    window.IDOL_GROUPS_DATA = {
+      schemaVersion: "idol-catalog-v1",
+      archiveDate: "2026-12-25",
+      groups: [],
+    };
   } else if (entry !== "src/site/map.ts")
     vm.runInContext(read("assets/groups-data.js"), context);
   vm.runInContext(outputFiles[0].text, context);
@@ -506,8 +528,11 @@ test("订阅范围满额后重复通知不误报，溢出提示保持可操作�
   assert.equal(downloads.length, 1);
 });
 
-async function reviewPage(calendar) {
-  const env = await page("review", calendar);
+async function reviewPage(options = {}) {
+  const env = await page(
+    options.favorites ? "src/favorites/page.ts" : "review",
+    options,
+  );
   const { document, node } = env;
   class Part extends Element {
     constructor(tag) {
@@ -601,14 +626,9 @@ async function reviewPage(calendar) {
   };
 }
 
-test("无 structuredClone 时首屏可核对；旧页先移除再下载，未派送通知也保护新旧归属", async () => {
-  const stamp = "2026-12-25T00:00:00Z";
-  const at = new Date("2026-12-26T02:00:00Z");
-  const groups = ["g001", "g173", "g003"].map((id) => ({
-    id,
-    name: "合成团" + id,
-  }));
-  const shows = groups.map(({ id, name }) => ({
+const stamp = "2026-12-25T00:00:00Z";
+function syntheticShow({ id, name }) {
+  return {
     id: "e-case-" + id,
     title: "合成演出" + id,
     date: "2026-12-27",
@@ -632,11 +652,113 @@ test("无 structuredClone 时首屏可核对；旧页先移除再下载，未派
         observedAt: stamp,
       },
     ],
+  };
+}
+
+test("关注页焦点和前台恢复与备份均核对盘面，迟到的重复通知不重绘", async () => {
+  const show = syntheticShow({ id: "focus", name: "合成团" });
+  show.performers[0].groupId = null;
+  const { api, window, document, node, board, downloads } = await reviewPage({
+    favorites: {
+      schemaVersion: "idol-events-v1",
+      updatedAt: stamp,
+      coverage: "partial",
+      events: [show],
+    },
+  });
+  const root = document.createElement("div");
+  const get = document.getElementById;
+  document.getElementById = (id) =>
+    id === "favorites-content" ? root : get(id);
+  window.idolPreferences = {
+    read: () => ({
+      group: [],
+      city: ["武汉"],
+      event: [],
+      storage: "persistent",
+    }),
+    subscribe: () => () => {},
+  };
+  const original = encode(snapshot(show, Date.parse(stamp)));
+  const moved = encode(
+    snapshot({ ...show, city: "上海" }, Date.parse(stamp) + 1),
+  );
+  window.localStorage.setItem(TRIPS_KEY, original);
+  api.mountFavoritesPage();
+  const { store } = window.idolTripState;
+  assert.match(root.textContent, /合成演出/);
+  assert.doesNotMatch(board.textContent, /版本待核/);
+  const changes = [];
+  store.subscribe(() => changes.push(store.read().trips[0]?.city));
+  const dispatch = (oldValue, newValue) =>
+    window.dispatchEvent(
+      Object.assign(new Event("storage"), {
+        key: TRIPS_KEY,
+        storageArea: window.localStorage,
+        oldValue,
+        newValue,
+      }),
+    );
+  window.localStorage.setItem(TRIPS_KEY, moved);
+  window.dispatchEvent(new Event("focus"));
+  assert.match(root.textContent, /版本待核/);
+  assert.match(board.textContent, /版本待核/);
+  assert.deepEqual(changes, ["上海"]);
+  const row = board.children[0];
+  const upcoming = root.children[0];
+  for (let i = 0; i < 3; i++) {
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    dispatch(original, moved);
+  }
+  assert.deepEqual(changes, ["上海"]);
+  assert.equal(row, board.children[0]);
+  assert.equal(upcoming, root.children[0]);
+  document.visibilityState = "hidden";
+  window.localStorage.setItem(TRIPS_KEY, encode());
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(changes, ["上海"]);
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(node("trip-export").disabled, true);
+  assert.match(board.textContent, /下次来这里核对/);
+  assert.match(root.textContent, /版本待核/);
+  dispatch(moved, encode());
+  assert.deepEqual(changes, ["上海", undefined]);
+
+  // 后台若已收到存储通知，恢复可见和随后聚焦都不能重复更新。
+  document.visibilityState = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.localStorage.setItem(TRIPS_KEY, moved);
+  dispatch(encode(), moved);
+  assert.equal(node("trip-export").disabled, false);
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("focus"));
+  assert.deepEqual(changes, ["上海", undefined, "上海"]);
+  const latest = encode(
+    snapshot({ ...show, city: "广州" }, Date.parse(stamp) + 2),
+  );
+  window.localStorage.setItem(TRIPS_KEY, latest);
+  node("trip-export").click();
+  assert.equal(await downloads[0].text(), latest);
+  dispatch(moved, latest);
+  assert.deepEqual(changes, ["上海", undefined, "上海", "广州"]);
+});
+
+test("无 structuredClone 时首屏可核对；旧页先移除再下载，未派送通知也保护新旧归属", async () => {
+  const at = new Date("2026-12-26T02:00:00Z");
+  const groups = ["g001", "g173", "g003"].map((id) => ({
+    id,
+    name: "合成团" + id,
   }));
+  const shows = groups.map(syntheticShow);
   const { api, window, board, document, downloads } = await reviewPage({
-    initializedAt: stamp,
-    active: shows.map(({ id }) => [id, 0, stamp, stamp]),
-    history: [],
+    calendar: {
+      initializedAt: stamp,
+      active: shows.map(({ id }) => [id, 0, stamp, stamp]),
+      history: [],
+    },
   });
   const store = api.createTrips(window.localStorage, Date.parse(stamp));
   window.idolTripState = { store, bindings: new WeakMap() };

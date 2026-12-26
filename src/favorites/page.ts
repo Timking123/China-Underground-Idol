@@ -33,6 +33,13 @@ export function mountFavoritesPage(): void {
     : null;
   const records = checked?.valid ? checked.data.events : [];
   mountTripReview(checked?.valid ? records : null, store);
+  const trips = getTripStore();
+  // 先同步清单，再让关注区核对版本。监听只随页面挂载，切换关注范围时不重复注册。
+  const sync = () => {
+    if (document.visibilityState !== "hidden") trips.sync();
+  };
+  window.addEventListener("focus", sync);
+  document.addEventListener("visibilitychange", sync);
   let unbind = () => {};
   const render = () => {
     const restore = keepReadingPlace(root, "favorites-title");
@@ -67,13 +74,7 @@ export function mountFavoritesPage(): void {
     }
     const upcoming = section("与你有关的近期演出", "favorites-upcoming");
     const { stale, incoming } = checked?.valid
-      ? agendaVersions(
-          getTripStore(),
-          records,
-          { followed: state },
-          now,
-          "upcoming",
-        )
+      ? agendaVersions(trips, records, { followed: state }, now, "upcoming")
       : { stale: new Set<string>(), incoming: false };
     if (checked?.valid) {
       const related = followedEvents(records, state, now, normalizeRegionName);
@@ -176,7 +177,7 @@ export function mountFavoritesPage(): void {
   });
   const onBoundary = () => {
     const restore = keepReadingPlace(required("trip-board"), "trip-title");
-    getTripStore().refresh();
+    trips.refresh();
     render();
     restore();
   };

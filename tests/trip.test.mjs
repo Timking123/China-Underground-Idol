@@ -110,6 +110,55 @@ test("损坏、未知版本、拒绝访问和空间不足均不覆盖原数据",
   }
 });
 
+test("导出先于通知也同步整份清单，500 场等量换场及清空各通知一次", () => {
+  const rest = Array.from({ length: 499 }, (_, i) =>
+    snapshot({ ...first, id: "e-sync-" + i }, 1),
+  );
+  const disk = memory(json(snapshot(first, 1), ...rest));
+  const tab = createTrips(disk, 1);
+  const changes = [];
+  tab.subscribe(() => changes.push(tab.read().trips[0]?.id));
+  const next = json(snapshot(second, 1), ...rest);
+  disk.setItem(TRIPS_KEY, next);
+  assert.equal(tab.backup(), next);
+  assert.equal(tab.has(first.id), false);
+  assert.equal(tab.has(second.id), true);
+  assert.equal(tab.conflicts([first, second]).size, 0);
+  for (let i = 0; i < 10; i++) tab.sync();
+  assert.equal(tab.backup(), next);
+  disk.data.delete(TRIPS_KEY);
+  tab.sync();
+  assert.equal(tab.backup(), json());
+  assert.deepEqual(changes, [second.id, undefined]);
+  tab.refresh();
+  assert.equal(changes.length, 3, "时间边界仍须强制复核");
+});
+
+test("备份前读取被拒或盘面失效时保留上次清单，后续同步不覆盖暂存", () => {
+  const saved = json(snapshot(first, 1));
+  for (const mode of ["protected", "memory"]) {
+    const disk = memory(saved);
+    const tab = createTrips(disk, 1);
+    const changes = [];
+    tab.subscribe(() => changes.push(tab.mode()));
+    if (mode === "protected") disk.setItem(TRIPS_KEY, "{");
+    else
+      disk.getItem = () => {
+        throw new Error("拒绝读取");
+      };
+    assert.equal(tab.backup(), saved);
+    assert.deepEqual(changes, [mode]);
+    assert.equal(disk.data.get(TRIPS_KEY), mode === "protected" ? "{" : saved);
+    assert.ok(tab.add(second, now).ok);
+    disk.setItem(TRIPS_KEY, json());
+    disk.getItem = (key) => disk.data.get(key) ?? null;
+    tab.sync();
+    assert.equal(tab.backup(), json(snapshot(first, 1), snapshot(second, 1)));
+    assert.deepEqual(changes, [mode, mode]);
+    assert.equal(disk.getItem(TRIPS_KEY), json());
+  }
+});
+
 test("备份原子校验、身份限制和合并，不覆盖已确认的版本", () => {
   const store = createTrips(memory());
   const a = snapshot(first),
@@ -726,12 +775,15 @@ test("休眠期间新版确认后立刻移除，排队通知任意一端均能�
       const newer = createTripGuard(disk, 3);
       const unchanged = createTripGuard(disk, 2);
       const entries = [first, second];
+      let changes = 0;
+      tab.subscribe(() => changes++);
       for (const event of queue) {
         tab.receive(event, entries);
         guard.observe(event, entries);
         newer.observe(event, entries);
         unchanged.observe(event, [current, second]);
       }
+      assert.equal(changes, 1, "盘面不变时仅首次获得跨代证据才通知");
       assert.deepEqual([...tab.conflicts(entries)], [first.id]);
       assert.deepEqual([...guard.conflicts(entries)], [first.id]);
       assert.equal(guard.conflicts([second]).size, 0);
