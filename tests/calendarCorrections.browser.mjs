@@ -364,20 +364,27 @@ async function checkTripConflicts(browser, localAssets, assets, check, errors) {
       changes: [],
     },
   ];
-  const publish = async () => {
-    const { state, history } = createFeedRevision({
+  // 修订时间与主档编辑时间不同。旧归属即使不计入计划场次，也会收到该场更正。
+  let prior = createFeedRevision({
+    events: { ...events, events: [{ ...sold, city: "佛山" }] },
+    recordedAt: initial,
+    reason: "原归属",
+  });
+  const publish = async (recordedAt) => {
+    prior = createFeedRevision({
       events,
-      recordedAt: events.updatedAt,
+      previousState: prior.state,
+      previousUpdates: prior.history,
+      recordedAt,
       reason: "合成主档",
     });
-    assets.set(
-      "assets/events.js",
-      await bundle("events", {
-        ...inputs,
-        "feed-state.v1.json": state,
-        "updates.v1.json": history,
-      }),
-    );
+    const version = {
+      ...inputs,
+      "feed-state.v1.json": prior.state,
+      "updates.v1.json": prior.history,
+    };
+    assets.set("assets/events.js", await bundle("events", version));
+    return version;
   };
   const context = await browser.newContext({
     locale: "zh-CN",
@@ -386,15 +393,19 @@ async function checkTripConflicts(browser, localAssets, assets, check, errors) {
   });
   try {
     await context.route("**/*", localAssets);
-    const open = async () => {
+    const open = async (path = "events.html?period=all#" + sold.id) => {
       const page = await context.newPage();
       page.setDefaultTimeout(6000);
       page.on("pageerror", (error) => errors.push(error.message));
       await page.clock.setFixedTime(new Date("2026-12-25T16:05:00Z"));
-      await page.goto(base + "events.html?period=all#" + sold.id);
+      await page.goto(base + path);
       return page;
     };
-    await publish();
+    const initialVersion = await publish(edited);
+    assets.set(
+      "assets/subscriptions.js",
+      await bundle("subscriptions", initialVersion),
+    );
     const oldBundle = assets.get("assets/events.js");
     const page = await open();
     const card = page.locator("#" + sold.id);
@@ -410,10 +421,27 @@ async function checkTripConflicts(browser, localAssets, assets, check, errors) {
     const stored = () =>
       page.evaluate(() => window.localStorage.getItem("idol.trips.v1"));
     const original = await stored();
+    const city = "subscriptions.html?city=深圳";
+    const subscription = await open(city);
+    const local = subscription.locator("#feed-download");
+    const fixed = subscription.locator("#feed-url");
+    const feedCount = subscription.locator("#feed-count");
+    const warning = subscription.locator("#feed-mode");
+    const address = await fixed.inputValue();
+    assert.ok(address.endsWith(".ics"));
+    assert.match(
+      await feedCount.textContent(),
+      /计划场次 1 场.*近 48 小时 1 场/u,
+    );
+    const beforeChange = await downloadText(subscription, "#feed-download");
+    assert.ok(
+      beforeChange.includes("UID:e-test-sold@") &&
+        beforeChange.includes("STATUS:CONFIRMED"),
+    );
     events.updatedAt = "2026-12-25T12:00:00Z";
     sold.status = "cancelled";
     inputs["event-verifications.v1.json"].records = [];
-    await publish();
+    const latestVersion = await publish(events.updatedAt);
     const fresh = await open();
     assert.ok(
       await fresh.evaluate((event) => {
@@ -423,6 +451,40 @@ async function checkTripConflicts(browser, localAssets, assets, check, errors) {
     );
     await card.getByRole("button", { name: "刷新页面复核" }).waitFor();
     const confirmed = await stored();
+    await warning.getByRole("button", { name: "刷新核对" }).waitFor();
+    check(
+      (await local.isDisabled()) &&
+        /计划场次 0 场.*近 48 小时 0 场/u.test(await feedCount.textContent()) &&
+        (await warning.innerText()).includes("暂停整份") &&
+        (await fixed.inputValue()) === address &&
+        (await subscription.locator("#feed-open").getAttribute("href")) ===
+          address &&
+        (await subscription.locator("#feed-copy").isEnabled()) &&
+        !(await subscription.locator("#feed-action-status").textContent()),
+      "旧城市订阅收到确认取消，计划及临近计数更新，停用本地下载并保留固定订阅地址",
+    );
+    await subscription.locator("#feed-range").selectOption("佛山");
+    check(
+      (await local.isDisabled()) &&
+        (await subscription.locator("#feed-corrections").isHidden()) &&
+        (await warning.innerText()).includes("版本冲突"),
+      "已转出的旧城市也阻断冲突记录，不再展示过时的场馆更正",
+    );
+    await subscription.locator("#feed-range").selectOption("广州");
+    const unaffected = await downloadText(subscription, "#feed-download");
+    check(
+      unaffected.includes("UID:e-test-move@") &&
+        unaffected.match(/^UID:/gmu)?.length === 1,
+      "同页切换到无冲突城市仍可下载完整 ICS",
+    );
+    await subscription.goto(base + "subscriptions.html?type=group&id=g173");
+    check(
+      (await local.isDisabled()) &&
+        (await warning.innerText()).includes("版本冲突") &&
+        /计划场次 1 场.*近 48 小时 0 场/u.test(await feedCount.textContent()) &&
+        (await subscription.locator("#feed-open").isVisible()),
+      "团体订阅首开已冲突，混合范围保留其他计划场次，整份本地文件暂停",
+    );
     check(
       (await card
         .locator("time, a, details, [data-trip-id], [data-follow-type]")
@@ -498,6 +560,66 @@ async function checkTripConflicts(browser, localAssets, assets, check, errors) {
       (await preferences()) === before &&
         new URL(page.url()).searchParams.get("city") === "广州",
       "临时切换日历城市不覆盖明确保存的常看城市和关注",
+    );
+    await subscription.evaluate(
+      (raw) => window.localStorage.setItem("idol.trips.v1", raw),
+      original,
+    );
+    await subscription.goto(base + city);
+    assert.ok(await local.isEnabled());
+    const stopped = await subscription.evaluate((raw) => {
+      window.localStorage.setItem("idol.trips.v1", raw);
+      const button = document.getElementById("feed-download");
+      let downloaded = false;
+      document.addEventListener(
+        "click",
+        (event) => {
+          if (
+            event.target instanceof HTMLAnchorElement &&
+            event.target.download
+          )
+            downloaded = true;
+        },
+        true,
+      );
+      button.click();
+      return button.disabled && !downloaded;
+    }, confirmed);
+    check(
+      stopped &&
+        (await fixed.inputValue()) === address &&
+        (await stored()) === confirmed,
+      "订阅下载前复核，storage 尚未派发也不会写出旧文件或改写清单",
+    );
+    assets.set(
+      "assets/subscriptions.js",
+      await bundle("subscriptions", latestVersion),
+    );
+    await warning.getByRole("button", { name: "刷新核对" }).click();
+    await subscription.waitForFunction(
+      () => document.getElementById("feed-download")?.disabled === false,
+    );
+    const corrected = await downloadText(subscription, "#feed-download");
+    const event = corrected
+      .split("BEGIN:VEVENT")
+      .find((row) => row.includes("UID:e-test-sold@"));
+    check(
+      event?.includes("STATUS:CANCELLED") &&
+        (await fixed.inputValue()) === address,
+      "刷新至已确认的新主档后可下载取消更正，固定地址不变",
+    );
+    await subscription.addInitScript(() =>
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new Error("合成禁用存储");
+        },
+      }),
+    );
+    await subscription.reload();
+    check(
+      (await fixed.inputValue()) === address &&
+        (await downloadText(subscription, "#feed-download")) === corrected,
+      "未允许站点存储时仍可使用固定地址并下载相同的公开订阅",
     );
   } finally {
     await context.close();
