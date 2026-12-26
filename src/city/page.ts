@@ -22,7 +22,7 @@ import {
   admissionSource,
   calendarWindow,
   eventUrl,
-  performerHint,
+  admissionHint,
   quickAgenda,
   agendaVersions,
   appendAgendaNotice,
@@ -266,7 +266,7 @@ export function mountCityPage(): void {
             eventUrl(event),
           );
           detail.id = "city-review-" + event.id;
-          row.append(detail, " · " + performerHint(event));
+          row.append(detail, " · " + admissionHint(event));
           if (event.id === reading) review.open = true;
           const source = preferredEventSource(event);
           if (source) {

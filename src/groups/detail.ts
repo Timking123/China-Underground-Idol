@@ -8,7 +8,7 @@ import {
   agendaVersions,
   appendAgendaNotice,
   eventWindowNotice,
-  performerHint,
+  admissionHint,
   watchAgenda,
 } from "../discover/model";
 import {
@@ -86,10 +86,7 @@ function eventsList(
     body.append(title);
     let status = eventStatusText(event);
     if (past) status += " · 原定时段已过，不代表已举办";
-    else if (notice) status = performerHint(event);
-    else if (windowNote)
-      status =
-        event.status === "scheduled" ? windowNote : status + " · " + windowNote;
+    else if (notice || windowNote) status = admissionHint(event, windowNote);
     body.append(element("p", status));
     body.append(
       element(

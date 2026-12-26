@@ -29,7 +29,7 @@ import {
   watchAgenda,
   admissionTitle,
   admissionSource,
-  performerHint,
+  admissionHint,
   quickPeriod,
   visibleSchedule,
   readQuickCity,
@@ -498,7 +498,7 @@ export function renderDiscovery(
     }
     for (const e of dates.slice(0, maxShown))
       agenda.append(eventCard(e, events, now));
-    const reviewRow = (event: EventRecord, hint: string) => {
+    const reviewRow = (event: EventRecord, windowNote?: string) => {
       const row = element("p", "discover-event-place");
       row.dataset.eventId = event.id;
       const detail = link(
@@ -506,7 +506,7 @@ export function renderDiscovery(
         eventUrl(event),
       );
       detail.id = "discover-review-" + event.id;
-      row.append(detail, " · " + hint);
+      row.append(detail, " · " + admissionHint(event, windowNote));
       const source = preferredEventSource(event);
       if (source) {
         const proof = sourceLink(admissionSource(source.kind), source.url);
@@ -544,7 +544,7 @@ export function renderDiscovery(
       );
       for (const event of pending) {
         if (event.id === readingId) review.open = true;
-        review.append(reviewRow(event, performerHint(event)));
+        review.append(reviewRow(event));
       }
       agenda.append(review);
     }

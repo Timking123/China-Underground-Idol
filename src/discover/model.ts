@@ -221,6 +221,12 @@ export function performerHint(event: EventRecord): string {
   return `收录 ${performers.length} 组出演 · ${names}${performers.length > 2 ? "等" : ""}`;
 }
 
+/** 简版行没有独立的状态栏。入场提醒由折叠区或时段说明提供，整场安排仍需逐场标注。 */
+export function admissionHint(event: EventRecord, windowNote = ""): string {
+  const hint = windowNote || performerHint(event);
+  return event.status === "unconfirmed" ? `安排待确认 · ${hint}` : hint;
+}
+
 export function admissionTitle(count: number): string {
   return `入场待核 · ${count} 场已到原定开演时间，结束时间未知`;
 }

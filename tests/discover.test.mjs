@@ -17,6 +17,7 @@ import {
   eventWindowNotice,
   watchAgenda,
   watchAgendaClock,
+  admissionHint,
   admissionTitle,
   admissionSource,
   performerHint,
@@ -696,6 +697,41 @@ test("81 个北京时间切片中，结束未知只进入待核区，晚场优�
         shows.filter((s) => s.startsAt <= clock).reverse(),
       );
     }
+  }
+});
+
+test("待核简版行和首屏六场后的时段提示都保留一次整场待确认状态", () => {
+  const day = "2026-12-26";
+  const show = event("e-a", day, {
+    startsAt: "12:30",
+    endsAt: null,
+    status: "unconfirmed",
+    performers: [{ name: "甲", groupId: "g001" }],
+  });
+  const timed = { ...show, id: "e-b", endsAt: "20:00" };
+  const sold = { ...show, id: "e-c", status: "scheduled", notes: "票已售罄" };
+  const warnings = ["cancelled", "postponed"].map((status) => ({
+    ...show,
+    id: "e-" + status,
+    status,
+  }));
+  const later = Array.from({ length: 6 }, (_, i) =>
+    event("e-late-" + i, day, { startsAt: "21:00" }),
+  );
+  const events = [show, timed, sold, ...warnings, ...later];
+  for (const clock of ["12:30:00", "14:00:00", "19:59:59.999"]) {
+    const now = new Date(day + "T" + clock + "+08:00");
+    const agenda = quickAgenda(events, now, "upcoming");
+    assert.deepEqual(agenda.warnings, warnings);
+    assert.deepEqual(agenda.pending, [show, sold]);
+    assert.match(admissionTitle(agenda.pending.length), /入场待核 · 2 场/u);
+    assert.equal(admissionHint(show), "安排待确认 · 收录 1 组出演 · 甲");
+    assert.equal(admissionHint(sold), "收录 1 组出演 · 甲");
+    assert.deepEqual(agenda.dates.slice(6), [timed]);
+    const note = eventWindowNotice(timed, now, "20:00（尚未核实）");
+    assert.match(note, /原定 20:00（尚未核实） 结束。能否入场/u);
+    assert.equal(admissionHint(timed, note), "安排待确认 · " + note);
+    assert.equal(admissionHint({ ...timed, status: "scheduled" }, note), note);
   }
 });
 
