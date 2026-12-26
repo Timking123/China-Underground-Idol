@@ -98,11 +98,21 @@ test("北京时间跨日、已知结束、缺失时刻与临界刷新", () => {
   assert.equal(eventHasEnded({ ...show, endsAt: null }, new Date(next)), true);
 });
 
-test("后核对的主办原文优先，不把较新的聚合信息当官宣", () => {
+test("本次直接依据优先；首条为聚合页时选择较新的官宣", () => {
   const a = { kind: "organizer", observedAt: "2026-12-01T03:00:00Z" };
   const b = { kind: "official", observedAt: "2026-12-02T01:00:00Z" };
   const c = { kind: "aggregator", observedAt: "2026-12-02T07:00:00Z" };
-  assert.equal(preferredEventSource({ sources: [a, c, b] }), b);
+  assert.equal(preferredEventSource({ sources: [c, a, b] }), b);
+  assert.equal(preferredEventSource({ sources: [a, c, b] }), a);
+  assert.equal(preferredEventSource({ sources: [a, b] }), a);
+  for (const kind of ["official", "organizer", "venue", "ticketing"]) {
+    const cancellation = { ...a, kind };
+    const outdated = { ...b, primaryFor: "venue" };
+    assert.equal(
+      preferredEventSource({ sources: [cancellation, outdated] }),
+      cancellation,
+    );
+  }
   assert.equal(preferredEventSource({ sources: [c, a] }), a);
   assert.equal(preferredEventSource({ sources: [] }), undefined);
 });

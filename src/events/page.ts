@@ -1630,6 +1630,7 @@ function boot(groups: GroupReference[] | null): void {
       undefined,
       verification.valid ? verification.data : undefined,
     );
+    document.getElementById("events-loading-help")?.remove();
   } catch {
     required("events-result-status").textContent =
       "活动资料暂时无法读取，请重新打开完整站点文件，或稍后重试。";

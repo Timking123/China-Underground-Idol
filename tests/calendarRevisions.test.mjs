@@ -273,8 +273,8 @@ test("补充出处保留实质修订的编号、时间和同名错绑摘要，�
   const row = {
     ...moved,
     sources: [
-      ...event.sources,
       latest,
+      ...event.sources,
       {
         ...latest,
         kind: "aggregator",
@@ -309,6 +309,19 @@ test("补充出处保留实质修订的编号、时间和同名错绑摘要，�
   }
   assert.match(manual, /^URL:https:\/\/example.org\/new$/mu);
   assert.ok(feed.includes("优先核对原文：" + latest.url));
+  // 如维护端确认原公告才是改场依据，后来才采集的旧公告也不能把它挤掉。
+  const primary = {
+    ...row,
+    sources: [...event.sources, latest, row.sources[2]],
+  };
+  const alt = stage([primary], firstEdit, "补历史出处", "2026-12-26T01:01:01Z");
+  const [local, subscription] = exportsFor(primary, alt);
+  assert.match(local, /^URL:https:\/\/example.org\/news$/mu);
+  assert.ok(subscription.includes("优先核对原文：" + event.sources[0].url));
+  for (const s of primary.sources) {
+    assert.ok(local.includes(s.url));
+    assert.ok(subscription.includes(s.url));
+  }
   assert.equal(eventRevisionSummaries(baseline.history).size, 0);
   assert.throws(() => eventRevisionSummaries({}), /无效/u);
 });

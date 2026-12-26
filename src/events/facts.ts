@@ -30,16 +30,11 @@ export function eventNotePreview(text: string): string | null {
   return chars.slice(0, 32).join("").replace(/\s+/gu, " ").trim() + (chars.length > 32 ? "…" : "");
 }
 
-/** 新的主办方核验与团体原文优先于聚合页。观察时间相同则保持原顺序。 */
+/** 维护端复核取消、改期和改场时已把本次直接依据排在首位。采集日期不能代表公告先后。 */
 export function preferredEventSource(event: Pick<EventRecord, "sources">): EventSource | undefined {
-  // 核过的改场原文优先于较晚补充地址的公告，即使二者都是官方来源。
-  // 无标记的旧主档保留原排序，已发布日历不会因此漂移。
   const first = event.sources[0];
-  if (
-    first && first.kind !== "aggregator" && first.kind !== "wiki" &&
-    (first.primaryFor === "city" || first.primaryFor === "venue" ||
-      event.sources.some((entry) => entry.kind === "venue" || entry.kind === "ticketing"))
-  ) return first;
+  if (first && first.kind !== "aggregator" && first.kind !== "wiki") return first;
+  // 历史资料可能以聚合页开头。找不到经过排序的首条直接依据时优先较新官宣。
   let best: EventSource | undefined;
   let priority = 0;
   for (const candidate of event.sources) {

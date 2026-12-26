@@ -104,6 +104,14 @@ test("速查索引逐项保留团号、名称、主要活动地与完整关注�
     const html = await read(key + ".html");
     assert.ok(html.includes('src="assets/' + key + '.js?dir=2"'));
     assert.ok(!html.includes('src="assets/groups-data.js"'));
+    const direct = html.replace(
+      /<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/giu,
+      "",
+    );
+    assert.ok(direct.includes('id="' + key + '-loading-help"'));
+    assert.ok(direct.includes('href="events/index.html"'));
+    if (key === "discover")
+      assert.ok(direct.includes('href="groups/index.html"'));
   }
   assert.ok(
     (await read("groups.html")).includes('src="assets/groups-data.js"'),

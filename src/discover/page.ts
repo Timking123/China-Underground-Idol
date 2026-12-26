@@ -788,6 +788,8 @@ function start(input: DiscoveryCatalog): void {
       );
   });
   render();
+  if (checked?.valid)
+    document.getElementById("discover-loading-help")?.remove();
 }
 
 if (typeof document !== "undefined") {
