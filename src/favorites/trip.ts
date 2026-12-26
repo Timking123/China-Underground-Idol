@@ -18,6 +18,8 @@ declare global {
 }
 
 let fallback: readonly EventRecord[] | undefined;
+const editedAt = Date.parse(eventInput.updatedAt);
+const pageTime = Number.isFinite(editedAt) ? editedAt : null;
 function checkedEvents(): readonly EventRecord[] {
   if (fallback) return fallback;
   let ids = publishedGroupIds();
@@ -130,7 +132,7 @@ export function getTripStore(): TripStore {
   } catch {
     // 禁用站点存储时保留当页操作。
   }
-  const store = createTrips(storage, Date.parse(eventInput.updatedAt));
+  const store = createTrips(storage, pageTime);
   const bindings = new WeakMap<Button, Binding>();
   window.idolTripState = { store, bindings };
   store.subscribe(() => {
@@ -156,9 +158,12 @@ export function getTripStore(): TripStore {
 /** 同一标签页已确认资料过时后，移除行程也不能让旧安排重新出现。 */
 export function staleTripIds(
   events: readonly EventRecord[],
-  dataTime: number = Date.parse(eventInput.updatedAt),
+  dataTime: number | null = pageTime,
 ): Set<string> {
-  return getTripStore().conflicts(events, dataTime);
+  return getTripStore().conflicts(
+    events,
+    Number.isFinite(dataTime) ? dataTime : null,
+  );
 }
 
 /** 仅当本页首次出现新的冲突时重绘，普通的关注、加入和移除不会重建列表。 */
@@ -188,7 +193,10 @@ export function staleTripNotice(): HTMLElement {
   refresh.type = "button";
   refresh.textContent = "刷新核对";
   refresh.addEventListener("click", () => location.reload());
-  notice.append(" ", refresh);
+  const manage = document.createElement("a");
+  manage.href = "favorites.html#trips";
+  manage.textContent = "核对或移除旧行程";
+  notice.append(" ", refresh, " ", manage);
   return notice;
 }
 

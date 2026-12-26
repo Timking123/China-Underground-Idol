@@ -206,7 +206,7 @@ function scheduleWarning(
         (event.endsAt && saved.endsAt && event.endsAt < saved.endsAt)));
   if (!advanced) return null;
   if (!historical)
-    return eventStartNotice(event, now)
+    return event.startsAt && now.getTime() >= at(event.date, event.startsAt)
       ? "原定时间已提前，请勿按原安排出发。"
       : null;
   return event.endsAt

@@ -290,6 +290,47 @@ test("订阅页排队移除只暂停受影响团体、城市的本地导出，�
   assert.match(node("feed-mode").textContent, /版本冲突/);
 });
 
+test("新版新增场次在旧订阅台账中不存在，仍按城市和参演团拦截，其他地区与固定地址不受影响", async () => {
+  const { window, node, downloads } = await page("src/subscriptions/page.ts");
+  const button = node("feed-download");
+  const address = node("feed-url").value;
+  const added = snapshot(
+    { ...target, id: "e-new-only", title: "新版新增场次" },
+    version + 1,
+  );
+  const raw = encode(added);
+  window.localStorage.setItem(TRIPS_KEY, raw);
+  button.click();
+  assert.equal(downloads.length, 0);
+  assert.equal(button.disabled, true);
+  assert.equal(node("feed-url").value, address);
+  assert.ok(
+    node("feed-mode").children.some((el) => el.href === "favorites.html#trips"),
+  );
+  assert.match(node("feed-count").textContent, /计划场次 2 场/);
+  window.localStorage.setItem(TRIPS_KEY, encode());
+  window.dispatchEvent(
+    Object.assign(new Event("storage"), {
+      key: TRIPS_KEY,
+      storageArea: window.localStorage,
+      oldValue: raw,
+      newValue: encode(),
+    }),
+  );
+  node("feed-type").value = "city";
+  for (const [city, disabled] of [
+    ["武汉", true],
+    ["深圳", false],
+  ]) {
+    node("feed-range").value = city;
+    node("feed-range").dispatchEvent(new Event("change"));
+    assert.equal(button.disabled, disabled);
+    button.click();
+  }
+  assert.equal(downloads.length, 1);
+  assert.doesNotMatch(await downloads[0].text(), /e-new-only/);
+});
+
 // 仅模拟行程组件使用的树关系和焦点，不把节点模拟当作浏览器验收。
 async function reviewPage() {
   const env = await page("review");
@@ -414,6 +455,76 @@ test("行程组件只注册一份原结束时钟，撤下提醒后继续复核�
     false,
   );
   stop();
+});
+
+test("旧版延期备份可显式保留，在主档原文复核后升级，同版订阅恢复下载", async () => {
+  const { api, node, board, window, preferences } = await reviewPage();
+  const old = snapshot({ ...target, date: "2026-12-01", status: "postponed" });
+  delete old.dataTime;
+  delete old.notes;
+  const raw = JSON.stringify({ version: 1, trips: [old] });
+  api.mountTripReview([target], preferences);
+  node("trip-status").scrollIntoView = () => {};
+  const input = node("trip-import");
+  input.focus = () => {};
+  const bytes = new TextEncoder().encode(raw);
+  input.files = [
+    { size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.buffer) },
+  ];
+  input.dispatchEvent(new Event("change"));
+  await nextTask();
+  const preview = node("trip-backup-status").previous;
+  preview
+    .querySelectorAll("button")
+    .find((button) => button.dataset.tripRestore === "legacy")
+    .click();
+  assert.deepEqual(JSON.parse(api.getTripStore().backup()), JSON.parse(raw));
+  assert.match(board.textContent, /核对重新定档的公告/);
+  assert.ok(!board.all().some((el) => el.dataset.confirmTrip));
+  const feed = await page("src/subscriptions/page.ts");
+  const receive = (oldValue, newValue) => {
+    feed.window.localStorage.setItem(TRIPS_KEY, newValue);
+    feed.window.dispatchEvent(
+      Object.assign(new Event("storage"), {
+        key: TRIPS_KEY,
+        storageArea: feed.window.localStorage,
+        oldValue,
+        newValue,
+      }),
+    );
+  };
+  receive(null, raw);
+  assert.equal(feed.node("feed-download").disabled, true);
+  board
+    .all()
+    .find((el) => el.dataset.upgradeTrip === target.id)
+    .click();
+  const updated = window.localStorage.getItem(TRIPS_KEY);
+  assert.deepEqual(JSON.parse(updated).trips, [snapshot(target, version)]);
+  assert.doesNotMatch(board.textContent, /旧版延期记录/);
+  receive(raw, updated);
+  assert.equal(feed.node("feed-download").disabled, false);
+  feed.node("feed-download").click();
+  assert.equal(feed.downloads.length, 1);
+});
+
+test("原定日期已过时，取消与延期都保留确认按钮，普通历史安排不开放确认", async () => {
+  for (const status of ["postponed", "cancelled", "scheduled"]) {
+    const { api, board, window, preferences } = await reviewPage();
+    const past = { ...target, date: "2026-12-10" };
+    window.localStorage.setItem(TRIPS_KEY, encode(snapshot(past, version - 1)));
+    api.mountTripReview([{ ...past, status, venue: "合成馆" }], preferences);
+    const confirm = board.all().find((el) => el.dataset.confirmTrip);
+    assert.equal(!!confirm, status !== "scheduled");
+    if (confirm) {
+      confirm.click();
+      assert.equal(api.getTripStore().read().trips[0].status, status);
+      assert.equal(
+        board.all().some((el) => el.dataset.confirmTrip),
+        false,
+      );
+    }
+  }
 });
 
 test("恢复控件预览和实际写入都隔离新版冲突，保留未收录快照", async () => {

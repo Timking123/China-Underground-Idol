@@ -815,3 +815,185 @@ test("失效状态优先于是否提前，旧结束未知时不因补录过去�
     );
   }
 });
+
+test("旧版延期只能经本人核对后更新，升级前原样导出，升级后同版订阅解锁", () => {
+  const old = snapshot({ ...first, status: "postponed" });
+  delete old.dataTime;
+  delete old.notes;
+  const raw = JSON.stringify({ version: 1, trips: [old] });
+  const current = { ...first, date: "2026-12-30", venue: "新馆" };
+  const index = new Map([[current.id, current]]);
+  const disk = memory();
+  const tab = createTrips(disk, 3);
+  const feed = createTripGuard(disk, 3);
+  assert.equal(tab.restore(raw, index).ok, false);
+  assert.equal(
+    tab.restore(raw, index, "legacy", new Set([second.id])).ok,
+    false,
+  );
+  assert.equal(tab.restore(raw, index, "legacy", new Set([first.id])).ok, true);
+  assert.deepEqual(JSON.parse(tab.backup()), JSON.parse(raw));
+  const saved = tab.read().trips[0];
+  assert.equal(tab.conflicts([current]).has(first.id), true);
+  assert.equal(feed.conflicts([current]).has(first.id), true);
+  assert.equal(tab.confirm(saved, current, now).ok, false);
+  for (const status of ["cancelled", "postponed", "unconfirmed"])
+    assert.equal(
+      tab.upgradeLegacy(saved, { ...current, status }, now).ok,
+      false,
+    );
+  assert.equal(
+    tab.upgradeLegacy(saved, current, new Date("2027-01-01")).ok,
+    false,
+  );
+  assert.equal(tab.upgradeLegacy(saved, current, now).ok, true);
+  assert.deepEqual(tab.read().trips, [snapshot(current, 3)]);
+  assert.equal(tab.isStale(first.id), false);
+  feed.observe(
+    {
+      key: TRIPS_KEY,
+      storageArea: disk,
+      oldValue: raw,
+      newValue: tab.backup(),
+    },
+    [current],
+  );
+  assert.equal(feed.conflicts([current]).size, 0);
+  assert.equal(createTripGuard(disk, 2).conflicts([first]).has(first.id), true);
+  assert.equal(tab.upgradeLegacy(saved, current, now).ok, false);
+});
+
+test("延期复核期间出现新版证据或他页删除，旧按钮不覆盖、不复活；取消不能自动转回计划举行", () => {
+  const saved = { ...snapshot({ ...first, status: "postponed" }), notes: null };
+  for (const raw of [
+    null,
+    json(snapshot({ ...first, status: "cancelled" }, 4)),
+    json(snapshot({ ...first, venue: "错代场馆" }, 3)),
+  ]) {
+    const disk = memory(json(saved));
+    const tab = createTrips(disk, 3);
+    tab.conflicts([first]);
+    disk.setItem(TRIPS_KEY, raw);
+    assert.equal(tab.upgradeLegacy(saved, first, now).ok, false);
+    assert.equal(disk.getItem(TRIPS_KEY), raw);
+    if (raw) {
+      tab.receive(
+        { key: TRIPS_KEY, storageArea: disk, oldValue: raw, newValue: null },
+        [first],
+      );
+      disk.setItem(TRIPS_KEY, json(saved));
+      assert.equal(tab.upgradeLegacy(saved, first, now).ok, false);
+    }
+  }
+  const cancelled = { ...saved, status: "cancelled" };
+  const disk = memory(json(saved));
+  const old = createTrips(disk, 3);
+  old.conflicts([first]);
+  old.receive(
+    {
+      key: TRIPS_KEY,
+      storageArea: disk,
+      oldValue: json(cancelled),
+      newValue: json(saved),
+    },
+    [first],
+  );
+  assert.equal(old.canUpgradeLegacy(saved, first, now), false);
+  assert.equal(old.upgradeLegacy(saved, first, now).ok, false);
+  assert.equal(disk.getItem(TRIPS_KEY), json(saved));
+  const invalid = createTrips(memory(json(cancelled)), NaN);
+  assert.equal(invalid.dataTime, null);
+  assert.equal(invalid.upgradeLegacy(cancelled, first, now).ok, false);
+  assert.equal(
+    createTrips(memory(json(cancelled)), 3).upgradeLegacy(cancelled, first, now)
+      .ok,
+    false,
+  );
+});
+
+test("排队的 v1 取消和延期只隔离匹配的旧安排，不重建已移除记录", () => {
+  for (const status of ["cancelled", "postponed"]) {
+    const saved = snapshot({ ...first, status });
+    delete saved.notes;
+    delete saved.dataTime;
+    const raw = JSON.stringify({ version: 1, trips: [saved] });
+    for (const side of ["oldValue", "newValue"]) {
+      const disk = memory();
+      const tab = createTrips(disk, 3);
+      tab.receive(
+        {
+          storageArea: disk,
+          key: TRIPS_KEY,
+          newValue: null,
+          oldValue: null,
+          [side]: raw,
+        },
+        [first, second],
+      );
+      assert.deepEqual([...tab.conflicts([first, second])], [first.id]);
+      assert.equal(tab.has(first.id), false);
+      assert.equal(tab.add(first, now).ok, false);
+      assert.equal(tab.add(second, now).ok, true);
+    }
+  }
+});
+
+test("新增场次虽不在旧主档，仍能从通知两端按范围核对；副本不可改写原证据，旧代不会污染新页", () => {
+  const disk = memory();
+  const older = createTrips(disk, 1);
+  const newer = createTrips(disk, 4);
+  const entry = snapshot(second, 3);
+  const raw = json(entry);
+  for (const tab of [older, newer])
+    tab.receive(
+      { storageArea: disk, key: TRIPS_KEY, oldValue: raw, newValue: null },
+      [first],
+    );
+  assert.equal(older.conflicts([first]).size, 0);
+  assert.deepEqual(older.newerSnapshots(), [entry]);
+  older.newerSnapshots()[0].city = "伪造";
+  assert.equal(older.newerSnapshots()[0].city, second.city);
+  assert.deepEqual(newer.newerSnapshots(), []);
+  assert.equal(older.has(second.id), false);
+});
+
+test("原日期经过仍能明确确认取消或延期，已结束的普通安排仍然只读", () => {
+  const past = new Date("2026-12-29T00:00Z");
+  for (const status of ["cancelled", "postponed", "scheduled", "unconfirmed"]) {
+    const saved = snapshot(first, 1);
+    const tab = createTrips(memory(json(saved)), 2);
+    const changed = { ...first, status, venue: "另一馆" };
+    const inactive = status === "cancelled" || status === "postponed";
+    assert.equal(tab.confirm(saved, changed, past).ok, inactive);
+    assert.deepEqual(tab.read().trips, [
+      inactive ? snapshot(changed, 2) : saved,
+    ]);
+  }
+});
+
+test("同日提前并补录结束时刻，开演前一毫秒、开演、结束和原结束各按实时时段提示", () => {
+  const early = { ...first, opensAt: null, startsAt: "10:00", endsAt: "11:00" };
+  const read = (instant) =>
+    reviewTrips(
+      [snapshot(first, 1)],
+      [early],
+      [],
+      new Date("2026-12-27T" + instant + "Z"),
+      2,
+    ).rows[0];
+  assert.equal(read("01:59:59.999").scheduleWarning, null);
+  assert.match(read("02:00").scheduleWarning, /原定时间已提前/);
+  assert.match(read("02:59:59.999").scheduleWarning, /原定时间已提前/);
+  assert.match(read("03:00").scheduleWarning, /新时段已过/);
+  assert.equal(read("06:00").scheduleWarning, null);
+  assert.equal(
+    reviewTrips(
+      [snapshot({ ...early, endsAt: null }, 1)],
+      [early],
+      [],
+      new Date("2026-12-27T02:30Z"),
+      2,
+    ).rows[0].scheduleWarning,
+    null,
+  );
+});

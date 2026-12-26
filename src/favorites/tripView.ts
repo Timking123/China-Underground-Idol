@@ -179,6 +179,7 @@ export function renderTrip(
   row: TripReview,
   now: Date,
   verification?: EventVerificationRecord,
+  rescheduled?: EventRecord,
 ) {
   const { event, saved, changes, conflicts } = row;
   const item = element("li", "", "trip-item");
@@ -276,7 +277,7 @@ export function renderTrip(
           diff.append(more);
         } else diff.append(line);
       }
-      if (!row.historical) {
+      if (!row.historical || inactive) {
         const confirm = element("button", "已查看，确认变化");
         confirm.type = "button";
         confirm.dataset.confirmTrip = event.id;
@@ -347,11 +348,55 @@ export function renderTrip(
               ? "旧清单未记录资料时间，无法确认后续安排。"
               : "本页资料较旧或版本冲突。") +
               previousWarning(saved) +
-              "，请刷新后核对最新公告。"
+              (rescheduled
+                ? "，请先核对重新定档的原文。"
+                : "，请核对最新公告。")
           : "当前资料无法读取或已撤下。请另查公告，不能据此认定取消。",
         "trip-warning",
       ),
     );
+    if (rescheduled) {
+      const review = element("details");
+      review.dataset.tripSection = "rescheduled";
+      const upgrade = element("button", "我已核实重新定档，更新旧记录");
+      upgrade.type = "button";
+      upgrade.dataset.upgradeTrip = saved.id;
+      upgrade.addEventListener("click", () => {
+        const store = getTripStore();
+        const result = store.upgradeLegacy(saved, rescheduled);
+        const status = required("trip-status");
+        status.textContent =
+          result.message +
+          (store.mode() === "persistent"
+            ? ""
+            : " " + tripStorageMessage(store));
+        status.scrollIntoView({ block: "nearest" });
+      });
+      review.append(
+        element("summary", "核对重新定档的公告"),
+        element(
+          "p",
+          "旧版延期记录 · " + saved.date + "。仅在确认原文晚于延期公告后更新。",
+        ),
+        element(
+          "p",
+          "本页待核对 · " +
+            scheduleText(rescheduled) +
+            " · " +
+            (rescheduled.venue ?? "场馆待核"),
+        ),
+      );
+      const notice = eventStartNotice(rescheduled, now);
+      if (notice) review.append(element("p", notice, "trip-warning"));
+      review.append(sourceLink(preferredEventSource(rescheduled)), upgrade);
+      body.append(review);
+    }
+    if (row.outdated) {
+      const refresh = element("button", "刷新核对");
+      refresh.type = "button";
+      refresh.addEventListener("click", () => location.reload());
+      actions.append(refresh);
+    }
   }
   const remove = element("button", "取消准备去");
   remove.type = "button";
@@ -424,6 +469,16 @@ export function mountTripReview(
       store.dataTime,
       store.conflicts(events ?? []),
     );
+    const rescheduled = new Map<string, EventRecord>();
+    for (const row of rows) {
+      const current = known.get(row.saved.id);
+      if (
+        row.outdated &&
+        current &&
+        store.canUpgradeLegacy(row.saved, current, now)
+      )
+        rescheduled.set(row.saved.id, current);
+    }
     // 主档在本页内固定。其他场次跨过边界时，保留当前节点、焦点和读屏位置。
     const view = JSON.stringify([
       mode,
@@ -433,6 +488,9 @@ export function mountTripReview(
         row.group,
         row.historical,
         row.outdated,
+        rescheduled.has(row.saved.id),
+        rescheduled.has(row.saved.id) &&
+          eventStartNotice(rescheduled.get(row.saved.id)!, now),
         row.scheduleWarning,
         row.event && eventStartNotice(row.event, now),
       ]),
@@ -511,7 +569,14 @@ export function mountTripReview(
           );
         const list = element("ul");
         for (const row of group === "ended" ? items.reverse() : items)
-          list.append(renderTrip(row, now, verification.get(row.saved.id)));
+          list.append(
+            renderTrip(
+              row,
+              now,
+              verification.get(row.saved.id),
+              rescheduled.get(row.saved.id),
+            ),
+          );
         section.append(list);
         board.append(section);
       }
@@ -562,6 +627,9 @@ export function mountTripReview(
     }
     store.refresh();
     const { eligible, blocked } = store.restoreCandidates(entries, known);
+    const legacyIds = new Set(
+      store.legacyCandidates(blocked, known).map((entry) => entry.id),
+    );
     const previewIds = new Set(eligible.map((entry) => entry.id));
     const unknown = eligible.filter((entry) => !known.has(entry.id));
     const available = eligible.length - unknown.length;
@@ -587,13 +655,22 @@ export function mountTripReview(
         element(
           "p",
           blocked.length +
-            " 场版本冲突，本页无法恢复。请保留原备份，刷新后核对最新安排。",
+            " 场版本冲突，不能直接恢复为出发行程。请保留原备份，刷新后核对最新安排。",
           "trip-warning",
         ),
       );
       const list = element("ul");
       for (const trip of blocked)
-        list.append(element("li", trip.title + "（" + trip.id + "）"));
+        list.append(
+          element(
+            "li",
+            trip.title +
+              "（" +
+              trip.id +
+              "）" +
+              (legacyIds.has(trip.id) ? " · 可保留延期记录待核对" : ""),
+          ),
+        );
       preview.append(list);
     }
     if (unknown.length) {
@@ -610,7 +687,10 @@ export function mountTripReview(
         );
       preview.append(list);
     }
-    function action(label: string, selection: "all" | "known" | "cancel") {
+    function action(
+      label: string,
+      selection: "all" | "known" | "legacy" | "cancel",
+    ) {
       const button = element("button", label);
       button.type = "button";
       button.dataset.tripRestore = selection;
@@ -620,7 +700,12 @@ export function mountTripReview(
             ? "已取消恢复，清单未更改。"
             : "版本冲突，清单未更改。请保留原备份，刷新后核对。";
         else {
-          const result = store.restore(raw, known, selection, previewIds);
+          const result = store.restore(
+            raw,
+            known,
+            selection,
+            selection === "legacy" ? legacyIds : previewIds,
+          );
           feedback.textContent =
             result.message + " " + tripStorageMessage(store);
         }
@@ -646,7 +731,9 @@ export function mountTripReview(
           "known",
         );
     }
-    action(eligible.length ? "取消" : "关闭", "cancel");
+    if (legacyIds.size)
+      action("仅保留 " + legacyIds.size + " 场旧版延期记录待核对", "legacy");
+    action(eligible.length || legacyIds.size ? "取消" : "关闭", "cancel");
     preview.hidden = false;
     preview.querySelector("button")?.focus();
   });

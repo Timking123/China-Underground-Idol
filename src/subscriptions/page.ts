@@ -7,6 +7,7 @@ import { eventUrl } from "../discover/model";
 import { eventHasEnded, watchEventClock } from "../events/facts";
 import { isNearEvent } from "../events/navigation";
 import { readCatalog } from "../catalog/runtime";
+import { normalizeRegionName } from "../catalog/model";
 import { getPreferences, storageMessage } from "../preferences/browser";
 import { createTripGuard } from "../preferences/trips";
 import {
@@ -63,11 +64,34 @@ function start(): void {
     refresh.type = "button";
     refresh.textContent = "刷新核对";
     refresh.addEventListener("click", () => window.location.reload());
+    const manage = document.createElement("a");
+    manage.href = "favorites.html#trips";
+    manage.textContent = "核对或移除旧行程";
     const protocol = window.location.protocol;
     const isHttp = protocol === "http:" || protocol === "https:";
     let selected: FeedManifestEntry | undefined;
     let records: ReturnType<typeof recordsForScope> = [];
     let desired: string | null = null;
+    // 原归属以订阅台账为准，新增及转入的场次还要看新版快照。两边只取并集，不拼接不同版本的 ICS。
+    const scopeConflicts = () => {
+      const stale = trips.conflicts(events);
+      const blocked = new Set(
+        records
+          .map(({ snapshot }) => snapshot.event.id)
+          .filter((id) => stale.has(id)),
+      );
+      const scope = selected;
+      if (scope) {
+        for (const entry of trips.newerSnapshots()) {
+          const matched =
+            scope.type === "city"
+              ? !!entry.city && normalizeRegionName(entry.city) === scope.id
+              : entry.performers.some((p) => p.groupId === scope.id);
+          if (matched) blocked.add(entry.id);
+        }
+      }
+      return blocked;
+    };
     // 时间边界只更新计数，不重建用户正在阅读的更正或覆盖已选择的订阅地址。
     const refreshCount = () => {
       const scope = selected;
@@ -89,10 +113,7 @@ function start(): void {
     };
     const renderRecords = () => {
       const scope = selected;
-      const blocked = records.filter((record) =>
-        conflicts.has(record.snapshot.event.id),
-      );
-      download.disabled = !scope || blocked.length > 0;
+      download.disabled = !scope || conflicts.size > 0;
       const corrections = element("feed-corrections");
       const list = element("feed-correction-list");
       list.replaceChildren();
@@ -141,10 +162,12 @@ function start(): void {
       }
       corrections.hidden = !list.childElementCount;
       refreshCount();
-      if (blocked.length) {
+      if (conflicts.size) {
         mode.replaceChildren(
-          `本范围有 ${blocked.length} 场与本机「准备去」的版本冲突，已从计划场次中排除，暂停整份本地 ICS 下载。请刷新后核对。`,
+          `本范围有 ${conflicts.size} 场与本机「准备去」的版本冲突，已从计划场次中排除，暂停整份本地 ICS 下载。旧版延期记录可核对后更新。已移除的记录请刷新核对。`,
           isHttp ? "固定订阅地址仍可使用。 " : " ",
+          manage,
+          " ",
           refresh,
         );
         download.setAttribute("aria-describedby", mode.id);
@@ -165,7 +188,7 @@ function start(): void {
       element("feed-selected-name").textContent =
         selected?.label ?? "当前没有可选范围";
       records = selected ? recordsForScope(state, selected) : [];
-      conflicts = trips.conflicts(events);
+      conflicts = scopeConflicts();
       renderRecords();
       url.value = "";
       element<HTMLAnchorElement>("feed-open").removeAttribute("href");
@@ -245,17 +268,16 @@ function start(): void {
     store.subscribe(() => renderOptions());
     // 旧归属也会写入 ICS，不能只核对当前计划场次。冲突更新不改选择、固定链接或浏览历史。
     const checkConflicts = () => {
-      const next = trips.conflicts(events);
-      const changed = records.some(
-        ({ snapshot: { event } }) =>
-          next.has(event.id) !== conflicts.has(event.id),
-      );
+      const next = scopeConflicts();
+      const changed =
+        next.size !== conflicts.size ||
+        [...next].some((id) => !conflicts.has(id));
       conflicts = next;
       if (changed) {
         actionStatus.textContent = "";
         renderRecords();
       }
-      return records.some((record) => conflicts.has(record.snapshot.event.id));
+      return conflicts.size > 0;
     };
     window.addEventListener("storage", (event) => {
       if (trips.observe(event, events)) checkConflicts();

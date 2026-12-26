@@ -238,23 +238,49 @@ type TripChange = Pick<
   "key" | "storageArea" | "oldValue" | "newValue"
 >;
 
-/** 行程、图谱和订阅共用的只读版本核对。仅保留本页已知冲突的场次 ID。 */
+/** 行程、图谱和订阅共用的只读版本核对。跨代证据只在本页内使用。 */
 export function createTripGuard(
   storage: PreferenceStorage | undefined,
   dataTime: number | null,
   ids = new Set<string>(),
 ) {
+  const legacy = new Set<string>();
+  const newer = new Map<string, Trip>();
+  function block(saved: Trip) {
+    // 只有无代际的延期可以明确核对升级。取消和有版本的冲突不能被旧文件降级或解锁。
+    if (saved.dataTime === null && saved.status === "postponed") {
+      if (!ids.has(saved.id)) legacy.add(saved.id);
+    } else legacy.delete(saved.id);
+    ids.add(saved.id);
+  }
+
   function remember(
     entries: readonly Trip[],
     events: readonly EventRecord[],
     pageTime: number | null,
+    live = false,
   ) {
     if (!entries.length) return;
     const index = new Map(events.map((event) => [event.id, event]));
     for (const saved of entries) {
+      // 旧页未收录的新场次无法从原列表反查。保留按范围复核所需的最新快照，
+      // 只作导出保护，不将备份内容作为已发布场次展示或写入日历。
+      if (
+        saved.dataTime !== null &&
+        (pageTime === null || saved.dataTime > pageTime) &&
+        saved.dataTime > (newer.get(saved.id)?.dataTime ?? -Infinity)
+      )
+        newer.set(saved.id, saved);
       const original = index.get(saved.id);
-      if (original && outdatedTrip(saved, original, pageTime))
-        ids.add(saved.id);
+      if (!original) continue;
+      if (outdatedTrip(saved, original, pageTime)) block(saved);
+      else if (
+        live &&
+        saved.dataTime !== null &&
+        saved.dataTime === pageTime &&
+        legacy.delete(saved.id)
+      )
+        ids.delete(saved.id);
     }
   }
 
@@ -267,16 +293,11 @@ export function createTripGuard(
       return change.newValue === null && change.oldValue === null;
     if (change.key !== TRIPS_KEY) return false;
     // 休眠期间可能先确认、再移除，唤醒时磁盘已空。逐份校验通知两端，
-    // 只据有版本的历史副本判断先后，不能用旧通知回填清单或阻断更新的主档。
+    // v1 只保留取消、延期与本页矛盾的证据。通知不能回填清单或解除保护。
     for (const raw of [change.newValue, change.oldValue]) {
       if (typeof raw !== "string") continue;
       const rows = parseTrips(raw);
-      if (rows)
-        remember(
-          rows.filter((row) => row.dataTime !== null),
-          events,
-          dataTime,
-        );
+      if (rows) remember(rows, events, dataTime);
     }
     return true;
   }
@@ -286,13 +307,16 @@ export function createTripGuard(
     pageTime: number | null = dataTime,
     local?: { trips: readonly Trip[]; lastRead: string | null; mode: Mode },
   ): Set<string> {
-    if (local) remember(local.trips, events, pageTime);
+    if (local)
+      remember(local.trips, events, pageTime, local.mode !== "persistent");
     // 导出时通知可能仍在排队，额外核对盘面；只读，不触发递归重绘。
     if (storage && (!local || local.mode === "persistent")) {
       try {
         const raw = storage.getItem(TRIPS_KEY);
         if (raw !== null && raw !== local?.lastRead)
-          remember(parseTrips(raw) ?? [], events, pageTime);
+          remember(parseTrips(raw) ?? [], events, pageTime, true);
+        else if (local && raw === local.lastRead && legacy.size)
+          remember(local.trips, events, pageTime, true);
       } catch {
         // 无法读取时保留已经核实的风险。
       }
@@ -303,7 +327,13 @@ export function createTripGuard(
         : [],
     );
   }
-  return { observe, conflicts };
+  return {
+    observe,
+    conflicts,
+    block,
+    legacyOnly: (id: string) => legacy.has(id),
+    newerSnapshots: () => structuredClone([...newer.values()]),
+  };
 }
 
 /** 与关注独立保存。每次变更先读最新副本，添加、移除与确认均按明确意图执行。 */
@@ -311,6 +341,7 @@ export function createTrips(
   storage?: PreferenceStorage,
   dataTime: number | null = null,
 ) {
+  if (!Number.isFinite(dataTime)) dataTime = null;
   let trips: Trip[] = [];
   let mode: Mode = storage ? "persistent" : "memory";
   let lastRead: string | null = null;
@@ -371,9 +402,40 @@ export function createTrips(
     return { eligible, blocked };
   }
 
+  function canUpgradeLegacy(saved: Trip, event: EventRecord, now: Date) {
+    return (
+      saved.id === event.id &&
+      saved.dataTime === null &&
+      saved.status === "postponed" &&
+      dataTime !== null &&
+      event.status === "scheduled" &&
+      !eventHasEnded(event, now) &&
+      (!conflicts.has(saved.id) || guard.legacyOnly(saved.id))
+    );
+  }
+  function legacyCandidates(
+    blocked: readonly Trip[],
+    known: RestoreCatalog,
+    now = new Date(),
+  ) {
+    if (!("get" in known)) return [];
+    return blocked.filter((entry) => {
+      const event = known.get(entry.id);
+      return (
+        event && entry.notes === null && canUpgradeLegacy(entry, event, now)
+      );
+    });
+  }
+
   return {
     dataTime,
     restoreCandidates,
+    canUpgradeLegacy,
+    legacyCandidates,
+    newerSnapshots() {
+      guard.conflicts([], dataTime, { trips, lastRead, mode });
+      return guard.newerSnapshots();
+    },
     isStale: (id: string) => conflicts.has(id),
     read: () => ({ trips: structuredClone(trips), mode }),
     mode: () => mode,
@@ -415,10 +477,12 @@ export function createTrips(
           : saved.dataTime !== null &&
             (dataTime === null || saved.dataTime > dataTime))
       )
-        conflicts.add(id);
+        guard.block(saved);
       return save(
         trips.filter((item) => item.id !== id),
-        "已取消准备去标记。",
+        conflicts.has(id)
+          ? "已移除。请刷新后核对最新安排。"
+          : "已取消准备去标记。",
       );
     },
     confirm(previous: Trip, event: EventRecord, now = new Date()): Result {
@@ -433,22 +497,53 @@ export function createTrips(
         notify();
         return fail("清单或资料已变化，请重新查看。");
       }
-      if (conflicts.has(event.id) || outdatedTrip(current, event, dataTime)) {
-        conflicts.add(event.id);
+      const outdated = outdatedTrip(current, event, dataTime);
+      if (conflicts.has(event.id) || outdated) {
+        if (outdated) guard.block(current);
         notify();
         return fail("本页资料较旧或版本冲突，已保留上次确认。请刷新页面。");
       }
-      if (eventHasEnded(event, now)) return fail("历史场次仅供查看或移除。");
+      if (
+        eventHasEnded(event, now) &&
+        event.status !== "postponed" &&
+        event.status !== "cancelled"
+      )
+        return fail("历史场次仅供查看或移除。");
       return save(
         trips.map((item) => (item.id === event.id ? entry : item)),
         "已确认本场变化。",
       );
     },
+    upgradeLegacy(
+      previous: Trip,
+      event: EventRecord,
+      now = new Date(),
+    ): Result {
+      reload();
+      const current = trips.find((entry) => entry.id === event.id);
+      const updated = snapshot(event, dataTime);
+      if (
+        !current ||
+        JSON.stringify(current) !== JSON.stringify(previous) ||
+        !canUpgradeLegacy(current, event, now) ||
+        !validTrip(updated)
+      ) {
+        notify();
+        return fail("清单或版本已变化，未更新旧记录。请重新核对。");
+      }
+      const result = save(
+        trips.map((entry) => (entry.id === current.id ? updated : entry)),
+        "已按核对后的安排更新本场旧记录。",
+      );
+      if (result.ok)
+        guard.conflicts([event], dataTime, { trips, lastRead, mode });
+      return result;
+    },
     backup: () => encode(trips),
     restore(
       raw: string,
       known: RestoreCatalog,
-      selection: "all" | "known" = "all",
+      selection: "all" | "known" | "legacy" = "all",
       preview?: ReadonlySet<string>,
     ): Result {
       const entries = parseTrips(raw);
@@ -456,14 +551,26 @@ export function createTrips(
         return fail("备份格式、版本或内容无效，清单未更改。");
       reload();
       const { eligible, blocked } = restoreCandidates(entries, known);
+      // 只按用户明确选择保留原延期快照，不能把导入本身当作同意重新定档。
+      const candidates =
+        selection === "legacy" ? legacyCandidates(blocked, known) : eligible;
       if (
         preview &&
-        (preview.size !== eligible.length ||
-          eligible.some((entry) => !preview.has(entry.id)))
+        (preview.size !== candidates.length ||
+          candidates.some((entry) => !preview.has(entry.id)))
       ) {
         notify();
         return fail(
           "本机清单已变化，未恢复任何场次。请重新选择备份并核对预览。",
+        );
+      }
+      if (selection === "legacy") {
+        if (!candidates.length) return fail("没有可保留的旧版延期记录。");
+        return save(
+          [...trips, ...candidates],
+          "仅保留 " +
+            candidates.length +
+            " 场旧版延期记录，请在清单中逐场核对。其他记录请保留原备份。",
         );
       }
       const unknown = eligible.filter((item) => !known.has(item.id)).length;
