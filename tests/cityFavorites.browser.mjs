@@ -124,9 +124,15 @@ export async function runBrowserChecks(
     );
     check(
       await page
-        .locator("#favorites-title")
-        .evaluate((node) => node === document.activeElement),
-      "移除后焦点可预测",
+        .locator("#favorites-cities")
+        .evaluate(
+          (node) =>
+            node === document.activeElement &&
+            node.tabIndex === -1 &&
+            node.getBoundingClientRect().bottom > 0 &&
+            node.getBoundingClientRect().top < window.innerHeight,
+        ),
+      "仍有其他关注时，移除城市后焦点留在当前可见栏目",
     );
     await page.locator("#favorites-clear").click();
     await page.locator("#favorites-confirm-no").click();

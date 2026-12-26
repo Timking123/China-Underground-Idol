@@ -106,8 +106,9 @@ function fixtures() {
         ? {
             ...row,
             sources: [
-              source,
               updatedSource,
+              // 旧公告补录较晚，不能覆盖已核实的改场通知。
+              { ...source, observedAt: "2026-12-22T23:00:00Z" },
               {
                 ...source,
                 kind: "aggregator",
@@ -321,20 +322,29 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
           "跨日下载只含页面筛选项，排除正在阅读的过期场次",
         );
         const assertDates = async (from, to, shortcut) => {
-          const url = new URL(page.url());
+          // goBack 先报告历史地址。等页面执行 popstate，在同一浏览器任务内读地址、表单和快捷按钮，避免混用两帧。
+          const state = await page.evaluate(() => ({
+            href: location.href,
+            from: document.querySelector("#events-from").value,
+            to: document.querySelector("#events-to").value,
+            today: document
+              .querySelector("#events-today")
+              .getAttribute("aria-pressed"),
+            weekend: document
+              .querySelector("#events-weekend")
+              .getAttribute("aria-pressed"),
+          }));
+          const url = new URL(state.href);
           assert.equal(url.searchParams.get("city"), "深圳");
           for (const [key, value] of [
             ["from", from],
             ["to", to],
           ]) {
-            assert.equal(await at("#events-" + key).inputValue(), value);
+            assert.equal(state[key], value);
             assert.equal(url.searchParams.get(key), value);
           }
           for (const key of ["today", "weekend"])
-            assert.equal(
-              await at("#events-" + key).getAttribute("aria-pressed"),
-              String(key === shortcut),
-            );
+            assert.equal(state[key], String(key === shortcut));
         };
         await at("#events-today").click();
         await assertDates("2026-12-26", "2026-12-26", "today");
@@ -1074,7 +1084,7 @@ export async function runCalendarChecks(
         (await at(
           '#e-test-move .events-detail-body a[href="https://example.org/notice"]',
         ).count()) > 0,
-      "第 2 次补充出处后保留第 1 次修订与全部历史，优先最新主办公告",
+      "第 2 次补充出处后保留第 1 次修订与全部历史，改场公告优先于补录原文",
     );
     await capture("move-320");
     for (const [key, expected] of [

@@ -429,6 +429,7 @@ export async function runTripChecks(
     const show = revised.events.find((event) => event.id === shenzhen);
     const originalNote = show.notes;
     show.notes = "本场票务已售罄";
+    const directUrl = show.sources[0].url;
     show.sources.push({
       ...show.sources[0],
       url: "https://source.invalid/latest",
@@ -462,8 +463,8 @@ export async function runTripChecks(
       "只改公开说明时提示售罄，仍按计划场次展示",
     );
     check(
-      (await source.getAttribute("href")) === "https://source.invalid/latest",
-      "同类来源优先最新主办原文",
+      (await source.getAttribute("href")) === directUrl,
+      "后来采集的同类来源不覆盖已排在首位的主办依据",
     );
     show.sources.unshift({
       ...show.sources[0],
