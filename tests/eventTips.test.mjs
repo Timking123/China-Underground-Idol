@@ -338,6 +338,12 @@ test("从本机清单挂载到重点提醒和历史卡片，旧结束点自动�
         id,
         Object.assign(element("div"), {
           contains: () => false,
+          querySelector(selector) {
+            assert.equal(selector, "#trip-output-text");
+            return (
+              all(this).find((item) => item.id === "trip-output-text") ?? null
+            );
+          },
           querySelectorAll: () => [],
           before() {},
           classList: { toggle() {} },
@@ -371,6 +377,7 @@ test("从本机清单挂载到重点提醒和历史卡片，旧结束点自动�
   });
   const board = node("trip-board");
   const find = (name) => all(board).find((item) => item.className === name);
+  assert.equal(board.querySelector("#trip-output-text"), null);
   const warning = "时间已提前，新时段已过，请勿按原安排出发。";
   assert.ok(text(find("trip-priority")).includes(warning));
   assert.doesNotMatch(text(find("trip-priority")), /出发前先核对/u);

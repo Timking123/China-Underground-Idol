@@ -716,6 +716,7 @@ async function reviewPage(options = {}) {
     querySelectorAll(selector) {
       return this.all().filter((item) =>
         selector.split(",").some((token) => {
+          if (token.startsWith("#")) return item.id === token.slice(1);
           if (token === "details > summary")
             return (
               item.tagName === "SUMMARY" &&
