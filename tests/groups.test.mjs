@@ -455,6 +455,34 @@ test("完整查询预算含问号及排序，4096接受而4097拒绝", () => {
   );
 });
 
+test("同名风格恢复为较长原文时，在更新列表之前验证最终分享地址", () => {
+  const mixed = {
+    ...budgetCatalog,
+    groups: budgetCatalog.groups.map((row, i) => ({
+      ...row,
+      styleLabel: i === 0 ? "Ａ" : "A",
+    })),
+  };
+  const long = { ...budgetFilters("草".repeat(74)), style: "A" };
+  const rejected = model.prepareGroupListSubmission(long, "followers", mixed);
+  assert.equal(rejected.valid, false);
+  assert.match(rejected.message, /过长/);
+  assert.equal(long.style, "A");
+  const allowed = model.prepareGroupListSubmission(
+    { ...long, q: long.q.slice(1) },
+    "followers",
+    mixed,
+  );
+  assert.equal(allowed.valid, true);
+  assert.equal(allowed.filters.style, "Ａ");
+  assert.match(allowed.search, /style=%EF%BC%A1/u);
+  assert.equal(allowed.search.length, 4094);
+  assert.deepEqual(
+    model.parseGroupListSearch(allowed.search, mixed).filters,
+    allowed.filters,
+  );
+});
+
 test("75/76/120中文乘64城市与两种排序的完整地址均按恢复预算决定", () => {
   for (const [size, sort, accepted, length] of [
     [75, "archive", true, 4081],

@@ -335,16 +335,7 @@ export function mountGroupsPage(): void {
     setNotice("");
     syncForm();
     render();
-    // 地区别名和同名风格可能还原成不同原文，仅原值不变时复用已核过的地址。
-    const unchanged =
-      candidate.q === filters.q &&
-      candidate.style === filters.style &&
-      (["province", "city"] as const).every(
-        (key) =>
-          candidate[key].length === filters[key].length &&
-          candidate[key].every((value, i) => value === filters[key][i]),
-      );
-    remember(true, unchanged ? prepared : undefined);
+    remember(true, prepared);
   };
 
   const restore = (): void => {

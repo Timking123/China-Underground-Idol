@@ -88,9 +88,13 @@ test("地图普通脚本顺序与相对导航", async () => {
   assert.ok(
     html.indexOf('src="data.js"') < html.indexOf('src="assets/site.js"'),
   );
-  assert.ok(
-    html.indexOf('src="assets/site.js"') < html.indexOf('src="app.js"'),
-  );
+  // 空数据时会覆盖整个网页的旧文件不能复用，新样式也要脱离旧的缓存键。
+  const chart = html.match(/<script src="(app\.js\?v=[\w-]+)"/u);
+  assert.ok(chart);
+  assert.match(html, /href="styles\/site\.css\?v=[\w-]+"/u);
+  assert.doesNotMatch(html, /src="app\.js"/u);
+  assert.ok(html.includes('src="assets/site.js"'));
+  assert.ok(html.indexOf('src="assets/site.js"') < html.indexOf(chart[0]));
   for (const page of [
     "index",
     "discover",

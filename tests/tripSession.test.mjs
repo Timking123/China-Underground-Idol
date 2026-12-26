@@ -146,7 +146,9 @@ async function page(entry, { calendar, favorites, subscriptions, intl } = {}) {
     },
   });
   const document = Object.assign(new globalThis.EventTarget(), {
-    getElementById: (id) => (id === "trip-temporary" ? null : node(id)),
+    // 独立行程挂载夹具没有临时提示及风格图加载帮助，不能为缺失节点虚构元素。
+    getElementById: (id) =>
+      id === "trip-temporary" || id === "map-loading-help" ? null : node(id),
     querySelector: (selector) => node(selector.slice(1)),
     querySelectorAll: () => [],
     createElement: () => new Element(),

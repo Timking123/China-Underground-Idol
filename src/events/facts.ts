@@ -5,14 +5,18 @@ const offset = 8 * 3600000;
 const inChina = (date: string, time: string) =>
   Date.parse(date + "T" + time + ":00+08:00");
 
+type BeijingForm = "date" | "short" | "minute";
+let historicalFormats: Partial<Record<BeijingForm, Intl.DateTimeFormat>> | undefined;
+
 /** 当代公告与日程使用同一 UTC+8 口径；历史资料仍查上海时区，保留曾用的夏令时。 */
-export function beijingLabel(time: number, form: "date" | "short" | "minute"): string {
+export function beijingLabel(time: number, form: BeijingForm): string {
   if (time >= Date.UTC(2000, 0, 1) && time < Date.UTC(2100, 0, 1)) {
     const stamp = new Date(time + offset).toISOString();
     const date = stamp.slice(form === "short" ? 5 : 0, 10).replaceAll("-", "/");
     return form === "date" ? date : date + " " + stamp.slice(11, 16);
   }
-  return new Intl.DateTimeFormat("zh-CN", {
+  historicalFormats ??= {};
+  const formatter = historicalFormats[form] ??= new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai",
     year: form === "short" ? undefined : "numeric",
     month: "2-digit",
@@ -20,7 +24,8 @@ export function beijingLabel(time: number, form: "date" | "short" | "minute"): s
     hour: form === "date" ? undefined : "2-digit",
     minute: form === "date" ? undefined : "2-digit",
     hourCycle: "h23",
-  }).format(time);
+  });
+  return formatter.format(time);
 }
 
 /** 只使用确知的当日结束时间。没有具体结束时间时，次日才归档。 */

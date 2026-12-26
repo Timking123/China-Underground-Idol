@@ -68,6 +68,26 @@ export function prepareGroupListSubmission(
       search: string;
     }
   | { valid: false; message: string } {
+  const proposed = validateGroupAddress(filters, sort, catalog);
+  if (!proposed.valid) return proposed;
+  const restored = proposed.filters;
+  // 同名风格或地区可能恢复为更长的别名，先验证最终可分享的地址再更新结果。
+  const unchanged =
+    filters.q === restored.q &&
+    filters.style === restored.style &&
+    (["province", "city"] as const).every(
+      (key) =>
+        filters[key].length === restored[key].length &&
+        filters[key].every((value, i) => value === restored[key][i]),
+    );
+  return unchanged ? proposed : validateGroupAddress(restored, proposed.sort, catalog);
+}
+
+function validateGroupAddress(
+  filters: CatalogFilters,
+  sort: GroupListSort,
+  catalog: GroupCatalog,
+): ReturnType<typeof prepareGroupListSubmission> {
   const selectionError = groupFilterSelectionError(filters);
   if (selectionError) return { valid: false, message: selectionError };
   const invalid = {

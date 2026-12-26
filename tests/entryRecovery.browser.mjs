@@ -254,6 +254,7 @@ async function checkMapRecovery(browser) {
     ["missing-app", 1440, ["/assets/site.js"], true],
     ["only-nav", 320, ["/assets/metrics.js"], true],
     ["only-app", 375, ["/app.js"], false],
+    ["stale-cache", 320, ["/assets/metrics.js", "/app.js"], true],
   ]) {
     const context = await browser.newContext({
       javaScriptEnabled: mode !== "disabled",
@@ -273,7 +274,7 @@ async function checkMapRecovery(browser) {
       );
       await context.route("**/*", (route) => {
         const request = route.request();
-        const { origin: host, pathname } = new URL(request.url());
+        const { origin: host, pathname, search } = new URL(request.url());
         if (request.method() !== "GET") writes.push(request.method());
         if (
           host !== origin ||
@@ -284,6 +285,16 @@ async function checkMapRecovery(browser) {
         const script = pathname.endsWith(".js");
         if (script && !recovered && !scripts.includes(pathname))
           return route.abort();
+        // 模拟旧缓存。旧脚本在缺少图表数据时会覆盖整个页面，旧样式不会隐藏失效控件。
+        if (mode === "stale-cache" && !search) {
+          if (pathname === "/app.js")
+            return route.fulfill({
+              contentType: "application/javascript",
+              body: 'if (!window.IDOL_MAP_DATA) document.body.textContent = "旧脚本";',
+            });
+          if (pathname === "/styles/site.css")
+            return route.fulfill({ contentType: "text/css", body: "" });
+        }
         if (request.isNavigationRequest()) navigations++;
         return route.fulfill({
           body: files.get(pathname),
