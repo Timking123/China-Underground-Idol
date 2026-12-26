@@ -8,12 +8,12 @@ import {
   preferredEventSource,
   watchEventClock,
 } from "./facts";
+import { bindFollowButtons, followButton } from "../preferences/browser";
 import {
-  bindFollowButtons,
-  followButton,
-  getPreferences,
-} from "../preferences/browser";
-import { mountTripButtons } from "../favorites/trip";
+  getTripStore,
+  mountTripButtons,
+  staleTripIds,
+} from "../favorites/trip";
 import {
   projectPageCalendar,
   readPageCalendar,
@@ -290,6 +290,24 @@ function withdrawnNotice(entry: PageEntry): HTMLElement {
   const link = element("a", "查看修订历史");
   link.href = "updates.html";
   article.append(link);
+  return article;
+}
+
+function staleNotice(event: EventRecord): HTMLElement {
+  const article = element("article", "", "events-change events-stale");
+  article.id = event.id;
+  article.tabIndex = -1;
+  const reload = element("button", "刷新页面复核");
+  reload.type = "button";
+  reload.addEventListener("click", () => window.location.reload());
+  article.append(
+    element("h3", event.title),
+    element(
+      "p",
+      "本页资料较旧或与本机「准备去」的版本冲突。该场安排和相关操作已暂停，请刷新后核对。",
+    ),
+    reload,
+  );
   return article;
 }
 
@@ -695,11 +713,15 @@ export function mountEventsPage(
     option.value = city;
     cityShortcut.append(option);
   }
-  for (const item of [...groups].sort((a, b) => compareNames(a.name, b.name))) {
-    const option = element("option", item.name);
-    option.value = item.id;
-    group.append(option);
-  }
+  // 折叠时不构造数百个选项。含团体的深链和历史恢复须在设置表单值之前补齐。
+  const fillGroups = () => {
+    if (group.options.length > 1) return;
+    const choices = [...groups].sort((a, b) => compareNames(a.name, b.name));
+    group.append(...choices.map((item) => new Option(item.name, item.id)));
+  };
+  advanced.addEventListener("toggle", () => {
+    if (advanced.open) fillGroups();
+  });
   const regions = new Map<string, Set<string>>();
   const provinceByName = new Map(
     [...options.provinces].map((name) => [normalizeRegionName(name), name]),
@@ -758,6 +780,11 @@ export function mountEventsPage(
   let filters = emptyFilters();
   let invalidScope = false;
   let matches: EventRecord[] = [];
+  const tripStore = getTripStore();
+  const dataTime = Date.parse(dataset.updatedAt);
+  let stale = staleTripIds(dataset.events, dataTime);
+  const currentEvent = (event: EventRecord) => !stale.has(event.id);
+  let exportPaused = false;
   let view: "list" | "month" = "list";
   let month = today.slice(0, 7);
   let selectedDate = "";
@@ -772,6 +799,7 @@ export function mountEventsPage(
     checkboxes.length = fixedCheckboxes;
     extraRegions.replaceChildren(element("legend", "本站暂未收录"));
     for (const node of form.querySelectorAll("[data-unknown]")) node.remove();
+    if (advanced.open || filters.group) fillGroups();
     const unknownOption = (select: HTMLSelectElement, value: string) => {
       const option = new Option(value + " · 暂未收录", value);
       option.dataset.unknown = "";
@@ -907,7 +935,15 @@ export function mountEventsPage(
       ),
     );
     // 领域筛选是唯一事实来源；页面仅对月历当前可见日期做展示切片。
-    matches = invalidScope ? [] : selectPageEvents(dataset.events, filters, at);
+    const selected = invalidScope
+      ? []
+      : selectPageEvents(dataset.events, filters, at);
+    // 保留本次筛选命中的冲突场次作明确提示。月历、核验统计和归档不再按旧安排分组。
+    const conflicts = stale.size
+      ? selected.filter((event) => stale.has(event.id))
+      : [];
+    exportPaused = conflicts.length > 0;
+    matches = exportPaused ? selected.filter(currentEvent) : selected;
     if (resetMonth) {
       month = (
         filters.from ||
@@ -927,12 +963,15 @@ export function mountEventsPage(
           );
     // 归档预览与当前结果分开，保留关键词、团体和地区，不影响月历、统计或 ICS。
     const history =
-      !invalidScope && !visible.length && filters.period !== "past"
+      !invalidScope &&
+      !exportPaused &&
+      !visible.length &&
+      filters.period !== "past"
         ? selectPageEvents(
             dataset.events,
             { ...filters, period: "past", from: "", to: "" },
             at,
-          )
+          ).filter(currentEvent)
         : [];
     const preview =
       view === "list" &&
@@ -948,10 +987,14 @@ export function mountEventsPage(
     status.textContent = preview.length
       ? "近期暂无收录"
       : `${rangeLabel} · 共 ${matches.length} 场已收录活动${view === "month" ? `，当前${selectedDate ? "日期" : "月份"} ${visible.length} 场` : ""}`;
-    exportButton.disabled = !revisions || matches.length === 0;
+    if (exportPaused)
+      status.textContent += ` · 另有 ${conflicts.length} 场版本冲突，当前筛选的整份 ICS 已暂停下载。`;
+    exportButton.disabled = !revisions || !matches.length || exportPaused;
     exportButton.setAttribute(
       "aria-label",
-      `下载当前筛选的 ${matches.length} 场活动 ICS`,
+      exportPaused
+        ? "当前筛选有版本冲突，暂停下载 ICS"
+        : `下载当前筛选的 ${matches.length} 场活动 ICS`,
     );
     calendar.hidden = view !== "month";
     required("events-list-view").setAttribute(
@@ -1000,7 +1043,21 @@ export function mountEventsPage(
     };
     linked.replaceChildren();
     if (withdrawn) linked.append(withdrawnNotice(withdrawn));
-    if (anchor && !visible.includes(anchor) && !preview.includes(anchor)) {
+    if (stale.size) {
+      for (const event of dataset.events) {
+        if (currentEvent(event)) continue;
+        // 外部深链、已展开的详情也不能绕过冲突隔离，离开筛选的场次不影响本次下载。
+        const wasReading = reading?.delete(event.id);
+        if (anchor === event || wasReading || conflicts.includes(event))
+          linked.append(staleNotice(event));
+      }
+    }
+    if (
+      anchor &&
+      currentEvent(anchor) &&
+      !visible.includes(anchor) &&
+      !preview.includes(anchor)
+    ) {
       linked.append(
         element(
           "p",
@@ -1054,7 +1111,8 @@ export function mountEventsPage(
         verificationStatus.textContent =
           "核验补充资料暂不可用。可继续浏览已收录线索，核验标记与地图导航暂不可用。";
     }
-    required("events-empty").hidden = visible.length > 0;
+    required("events-empty").hidden =
+      visible.length > 0 || (exportPaused && !matches.length);
     required("events-empty-heading").hidden = preview.length > 0;
     required("events-empty-reason").textContent = preview.length
       ? `最晚记录 ${preview[0].date}，不代表此后没有活动。`
@@ -1063,13 +1121,24 @@ export function mountEventsPage(
         : "本站暂未收录符合条件的演出。尚未收录不代表没有活动。试试其他日期或城市，也可补充可靠官宣。";
     required("events-empty-history").hidden = !history.length;
   };
-  // 仅在本条浏览历史记录视图和滚动位置，跨页返回或前进后退时重新套用。
-  const currentState = (y: number) => ({
+  // 屏外卡片尚未排版时，绝对滚动高度会变化。以视口中的场次为准，兼容旧历史的像素位置。
+  const readingPosition = (y: number) => {
+    if (y <= 0) return;
+    const card = document
+      .elementFromPoint(window.innerWidth / 2, window.innerHeight / 2)
+      ?.closest("#events-list > .events-entry");
+    if (card) return { id: card.id, top: card.getBoundingClientRect().top };
+  };
+  const currentState = (
+    y: number,
+    position?: ReturnType<typeof readingPosition>,
+  ) => ({
     url: location.href,
     view,
     month,
     selectedDate,
     y,
+    position,
     advanced: advanced.open,
     regions: regionsPanel.open,
     expanded: [...root.querySelectorAll(".events-detail[open]")].map(
@@ -1080,18 +1149,24 @@ export function mountEventsPage(
     ),
   });
   let activeUrl = location.href;
-  const recordView = (y: number) => {
+  const recordView = (
+    y: number,
+    position?: ReturnType<typeof readingPosition>,
+  ) => {
     if (location.href !== activeUrl) return;
     try {
       window.history.replaceState(
-        { ...window.history.state, eventsView: currentState(y) },
+        { ...window.history.state, eventsView: currentState(y, position) },
         "",
       );
     } catch {
       /* 受限浏览器仍可按 URL 恢复已应用的筛选。 */
     }
   };
-  const remember = () => recordView(window.scrollY);
+  const remember = () => {
+    const y = window.scrollY;
+    recordView(y, readingPosition(y));
+  };
   const restore = (): void => {
     activeUrl = location.href;
     const saved = window.history.state?.eventsView as
@@ -1153,13 +1228,20 @@ export function mountEventsPage(
           menu.dispatchEvent(new Event("toggle"));
         }
       }
-      // 惰性详情在 toggle 后补齐高度，待布局稳定再恢复原位置。
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (previous.url === location.href)
-            window.scrollTo({ top: previous.y, behavior: "instant" });
-        }),
-      );
+      // 先定位到原场次，邻近卡片与展开的详情完成排版后再对齐一次。
+      const card =
+        previous.position && document.getElementById(previous.position.id);
+      const align = () => {
+        if (previous.url !== location.href) return;
+        if (card && list.contains(card) && previous.position)
+          window.scrollBy({
+            top: card.getBoundingClientRect().top - previous.position.top,
+            behavior: "instant",
+          });
+        else window.scrollTo({ top: previous.y, behavior: "instant" });
+      };
+      if (card) align();
+      requestAnimationFrame(() => requestAnimationFrame(align));
     } else if (anchor || withdrawn) {
       const target = document.getElementById(parsed.requestedId);
       target
@@ -1175,7 +1257,7 @@ export function mountEventsPage(
     invalidScope = false;
     const search = serializeFilters(filters);
     if (search !== window.location.search || window.location.hash) {
-      recordView(y);
+      recordView(y, readingPosition(y));
       try {
         window.history.pushState(
           null,
@@ -1238,12 +1320,7 @@ export function mountEventsPage(
   cityShortcut.addEventListener("change", () => {
     filters.city = cityShortcut.value ? [cityShortcut.value] : [];
     filters.province = [];
-    // 切城会通知偏好订阅者。先解绑即将替换的列表，渲染后统一更新一次关注按钮。
-    unbindFollowButtons?.();
-    unbindFollowButtons = undefined;
-    getPreferences().setActiveCity(
-      cityShortcut.value ? normalizeRegionName(cityShortcut.value) : null,
-    );
+    // 日历切城只改当前筛选，常看城市由用户在发现页明确保存。
     notice.textContent = "";
     save();
   });
@@ -1334,16 +1411,27 @@ export function mountEventsPage(
     if (activeUrl !== location.href) restore();
   });
   let scrollTimer = 0;
+  let scrollFrame = 0;
   window.addEventListener(
     "scroll",
     () => {
+      window.cancelAnimationFrame(scrollFrame);
       window.clearTimeout(scrollTimer);
       scrollTimer = window.setTimeout(remember, 150);
     },
     { passive: true },
   );
+  // 点击重载时，pagehide 里的历史写入可能已太晚。支持 scrollend 的浏览器在停止滚动后及时保存。
+  // 若连续逐帧翻页，下一次 scroll 会取消待写入的位置，不在滚动过程中逐帧修改历史。
+  window.addEventListener("scrollend", () => {
+    window.clearTimeout(scrollTimer);
+    scrollFrame = window.requestAnimationFrame(() => {
+      scrollFrame = window.requestAnimationFrame(remember);
+    });
+  });
   const refreshClock = (at = readNow()) => {
     const focus = document.activeElement;
+    const focusedId = focus?.closest(".events-entry")?.id;
     const date =
       focus instanceof HTMLButtonElement && grid.contains(focus)
         ? focus.dataset.date
@@ -1362,6 +1450,8 @@ export function mountEventsPage(
       grid
         .querySelector<HTMLButtonElement>(`[data-date="${date}"]`)
         ?.focus({ preventScroll: true });
+    else if (focusedId && stale.has(focusedId))
+      document.getElementById(focusedId)?.focus();
     else if (
       top !== undefined &&
       focus instanceof HTMLElement &&
@@ -1378,11 +1468,21 @@ export function mountEventsPage(
     }
   };
   if (!now) watchEventClock(dataset.events, refreshClock);
+  const checkConflicts = () => {
+    const next = staleTripIds(dataset.events, dataTime);
+    if (next.size === stale.size && [...next].every((id) => stale.has(id)))
+      return;
+    stale = next;
+    refreshClock();
+  };
+  tripStore.subscribe(checkConflicts);
   exportButton.addEventListener("click", () => {
+    // 另一标签刚写入时，storage 通知可能还未到达。先同步复核，再决定整批能否导出。
+    checkConflicts();
     // 同一次时刻用于成员、日期标签和 ICS，刷新结果不能回填未提交的表单草稿。
     const at = readNow();
     if (at.getTime() >= boundary || today !== chinaToday(at)) refreshClock(at);
-    if (!matches.length || !revisions) return;
+    if (exportPaused || !matches.length || !revisions) return;
     try {
       const content = buildCalendarIcs(matches, at, revisions);
       const url = URL.createObjectURL(

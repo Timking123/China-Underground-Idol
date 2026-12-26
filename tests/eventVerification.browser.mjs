@@ -159,6 +159,10 @@ try {
   );
   const flower = "#e-board-213e82626ff7719e1f0720152daff7d6";
   await page.locator(`${flower} .events-detail > summary`).click();
+  // 原生 toggle 异步填入核验详情，等待真实节点出现后仍逐项核对正文。
+  await page
+    .locator(`${flower} .events-detail[open] .events-detail-body`)
+    .waitFor();
   assert.match(await page.locator(flower).textContent(), /原文核验.*最近检查/u);
   assert.match(
     await page.locator(`${flower} .events-verification`).textContent(),
@@ -267,6 +271,58 @@ try {
   );
   findings.push(
     "375px：展开详情及长来源可换行，无水平溢出；减少动画设置生效。",
+  );
+  await page.goto(`${base}/events.html?period=all`);
+  const entries = page.locator("#events-list > .events-entry");
+  assert.deepEqual(
+    await entries.evaluateAll((nodes) => nodes.map((el) => el.id).sort()),
+    master.events.map((event) => event.id).sort(),
+  );
+  assert.equal(
+    await entries.locator(".events-corrections summary").count(),
+    master.events.length,
+  );
+  const distant = entries.nth(Math.floor(master.events.length * 0.82));
+  // 逐屏浏览会把估算高度替换为实测高度。刷新后必须仍读到同一场，不能只还原绝对像素。
+  const position = await distant.evaluate(async (card) => {
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    for (let step = 0; step < 120; step++) {
+      if (card.getBoundingClientRect().top < window.innerHeight) break;
+      window.scrollBy(0, window.innerHeight);
+      await frame();
+    }
+    card.scrollIntoView({ block: "center", behavior: "instant" });
+    await frame();
+    await frame();
+    return { id: card.id, top: card.getBoundingClientRect().top };
+  });
+  assert.ok(Math.abs(position.top) < 812);
+  await page.reload();
+  const restored = await distant.evaluate(async (card) => {
+    // 包含屏外邻居从占位高度切换到实际高度后的稳定帧，不能只命中中间一帧。
+    for (let i = 0; i < 5; i++)
+      await new Promise((done) => requestAnimationFrame(done));
+    return { id: card.id, top: card.getBoundingClientRect().top };
+  });
+  assert.equal(restored.id, position.id);
+  assert.ok(
+    Math.abs(restored.top - position.top) < 3,
+    JSON.stringify({ position, restored }),
+  );
+  await page.goto(`${base}/events.html?period=all#${position.id}`);
+  await distant.locator(".events-detail-body").waitFor();
+  assert.ok(
+    await distant.evaluate((card) => {
+      const top = card.getBoundingClientRect().top;
+      return document.activeElement === card && top >= 0 && top < 48;
+    }),
+  );
+  await distant.locator(".events-corrections summary").focus();
+  await page.keyboard.press("Enter");
+  await distant.locator(".events-correct").first().waitFor();
+  assert.equal(await distant.locator(".events-correct").count(), 8);
+  findings.push(
+    "全列表保留全部场次和纠错入口，逐屏浏览后重载、远端深链及键盘展开通过。",
   );
   await page.clock.setFixedTime(afterLast);
   await page.goto(`${base}/events.html`);
