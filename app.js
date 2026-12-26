@@ -2945,17 +2945,26 @@
       return;
     }
     let observer;
+    let measured = false;
+    const finish = (rectangle) => {
+      if (measured) return;
+      measured = true;
+      try {
+        observer?.disconnect();
+      } catch {
+        // 清理失败也只处理一次尺寸，避免中断启动或日后覆盖已选中的视图。
+      }
+      syncOverview(rectangle);
+    };
     try {
       observer = new window.ResizeObserver(([entry]) => {
-        if (!entry?.contentRect.width || !entry.contentRect.height) return;
-        observer.disconnect();
-        syncOverview(entry.contentRect);
+        const size = entry?.contentRect;
+        if (size?.width > 0 && size.height > 0) finish(size);
       });
       observer.observe(frame);
     } catch {
       // 部分内嵌浏览器暴露接口但无法订阅。沿用同步测量，继续注册筛选和历史导航。
-      observer?.disconnect();
-      syncOverview();
+      finish();
     }
   }
 
@@ -3176,6 +3185,8 @@
       if (event.button !== 0 || pointers.size >= 2) return;
       const node = event.target.closest(".idol-node");
       if (!touch && node) return;
+      // 按下时就会中断复位动画。即使随后未拖动，也不能再把局部视图当成全景。
+      if (state.animationFrame) state.fitted = false;
       stopViewAnimation();
       flushGesture();
       elements.svg.setPointerCapture(event.pointerId);

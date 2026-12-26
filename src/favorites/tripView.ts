@@ -21,7 +21,8 @@ import {
 import { eventUrl, eventWindowNotice } from "../discover/model";
 import { element, link, required } from "../groups/dom";
 import type { PreferenceStore } from "../preferences/model";
-import { MAX_TRIP_BYTES, parseTrips } from "../preferences/trips";
+import { editLocal } from "../preferences/browser";
+import { MAX_TRIP_BYTES, parseTrips, TRIPS_KEY } from "../preferences/trips";
 import {
   downloadTrips,
   getTripStore,
@@ -291,14 +292,16 @@ export function renderTrip(
         confirm.dataset.confirmTrip = event.id;
         confirm.setAttribute("aria-label", "已查看，确认变化 · " + event.title);
         confirm.addEventListener("click", () => {
-          const store = getTripStore();
-          const result = store.confirm(saved, event);
-          const status = required("trip-status");
-          status.textContent = result.message;
-          if (!result.ok || store.mode() !== "persistent") {
-            status.textContent += " " + tripStorageMessage(store);
-            status.scrollIntoView({ block: "nearest" });
-          }
+          editLocal(() => {
+            const store = getTripStore();
+            const result = store.confirm(saved, event);
+            const status = required("trip-status");
+            status.textContent = result.message;
+            if (!result.ok || store.mode() !== "persistent") {
+              status.textContent += " " + tripStorageMessage(store);
+              status.scrollIntoView({ block: "nearest" });
+            }
+          }, TRIPS_KEY);
         });
         diff.append(confirm);
       }
@@ -374,15 +377,17 @@ export function renderTrip(
         upgrade.textContent + " · " + rescheduled.title,
       );
       upgrade.addEventListener("click", () => {
-        const store = getTripStore();
-        const result = store.upgradeLegacy(saved, rescheduled);
-        const status = required("trip-status");
-        status.textContent =
-          result.message +
-          (store.mode() === "persistent"
-            ? ""
-            : " " + tripStorageMessage(store));
-        status.scrollIntoView({ block: "nearest" });
+        editLocal(() => {
+          const store = getTripStore();
+          const result = store.upgradeLegacy(saved, rescheduled);
+          const status = required("trip-status");
+          status.textContent =
+            result.message +
+            (store.mode() === "persistent"
+              ? ""
+              : " " + tripStorageMessage(store));
+          status.scrollIntoView({ block: "nearest" });
+        }, TRIPS_KEY);
       });
       review.append(
         element("summary", "核对重新定档的公告"),
@@ -679,7 +684,8 @@ export function mountTripReview(
     preview.hidden = true;
     preview.replaceChildren();
   }
-  restore.addEventListener("change", async () => {
+  async function previewBackup() {
+    if (!events) return;
     const file = restore.files?.[0];
     restore.value = "";
     if (!file) return;
@@ -782,14 +788,17 @@ export function mountTripReview(
             ? "已取消恢复，清单未更改。"
             : "版本冲突，清单未更改。请保留原备份，刷新后核对。";
         else {
-          const result = store.restore(
-            raw,
-            known,
-            selection,
-            selection === "legacy" ? legacyIds : previewIds,
-          );
-          feedback.textContent =
-            result.message + " " + tripStorageMessage(store);
+          editLocal(() => {
+            const result = store.restore(
+              raw,
+              known,
+              selection,
+              selection === "legacy" ? legacyIds : previewIds,
+            );
+            if (readId === pendingRead)
+              feedback.textContent =
+                result.message + " " + tripStorageMessage(store);
+          }, TRIPS_KEY);
         }
         dismiss();
         restore.focus({ preventScroll: true });
@@ -818,7 +827,10 @@ export function mountTripReview(
     action(eligible.length || legacyIds.size ? "取消" : "关闭", "cancel");
     preview.hidden = false;
     preview.querySelector("button")?.focus();
-  });
+  }
+  restore.addEventListener("change", previewBackup);
+  // 旧缓存页可能在脚本接管前就选好了备份，只补预览，仍由本人确认恢复。
+  if (restore.files?.length) void previewBackup();
   store.subscribe(render);
   preferences.subscribe(render);
   window.addEventListener("beforeprint", () => {

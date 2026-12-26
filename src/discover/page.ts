@@ -19,6 +19,7 @@ import {
 } from "../city/eventPresentation";
 import {
   bindFollowButtons,
+  editLocal,
   followButton,
   getPreferences,
 } from "../preferences/browser";
@@ -803,14 +804,18 @@ function start(input: DiscoveryCatalog): void {
     url.searchParams.set("city", canonical || "");
     url.searchParams.set("when", quickPeriod(when));
     url.hash = "";
-    if (remember) preferences.setActiveCity(canonical);
     try {
       history.replaceState({ ...history.state, discoverY: 0 }, "", url);
       explicit = undefined;
     } catch {
       explicit = url.searchParams;
     }
-    render();
+    if (remember) {
+      editLocal(() => {
+        preferences.setActiveCity(canonical);
+        render();
+      });
+    } else render();
   };
   const selectedPeriod = () =>
     document.querySelector<HTMLElement>(

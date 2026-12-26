@@ -12,6 +12,7 @@ import eventInput from "../../data/events.v1.json";
 import { element, link, required } from "../groups/dom";
 import {
   bindFollowButtons,
+  editLocal,
   followButton,
   getPreferences,
   publishedGroupIds,
@@ -182,8 +183,10 @@ function mount(groups: GroupRow[] | null): void {
   });
   required("favorites-confirm-yes").addEventListener("click", () => {
     required("favorites-confirm").hidden = true;
-    store.clear();
-    required("favorites-title").focus();
+    editLocal(() => {
+      store.clear();
+      required("favorites-title").focus();
+    });
   });
   const onBoundary = () => {
     const restore = keepReadingPlace(required("trip-board"), "trip-title");

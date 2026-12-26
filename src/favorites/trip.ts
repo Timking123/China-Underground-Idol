@@ -1,7 +1,7 @@
 import eventInput from "../../data/events.v1.json";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
-import { publishedGroupIds } from "../preferences/browser";
+import { editLocal, publishedGroupIds } from "../preferences/browser";
 import type { Preferences } from "../preferences/model";
 import { eventWindowNotice, watchAgenda } from "../discover/model";
 import { eventStartNotice } from "../events/facts";
@@ -243,55 +243,58 @@ export function mountTripButtons(
         if (!remove && !current.event) return;
         const inReview = button.closest("#trip-board") !== null;
         const focused = document.activeElement === button;
-        // 定时通知可能排在点击之后，也可能正好在此时跨过开演点。
-        const now = new Date();
-        const notice = !remove && admissionNotice(current.event!, now);
-        const result = remove
-          ? store.remove(id, current.event)
-          : notice
-            ? { ok: false, message: notice }
-            : store.add(current.event!, now);
-        if (!remove && !result.ok) paint(button, current, store);
-        const status = document.getElementById("trip-status");
-        if (status && inReview) {
-          status.textContent =
+        const record = current.event;
+        editLocal(() => {
+          // 点击后排队期间可能跨过开演点，使用写入时的时间复核。
+          const now = new Date();
+          const notice = !remove && admissionNotice(record!, now);
+          const result = remove
+            ? store.remove(id, record)
+            : notice
+              ? { ok: false, message: notice }
+              : store.add(record!, now);
+          if (!remove && !result.ok) paint(button, current, store);
+          const status = document.getElementById("trip-status");
+          if (status && inReview) {
+            status.textContent =
+              result.message +
+              (store.mode() === "persistent"
+                ? ""
+                : " " + tripStorageMessage(store));
+            if (!result.ok || store.mode() !== "persistent")
+              status.scrollIntoView({ block: "nearest" });
+            return;
+          }
+          const note = current.note ?? document.createElement("span");
+          current.note = note;
+          note.className = "trip-feedback";
+          note.setAttribute("role", "status");
+          button.after(note);
+          note.textContent =
             result.message +
+            " " +
             (store.mode() === "persistent"
-              ? ""
-              : " " + tripStorageMessage(store));
-          if (!result.ok || store.mode() !== "persistent")
-            status.scrollIntoView({ block: "nearest" });
-          return;
-        }
-        const note = current.note ?? document.createElement("span");
-        current.note = note;
-        note.className = "trip-feedback";
-        note.setAttribute("role", "status");
-        button.after(note);
-        note.textContent =
-          result.message +
-          " " +
-          (store.mode() === "persistent"
-            ? result.ok && !remove
-              ? "仅保存在本机。"
-              : ""
-            : tripStorageMessage(store));
-        if (store.mode() === "persistent" && result.ok && !remove) {
-          const link = document.createElement("a");
-          link.href = status ? "#trips" : "favorites.html#trips";
-          link.textContent = "查看清单";
-          note.append(" ", link);
-        } else if (document.getElementById("trip-temporary")) {
-          const link = document.createElement("a");
-          link.href = "#trip-temporary";
-          link.textContent = "查看与导出";
-          note.append(" ", link);
-        }
-        if (focused && button.hidden && button.isConnected) {
-          const target = button.closest<HTMLElement>(".events-entry") ?? note;
-          target.tabIndex = -1;
-          target.focus({ preventScroll: true });
-        }
+              ? result.ok && !remove
+                ? "仅保存在本机。"
+                : ""
+              : tripStorageMessage(store));
+          if (store.mode() === "persistent" && result.ok && !remove) {
+            const link = document.createElement("a");
+            link.href = status ? "#trips" : "favorites.html#trips";
+            link.textContent = "查看清单";
+            note.append(" ", link);
+          } else if (document.getElementById("trip-temporary")) {
+            const link = document.createElement("a");
+            link.href = "#trip-temporary";
+            link.textContent = "查看与导出";
+            note.append(" ", link);
+          }
+          if (focused && button.hidden && button.isConnected) {
+            const target = button.closest<HTMLElement>(".events-entry") ?? note;
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+          }
+        }, TRIPS_KEY);
       });
     } else {
       binding.note?.remove();

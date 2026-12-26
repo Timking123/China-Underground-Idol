@@ -1046,8 +1046,9 @@ input:focus-visible,
 }
 
 .node-visual {
-  transform-box: fill-box;
-  transform-origin: center;
+  /* 图集的裁剪区域之外仍计入 SVG 包围盒，缩放始终以头像圆心为原点。 */
+  transform-box: view-box;
+  transform-origin: 0 0;
   transition-property: transform, opacity;
   transition-duration: 160ms;
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
@@ -1854,6 +1855,17 @@ input:focus-visible,
   /* 全景下团名不足三像素。保留焦点、选中和悬停的团名，放大即恢复全部。 */
   #idol-map.is-overview .idol-node:not(.is-selected, :focus, :hover) .node-name {
     display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  #idol-map:not(.is-overview) .idol-node:is(.is-selected, :focus, :hover) .node-name {
+    font-size: 22px;
+    transform: translateY(7px);
+    stroke: var(--surface-3);
+    stroke-width: 4;
+    stroke-linejoin: round;
+    paint-order: stroke;
   }
 }
 

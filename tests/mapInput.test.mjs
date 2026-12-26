@@ -243,11 +243,14 @@ function mountOverview(mode) {
           callback([{ contentRect: { width, height } }]);
       }
       observe(frame) {
-        if (mode === "observe-error") throw new Error("不支持订阅");
+        if (mode === "observe-error" || mode === "both-error")
+          throw new Error("不支持订阅");
         assert.equal(frame, parent);
       }
       disconnect() {
         disconnected = true;
+        if (mode === "disconnect-error" || mode === "both-error")
+          throw new Error("清理失败");
       }
     };
   const frames = [];
@@ -260,7 +263,9 @@ function mountOverview(mode) {
   );
   assert.deepEqual(
     reads,
-    ["fallback", "constructor-error", "observe-error"].includes(mode)
+    ["fallback", "constructor-error", "observe-error", "both-error"].includes(
+      mode,
+    )
       ? [records.length]
       : [],
   );
@@ -273,15 +278,18 @@ function mountOverview(mode) {
   frames.shift()();
   assert.deepEqual(views, ["-120 -100 6440 2860"]);
   report?.(0, 0);
-  assert.equal(disconnected, mode === "observe-error");
-  if (mode === "observed") {
+  assert.equal(disconnected, mode === "observe-error" || mode === "both-error");
+  if (mode === "observed" || mode === "disconnect-error") {
     report(800, 400);
     assert.equal(disconnected, true);
     assert.deepEqual(reads, []);
     assert.equal(views.length, 1);
   }
   fixed["#zoom-in"].emit("click");
-  assert.deepEqual(reads, mode === "observed" ? [] : [records.length]);
+  assert.deepEqual(
+    reads,
+    mode === "observed" || mode === "disconnect-error" ? [] : [records.length],
+  );
   const zoomed = views.at(-1);
   assert.equal(views.length, 2);
   assert.equal(Number(zoomed.split(" ")[2]), 6440 * 0.72);
@@ -302,6 +310,8 @@ test("所有图位在首帧前挂齐，原生居中与实测宽高的首次缩�
   assert.equal(mountOverview("fallback"), observed);
   assert.equal(mountOverview("constructor-error"), observed);
   assert.equal(mountOverview("observe-error"), observed);
+  assert.equal(mountOverview("both-error"), observed);
+  assert.equal(mountOverview("disconnect-error"), observed);
 });
 
 test("定位中途转屏保持目标，方向键切至屏外团体后可见且保留缩放级别", () => {
@@ -340,6 +350,45 @@ test("定位中途转屏保持目标，方向键切至屏外团体后可见且�
   assert.equal(state.view.width, width);
   assert.equal(state.view.x + width / 2, far.x);
   assert.equal(state.view.y + height / 2, far.y);
+});
+
+test("空白按下后松手、失焦或取消未完成的全景复位，键盘仍能定位", () => {
+  for (const end of ["pointerup", "blur", "pointercancel"]) {
+    const {
+      svg,
+      elements,
+      window,
+      frames,
+      state,
+      focusGroup,
+      revealKeyboardTarget,
+    } = setup({ reduced: false });
+    const frame = (elapsed) => {
+      const [id, next] = frames.entries().next().value;
+      frames.delete(id);
+      next(elapsed);
+    };
+    focusGroup({ x: 4200, y: 1400 });
+    frame(530);
+    elements.zoomFit.emit("click");
+    frame(42);
+    const start = state.view.width;
+    const point = {
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+    };
+    svg.emit("pointerdown", point);
+    if (end === "blur") window.emit(end);
+    else svg.emit(end, point);
+    assert.equal(frames.size, 0);
+    assert.equal(state.fitted, false);
+    revealKeyboardTarget({ x: 560, y: 700 });
+    assert.equal(state.view.width, start);
+    assert.ok(state.view.x <= 560 && state.view.x + start >= 560);
+  }
 });
 
 test("选中团体的首图和候选头像按清单提供多尺寸，失效有界回退且换组清空旧源", () => {

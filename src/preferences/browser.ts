@@ -73,6 +73,32 @@ export function getPreferences(): PreferenceStore {
   return store;
 }
 
+// 关注与行程各用自己的存储键。排队前固定用户意图，取得写入权后才回读、校验和保存。
+// 不支持 Web Locks 的浏览器仍可单页操作。回调一旦开始，任何异常都不得重放该操作。
+export function editLocal(edit: () => void, key = PREFERENCES_KEY): void {
+  let started = false;
+  const run = () => {
+    if (started) return;
+    started = true;
+    edit();
+  };
+  const unavailable = (error: unknown) => {
+    if (started) throw error;
+    run();
+  };
+  try {
+    const locks = window.navigator?.locks;
+    if (locks?.request) {
+      void locks.request(key, run).catch(unavailable);
+      return;
+    }
+  } catch (error) {
+    unavailable(error);
+    return;
+  }
+  run();
+}
+
 export function storageMessage(): string {
   const mode = getPreferences().read().storage;
   return mode === "persistent"
@@ -127,23 +153,23 @@ export function bindFollowButtons(root: ParentNode = document): () => void {
         if (button.dataset.followBound) return;
         button.dataset.followBound = "true";
         button.addEventListener("click", () => {
-          const result = store.toggle(
-            type,
-            button.dataset.followId ?? "",
-            button.getAttribute("aria-pressed") !== "true",
-          );
-          if (status)
-            status.textContent = `${result.message} ${storageMessage()}`;
-          const parent = button.parentElement;
-          if (!parent) return;
-          document.querySelector("[data-local-follow-notice]")?.remove();
-          if (store.read().storage !== "persistent") {
-            const notice = document.createElement("span");
-            notice.className = "trip-feedback";
-            notice.dataset.localFollowNotice = "";
-            notice.textContent = storageMessage();
-            button.after(notice);
-          }
+          const id = button.dataset.followId ?? "";
+          const requested = button.getAttribute("aria-pressed") !== "true";
+          editLocal(() => {
+            const result = store.toggle(type, id, requested);
+            if (status)
+              status.textContent = `${result.message} ${storageMessage()}`;
+            const parent = button.parentElement;
+            if (!parent) return;
+            document.querySelector("[data-local-follow-notice]")?.remove();
+            if (store.read().storage !== "persistent") {
+              const notice = document.createElement("span");
+              notice.className = "trip-feedback";
+              notice.dataset.localFollowNotice = "";
+              notice.textContent = storageMessage();
+              button.after(notice);
+            }
+          });
         });
       });
   };

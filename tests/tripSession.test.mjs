@@ -7,7 +7,10 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { build } from "esbuild";
-import { PREFERENCES_KEY } from "../src/preferences/model.ts";
+import {
+  createPreferences,
+  PREFERENCES_KEY,
+} from "../src/preferences/model.ts";
 import { snapshot, TRIPS_KEY } from "../src/preferences/trips.ts";
 
 const root = new URL("../", import.meta.url);
@@ -73,7 +76,7 @@ async function page(
         export {mountTripReview,renderTrip} from "./src/favorites/tripView";
         export {checkedEventRecord} from "./src/city/eventPresentation";
         export {keepReadingPlace} from "./src/site/reading";
-        export {bindFollowButtons,followButton} from "./src/preferences/browser";`,
+        export {bindFollowButtons,followButton,editLocal} from "./src/preferences/browser";`,
           },
         }
       : { entryPoints: [entry] }),
@@ -1659,4 +1662,128 @@ test("关注和行程辅助名包含可见操作，原文核验时间与最近�
     /原文尚未核实.*最近检查 .*01:55/,
   );
   assert.equal(created, 1);
+});
+
+function holdLocalWrites(window) {
+  const pending = [];
+  window.navigator = {
+    locks: {
+      request(key, run) {
+        pending.push({ key, run });
+        return Promise.resolve();
+      },
+    },
+  };
+  return pending;
+}
+
+test("跨页关注先固定点击意图，取得同源写入权后合并新关注，不反向切换", async () => {
+  const { api, document, window } = await reviewPage();
+  const pending = holdLocalWrites(window);
+  let raw = null,
+    writes = 0;
+  const store = createPreferences(
+    { group: ["g001", "g002"], event: [], city: [] },
+    {
+      getItem: () => raw,
+      setItem(key, value) {
+        assert.equal(key, PREFERENCES_KEY);
+        writes++;
+        raw = value;
+      },
+    },
+  );
+  window.idolPreferences = store;
+  const btn = api.followButton("group", "g001", "目标");
+  api.bindFollowButtons({ querySelectorAll: () => [btn] });
+  btn.click();
+  btn.click();
+  assert.equal(raw, null);
+  assert.equal(pending.length, 2);
+  raw = JSON.stringify({
+    version: 1,
+    group: ["g002"],
+    city: [],
+    event: [],
+    activeCity: null,
+  });
+  for (const operation of pending) {
+    assert.equal(operation.key, PREFERENCES_KEY);
+    operation.run();
+  }
+  assert.deepEqual(JSON.parse(raw).group, ["g002", "g001"]);
+  assert.equal(writes, 1);
+  assert.equal(btn.getAttribute("aria-pressed"), "true");
+  assert.equal(
+    document.getElementById("favorites-storage").textContent.includes("已关注"),
+    true,
+  );
+});
+
+test("旧页预选的备份仅补预览，确认后排队，写入前重新核对另一页的新行程", async () => {
+  const { api, node, window, preferences } = await reviewPage();
+  const pending = holdLocalWrites(window);
+  const input = node("trip-import");
+  input.focus = () => {};
+  const bytes = new TextEncoder().encode(encode(snapshot(target, version)));
+  input.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+  api.mountTripReview([target, shenzhen], preferences);
+  await nextTask();
+  const feedback = node("trip-backup-status");
+  const preview = feedback.previous;
+  const accept = preview
+    .querySelectorAll("button")
+    .find((b) => b.dataset.tripRestore === "all");
+  assert.ok(accept);
+  assert.equal(pending.length, 0);
+  assert.equal(window.localStorage.getItem(TRIPS_KEY), null);
+  accept.click();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].key, TRIPS_KEY);
+  assert.equal(window.localStorage.getItem(TRIPS_KEY), null);
+  window.localStorage.setItem(TRIPS_KEY, encode(snapshot(shenzhen, version)));
+  pending[0].run();
+  assert.deepEqual(
+    JSON.parse(window.localStorage.getItem(TRIPS_KEY))
+      .trips.map((e) => e.id)
+      .sort(),
+    [target.id, shenzhen.id].sort(),
+  );
+});
+
+test("锁不可用或拒绝时保留单页写入，回调异常不能重放操作", async () => {
+  const { api, window } = await reviewPage();
+  for (const mode of [
+    "absent",
+    "getter",
+    "sync",
+    "denied",
+    "late",
+    "callback",
+  ]) {
+    let writes = 0;
+    window.navigator = {
+      get locks() {
+        if (mode === "getter") throw Error("无权限");
+        if (mode === "absent") return undefined;
+        return {
+          request(key, run) {
+            if (mode === "sync") throw Error("不可用");
+            if (mode === "late" || mode === "callback") run();
+            if (mode === "late") throw Error("操作后异常");
+            return Promise.reject(Error("受限"));
+          },
+        };
+      },
+    };
+    const write = () => {
+      writes++;
+      if (mode === "callback") throw Error("更新失败");
+    };
+    if (mode === "late" || mode === "callback")
+      assert.throws(() => api.editLocal(write), /操作后异常|更新失败/);
+    else api.editLocal(write);
+    await nextTask();
+    assert.equal(writes, 1, mode);
+  }
 });
