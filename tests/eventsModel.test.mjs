@@ -202,6 +202,62 @@ test("合法数据和零活动有效，校验不修改输入", () => {
   );
 });
 
+test("复用相同公告时仍按字段校验，并逐条标明无效来源", () => {
+  const shows = [event(), event({ id: "e-test-2" })];
+  const data = dataset(shows);
+  const source = shows[0].sources[0];
+  assert.equal(validateEventDataset(data, KNOWN_IDS).valid, true);
+  const other = shows[1].sources[0];
+  other.url = source.observedAt;
+  other.observedAt = source.url;
+  shows[1].date = source.observedAt;
+  const result = validateEventDataset(data, KNOWN_IDS);
+  assert.equal(result.valid, false);
+  assert.deepEqual(
+    result.errors.map((e) => e.path),
+    [
+      "$.events[1].date",
+      "$.events[1].sources[0].url",
+      "$.events[1].sources[0].observedAt",
+    ],
+  );
+  other.url = source.url + " ";
+  other.observedAt = source.observedAt + " ";
+  shows[1].date = shows[0].date;
+  shows[1].sources.push({ ...other });
+  const changed = validateEventDataset(data, KNOWN_IDS);
+  assert.equal(changed.valid, false);
+  assert.deepEqual(
+    changed.errors.map((e) => e.path),
+    [
+      "$.events[1].sources[0].url",
+      "$.events[1].sources[0].observedAt",
+      "$.events[1].sources[1].url",
+      "$.events[1].sources[1].observedAt",
+    ],
+  );
+  shows[1].sources = [{ ...source }];
+  assert.equal(validateEventDataset(data, KNOWN_IDS).valid, true);
+});
+
+test("字符上限按码点计算，成对代理项、混合字符和远超上限均不漏判", () => {
+  for (const title of [
+    "台".repeat(160),
+    "🎤".repeat(160),
+    "🎸".repeat(80) + "歌".repeat(80),
+  ]) {
+    assert.equal(
+      validateEventDataset(dataset([event({ title })]), KNOWN_IDS).valid,
+      true,
+    );
+    rejected(dataset([event({ title: title + "字" })]), "$.events[0].title");
+  }
+  rejected(
+    dataset([event({ title: "🎤".repeat(50000) })]),
+    "$.events[0].title",
+  );
+});
+
 test("拒绝顶层无效版本、覆盖声明、额外字段和错误类型", () => {
   for (const value of [null, 7, "数据", []]) rejected(value, "$");
   rejected({ ...dataset(), schemaVersion: "v2" }, "$.schemaVersion");

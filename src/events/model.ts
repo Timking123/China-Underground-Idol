@@ -132,6 +132,20 @@ export function validateEventDataset(
   input: unknown,
   knownGroupIds: Iterable<string>,
 ): EventValidationResult {
+  // 同一公告可能对应多场演出。仅在这次校验内复用逐字相同且已核过的值。
+  const remember = (check: (value: unknown) => value is string) => {
+    const accepted = new Set<string>();
+    return (value: unknown) => {
+      if (typeof value !== "string") return false;
+      if (accepted.has(value)) return true;
+      if (!check(value)) return false;
+      accepted.add(value);
+      return true;
+    };
+  };
+  const validDay = remember(isDate);
+  const validTime = remember(isTimestamp);
+  const validUrl = remember(isSafeUrl);
   const errors: EventValidationError[] = [];
   const knownIds = new Set(knownGroupIds);
   const ids = new Set<string>();
@@ -169,7 +183,8 @@ export function validateEventDataset(
       (!empty && !value.trim()) ||
       // eslint-disable-next-line no-control-regex -- 主档文字允许换行和制表，拒绝其余 C0 控制符。
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value) ||
-      (typeof value === "string" && [...value].length > max)
+      // UTF-16 长度在上限内则码点数也在上限内。临界区才逐个计数。
+      (value.length > max && (value.length > 2 * max || [...value].length > max))
     ) {
       fail(
         path,
@@ -183,7 +198,7 @@ export function validateEventDataset(
     fail("$.schemaVersion", "不支持的数据版本");
   if (input.coverage !== "partial")
     fail("$.coverage", "必须明确为 partial，不能声称完整覆盖");
-  if (!isTimestamp(input.updatedAt))
+  if (!validTime(input.updatedAt))
     fail("$.updatedAt", "必须为含明确时区的有效 ISO 时间");
   if (!Array.isArray(input.events) || input.events.length > 10000) {
     fail("$.events", "必须为最多 10000 条记录的数组");
@@ -224,7 +239,7 @@ export function validateEventDataset(
       ids.add(event.id);
     }
     text(event.title, `${p}.title`, 160);
-    if (!isDate(event.date)) fail(`${p}.date`, "必须为真实日历日期 YYYY-MM-DD");
+    if (!validDay(event.date)) fail(`${p}.date`, "必须为真实日历日期 YYYY-MM-DD");
     for (const field of ["province", "city"] as const) {
       text(event[field], `${p}.${field}`, 40, true);
       if (
@@ -325,11 +340,11 @@ export function validateEventDataset(
           ])
         )
           return;
-        if (!isSafeUrl(source.url))
+        if (!validUrl(source.url))
           fail(`${sp}.url`, "必须为安全的绝对 HTTP(S) URL");
         text(source.label, `${sp}.label`, 240);
         text(source.publisher, `${sp}.publisher`, 160);
-        if (!isTimestamp(source.observedAt))
+        if (!validTime(source.observedAt))
           fail(`${sp}.observedAt`, "必须为含明确时区的有效观察时间");
         if (
           typeof source.kind !== "string" ||
@@ -357,7 +372,7 @@ export function validateEventDataset(
       shape(event.poster, `${p}.poster`, ["src", "alt", "sourceUrl"])
     ) {
       if (
-        !isSafeUrl(event.poster.src) &&
+        !validUrl(event.poster.src) &&
         !isLocalEventPosterPath(event.poster.src)
       )
         fail(
@@ -365,7 +380,7 @@ export function validateEventDataset(
           "海报必须为安全 URL 或 assets/event-posters 下的 PNG/JPEG/WebP 图片",
         );
       text(event.poster.alt, `${p}.poster.alt`, 240);
-      if (!isSafeUrl(event.poster.sourceUrl))
+      if (!validUrl(event.poster.sourceUrl))
         fail(`${p}.poster.sourceUrl`, "海报必须有安全来源 URL");
     }
   });
