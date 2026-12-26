@@ -337,6 +337,25 @@
   padding: 24px 0;
   border-top: 1px solid var(--line);
 }
+/* 短列表和打印保持完整排版。长列表保留所有场次、页内查找和键盘顺序，屏外先估高，浏览后沿用实测值。 */
+@media screen {
+  @supports (contain-intrinsic-block-size: auto 1px) {
+    #events-list:has(> :nth-child(12)) > .events-entry:not(:focus-within) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto var(--events-entry-height, 475px);
+    }
+    @media (max-width: 520px) {
+      #events-list {
+        --events-entry-height: 565px;
+      }
+    }
+    @media (max-width: 350px) {
+      #events-list {
+        --events-entry-height: 655px;
+      }
+    }
+  }
+}
 .events-date {
   font-variant-numeric: tabular-nums;
 }

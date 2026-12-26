@@ -320,6 +320,190 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
   }
 }
 
+// 两个标签页共用浏览器的真实存储事件。只替换内存中的合成主档与配套台账。
+async function checkTripConflicts(browser, localAssets, assets, check, errors) {
+  const inputs = fixtures();
+  const events = inputs["events.v1.json"];
+  const sold = events.events.find((e) => e.id === "e-test-sold");
+  const move = events.events.find((e) => e.id === "e-test-move");
+  events.events = [
+    sold,
+    move,
+    { ...sold, id: "e-test-history", date: "2026-12-01", title: "历史场次" },
+  ];
+  const fields = ["date", "status", "venue", "address", "opensAt", "startsAt"];
+  const snapshot = Object.fromEntries(
+    ["title", "city", "province", ...fields, "endsAt"].map((key) => [
+      key,
+      sold[key],
+    ]),
+  );
+  inputs["event-verifications.v1.json"].records = [
+    {
+      eventId: sold.id,
+      snapshot,
+      checkedAt: edited,
+      verifiedAt: source.observedAt,
+      outcome: "verified",
+      summary: "原主办已核实",
+      fields: {
+        ...Object.fromEntries(fields.map((key) => [key, "verified"])),
+        endsAt: "unverified",
+      },
+      evidence: [
+        {
+          url: source.url,
+          publisher: source.publisher,
+          role: source.kind,
+          observedAt: source.observedAt,
+          result: "read",
+          fields,
+          note: "原场地已核验",
+        },
+      ],
+      changes: [],
+    },
+  ];
+  const publish = async () => {
+    const { state, history } = createFeedRevision({
+      events,
+      recordedAt: events.updatedAt,
+      reason: "合成主档",
+    });
+    assets.set(
+      "assets/events.js",
+      await bundle("events", {
+        ...inputs,
+        "feed-state.v1.json": state,
+        "updates.v1.json": history,
+      }),
+    );
+  };
+  const context = await browser.newContext({
+    locale: "zh-CN",
+    viewport: { width: 375, height: 812 },
+    serviceWorkers: "block",
+  });
+  try {
+    await context.route("**/*", localAssets);
+    const open = async () => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(6000);
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.clock.setFixedTime(new Date("2026-12-25T16:05:00Z"));
+      await page.goto(base + "events.html?period=all#" + sold.id);
+      return page;
+    };
+    await publish();
+    const oldBundle = assets.get("assets/events.js");
+    const page = await open();
+    const card = page.locator("#" + sold.id);
+    const download = page.locator("#events-export");
+    await card.locator(".events-detail-body").waitFor();
+    assert.equal(
+      await card.locator('a[href^="https://uri.amap.com/"]').count(),
+      1,
+    );
+    await card.locator("[data-follow-type]").click();
+    await card.locator("[data-trip-id]").click();
+    assert.equal(await download.isEnabled(), true);
+    const stored = () =>
+      page.evaluate(() => window.localStorage.getItem("idol.trips.v1"));
+    const original = await stored();
+    events.updatedAt = "2026-12-25T12:00:00Z";
+    sold.status = "cancelled";
+    inputs["event-verifications.v1.json"].records = [];
+    await publish();
+    const fresh = await open();
+    assert.ok(
+      await fresh.evaluate((event) => {
+        const store = window.idolTripState.store;
+        return store.confirm(store.read().trips[0], event).ok;
+      }, sold),
+    );
+    await card.getByRole("button", { name: "刷新页面复核" }).waitFor();
+    const confirmed = await stored();
+    check(
+      (await card
+        .locator("time, a, details, [data-trip-id], [data-follow-type]")
+        .count()) === 0 &&
+        !/原场馆|原地址|19:00|计划举行/u.test(await card.innerText()) &&
+        (await download.isDisabled()) &&
+        (await page.locator("#events-list article").count()) === 2 &&
+        (await page.locator("#events-result-status").innerText()).includes(
+          "整份 ICS 已暂停",
+        ),
+      "双标签确认取消后替换已展开的旧场次，混合筛选暂停整批导出",
+    );
+    await page.locator("#events-month-view").click();
+    assert.equal(
+      await page
+        .locator('[data-date="2026-12-27"]')
+        .getAttribute("data-has-events"),
+      "false",
+    );
+    await page.locator("#events-list-view").click();
+    await page.locator('[data-period="past"]').click();
+    const safe = await downloadText(page, "#events-export");
+    check(
+      safe.includes("UID:e-test-history@") &&
+        safe.match(/^UID:/gmu)?.length === 1,
+      "冲突项不占用月历日期，不阻断无冲突历史场次的正常下载",
+    );
+    await fresh.close();
+    assets.set("assets/events.js", oldBundle);
+    await page.goto(base + "events.html?city=广州&period=all#" + sold.id);
+    check(
+      (await card.locator("a, time, details").count()) === 0 &&
+        (await card.innerText()).includes("冲突") &&
+        (await download.isEnabled()),
+      "旧标签重新打开冲突深链只显示复核入口，筛选之外的场次不混入下载",
+    );
+    await page.evaluate(
+      (raw) => window.localStorage.setItem("idol.trips.v1", raw),
+      original,
+    );
+    await page.goto(base + "events.html?period=all");
+    assert.ok(await download.isEnabled());
+    // 同一任务写入后立即下载，模拟跨标签 storage 事件尚未派发的间隙。
+    const blocked = await page.evaluate((raw) => {
+      window.localStorage.setItem("idol.trips.v1", raw);
+      const button = document.getElementById("events-export");
+      let started = false;
+      document.addEventListener(
+        "click",
+        (event) => {
+          if (
+            event.target instanceof HTMLAnchorElement &&
+            event.target.download
+          )
+            started = true;
+        },
+        true,
+      );
+      button.click();
+      return button.disabled && !started;
+    }, confirmed);
+    check(
+      blocked && (await stored()) === confirmed,
+      "下载前重读本机新版本，未派发存储事件也不生成旧 ICS",
+    );
+    await page.evaluate(() => window.idolPreferences.setActiveCity("深圳"));
+    const preferences = () =>
+      page.evaluate(() => window.localStorage.getItem("idol.preferences.v1"));
+    const before = await preferences();
+    assert.equal(JSON.parse(before).activeCity, "深圳");
+    await page.locator("#events-city-shortcut").selectOption("广州");
+    check(
+      (await preferences()) === before &&
+        new URL(page.url()).searchParams.get("city") === "广州",
+      "临时切换日历城市不覆盖明确保存的常看城市和关注",
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 // 使用无用户资料的独立浏览器上下文，全部资源由本地内存提供。
 export async function runCalendarChecks(
   browser,
@@ -508,7 +692,9 @@ export async function runCalendarChecks(
       ).isVisible(),
       "手机空结果页仍可打开准备去清单",
     );
-    if (probe) {
+    if (probe || process.argv.includes("--conflicts")) {
+      if (process.argv.includes("--conflicts"))
+        await checkTripConflicts(browser, localAssets, assets, check, errors);
       assert.deepEqual(errors, []);
       return { checks, errors };
     }
@@ -521,6 +707,36 @@ export async function runCalendarChecks(
     );
     await at("#events-empty-reset").click();
     check((await at("#events-list article").count()) > 0, "主动清除后恢复近期");
+    await go("?period=all");
+    const group = at("#events-group");
+    const allIds = await page.evaluate(() =>
+      window.IDOL_GROUPS_DATA.groups.map((row) => row.id).sort(),
+    );
+    assert.equal(await group.locator("option").count(), 1);
+    await at("#events-advanced summary").first().click();
+    await group.locator('option[value="g173"]').waitFor({ state: "attached" });
+    assert.deepEqual(
+      await group.evaluate((node) =>
+        [...node.options]
+          .slice(1)
+          .map((item) => item.value)
+          .sort(),
+      ),
+      allIds,
+    );
+    await group.selectOption("g173");
+    await page.reload();
+    check(
+      (await group.inputValue()) === "g173" &&
+        (await group.locator("option").count()) === allIds.length + 1,
+      "团体选项展开后完整加载，筛选重载不丢失、不重复",
+    );
+    await go("?period=all&group=g173");
+    check(
+      (await group.inputValue()) === "g173" &&
+        !(await at("#events-advanced").evaluate((node) => node.open)),
+      "折叠状态下的团体深链保持明确筛选",
+    );
     assets.set("assets/subscriptions.js", await bundle("subscriptions"));
     await go("?city=深圳&period=all");
     await at("#events-month-view").click();
@@ -719,6 +935,7 @@ export async function runCalendarChecks(
     );
     await capture("updates-320");
     await checkClock(browser, localAssets, assets, inputs, check, errors);
+    await checkTripConflicts(browser, localAssets, assets, check, errors);
     assets.set(
       "assets/events.js",
       await bundle("events", inputs, {
