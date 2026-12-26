@@ -1,4 +1,4 @@
-import verificationInput from "../../data/event-verifications.v1.json";
+import { checkedVerificationIndex } from "../city/eventPresentation";
 import { appendEventNotes, eventTiming } from "../city/views";
 import type { EventRecord } from "../events/model";
 import {
@@ -10,7 +10,6 @@ import {
   eventFieldLabel,
   SOURCE_ROLE_LABELS,
   VERIFICATION_LABELS,
-  validateEventVerificationDataset,
   type EventVerificationRecord,
 } from "../events/verification";
 import { eventUrl, eventWindowNotice } from "../discover/model";
@@ -31,15 +30,19 @@ import {
   type TripReview,
 } from "./tripPlan";
 
-const checkedTime = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
+let checkedTime: Intl.DateTimeFormat | undefined;
+function formatCheckedTime(timestamp: string) {
+  checkedTime ??= new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return checkedTime.format(new Date(timestamp));
+}
 
 function sourceLink(source: EventRecord["sources"][number] | undefined) {
   if (!source) return element("span", "来源待核");
@@ -301,13 +304,13 @@ export function renderTrip(
         verification
           ? (verification.verifiedAt
               ? "原文核验 " +
-                checkedTime.format(new Date(verification.verifiedAt)) +
+                formatCheckedTime(verification.verifiedAt) +
                 "（" +
                 VERIFICATION_LABELS[verification.outcome] +
                 "）"
               : "原文尚未核实") +
               " · 最近检查 " +
-              checkedTime.format(new Date(verification.checkedAt))
+              formatCheckedTime(verification.checkedAt)
           : "暂无匹配的核对记录",
         "trip-check",
       ),
@@ -458,22 +461,21 @@ export function mountTripReview(
   const restore = required<HTMLInputElement>("trip-import");
   const feedback = required("trip-backup-status");
   const emptyBackup = "本机清单已同步，当前「准备去」为空，未下载备份。";
-  let verification: Map<string, EventVerificationRecord> | undefined;
   let stopOriginalClock: (() => void) | undefined;
-  const known = new Map(events?.map((event) => [event.id, event]));
+  // 仅旧版延期复核和备份恢复需要按编号查原主档。
+  let index: Map<string, EventRecord> | undefined;
+  const knownEvents = () =>
+    (index ??= new Map(events?.map((event) => [event.id, event])));
   let lastView: string | undefined;
   function render() {
     const { trips, mode } = store.read();
     const now = new Date();
     const followed = preferences.read().group;
-    const { rows: reviewed, priority } = reviewTrips(
-      trips,
-      events ?? [],
-      followed,
-      now,
-      store.dataTime,
-      store.conflicts(events ?? []),
-    );
+    // 清单暂无条目时也要核对尚未送达的跨页变化，只省去分组和建立索引。
+    const stale = store.conflicts(events ?? []);
+    const { rows: reviewed, priority } = trips.length
+      ? reviewTrips(trips, events ?? [], followed, now, store.dataTime, stale)
+      : { rows: [], priority: [] };
     // 仅调整展示分组。开演点后仍保留时段冲突、改期提醒和用户主动操作，不再列作临近开演。
     const rows = reviewed.map((row) =>
       row.group === "soon" && row.event && eventWindowNotice(row.event, now)
@@ -482,12 +484,9 @@ export function mountTripReview(
     );
     const rescheduled = new Map<string, EventRecord>();
     for (const row of rows) {
-      const current = known.get(row.saved.id);
-      if (
-        row.outdated &&
-        current &&
-        store.canUpgradeLegacy(row.saved, current, now)
-      )
+      if (!row.outdated) continue;
+      const current = knownEvents().get(row.saved.id);
+      if (current && store.canUpgradeLegacy(row.saved, current, now))
         rescheduled.set(row.saved.id, current);
     }
     // 主档在本页内固定。其他场次跨过边界时，保留当前节点、焦点和读屏位置。
@@ -555,14 +554,9 @@ export function mountTripReview(
         ),
       );
     } else {
-      if (!verification) {
-        const checked = events
-          ? validateEventVerificationDataset(verificationInput, events)
-          : null;
-        verification = new Map(
-          checked?.valid ? checked.data.records.map((r) => [r.eventId, r]) : [],
-        );
-      }
+      const verification = events
+        ? checkedVerificationIndex(events)
+        : undefined;
       board.append(
         element(
           "p",
@@ -586,7 +580,7 @@ export function mountTripReview(
             renderTrip(
               row,
               now,
-              verification.get(row.saved.id),
+              verification?.get(row.saved.id),
               rescheduled.get(row.saved.id),
             ),
           );
@@ -648,6 +642,7 @@ export function mountTripReview(
       return;
     }
     store.refresh();
+    const known = knownEvents();
     const { eligible, blocked } = store.restoreCandidates(entries, known);
     const legacyIds = new Set(
       store.legacyCandidates(blocked, known).map((entry) => entry.id),

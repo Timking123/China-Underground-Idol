@@ -41,16 +41,16 @@ export function mountFavoritesPage(): void {
   window.addEventListener("focus", sync);
   document.addEventListener("visibilitychange", sync);
   let unbind = () => {};
-  const render = () => {
+  const render = (fromClock = false) => {
+    const state = store.read();
+    const total = state.group.length + state.city.length + state.event.length;
+    // 空关注的入口不随时间变化。首次挂载和跨页更改仍走完整渲染。
+    if (fromClock && !total) return;
     const restore = keepReadingPlace(root, "favorites-title");
     unbind();
     root.replaceChildren();
     root.setAttribute("aria-busy", "false");
-    const state = store.read();
-    const now = new Date();
-    const today = chinaToday(now);
     required("favorites-storage").textContent = storageMessage();
-    const total = state.group.length + state.city.length + state.event.length;
     required("favorites-count").textContent = `${total} / 500 项关注`;
     const clear = required<HTMLButtonElement>("favorites-clear");
     clear.disabled = total === 0;
@@ -72,6 +72,8 @@ export function mountFavoritesPage(): void {
       restore();
       return;
     }
+    const now = new Date();
+    const today = chinaToday(now);
     const upcoming = section("与你有关的近期演出", "favorites-upcoming");
     const { stale, incoming } = checked?.valid
       ? agendaVersions(trips, records, { followed: state }, now, "upcoming")
@@ -178,7 +180,7 @@ export function mountFavoritesPage(): void {
   const onBoundary = () => {
     const restore = keepReadingPlace(required("trip-board"), "trip-title");
     trips.refresh();
-    render();
+    render(true);
     restore();
   };
   let stop = () => {};

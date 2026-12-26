@@ -4,9 +4,8 @@ import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import {
   eventFieldLabel,
-  getEventVerification,
   validateEventVerificationDataset,
-  type EventVerificationDataset,
+  type EventVerificationRecord,
   type VerificationField,
 } from "../events/verification";
 
@@ -20,10 +19,9 @@ function readCheckedEvents(): readonly EventRecord[] | null {
 }
 
 let checkedSource: readonly EventRecord[] | undefined;
-let verification: EventVerificationDataset | null | undefined;
-/** 可复用页面已校验的完整演出主档；切换主档时重新核验，不能传筛选后的子集。 */
-export function checkedEventRecord(
-  event: EventRecord,
+let verification: ReadonlyMap<string, EventVerificationRecord> | undefined;
+/** 行程与关注只复用同一份完整主档的核验结果。换源重新核验，失败时不沿用上一版。 */
+export function checkedVerificationIndex(
   checkedEvents?: readonly EventRecord[],
 ) {
   if (verification === undefined || checkedSource !== checkedEvents) {
@@ -31,12 +29,19 @@ export function checkedEventRecord(
     const result = events
       ? validateEventVerificationDataset(verificationInput, events)
       : null;
+    verification = new Map(
+      result?.valid ? result.data.records.map((r) => [r.eventId, r]) : [],
+    );
     checkedSource = checkedEvents;
-    verification = result?.valid ? result.data : null;
   }
-  return verification
-    ? getEventVerification(verification, event.id)
-    : undefined;
+  return verification;
+}
+
+export function checkedEventRecord(
+  event: EventRecord,
+  checkedEvents?: readonly EventRecord[],
+) {
+  return checkedVerificationIndex(checkedEvents).get(event.id);
 }
 
 export function presentedEventField(

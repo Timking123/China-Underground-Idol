@@ -7,6 +7,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { build } from "esbuild";
+import { PREFERENCES_KEY } from "../src/preferences/model.ts";
 import { snapshot, TRIPS_KEY } from "../src/preferences/trips.ts";
 
 const root = new URL("../", import.meta.url);
@@ -53,7 +54,7 @@ class Element extends globalThis.EventTarget {
   }
 }
 
-async function page(entry, { calendar, favorites, subscriptions } = {}) {
+async function page(entry, { calendar, favorites, subscriptions, intl } = {}) {
   const fixtures = favorites ? { "events.v1.json": favorites } : subscriptions;
   const { outputFiles, metafile } = await build({
     absWorkingDir: fileURLToPath(root),
@@ -67,6 +68,7 @@ async function page(entry, { calendar, favorites, subscriptions } = {}) {
                  export {mountEventsPage} from "./src/events/page";`
               : `export * from "./src/favorites/trip";
         export {mountTripReview,renderTrip} from "./src/favorites/tripView";
+        export {checkedEventRecord} from "./src/city/eventPresentation";
         export {keepReadingPlace} from "./src/site/reading";
         export {bindFollowButtons,followButton} from "./src/preferences/browser";`,
           },
@@ -152,6 +154,7 @@ async function page(entry, { calendar, favorites, subscriptions } = {}) {
     body: new Element(),
   });
   const context = vm.createContext({
+    ...(intl && { Intl: intl }),
     window,
     document,
     HTMLElement: Element,
@@ -775,7 +778,7 @@ function syntheticShow({ id, name }) {
   };
 }
 
-async function mountedFavorites() {
+async function mountedFavorites(empty = false) {
   const show = syntheticShow({ id: "focus", name: "合成团" });
   show.performers[0].groupId = null;
   const env = await reviewPage({
@@ -791,20 +794,100 @@ async function mountedFavorites() {
   const get = document.getElementById;
   document.getElementById = (id) =>
     id === "favorites-content" ? root : get(id);
-  window.idolPreferences = {
-    read: () => ({
-      group: [],
-      city: ["武汉"],
-      event: [],
-      storage: "persistent",
-    }),
-    subscribe: () => () => {},
-  };
   const original = encode(snapshot(show, Date.parse(stamp)));
-  window.localStorage.setItem(TRIPS_KEY, original);
+  if (!empty) {
+    window.idolPreferences = {
+      read: () => ({
+        group: [],
+        city: ["武汉"],
+        event: [],
+        storage: "persistent",
+      }),
+      subscribe: () => () => {},
+    };
+    window.localStorage.setItem(TRIPS_KEY, original);
+  }
   api.mountFavoritesPage();
   return { ...env, root, show, original, store: window.idolTripState.store };
 }
+
+test("空关注跨午夜保留入口，仍同步排队行程和首个跨页关注", async () => {
+  const { window, root, board, original, timer, advance } =
+    await mountedFavorites(true);
+  const empty = root.children[0];
+  assert.match(empty.textContent, /还没有关注/);
+  assert.equal(timer.size, 1);
+  const [[tick, delay]] = timer;
+  assert.equal(delay, 14 * 3600000);
+  window.localStorage.setItem(TRIPS_KEY, original);
+  advance(delay);
+  tick();
+  assert.match(board.textContent, /合成演出/);
+  assert.ok(root.children[0] === empty);
+  const read = window.localStorage.getItem;
+  window.localStorage.getItem = (key) =>
+    key === PREFERENCES_KEY
+      ? JSON.stringify({
+          version: 1,
+          city: ["武汉"],
+          group: [],
+          event: [],
+          activeCity: null,
+        })
+      : read(key);
+  window.dispatchEvent(
+    Object.assign(new Event("storage"), { key: PREFERENCES_KEY }),
+  );
+  assert.match(root.textContent, /合成演出/);
+  assert.equal(timer.size, 1);
+});
+
+test("行程与关注共用完整主档核验，换版、缺场和独立入口隔离", async () => {
+  const { api, window, preferences, board } = await reviewPage();
+  const { records } = JSON.parse(read("data/event-verifications.v1.json"));
+  const show = events.find((e) => e.id === records[0].eventId);
+  const other = events.find((e) => e.id === records[1].eventId);
+  let ids = 0;
+  let reads = 0;
+  // 未展示场次的标题只在核验整份资料时读取，可以识别两个入口各验一遍的退化。
+  const source = events.map((event) =>
+    event === other
+      ? {
+          ...event,
+          get id() {
+            ids++;
+            return event.id;
+          },
+          get title() {
+            reads++;
+            return event.title;
+          },
+        }
+      : event,
+  );
+  api.mountTripReview(source, preferences);
+  assert.equal(ids, 0);
+  assert.equal(reads, 0);
+  window.localStorage.setItem(TRIPS_KEY, encode(snapshot(show, version)));
+  api.getTripStore().refresh();
+  assert.match(board.textContent, /最近检查/);
+  const once = reads;
+  assert.ok(once > 0);
+  assert.equal(api.checkedEventRecord(show, source)?.eventId, show.id);
+  assert.equal(reads, once);
+  const changed = source.map((e) =>
+    e === show ? { ...e, title: "合成改名" } : e,
+  );
+  assert.equal(api.checkedEventRecord(show, changed), undefined);
+  assert.equal(api.checkedEventRecord(show, [show]), undefined);
+  const catalog = window.IDOL_GROUPS_DATA;
+  delete window.IDOL_GROUPS_DATA;
+  assert.equal(api.checkedEventRecord(show), undefined);
+  window.IDOL_GROUPS_DATA = catalog;
+  assert.equal(api.checkedEventRecord(show, []), undefined);
+  assert.equal(api.checkedEventRecord(show)?.eventId, show.id);
+  assert.equal(api.checkedEventRecord(show, source)?.eventId, show.id);
+});
 
 test("最后一场已从其他页面移除时不下载空备份，重新加入后仍可导出", async () => {
   const { window, node, downloads, original } = await mountedFavorites();
@@ -1290,7 +1373,19 @@ test("时钟重绘保留多卡独立展开、同网址出处链接和冲突摘�
 });
 
 test("关注和行程辅助名包含可见操作，原文核验时间与最近检查分别标注", async () => {
-  const { api, document, window } = await reviewPage();
+  let created = 0;
+  const intl = {
+    DateTimeFormat: class extends Intl.DateTimeFormat {
+      constructor(locale, options) {
+        super(locale, options);
+        created++;
+        assert.equal(locale, "zh-CN");
+        assert.equal(options.timeZone, "Asia/Shanghai");
+        assert.equal(options.hour12, false);
+      }
+    },
+  };
+  const { api, document, window } = await reviewPage({ intl });
   window.localStorage.setItem(TRIPS_KEY, encode(snapshot(target, version)));
   const action = document.createElement("button");
   action.dataset.tripId = target.id;
@@ -1324,9 +1419,12 @@ test("关注和行程辅助名包含可见操作，原文核验时间与最近�
   };
   const render = (record) =>
     api.renderTrip(row, new Date("2026-12-26T02:00Z"), record).textContent;
+  assert.match(render(undefined), /暂无匹配的核对记录/);
+  assert.equal(created, 0);
   assert.match(render(info), /原文核验 .*00:31.*最近检查 .*01:55/);
   assert.match(
     render({ ...info, outcome: "unverified", verifiedAt: null }),
     /原文尚未核实.*最近检查 .*01:55/,
   );
+  assert.equal(created, 1);
 });
