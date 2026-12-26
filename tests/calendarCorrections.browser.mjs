@@ -139,7 +139,7 @@ function fixtures() {
   };
 }
 
-async function bundle(name, inputs) {
+async function bundle(name, inputs, define = {}) {
   const { outputFiles } = await build({
     absWorkingDir: root,
     entryPoints: ["src/" + name + "/page.ts"],
@@ -150,6 +150,7 @@ async function bundle(name, inputs) {
     format: "iife",
     target: "es2022",
     charset: "utf8",
+    define,
     plugins: inputs
       ? [
           {
@@ -426,12 +427,13 @@ export async function runCalendarChecks(
     check(
       (await corrections.locator("summary").isVisible()) &&
         (await card.getByText("纠错", { exact: true }).count()) === 1 &&
-        !(await corrections.locator("a").first().isVisible()),
-      "场内只有一个纠错入口，默认收起",
+        (await corrections.locator("a").count()) === 0,
+      "场内只有一个纠错入口，未展开时不预建八个链接",
     );
     await capture("detail-320");
     await corrections.locator("summary").focus();
     await page.keyboard.press("Enter");
+    await corrections.locator("a").first().waitFor();
     check(
       (await fits()) &&
         (await corrections.locator("a,summary").evaluateAll((nodes) =>
@@ -717,6 +719,28 @@ export async function runCalendarChecks(
     );
     await capture("updates-320");
     await checkClock(browser, localAssets, assets, inputs, check, errors);
+    assets.set(
+      "assets/events.js",
+      await bundle("events", inputs, {
+        __PUBLISHED_EVENT_CALENDAR__: "true",
+        __EVENT_CALENDAR__: JSON.stringify({
+          initializedAt: initial,
+          active: [],
+          history: [],
+        }),
+      }),
+    );
+    await go("?period=all#e-test-move");
+    await at("#e-test-move .events-detail-body").waitFor();
+    check(
+      (await at("#events-revision-warning").isVisible()) &&
+        (await at("#events-export").isDisabled()) &&
+        (await at("#events-list article").count()) === 7 &&
+        (await at("#e-test-move .events-primary-source a").getAttribute(
+          "href",
+        )) === updatedSource.url,
+      "正式包丢失已核对修订时阻断下载，仍能查看原文与详情",
+    );
     assets.set(
       "assets/events.js",
       await bundle("events", {

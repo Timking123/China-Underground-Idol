@@ -14,12 +14,12 @@ import {
   getPreferences,
 } from "../preferences/browser";
 import { mountTripButtons } from "../favorites/trip";
-import { validateUpdates, type UpdateEntry } from "../updates/model";
 import {
-  calendarRevisions,
-  indexEventRevisions,
-  revisionMessages,
-  type EventRevision,
+  projectPageCalendar,
+  readPageCalendar,
+  type PageCalendar,
+  type PageEntry,
+  type PageRevision,
 } from "./revisions";
 import { readCatalog } from "../catalog/runtime";
 import { normalizeRegionName } from "../catalog/model";
@@ -79,6 +79,9 @@ export interface GroupReference {
   name: string;
   activity?: { city: string | null };
 }
+
+declare const __PUBLISHED_EVENT_CALENDAR__: boolean;
+declare const __EVENT_CALENDAR__: PageCalendar;
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 const STATUS_LABELS: Record<EventRecord["status"], string> = {
@@ -188,36 +191,38 @@ function correctionFields(event: EventRecord): HTMLDetailsElement {
   const menu = element("details", "", "events-corrections");
   const summary = element("summary", "纠错");
   summary.setAttribute("aria-label", "纠错，选择字段 · " + event.title);
-  const fields = element("div");
-  for (const [field, label] of [
-    ["date", "日期"],
-    ["status", "整场状态"],
-    ["opensAt", "入场时间"],
-    ["startsAt", "整场开演"],
-    ["endsAt", "结束时间"],
-    ["venue", "场馆"],
-    ["address", "地址"],
-    ["performers", "阵容或档案关联"],
-  ] satisfies [keyof EventRecord, string][]) {
-    const link = element("a", label, "events-correct");
-    link.href =
-      "contribute.html?" +
-      new URLSearchParams({ kind: "event", id: event.id, field });
-    link.setAttribute("aria-label", "纠正" + label + " · " + event.title);
-    fields.append(link);
-  }
-  menu.append(
-    summary,
-    element("p", "请选择需要更正的资料", "events-meta"),
-    fields,
-  );
+  menu.append(summary);
+  // 每场保留原生折叠入口，只有打开的场次才需要构造八个字段链接。
+  menu.addEventListener("toggle", function fill() {
+    if (!menu.open) return;
+    menu.removeEventListener("toggle", fill);
+    const fields = element("div");
+    for (const [field, label] of [
+      ["date", "日期"],
+      ["status", "整场状态"],
+      ["opensAt", "入场时间"],
+      ["startsAt", "整场开演"],
+      ["endsAt", "结束时间"],
+      ["venue", "场馆"],
+      ["address", "地址"],
+      ["performers", "阵容或档案关联"],
+    ] satisfies [keyof EventRecord, string][]) {
+      const link = element("a", label, "events-correct");
+      link.href =
+        "contribute.html?" +
+        new URLSearchParams({ kind: "event", id: event.id, field });
+      link.setAttribute("aria-label", "纠正" + label + " · " + event.title);
+      fields.append(link);
+    }
+    menu.append(element("p", "请选择需要更正的资料", "events-meta"), fields);
+  });
   return menu;
 }
 
 function changeSummary(
   event: EventRecord,
   verification?: EventVerificationRecord,
-  revision?: EventRevision,
+  revision?: PageRevision,
 ) {
   const panel = element("div", "", "events-change");
   const warning = {
@@ -242,15 +247,11 @@ function changeSummary(
       ),
     );
     for (const message of summary.messages) panel.append(element("p", message));
-    if (
-      event.notes &&
-      changeEntry?.changes.some((change) => change.field === "notes")
-    )
+    if (event.notes && changeEntry?.fields.includes("notes"))
       panel.append(element("p", event.notes, "events-notes"));
   }
   for (const change of verification?.changes ?? []) {
-    if (changeEntry?.changes.some((item) => item.field === change.field))
-      continue;
+    if (changeEntry?.fields.includes(change.field)) continue;
     const value = (raw: string | null) =>
       raw === null
         ? "未收录"
@@ -272,7 +273,7 @@ function changeSummary(
   return panel;
 }
 
-function withdrawnNotice(entry: UpdateEntry): HTMLElement {
+function withdrawnNotice(entry: PageEntry): HTMLElement {
   const article = element("article", "", "events-change");
   article.id = entry.eventId;
   article.tabIndex = -1;
@@ -296,7 +297,7 @@ function eventEntry(
   event: EventRecord,
   now: Date,
   verification?: EventVerificationRecord,
-  revision?: EventRevision,
+  revision?: PageRevision,
 ): HTMLElement {
   const article = element("article", "", "events-entry");
   article.id = event.id;
@@ -434,7 +435,7 @@ function eventDetails(
   event: EventRecord,
   verification: EventVerificationRecord | undefined,
   navigation: string | null,
-  revision?: EventRevision,
+  revision?: PageRevision,
 ): HTMLElement {
   const detailBody = element("div", "", "events-detail-body");
   detailBody.append(
@@ -528,8 +529,7 @@ function eventDetails(
           " #" +
           entry.sequence,
       );
-      for (const line of revisionMessages(entry, false))
-        item.append(element("p", line));
+      for (const line of entry.lines) item.append(element("p", line));
       item.append(element("p", entry.reason));
       for (const source of entry.sources)
         item.append(externalLink(source.url, source.label + " ↗ "));
@@ -662,13 +662,17 @@ export function mountEventsPage(
   const regionsPanel =
     form.querySelector<HTMLDetailsElement>(".events-regions")!;
   let anchor: EventRecord | null = null;
-  let withdrawn: UpdateEntry | undefined;
-  let index = new Map<string, EventRevision>();
+  let withdrawn: PageEntry | undefined;
+  let index = new Map<string, PageRevision>();
   let revisions: Map<string, ManualCalendarRevision> | undefined;
   try {
-    const history = validateUpdates(rawUpdates);
-    index = indexEventRevisions(history);
-    revisions = calendarRevisions(dataset.events, history, rawState);
+    // 发布包内仅有经同版四源校验的页面数据。独立编译与故障测试仍走完整校验。
+    const calendarData =
+      typeof __PUBLISHED_EVENT_CALENDAR__ !== "undefined" &&
+      __PUBLISHED_EVENT_CALENDAR__
+        ? __EVENT_CALENDAR__
+        : projectPageCalendar(dataset.events, rawUpdates, rawState);
+    ({ index, revisions } = readPageCalendar(dataset.events, calendarData));
   } catch {
     index.clear();
     required("events-revision-warning").hidden = false;
@@ -881,8 +885,10 @@ export function mountEventsPage(
     resetMonth = false,
     reading?: Map<string, HTMLElement>,
   ): void => {
+    const samePeriod =
+      !reading && today === chinaToday(at) && at.getTime() < boundary;
     today = chinaToday(at);
-    boundary = nextEventBoundary(dataset.events, at.getTime());
+    if (!samePeriod) boundary = nextEventBoundary(dataset.events, at.getTime());
     required("events-today").setAttribute(
       "aria-pressed",
       String(
@@ -967,6 +973,16 @@ export function mountEventsPage(
     if (view === "month") renderCalendar();
     unbindFollowButtons?.();
     const entry = (event: EventRecord) => {
+      // 仅复用当前列表仍在屏幕文档里的同场节点。时间越界或展开过的卡片按原规则重绘。
+      const current = samePeriod && document.getElementById(event.id);
+      if (
+        current &&
+        list.contains(current) &&
+        !current.querySelector(
+          "details[open], .events-detail-body, .events-correct, .trip-feedback",
+        )
+      )
+        return current;
       const fresh = eventEntry(
         event,
         at,
@@ -1048,12 +1064,12 @@ export function mountEventsPage(
     required("events-empty-history").hidden = !history.length;
   };
   // 仅在本条浏览历史记录视图和滚动位置，跨页返回或前进后退时重新套用。
-  const currentState = () => ({
+  const currentState = (y: number) => ({
     url: location.href,
     view,
     month,
     selectedDate,
-    y: window.scrollY,
+    y,
     advanced: advanced.open,
     regions: regionsPanel.open,
     expanded: [...root.querySelectorAll(".events-detail[open]")].map(
@@ -1064,17 +1080,18 @@ export function mountEventsPage(
     ),
   });
   let activeUrl = location.href;
-  const remember = () => {
+  const recordView = (y: number) => {
     if (location.href !== activeUrl) return;
     try {
       window.history.replaceState(
-        { ...window.history.state, eventsView: currentState() },
+        { ...window.history.state, eventsView: currentState(y) },
         "",
       );
     } catch {
       /* 受限浏览器仍可按 URL 恢复已应用的筛选。 */
     }
   };
+  const remember = () => recordView(window.scrollY);
   const restore = (): void => {
     activeUrl = location.href;
     const saved = window.history.state?.eventsView as
@@ -1128,10 +1145,13 @@ export function mountEventsPage(
         }
       }
       for (const id of previous.corrections ?? []) {
-        document
+        const menu = document
           .getElementById(id)
-          ?.querySelector(".events-corrections")
-          ?.setAttribute("open", "");
+          ?.querySelector<HTMLDetailsElement>(".events-corrections");
+        if (menu) {
+          menu.open = true;
+          menu.dispatchEvent(new Event("toggle"));
+        }
       }
       // 惰性详情在 toggle 后补齐高度，待布局稳定再恢复原位置。
       requestAnimationFrame(() =>
@@ -1150,10 +1170,12 @@ export function mountEventsPage(
     }
   };
   const save = (returnToList = false): void => {
+    // 在改写列表之前读取一次位置。若新列表变短，浏览器的滚动事件会补记实际位置。
+    const y = window.scrollY;
     invalidScope = false;
     const search = serializeFilters(filters);
     if (search !== window.location.search || window.location.hash) {
-      remember();
+      recordView(y);
       try {
         window.history.pushState(
           null,
@@ -1170,7 +1192,7 @@ export function mountEventsPage(
     if (returnToList) view = "list";
     syncForm();
     render(readNow(), true);
-    remember();
+    recordView(y);
   };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1216,6 +1238,9 @@ export function mountEventsPage(
   cityShortcut.addEventListener("change", () => {
     filters.city = cityShortcut.value ? [cityShortcut.value] : [];
     filters.province = [];
+    // 切城会通知偏好订阅者。先解绑即将替换的列表，渲染后统一更新一次关注按钮。
+    unbindFollowButtons?.();
+    unbindFollowButtons = undefined;
     getPreferences().setActiveCity(
       cityShortcut.value ? normalizeRegionName(cityShortcut.value) : null,
     );
