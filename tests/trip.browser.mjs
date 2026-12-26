@@ -111,8 +111,8 @@ export async function runTripChecks(
       page.evaluate((k) => window.localStorage.getItem(k), key);
     const follow = () =>
       page.evaluate(() => window.localStorage.getItem("idol.preferences.v1"));
-    const fits = () =>
-      page.evaluate(
+    const fits = (tab = page) =>
+      tab.evaluate(
         () =>
           document.documentElement.scrollWidth <= window.innerWidth &&
           [...document.querySelectorAll("main *,header *,nav *")].every(
@@ -256,8 +256,8 @@ export async function runTripChecks(
         !data.toString().includes("activeCity"),
       "实际下载只含清单快照",
     );
-    const upload = async (buffer) => {
-      await page.locator("#trip-import").setInputFiles({
+    const upload = async (buffer, tab = page) => {
+      await tab.locator("#trip-import").setInputFiles({
         name: "backup.json",
         mimeType: "application/json",
         buffer,
@@ -412,6 +412,7 @@ export async function runTripChecks(
       preferences,
     );
     const stale = await context.newPage();
+    stale.on("pageerror", (error) => errors.push(error.message));
     await stale.clock.install({ time: new Date("2026-12-25T06:00:00Z") });
     stale.setDefaultTimeout(4000);
     await stale.goto(base + "favorites.html");
@@ -526,6 +527,9 @@ export async function runTripChecks(
         !(await stale.locator("#trip-" + shenzhen + " .trip-times").count()) &&
         (await stale.locator("#trip-" + shenzhen).innerText()).includes(
           "已取消",
+        ) &&
+        (await stale.locator(".trip-priority").innerText()).includes(
+          "整场已取消",
         ),
       "真实双标签旧页面收到新取消后禁止反向确认和旧时段",
     );
@@ -553,13 +557,84 @@ export async function runTripChecks(
       !staleWrite && (await state()) === protectedCancellation,
       "旧标签直接尝试写回同样被拒，保留新记录原字节",
     );
-    await stale.close();
     check(
       (await item(shenzhen).isVisible()) &&
         !(await item(shenzhen).locator(".trip-diff").count()) &&
         (await item(guangzhou).locator(".trip-diff").count()) === 1,
       "确认取消只更新该场基线，仍保留取消标记",
     );
+    const previous = stale.locator("#trip-" + shenzhen);
+    await previous.locator("button[data-trip-id]").click();
+    await item(shenzhen).waitFor({ state: "detached" });
+    const removed = await state();
+    await stale.locator("#trip-backup-link").click();
+    await upload(data, stale);
+    const preview = stale.locator(".trip-preview");
+    await preview.getByText(/1 场版本冲突/).waitFor();
+    check(
+      !(await preview
+        .locator('[data-trip-restore="all"],[data-trip-restore="known"]')
+        .count()) &&
+        (await preview.innerText()).includes(shenzhen) &&
+        !(await previous.count()) &&
+        (await state()) === removed &&
+        (await fits(stale)),
+      "320 旧页移除取消场次后导回实际下载文件，预览保留冲突说明且无恢复入口",
+    );
+    await preview.scrollIntoViewIfNeeded();
+    await capture("blocked", stale);
+    await upload(mixed, stale);
+    await preview.getByRole("button", { name: "恢复其余 1 场" }).click();
+    await stale
+      .locator("#trip-backup-status")
+      .getByText(/因版本冲突未恢复/)
+      .waitFor();
+    check(
+      !(await previous.count()) &&
+        (await stale
+          .locator('[data-trip-group="pending"] #trip-e-unknown')
+          .isVisible()) &&
+        (await fits(stale)) &&
+        data.toString() === before,
+      "旧版混合备份只恢复待核实的未知场次，原文件和冲突保护仍在",
+    );
+    await stale.locator("#trip-e-unknown button[data-trip-id]").click();
+    await item("e-unknown").waitFor({ state: "detached" });
+    // 新页可以正常导入，旧页再次收到与旧主档相同的快照也必须保留冲突。
+    await page.locator("#trip-backup-link").click();
+    await upload(data);
+    await confirmImport("all");
+    await stale
+      .locator('[data-trip-group="pending"] #trip-' + shenzhen)
+      .waitFor();
+    check(
+      !(await previous
+        .locator("time,a,.trip-times,.trip-venue,[data-confirm-trip]")
+        .count()) &&
+        !(await stale.locator(relatedButton).count()) &&
+        !(await stale.locator("#trip-board").innerText()).includes(
+          "已知时段重叠",
+        ) &&
+        !(await previous.innerText()).includes("计划举行") &&
+        (await previous.innerText()).includes("请勿按原安排出发") &&
+        (await page
+          .locator('[data-trip-group="cancelled"] #trip-' + shenzhen)
+          .isVisible()),
+      "新标签恢复后仍按新版取消展示，旧标签只列待核实，不推荐旧时间、场馆或重叠行程",
+    );
+    await previous.scrollIntoViewIfNeeded();
+    await capture("stale", stale);
+    await item(shenzhen).locator("[data-confirm-trip]").click();
+    await stale
+      .locator('[data-trip-group="cancelled"] #trip-' + shenzhen)
+      .waitFor();
+    const sortedTrips = (raw) =>
+      JSON.parse(raw).trips.sort((a, b) => a.id.localeCompare(b.id));
+    assert.deepEqual(
+      sortedTrips(await state()),
+      sortedTrips(protectedCancellation),
+    );
+    await stale.close();
     assets.set("assets/favorites.js", original);
     const catalog = assets.get("assets/groups-data.js");
     assets.set("assets/groups-data.js", "");
@@ -731,7 +806,7 @@ if (
           );
       },
     });
-    console.log(result);
+    console.log(result.checks.length, result);
   } finally {
     await browser.close();
   }

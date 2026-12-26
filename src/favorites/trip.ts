@@ -61,7 +61,7 @@ export function downloadTrips(store: TripStore): void {
 function paint(button: Button, binding: Binding, store: TripStore) {
   const { event } = binding;
   const active = store.has(button.dataset.tripId ?? "");
-  const unavailable = !event || !canAddTrip(event);
+  const unavailable = !event || !canAddTrip(event) || store.isStale(event.id);
   button.disabled = !active && unavailable;
   button.hidden = button.disabled;
   button.classList.add("trip-button");
@@ -114,7 +114,8 @@ function showTemporaryTrips(store: TripStore) {
   panel.querySelector("ul")!.replaceChildren(
     ...trips.map((trip) => {
       const row = document.createElement("li");
-      row.textContent = trip.date + " · " + trip.title;
+      row.textContent =
+        (store.isStale(trip.id) ? "版本待核" : trip.date) + " · " + trip.title;
       return row;
     }),
   );
@@ -219,7 +220,9 @@ export function mountTripButtons(
         const remove = button.getAttribute("aria-pressed") === "true";
         if (!remove && !current.event) return;
         const inReview = button.closest("#trip-board") !== null;
-        const result = remove ? store.remove(id) : store.add(current.event!);
+        const result = remove
+          ? store.remove(id, current.event)
+          : store.add(current.event!);
         const status = document.getElementById("trip-status");
         if (status && inReview) {
           status.textContent =

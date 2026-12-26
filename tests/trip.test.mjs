@@ -439,3 +439,110 @@ test("旧页面先于 storage 通知读到取消或改场时停用旧版，手�
   assert.equal(view.add(second, now).ok, true);
   assert.equal(createTrips(disk, 2).conflicts([first, second]).size, 0);
 });
+
+test("移除后 v1 与 v2 旧备份均不能绕过本页冲突，写入前重验可恢复的 ID", () => {
+  const legacy = snapshot(first);
+  delete legacy.notes;
+  delete legacy.dataTime;
+  const old = JSON.stringify({ version: 1, trips: [legacy] });
+  for (const raw of [old, json(snapshot(first, 1))]) {
+    for (const selection of ["all", "known"]) {
+      const disk = memory();
+      const view = createTrips(disk, 1);
+      const preview = view.restoreCandidates(parseTrips(raw));
+      assert.deepEqual(preview.eligible, parseTrips(raw));
+      const expected = new Set(preview.eligible.map((row) => row.id));
+      // 预览后新版取消，随后被移除。此时本机清单又回到空表，不能只核对数量。
+      disk.setItem(
+        TRIPS_KEY,
+        json(snapshot({ ...first, status: "cancelled" }, 2)),
+      );
+      assert.equal(view.conflicts([first]).has(first.id), true);
+      view.remove(first.id);
+      const frozen = disk.getItem(TRIPS_KEY);
+      const refused = view.restore(raw, known, selection, expected);
+      assert.equal(refused.ok, false);
+      assert.match(refused.message, /重新选择备份/);
+      const blocked = view.restoreCandidates(parseTrips(raw));
+      assert.deepEqual(blocked, { eligible: [], blocked: parseTrips(raw) });
+      for (const ids of [undefined, new Set()]) {
+        const result = view.restore(raw, known, selection, ids);
+        assert.equal(result.ok, false);
+        assert.match(result.message, /版本冲突.*原备份/);
+      }
+      assert.equal(disk.getItem(TRIPS_KEY), frozen);
+      assert.equal(view.has(first.id), false);
+      assert.equal(
+        createTrips(disk, 2).restore(raw, known, selection).ok,
+        true,
+      );
+    }
+  }
+});
+
+test("500 场混合备份只阻止冲突项，保留未知项和非冲突项，先于通知移除也有效", () => {
+  const unknown = Array.from({ length: 498 }, (_, i) =>
+    snapshot({ ...first, id: "e-unknown-" + i }, 1),
+  );
+  const raw = json(snapshot(first, 1), snapshot(second, 1), ...unknown);
+  for (const newer of [
+    snapshot({ ...first, venue: "新馆" }, 2),
+    snapshot({ ...first, status: "postponed" }, 1),
+  ]) {
+    const disk = memory();
+    const view = createTrips(disk, 1);
+    disk.setItem(TRIPS_KEY, json(newer));
+    view.remove(first.id, first);
+    const preview = view.restoreCandidates(parseTrips(raw));
+    assert.deepEqual(preview.blocked, [snapshot(first, 1)]);
+    assert.equal(preview.eligible.length, 499);
+    const result = view.restore(
+      raw,
+      known,
+      "known",
+      new Set(preview.eligible.map((row) => row.id)),
+    );
+    assert.ok(result.ok);
+    assert.match(result.message, /已恢复 1 场.*498 场未收录.*1 场因版本冲突/);
+    assert.deepEqual(view.read().trips, [snapshot(second, 1)]);
+    assert.match(
+      view.restore(raw, known).message,
+      /已恢复 498 场.*待核实.*1 场因版本冲突/,
+    );
+    assert.deepEqual(parseTrips(view.backup()), [
+      snapshot(second, 1),
+      ...unknown,
+    ]);
+  }
+});
+
+test("其他标签重新放回完全匹配旧页的快照，只能待核实，不能确认或参与冲突计算", () => {
+  const disk = memory(json(snapshot({ ...first, status: "cancelled" }, 2)));
+  const view = createTrips(disk, 1);
+  const events = [first, second];
+  view.conflicts(events);
+  view.remove(first.id);
+  const raw = json(snapshot(first, 1), snapshot(second, 1));
+  disk.setItem(TRIPS_KEY, raw);
+  view.refresh();
+  const { rows, priority } = reviewTrips(
+    view.read().trips,
+    events,
+    [],
+    now,
+    1,
+    view.conflicts(events),
+  );
+  assert.equal(priority.length, 1);
+  assert.equal(priority[0].saved.id, first.id);
+  assert.equal(priority[0].group, "pending");
+  assert.equal(priority[0].event, undefined);
+  assert.equal(priority[0].outdated, true);
+  assert.deepEqual(
+    rows.flatMap((row) => row.conflicts),
+    [],
+  );
+  assert.equal(view.add(first, now).ok, false);
+  assert.equal(view.confirm(view.read().trips[0], first, now).ok, false);
+  assert.equal(disk.getItem(TRIPS_KEY), raw);
+});

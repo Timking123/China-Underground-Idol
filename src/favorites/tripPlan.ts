@@ -185,12 +185,16 @@ export function reviewTrips(
   followed: readonly string[],
   now: Date,
   dataTime: number | null = null,
+  stale?: ReadonlySet<string>,
 ) {
   const byId = new Map(events.map((event) => [event.id, event]));
   const following = new Set(followed);
   const rows: TripReview[] = trips.map((saved) => {
     const record = byId.get(saved.id);
-    const outdated = !!record && outdatedTrip(saved, record, dataTime);
+    // 即使其他标签重新写回与本页完全相同的快照，也不能抹掉已核实的版本冲突。
+    const outdated =
+      !!stale?.has(saved.id) ||
+      (!!record && outdatedTrip(saved, record, dataTime));
     const event = outdated ? undefined : record;
     return {
       saved,

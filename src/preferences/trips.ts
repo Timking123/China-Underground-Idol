@@ -276,8 +276,23 @@ export function createTrips(
     return { ok: true, message };
   }
 
+  // 预览和落盘都按本标签页已知的冲突筛选。移除记录不代表旧资料重新可信。
+  function restoreCandidates(entries: readonly Trip[]) {
+    const existing = new Set(trips.map((item) => item.id));
+    const eligible: Trip[] = [];
+    const blocked: Trip[] = [];
+    for (const entry of entries) {
+      if (existing.has(entry.id)) continue;
+      if (conflicts.has(entry.id)) blocked.push(entry);
+      else eligible.push(entry);
+    }
+    return { eligible, blocked };
+  }
+
   return {
     dataTime,
+    restoreCandidates,
+    isStale: (id: string) => conflicts.has(id),
     read: () => ({ trips: structuredClone(trips), mode }),
     mode: () => mode,
     conflicts(
@@ -309,18 +324,31 @@ export function createTrips(
     has: (id: string) => trips.some((item) => item.id === id),
     add(event: EventRecord, now = new Date()): Result {
       reload();
+      if (conflicts.has(event.id)) {
+        notify();
+        return fail("本场安排有更新，请刷新核对。");
+      }
       if (trips.some((item) => item.id === event.id)) {
         notify();
         return { ok: true, message: "此场已在准备去清单中。" };
       }
-      if (conflicts.has(event.id)) return fail("本场安排有更新，请刷新核对。");
       const entry = snapshot(event, dataTime);
       if (!validTrip(entry) || !canAddTrip(event, now))
         return fail("此场安排暂不可加入，请查看演出详情。");
       return save([...trips, entry], "已加入准备去。");
     },
-    remove(id: string): Result {
+    remove(id: string, event?: EventRecord): Result {
       reload();
+      // 点击移除可能早于跨标签通知，先保留最新副本里的版本证据。
+      const saved = trips.find((item) => item.id === id);
+      if (
+        saved &&
+        (event?.id === id
+          ? outdatedTrip(saved, event, dataTime)
+          : saved.dataTime !== null &&
+            (dataTime === null || saved.dataTime > dataTime))
+      )
+        conflicts.add(id);
       return save(
         trips.filter((item) => item.id !== id),
         "已取消准备去标记。",
@@ -338,8 +366,11 @@ export function createTrips(
         notify();
         return fail("清单或资料已变化，请重新查看。");
       }
-      if (outdatedTrip(current, event, dataTime))
+      if (conflicts.has(event.id) || outdatedTrip(current, event, dataTime)) {
+        conflicts.add(event.id);
+        notify();
         return fail("本页资料较旧或版本冲突，已保留上次确认。请刷新页面。");
+      }
       if (eventHasEnded(event, now)) return fail("历史场次仅供查看或移除。");
       return save(
         trips.map((item) => (item.id === event.id ? entry : item)),
@@ -357,23 +388,25 @@ export function createTrips(
       if (!entries || !entries.length)
         return fail("备份格式、版本或内容无效，清单未更改。");
       reload();
-      const existing = new Set(trips.map((item) => item.id));
-      const missing = entries.filter((item) => !existing.has(item.id));
+      const { eligible, blocked } = restoreCandidates(entries);
       if (
         preview &&
-        (preview.size !== missing.length ||
-          missing.some((entry) => !preview.has(entry.id)))
+        (preview.size !== eligible.length ||
+          eligible.some((entry) => !preview.has(entry.id)))
       ) {
         notify();
         return fail(
           "本机清单已变化，未恢复任何场次。请重新选择备份并核对预览。",
         );
       }
-      const unknown = missing.filter((item) => !known.has(item.id)).length;
+      const unknown = eligible.filter((item) => !known.has(item.id)).length;
       const added =
         selection === "known"
-          ? missing.filter((item) => known.has(item.id))
-          : missing;
+          ? eligible.filter((item) => known.has(item.id))
+          : eligible;
+      const skipped = blocked.length
+        ? blocked.length + " 场因版本冲突未恢复，请保留原备份，刷新后核对。"
+        : "";
       const notice = !unknown
         ? ""
         : selection === "known"
@@ -381,6 +414,7 @@ export function createTrips(
           : "其中 " + unknown + " 场未收录，已单列待核实。";
       if (!added.length) {
         notify();
+        if (blocked.length) return fail(skipped + notice);
         return {
           ok: true,
           message: notice || "这些场次已在清单中，保留本机记录。",
@@ -388,7 +422,7 @@ export function createTrips(
       }
       return save(
         [...trips, ...added],
-        "已恢复 " + added.length + " 场，原有记录未覆盖。" + notice,
+        "已恢复 " + added.length + " 场，原有记录未覆盖。" + notice + skipped,
       );
     },
     subscribe(listener: () => void) {
