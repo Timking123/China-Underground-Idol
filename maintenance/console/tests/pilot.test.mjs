@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { captureHttp } from "../../runtime/private/src/showstart.ts";
+import { sha256 } from "../../runtime/private/src/sourceCapture.ts";
+import { capture, source, baseline, master, checks } from "./pilot-fixture.mjs";
+
+const entry = fileURLToPath(
+  new URL("../../../src/admin/editorial.ts", import.meta.url),
+);
+const buildResult = await build({
+  entryPoints: [entry],
+  format: "esm",
+  platform: "browser",
+  bundle: true,
+  write: false,
+});
+const { readCapture, verifiedVenues, detectStaleVenueInNotes, captureExcerpt } =
+  await import(
+    "data:text/javascript;base64," +
+      Buffer.from(buildResult.outputFiles[0].contents).toString("base64")
+  );
+const read = (data, now) => readCapture(JSON.stringify(data), now);
+test("选区以浏览器偏移量回到真实归档，保留混合换行和中文扩展字符", () => {
+  const raw = "开头\r\n🌇甲馆\r\n乙馆\r丙馆\n结束";
+  const visible = raw.replace(/\r\n?/gu, "\n");
+  const selected = captureExcerpt(
+    raw,
+    visible.indexOf("🌇"),
+    visible.indexOf("结束"),
+  );
+  assert.equal(selected, "🌇甲馆\r\n乙馆\r丙馆");
+  assert.ok(raw.includes(selected));
+  assert.equal(captureExcerpt(raw, 1, 1), "");
+  assert.equal(captureExcerpt("地".repeat(3000), 0, 3000).length, 3000);
+  assert.equal(captureExcerpt("地".repeat(3001), 0, 3001), "");
+});
+test("维护端两种归档经浏览器实现回读，正文与观察时间保留，输出不带链接列表", async () => {
+  for (const kind of ["organizer", "venue", "official"]) {
+    const raw = capture({ kind });
+    const result = await read(raw);
+    assert.equal(result.bodyText, raw.bodyText);
+    assert.equal(result.completeness, "partial");
+    assert.deepEqual(result.metadata, {
+      label: source.label,
+      publisher: source.publisher,
+      kind,
+      url: raw.source.sourceUrl,
+      observedAt: raw.fetchedAt,
+      captureId: raw.captureId,
+    });
+  }
+  const html =
+    '<main data-server-rendered="true">合成测试售票详情包括时间、地点、入场、交通和演出信息。测试场次不实际开票。</main>';
+  const raw = captureHttp(
+    {
+      schemaVersion: "public-http-source-v1",
+      sourceUrl: source.pinnedUrls[0],
+      capturedAt: "2026-01-05T04:30:01Z",
+      status: 200,
+      sanitized: "script-and-style-elements-removed",
+      html,
+      htmlSha256: sha256(html),
+      rawResponseSha256: sha256(html),
+    },
+    { ...source, kind: "ticketing" },
+  );
+  assert.equal((await read(raw)).metadata.kind, "ticketing");
+});
+test("聚合、百科、未知来源、非法参数与凭据不进入证据", async () => {
+  const raw = capture();
+  for (const kind of ["aggregator", "wiki", "constructor", "other", null])
+    await assert.rejects(read(capture({ kind })), /原文/u);
+  for (const sourceUrl of [
+    "https://example.org/%FF",
+    "https://example.org/page?token=test",
+    "http://example.org/page",
+    "https://example.org/page#extra",
+    "https://example.org:9000/page",
+    "http://localhost/a",
+    "javascript:noop()",
+  ]) {
+    await assert.rejects(
+      read({ ...raw, source: { ...raw.source, sourceUrl } }),
+      /公开链接/u,
+    );
+  }
+  for (const input of [
+    null,
+    [],
+    {},
+    { ...raw, source: null },
+    { ...raw, schemaVersion: "v2" },
+    { ...raw, links: [null] },
+    { ...raw, method: "raw" },
+    { ...raw, articleSha256: "" },
+    { ...raw, source: { ...raw.source, label: "合成 contact@example.org" } },
+    { ...raw, links: [{ text: "password=test", href: "" }] },
+  ])
+    await assert.rejects(read(input));
+  await assert.rejects(readCapture("{"), /JSON/u);
+  await assert.rejects(readCapture("合".repeat(2800000)), /8 MiB/u);
+});
+test("错配、超时和超限不能靠编号或自行声明核验通过", async () => {
+  const raw = capture();
+  for (const patch of [
+    { bodyText: raw.bodyText + "补写" },
+    { registryId: "another" },
+    { captureId: "0".repeat(64) },
+    { evidenceSha256: "a".repeat(64) },
+    { source: { ...raw.source, sourceId: "other" } },
+    { source: { ...raw.source, completeness: "complete" } },
+  ])
+    await assert.rejects(read({ ...raw, ...patch }), /摘要/u);
+  await assert.rejects(read(raw, Date.parse(raw.fetchedAt) - 1), /归档时刻/u);
+  await assert.rejects(
+    read({ ...raw, fetchedAt: "2026-02-30T01:01:01Z" }),
+    /归档时刻/u,
+  );
+  await assert.rejects(
+    read({ ...raw, bodyText: "汉".repeat(1400000) }),
+    /内容无效/u,
+  );
+});
+test("同版文件按原文与地址双核验，未核、取消、延期不入候选，同名异址不合并", async () => {
+  const list = await verifiedVenues(master, checks, baseline.baselineSha256);
+  assert.deepEqual(
+    list.map((v) => v.venue),
+    ["合成甲馆", "合成乙馆", "合成乙馆", "宁波合成馆"],
+  );
+  assert.notEqual(list[1].address, list[2].address);
+  await assert.rejects(
+    verifiedVenues(master + " ", checks, baseline.baselineSha256),
+    /版本/u,
+  );
+  await assert.rejects(
+    verifiedVenues(
+      master,
+      checks.replace("合成旧路一号", "另一地址"),
+      baseline.baselineSha256,
+    ),
+    /不符/u,
+  );
+  await assert.rejects(
+    verifiedVenues(
+      master,
+      checks.replace(source.publisher, "不符"),
+      baseline.baselineSha256,
+    ),
+    /不符/u,
+  );
+  const partial = JSON.parse(checks);
+  partial.records[0].fields.address = "unverified";
+  const filtered = await verifiedVenues(
+    master,
+    JSON.stringify(partial),
+    baseline.baselineSha256,
+  );
+  assert.equal(
+    filtered.some((item) => item.venue === "合成甲馆"),
+    false,
+  );
+});
+test("改场提示旧地址与旧说明，重填、清空与无关编辑不改原稿", () => {
+  const e = baseline.events[0];
+  const prev = JSON.stringify(e);
+  const patch = { venue: "新馆", notes: "合成 甲馆三楼" };
+  assert.match(detectStaleVenueInNotes(e, patch), /旧地址.*公开说明/u);
+  assert.match(
+    detectStaleVenueInNotes(e, {
+      ...patch,
+      address: null,
+      notes: "在合成旧路一号",
+    }),
+    /^公开说明/u,
+  );
+  assert.equal(
+    detectStaleVenueInNotes(e, { ...patch, address: null, notes: "" }),
+    "",
+  );
+  assert.equal(detectStaleVenueInNotes(e, { date: "2027-02-01" }), "");
+  assert.equal(JSON.stringify(e), prev);
+});

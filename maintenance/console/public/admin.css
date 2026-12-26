@@ -137,6 +137,42 @@
   min-height: 42px;
   padding-block: 8px;
 }
+.editorial-workspace .editorial-helper {
+  margin-block: 4px;
+  min-width: 0;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.editorial-helper summary {
+  padding-block: 10px;
+  cursor: pointer;
+}
+.editorial-workspace .editorial-helper :is(button, summary) {
+  min-height: 44px;
+}
+.editorial-helper button {
+  margin-block: 8px;
+  border: 1px solid var(--line);
+}
+.editorial-workspace .editorial-helper label {
+  font-size: 14px;
+}
+.editorial-helper textarea {
+  font-size: 16px;
+}
+.editorial-helper :is(label, code) {
+  margin-block: 8px;
+}
+.editorial-helper .form-status:empty {
+  display: none;
+}
+.editorial-workspace .editor-form,
+.editorial-workspace .editorial-evidence {
+  grid-template-columns: minmax(0, 1fr);
+}
 @media (max-width: 600px) {
   .editorial-patch-fields,
   .editorial-diff-row {
