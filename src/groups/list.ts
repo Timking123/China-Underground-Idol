@@ -125,15 +125,15 @@ export function mountGroupsPage(): void {
     notice.hidden = !message;
   };
 
-  const drawRegions = (clear = false): void => {
+  const drawRegions = (regionRole: CatalogFilters["regionRole"]): void => {
     regions.replaceChildren();
+    regions.dataset.regionRole = regionRole;
     const items = new Map<
       string,
       { province: string | null; cities: Map<string, string> }
     >();
     for (const group of catalog.groups) {
-      const region =
-        role.value === "founding" ? group.founding : group.activity;
+      const region = group[regionRole];
       if (!region.province && !region.city) continue;
       const key = region.province ? normalizeRegionName(region.province) : "";
       const item = items.get(key) ?? {
@@ -154,11 +154,6 @@ export function mountGroupsPage(): void {
       input.type = "checkbox";
       input.name = kind;
       input.value = value;
-      input.checked =
-        !clear &&
-        filters[kind].some(
-          (item) => normalizeRegionName(item) === normalizeRegionName(value),
-        );
       label.append(
         input,
         document.createTextNode(
@@ -185,13 +180,30 @@ export function mountGroupsPage(): void {
       );
   };
 
-  const syncForm = (): void => {
+  const syncForm = (openRegions?: readonly boolean[]): void => {
     query.value = filters.q;
     status.value = filters.status;
     role.value = filters.regionRole;
     style.value = filters.style;
     sorting.value = sort;
-    drawRegions();
+    // 同一口径的选项只建一次。勾选仍按本次校验后的条件回填，包括不同省份下的同名城市。
+    if (regions.dataset.regionRole !== filters.regionRole)
+      drawRegions(filters.regionRole);
+    for (const kind of ["province", "city"] as const) {
+      const selected = new Set(filters[kind].map(normalizeRegionName));
+      const selector = `input[name="${kind}"]${selected.size ? "" : ":checked"}`;
+      for (const input of regions.querySelectorAll<HTMLInputElement>(
+        selector,
+      )) {
+        const checked =
+          selected.size > 0 && selected.has(normalizeRegionName(input.value));
+        if (input.checked !== checked) input.checked = checked;
+      }
+    }
+    regions.querySelectorAll("details").forEach((section, i) => {
+      const open = openRegions?.[i] === true;
+      if (section.open !== open) section.open = open;
+    });
   };
 
   const render = (): void => {
@@ -344,11 +356,8 @@ export function mountGroupsPage(): void {
     sort = parsed.sort;
     const state = window.history.state;
     page = storedPage(state);
-    syncForm();
+    syncForm(state?.groupsRegions);
     advanced.open = state?.groupsAdvanced === true;
-    regions.querySelectorAll("details").forEach((section, i) => {
-      section.open = state?.groupsRegions?.[i] === true;
-    });
     setNotice(parsed.ignored ? "地址中含无效或不支持的条件，已安全忽略。" : "");
     render();
     if (Number.isFinite(state?.groupsScroll) && state.groupsScroll >= 0)
@@ -363,7 +372,7 @@ export function mountGroupsPage(): void {
     resetFilters();
   });
   role.addEventListener("change", () => {
-    drawRegions(true);
+    drawRegions(role.value === "founding" ? "founding" : "activity");
     setNotice("已切换地域口径并清除地区选择；点击应用筛选确认。");
   });
   const movePage = (direction: number): void => {

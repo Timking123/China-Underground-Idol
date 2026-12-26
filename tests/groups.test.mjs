@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 
 const require = createRequire(import.meta.url);
 const { build } = require("esbuild");
@@ -564,6 +565,140 @@ test("完整候选验证保留M3数量门及合法百分号与中文", () => {
       q,
     );
   }
+});
+
+test("同口径提交和历史恢复复用地区选项，草稿、同名城市和跨口径条件不串用", async () => {
+  const data = {
+    ...budgetCatalog,
+    groups: [
+      ...budgetCatalog.groups,
+      group("g099", {
+        activity: {
+          province: "广东省",
+          city: budgetCatalog.groups[0].activity.city + "市",
+        },
+      }),
+    ],
+  };
+  const page = await build({
+    entryPoints: [fileURLToPath(new URL("src/groups/list.ts", root))],
+    bundle: true,
+    write: false,
+    define: {
+      __PUBLISHED_PREFERENCES__: "true",
+      __PREFERENCE_INDEX__: JSON.stringify({
+        group: data.groups.map((row) => row.id),
+        city: [],
+        event: [],
+      }),
+    },
+  });
+  // 只模拟挂载所需的控件和地址栏。选项、查询校验、提交与历史恢复均走目录入口。
+  class Node extends globalThis.EventTarget {
+    dataset = {};
+    children = [];
+    open = false;
+    checked = false;
+    append(...items) {
+      this.children.push(...items);
+    }
+    replaceChildren() {
+      this.children = [];
+    }
+    setAttribute() {}
+    querySelectorAll() {
+      return [];
+    }
+  }
+  const fields = new Map();
+  const field = (id) => {
+    if (!fields.has(id)) fields.set(id, new Node());
+    return fields.get(id);
+  };
+  const regions = field("region-options");
+  const inputs = () =>
+    regions.children.flatMap((section) =>
+      section.children.slice(1).map((label) => label.children[0]),
+    );
+  regions.querySelectorAll = (selector) =>
+    selector === "details"
+      ? regions.children.filter((item) => item.tag === "details")
+      : inputs().filter(
+          (input) =>
+            selector.includes('"' + input.name + '"') &&
+            (!selector.includes(":checked") || input.checked),
+        );
+  const location = new URL("https://example.invalid/groups.html");
+  const history = {
+    replaceState(state, _, url) {
+      this.state = state;
+      if (url) location.href = new URL(url, location).href;
+    },
+    pushState(state, _, url) {
+      this.previous = { href: location.href, state: this.state };
+      this.replaceState(state, _, url);
+    },
+  };
+  const window = Object.assign(new Node(), {
+    history,
+    location,
+    IDOL_GROUPS_DATA: data,
+  });
+  runInNewContext(page.outputFiles[0].text, {
+    window,
+    URL,
+    URLSearchParams,
+    document: Object.assign(new Node(), {
+      getElementById: (id) => field(id.replace(/^groups-/u, "")),
+      createTextNode: String,
+      createElement: (tag) => Object.assign(new Node(), { tag }),
+    }),
+  });
+  const submit = () => field("filters").dispatchEvent(new Event("submit"));
+  const back = () => {
+    location.href = history.previous.href;
+    history.state = history.previous.state;
+    window.dispatchEvent(new Event("popstate"));
+  };
+  const cities = inputs().filter((node) => node.name === "city");
+  assert.equal(cities.length, 66);
+  const first = cities.find(
+    (node) => node.value === budgetCatalog.groups[0].activity.city,
+  );
+  first.checked = true;
+  regions.children[0].open = true;
+  submit();
+  const original = location.href;
+  assert.ok(inputs().includes(first));
+  assert.equal(regions.children[0].open, false);
+  assert.equal(inputs().filter((node) => node.checked).length, 2);
+  assert.equal(location.searchParams.getAll("city").length, 1);
+  regions.children[0].open = true;
+  for (const input of cities) input.checked = true;
+  field("query").value = "不可提交";
+  submit();
+  assert.equal(location.href, original);
+  assert.equal(field("query").value, "不可提交");
+  assert.equal(regions.children[0].open, true);
+  assert.equal(inputs().filter((node) => node.checked).length, 66);
+  assert.match(field("notice").textContent, /64/u);
+  field("filters").dispatchEvent(new Event("reset"));
+  assert.equal(inputs().filter((node) => node.checked).length, 0);
+  assert.equal(regions.children[0].open, false);
+  back();
+  assert.equal(regions.children[0].open, true);
+  assert.equal(inputs().filter((node) => node.checked).length, 2);
+  assert.ok(inputs().includes(first));
+  field("region-role").value = "founding";
+  field("region-role").dispatchEvent(new Event("change"));
+  assert.equal(inputs().length, 0);
+  assert.match(regions.children[0].textContent, /尚无可筛选/u);
+  submit();
+  assert.equal(location.searchParams.get("regionRole"), "founding");
+  assert.equal(location.searchParams.has("city"), false);
+  back();
+  assert.equal(inputs().filter((node) => node.checked).length, 2);
+  assert.equal(field("region-role").value, "activity");
 });
 
 test("公开两页只声明轻量普通脚本，不旁路读取完整 data.js", async () => {
