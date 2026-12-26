@@ -54,6 +54,12 @@ function summaryText(value: string, other: string) {
   );
 }
 
+function previousWarning(saved: TripReview["saved"]) {
+  return saved.status === "cancelled" || saved.status === "postponed"
+    ? "上次确认" + statusText[saved.status]
+    : "请勿按原安排出发";
+}
+
 function importantChanges(rows: TripReview[]) {
   const block = element("section", "", "trip-priority");
   block.append(element("h3", "出发前先核对 · " + rows.length + " 场"));
@@ -68,7 +74,7 @@ function importantChanges(rows: TripReview[]) {
         element(
           "strong",
           outdated
-            ? "资料版本待核 · 上次确认" + statusText[saved.status]
+            ? "资料版本待核 · " + previousWarning(saved)
             : "当前资料无法核实",
         ),
       );
@@ -91,7 +97,10 @@ function importantChanges(rows: TripReview[]) {
       );
     anchor.append(
       summary,
-      element("span", (event?.date ?? saved.date) + "  " + title),
+      element(
+        "span",
+        outdated ? title : (event?.date ?? saved.date) + "  " + title,
+      ),
     );
     item.append(anchor);
     list.append(item);
@@ -146,7 +155,7 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
   const body = element("div", "", "trip-body");
   const actions = element("div", "", "trip-actions");
   const title = element("h4");
-  meta.append(date);
+  if (!row.outdated) meta.append(date);
   body.append(title);
   if (event) {
     const inactive =
@@ -245,7 +254,7 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
       actions.append(more);
     }
   } else {
-    meta.prepend(element("span", "上次记录"));
+    meta.prepend(element("span", row.outdated ? "版本待核" : "上次记录"));
     title.textContent = saved.title;
     body.append(
       element(
@@ -254,9 +263,8 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
           ? (saved.dataTime === null
               ? "旧清单未记录资料时间，无法确认后续安排。"
               : "本页资料较旧或版本冲突。") +
-              "上次确认" +
-              statusText[saved.status] +
-              "，请核对最新公告。"
+              previousWarning(saved) +
+              "，请刷新后核对最新公告。"
           : "当前资料无法读取或已撤下。请另查公告，不能据此认定取消。",
         "trip-warning",
       ),
@@ -294,6 +302,7 @@ export function mountTripReview(
       preferences.read().group,
       now,
       store.dataTime,
+      store.conflicts(events ?? []),
     );
     required("trip-count").textContent = trips.length + " 场";
     required("trip-status").textContent = "";
@@ -400,11 +409,11 @@ export function mountTripReview(
       return;
     }
     store.refresh();
-    const missing = entries.filter((entry) => !store.has(entry.id));
-    const previewIds = new Set(missing.map((entry) => entry.id));
-    const unknown = missing.filter((entry) => !known.has(entry.id));
-    const available = missing.length - unknown.length;
-    if (!missing.length) {
+    const { eligible, blocked } = store.restoreCandidates(entries);
+    const previewIds = new Set(eligible.map((entry) => entry.id));
+    const unknown = eligible.filter((entry) => !known.has(entry.id));
+    const available = eligible.length - unknown.length;
+    if (!eligible.length && !blocked.length) {
       feedback.textContent = "这些场次已在清单中，保留本机记录。";
       return;
     }
@@ -417,10 +426,24 @@ export function mountTripReview(
           " 场 · 未收录 " +
           unknown.length +
           " 场 · 本机已有 " +
-          (entries.length - missing.length) +
+          (entries.length - eligible.length - blocked.length) +
           " 场。已有记录不会覆盖。",
       ),
     );
+    if (blocked.length) {
+      preview.append(
+        element(
+          "p",
+          blocked.length +
+            " 场版本冲突，本页无法恢复。请保留原备份，刷新后核对最新安排。",
+          "trip-warning",
+        ),
+      );
+      const list = element("ul");
+      for (const trip of blocked)
+        list.append(element("li", trip.title + "（" + trip.id + "）"));
+      preview.append(list);
+    }
     if (unknown.length) {
       preview.append(
         element(
@@ -441,25 +464,37 @@ export function mountTripReview(
       button.dataset.tripRestore = selection;
       button.addEventListener("click", () => {
         if (selection === "cancel")
-          feedback.textContent = "已取消恢复，清单未更改。";
+          feedback.textContent = eligible.length
+            ? "已取消恢复，清单未更改。"
+            : "版本冲突，清单未更改。请保留原备份，刷新后核对。";
         else {
           const result = store.restore(raw, known, selection, previewIds);
           feedback.textContent =
             result.message + " " + tripStorageMessage(store);
-          if (!result.ok) {
-            dismiss();
-            restore.focus({ preventScroll: true });
-            return;
-          }
         }
         dismiss();
         restore.focus({ preventScroll: true });
       });
       preview.append(button);
     }
-    action(unknown.length ? "全部恢复，未收录场次待核" : "确认恢复", "all");
-    if (unknown.length && available) action("仅恢复已收录的场次", "known");
-    action("取消", "cancel");
+    if (eligible.length) {
+      action(
+        blocked.length
+          ? "恢复其余 " + eligible.length + " 场"
+          : unknown.length
+            ? "全部恢复，未收录场次待核"
+            : "确认恢复",
+        "all",
+      );
+      if (unknown.length && available)
+        action(
+          blocked.length
+            ? "仅恢复可核对的 " + available + " 场"
+            : "仅恢复已收录的场次",
+          "known",
+        );
+    }
+    action(eligible.length ? "取消" : "关闭", "cancel");
     preview.hidden = false;
     preview.querySelector("button")?.focus();
   });
