@@ -64,7 +64,7 @@ export async function localEditorialFixture({
     sources: [source],
   });
   const excerpt =
-    "合成本地验收专用，本场场馆为合成星光现场，旧地址失效，新地址尚未公布。";
+    "合成本地验收专用，本场场馆为合成星光现场，旧地址失效，新地址尚未公布。已核对原活动说明，其他说明仍适用。";
   const body = `正文开始\n${excerpt}\n正文结束`;
   const proof = {
     schemaVersion: "public-browser-source-v1",
@@ -102,6 +102,7 @@ export async function localEditorialFixture({
     target: { kind: "event", id: event.id },
     patch: {
       venue: "合成星光现场",
+      ...(event.notes.trim() ? { notes: event.notes } : {}),
       ...(event.address === null ? {} : { address: null }),
     },
     evidence: [
@@ -113,7 +114,11 @@ export async function localEditorialFixture({
         kind: capture.source.kind,
         observedAt: capture.source.observedAt,
         excerpt,
-        supports: event.address === null ? ["venue"] : ["venue", "address"],
+        supports: [
+          "venue",
+          ...(event.address === null ? [] : ["address"]),
+          ...(event.notes.trim() ? ["notes"] : []),
+        ],
       },
     ],
     rationale: "本地合成维护验收，验证来源归档、核验失效与日历修订的完整闭环。",

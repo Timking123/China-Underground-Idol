@@ -127,6 +127,10 @@ test("四层资料在封口快照构建并通过两级发布校验，重复应�
       events.events.find((row) => row.id === f.eventId)?.venue,
       "合成星光现场",
     );
+    assert.equal(
+      events.events.find((row) => row.id === f.eventId)?.notes,
+      JSON.parse(f.baseline).events.find((row) => row.id === f.eventId)?.notes,
+    );
     const verification = JSON.parse(
       await readFile(path.join(source, "data/event-verifications.v1.json")),
     );
