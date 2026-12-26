@@ -735,18 +735,46 @@ export async function runTripChecks(
     const clockPage = await context.newPage();
     clockPage.setDefaultTimeout(4000);
     await clockPage.goto(base + "favorites.html");
+    // 从正常保存的清单模拟早一版较晚的安排。17:37 仅存在于旧清单，不能依赖新主档定时刷新。
+    const later = JSON.parse(before);
+    for (const saved of later.trips) {
+      saved.dataTime -= 1000;
+      saved.startsAt = saved.id === shenzhen ? "16:00" : "16:20";
+      saved.endsAt = saved.id === shenzhen ? "17:37" : null;
+    }
+    const savedBeforeAdvance = JSON.stringify(later);
     await clockPage.evaluate(
       ([k, raw, p]) => {
         window.localStorage.setItem(k, raw);
         window.localStorage.setItem("idol.preferences.v1", JSON.stringify(p));
       },
-      [key, before, preferences],
+      [key, savedBeforeAdvance, preferences],
     );
     await clockPage.reload();
     const elapsed = (id) =>
       clockPage.locator('[data-trip-group="ended"] #trip-' + id);
     const upcoming = (id) =>
       clockPage.locator('#favorites-upcoming [data-trip-id="' + id + '"]');
+    const pendingEnd = clockPage.locator(
+      '[data-trip-group="pending"] #trip-' + guangzhou,
+    );
+    const notice = (id) =>
+      clockPage.locator('.trip-priority a[href="#trip-' + id + '"]');
+    await advance("2026-12-27T04:49:59Z");
+    check(
+      await clockPage
+        .locator('[data-trip-group="soon"] #trip-' + guangzhou)
+        .isVisible(),
+      "原定开演前一秒仍在近 48 小时",
+    );
+    await advance("2026-12-27T04:50:00Z");
+    check(
+      (await pendingEnd.isVisible()) &&
+        /已提前.*请勿按原安排出发/u.test(await notice(guangzhou).innerText()) &&
+        /结束时间未知[\s\S]*已知时段重叠/u.test(await pendingEnd.innerText()) &&
+        !/新时段已过|开演时间未知/u.test(await pendingEnd.innerText()),
+      "开演点转待核实，提前提示、未知结束和同日冲突并列",
+    );
     await advance("2026-12-27T05:59:59Z");
     check(await upcoming(shenzhen).isVisible(), "结束前 1 秒仍在关注近期清单");
     await advance("2026-12-27T06:00:00Z");
@@ -755,6 +783,35 @@ export async function runTripChecks(
         !(await upcoming(shenzhen).count()) &&
         (await upcoming(guangzhou).isVisible()),
       "持续可见跨过结束时刻，关注与行程同步归档",
+    );
+    const warning = "时间已提前，新时段已过，请勿按原安排出发。";
+    check(
+      (await notice(shenzhen).innerText()).includes(warning) &&
+        (await elapsed(shenzhen).innerText()).includes(warning) &&
+        /上次记录（已失效）[\s\S]*17:37[\s\S]*更正后（仅供回查）[\s\S]*14:00/u.test(
+          await elapsed(shenzhen).innerText(),
+        ) &&
+        !(await elapsed(shenzhen).locator("[data-confirm-trip]").count()) &&
+        !(await pendingEnd.innerText()).includes("已知时段重叠"),
+      "新时段已过且旧安排未过，重点区和历史卡都明确劝阻，已过场次退出冲突比较",
+    );
+    await notice(shenzhen).click();
+    check(
+      new URL(clockPage.url()).hash === "#trip-" + shenzhen,
+      "提醒可定位回只读历史卡",
+    );
+    await advance("2026-12-27T09:36:59.999Z");
+    check(await notice(shenzhen).isVisible(), "原结束前一毫秒提醒仍在");
+    await advance("2026-12-27T09:37:00Z");
+    check(
+      !(await notice(shenzhen).count()) &&
+        !(await elapsed(shenzhen).innerText()).includes(warning) &&
+        (await pendingEnd.isVisible()) &&
+        (await clockPage.evaluate(
+          (k) => window.localStorage.getItem(k),
+          key,
+        )) === savedBeforeAdvance,
+      "旧时段独有的结束点只移除对应提醒，清单保持原样",
     );
     await elapsed(shenzhen).locator("button[data-trip-id]").click();
     check(
@@ -766,6 +823,8 @@ export async function runTripChecks(
     await advance("2026-12-27T16:00:00Z");
     check(
       (await elapsed(guangzhou).isVisible()) &&
+        !(await notice(guangzhou).count()) &&
+        !(await elapsed(guangzhou).innerText()).includes("已到原定开演时间") &&
         !(await upcoming(guangzhou).count()),
       "结束时刻未知的场次在北京时间零点归档",
     );

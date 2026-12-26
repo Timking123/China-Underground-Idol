@@ -174,7 +174,7 @@ test("北京时间 48 小时边界、零点、入场不代替开演、延期取�
   assert.equal(group({ startsAt: null, date: "2026-12-28" }), "future");
   assert.equal(
     group({ endsAt: null }, new Date("2026-12-27T15:59:59Z")),
-    "soon",
+    "pending",
   );
   assert.equal(
     group({ endsAt: null }, new Date("2026-12-27T16:00:00Z")),
@@ -666,4 +666,72 @@ test("改期提前后仍提示到原结束毫秒，留在历史只读；原结�
       .length,
     0,
   );
+});
+
+test("提前后已到开演点而结束未知，待核实仍保留同日冲突，原时段到期只撤下提前警告", () => {
+  const original = { ...first, startsAt: "17:00", endsAt: "18:30" };
+  const changed = { ...first, endsAt: null };
+  const at = (iso) =>
+    reviewTrips(
+      [snapshot(original, 1), snapshot(second, 1)],
+      [changed, second],
+      [],
+      new Date(iso),
+      2,
+    ).rows;
+  const before = at("2026-12-27T03:59:59.999Z")[0];
+  assert.equal(before.group, "soon");
+  assert.equal(before.scheduleWarning, null);
+  const [firstRow, secondRow] = at("2026-12-27T04:00:00Z");
+  assert.equal(firstRow.group, "pending");
+  assert.equal(firstRow.historical, false);
+  assert.match(firstRow.scheduleWarning, /已提前，请勿按原安排出发/u);
+  assert.doesNotMatch(firstRow.scheduleWarning, /已结束|时段已过/u);
+  assert.match(firstRow.conflicts[0], /前场结束时间未知.*乙场/u);
+  assert.match(secondRow.conflicts[0], /前场结束时间未知.*甲场/u);
+  assert.ok(at("2026-12-27T10:29:59.999Z")[0].scheduleWarning);
+  const expired = at("2026-12-27T10:30:00Z")[0];
+  assert.equal(expired.scheduleWarning, null);
+  assert.equal(expired.group, "pending");
+  assert.equal(at("2026-12-27T16:00:00Z")[0].group, "ended");
+});
+
+test("跨日提前后不推断实际举办，取消、延期、缺档与版本冲突各自保留保护", () => {
+  const original = snapshot(first, 1);
+  const earlier = {
+    ...first,
+    date: "2026-12-26",
+    startsAt: "22:30",
+    endsAt: null,
+  };
+  const view = (events, stale) =>
+    reviewTrips(
+      [original],
+      events,
+      [],
+      new Date("2026-12-26T16:00:00Z"),
+      2,
+      stale,
+    ).priority[0];
+  const row = view([earlier]);
+  assert.equal(row.group, "ended");
+  assert.match(row.scheduleWarning, /新日期已过，结束时间未知/u);
+  for (const status of ["cancelled", "postponed"]) {
+    const inactive = view([{ ...earlier, status }]);
+    assert.equal(
+      inactive.group,
+      status === "cancelled" ? "cancelled" : "pending",
+    );
+    assert.match(
+      inactive.scheduleWarning,
+      status === "cancelled" ? /已取消/u : /已延期/u,
+    );
+    assert.doesNotMatch(inactive.scheduleWarning, /新时段已过/u);
+  }
+  for (const blocked of [view([]), view([earlier], new Set([first.id]))]) {
+    assert.equal(blocked.scheduleWarning, null);
+    assert.equal(blocked.event, undefined);
+    assert.deepEqual(blocked.changes, []);
+    assert.deepEqual(blocked.conflicts, []);
+  }
 });

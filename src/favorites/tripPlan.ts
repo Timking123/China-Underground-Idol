@@ -1,6 +1,6 @@
 import type { EventRecord, EventStatus } from "../events/model";
 import { discoveryDate } from "../discover/model.ts";
-import { eventHasEnded } from "../events/facts.ts";
+import { eventHasEnded, eventStartNotice } from "../events/facts.ts";
 import { outdatedTrip, type Trip } from "../preferences/trips.ts";
 
 export const tripGroups = {
@@ -131,6 +131,8 @@ export function tripGroup(event: EventRecord | undefined, now: Date): Group {
   if (!event || event.status === "postponed") return "pending";
   if (event.status === "cancelled") return "cancelled";
   if (eventHasEnded(event, now)) return "ended";
+  // 当天原定开演点已到而结束未知，仍参与同日时段复核，但不能说临近或已结束。
+  if (eventStartNotice(event, now)) return "pending";
   const limit = now.getTime() + 48 * 60 * 60 * 1000;
   if (event.startsAt)
     return at(event.date, event.startsAt) <= limit ? "soon" : "future";
@@ -180,6 +182,32 @@ function compareRows(a: TripReview, b: TripReview): number {
   );
 }
 
+function scheduleWarning(
+  saved: Trip,
+  event: EventRecord | undefined,
+  now: Date,
+  historical: boolean,
+): string | null {
+  if (!event || eventHasEnded(saved, now)) return null;
+  // 跨日先比较日期。同日只比较双方都有的时刻，不能把新补录的结束时间当成提前。
+  const advanced =
+    event.date < saved.date ||
+    (event.date === saved.date &&
+      ((event.startsAt && saved.startsAt && event.startsAt < saved.startsAt) ||
+        (event.endsAt && saved.endsAt && event.endsAt < saved.endsAt)));
+  if (!advanced) return null;
+  if (!historical)
+    return eventStartNotice(event, now)
+      ? "原定时间已提前，请勿按原安排出发。"
+      : null;
+  // 取消、延期的时间只是历史记录，不能说存在一个已结束的新场次。
+  if (event.status === "cancelled" || event.status === "postponed")
+    return statusText[event.status] + "，请勿按原安排出发。";
+  return event.endsAt
+    ? "时间已提前，新时段已过，请勿按原安排出发。"
+    : "日期已提前，新日期已过，结束时间未知。请勿按原安排出发。";
+}
+
 export function reviewTrips(
   trips: readonly Trip[],
   events: readonly EventRecord[],
@@ -198,23 +226,12 @@ export function reviewTrips(
       (!!record && outdatedTrip(saved, record, dataTime));
     const event = outdated ? undefined : record;
     const historical = !!event && eventHasEnded(event, now);
-    // 新时段已过并不代表用户记住的原时段也已过。只比较已知时间，
-    // 仅补录结束时间或更改说明时，不能推断演出提前。
-    const advanced =
-      event &&
-      historical &&
-      !eventHasEnded(saved, now) &&
-      (event.date < saved.date ||
-        (event.startsAt && saved.startsAt && event.startsAt < saved.startsAt) ||
-        (event.endsAt && saved.endsAt && event.endsAt < saved.endsAt));
     return {
       saved,
       event,
       outdated,
       historical,
-      scheduleWarning: advanced
-        ? "时间已提前，新时段已过，请勿按原安排出发。"
-        : null,
+      scheduleWarning: scheduleWarning(saved, event, now, historical),
       group:
         outdated && saved.status === "cancelled"
           ? "cancelled"

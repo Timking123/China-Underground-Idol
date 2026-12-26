@@ -5,6 +5,7 @@ import {
   eventNotePreview,
   eventStartNotice,
   preferredEventSource,
+  watchEventClock,
 } from "../events/facts";
 import {
   eventFieldLabel,
@@ -67,13 +68,18 @@ function previousWarning(saved: TripReview["saved"]) {
 
 function importantChanges(rows: TripReview[]) {
   const block = element("section", "", "trip-priority");
-  block.append(element("h3", "出发前先核对 · " + rows.length + " 场"));
+  const heading = rows.some((row) => row.scheduleWarning)
+    ? "行程变更提醒"
+    : "出发前先核对";
+  block.append(element("h3", heading + " · " + rows.length + " 场"));
   const list = element("ul");
-  for (const { event, saved, changes, outdated } of rows) {
+  for (const { event, saved, changes, outdated, scheduleWarning } of rows) {
     const item = element("li");
     const title = event?.title ?? saved.title;
     const anchor = link("", "#trip-" + saved.id);
     const summary = element("div");
+    if (scheduleWarning)
+      summary.append(element("strong", scheduleWarning, "trip-warning"));
     if (!event)
       summary.append(
         element(
@@ -112,6 +118,16 @@ function importantChanges(rows: TripReview[]) {
   }
   block.append(list);
   return block;
+}
+
+function scheduleText(slot: Pick<EventRecord, "date" | "startsAt" | "endsAt">) {
+  return (
+    slot.date +
+    " · 开演 " +
+    (slot.startsAt ?? "待核") +
+    " · 结束 " +
+    (slot.endsAt ?? "未知")
+  );
 }
 
 function showTimes(
@@ -176,11 +192,31 @@ export function renderTrip(
         : statusText[event.status];
     meta.append(element("span", status));
     title.append(link(event.title, eventUrl(event)));
+    if (row.scheduleWarning) {
+      body.append(element("p", row.scheduleWarning, "trip-warning"));
+      if (!inactive) {
+        body.append(
+          element("p", "上次记录（已失效） · " + scheduleText(saved)),
+          element(
+            "p",
+            "更正后" +
+              (row.historical ? "（仅供回查）" : "") +
+              " · " +
+              scheduleText(event),
+          ),
+        );
+      }
+    }
     if (inactive) {
       meta.prepend(element("span", "原定日期"));
-      body.append(
-        element("p", "请勿按原安排出发，详情以最新公告为准。", "trip-warning"),
-      );
+      if (!row.scheduleWarning)
+        body.append(
+          element(
+            "p",
+            "请勿按原安排出发，详情以最新公告为准。",
+            "trip-warning",
+          ),
+        );
     } else {
       showTimes(body, event, verification);
       if (notice) body.append(element("p", notice, "trip-warning"));
@@ -206,7 +242,12 @@ export function renderTrip(
     }
     if (changes.length) {
       const diff = element("div", "", "trip-diff");
-      diff.append(element("strong", "上次记录 → 当前安排"));
+      diff.append(
+        element(
+          "strong",
+          row.historical ? "上次记录 → 更正后记录" : "上次记录 → 当前安排",
+        ),
+      );
       for (const change of changes) {
         const line = element("p");
         line.append(
@@ -319,6 +360,7 @@ export function mountTripReview(
   const restore = required<HTMLInputElement>("trip-import");
   const feedback = required("trip-backup-status");
   let verification: Map<string, EventVerificationRecord> | undefined;
+  let stopOriginalClock: (() => void) | undefined;
   const known = new Set(events?.map((event) => event.id));
   function render() {
     const reading = new Set(
@@ -340,6 +382,25 @@ export function mountTripReview(
       store.dataTime,
       store.conflicts(events ?? []),
     );
+    // 主档时钟只认识更正后的时间。旧时段有明确终点时，提醒要在该点自动退出。
+    // 原结束未知时由页面已有的北京时间跨日刷新处理，不补造旧开演时刻。
+    stopOriginalClock?.();
+    const originalEnds = priority.flatMap(
+      ({ event, saved, scheduleWarning }) =>
+        event && scheduleWarning && saved.endsAt
+          ? [
+              {
+                ...event,
+                date: saved.date,
+                startsAt: null,
+                endsAt: saved.endsAt,
+              },
+            ]
+          : [],
+    );
+    stopOriginalClock = originalEnds.length
+      ? watchEventClock(originalEnds, render)
+      : undefined;
     required("trip-count").textContent = trips.length + " 场";
     required("trip-status").textContent = "";
     const storage = required("trip-storage");
