@@ -351,7 +351,14 @@ test("同源码与压缩配置下比较团档脚本，重复构建保持字节�
 });
 
 // 不启动浏览器。用可控的预览计时器、滚动位置和读取结果驱动真实详情脚本。
-async function openPreview(mode, positions, id = "g410", inspect, now) {
+async function openPreview(
+  mode,
+  positions,
+  id = "g410",
+  inspect,
+  now,
+  previous,
+) {
   const offline = mode.startsWith("file");
   const requests = [],
     listeners = new Map(),
@@ -372,12 +379,14 @@ async function openPreview(mode, positions, id = "g410", inspect, now) {
       this.children.push(...nodes);
     }
     closest(selector) {
-      return this.tag === selector
+      return this.tag === selector ||
+        (selector === this.tag + "[id]" && this.id)
         ? this
         : this.parentElement?.closest(selector);
     }
     replaceChildren(...nodes) {
-      this.children = nodes;
+      this.children = [];
+      this.append(...nodes);
       renders++;
     }
     addEventListener(type, fn) {
@@ -404,14 +413,33 @@ async function openPreview(mode, positions, id = "g410", inspect, now) {
           : node.tag === selector,
       );
     }
-    querySelectorAll() {
-      return [];
+    querySelectorAll(selector) {
+      const matches = [];
+      if (selector === "[id],a[href],button,summary")
+        this.find((node) => {
+          if (node.id || node.href || ["button", "summary"].includes(node.tag))
+            matches.push(node);
+        });
+      return matches;
     }
-    contains() {
-      return false;
+    contains(node) {
+      return Boolean(this.find((child) => child === node));
+    }
+    get tagName() {
+      return this.tag.toUpperCase();
+    }
+    hasAttribute(key) {
+      return this[key] !== undefined;
+    }
+    getAttribute(key) {
+      return this[key] ?? null;
+    }
+    focus() {
+      doc.activeElement = this;
     }
     getBoundingClientRect() {
-      return { top: (renders === 1 ? 400 : 780) - win.scrollY };
+      const top = (renders === 1 ? 400 : 780) - win.scrollY;
+      return { top, bottom: top + 44, height: 44 };
     }
     scrollIntoView() {
       win.scrollY = 780;
@@ -446,7 +474,11 @@ async function openPreview(mode, positions, id = "g410", inspect, now) {
     refreshes: 0,
     localStorage: { getItem: () => null },
     IDOL_GROUPS_DATA: offline ? catalog : undefined,
-    history: { state: { groupPosition: { id, scroll: 705, past: true } } },
+    history: {
+      state: { groupPosition: { id, scroll: 705, past: true, ...previous } },
+    },
+    document: doc,
+    innerHeight: 1300,
     scrollY: 0,
     scrollTo({ top }) {
       this.scrollY = top;
@@ -584,6 +616,41 @@ test("预览滚动覆盖旧位置，读到活动时按原锚点对齐，未操�
   assert.equal(await openPreview("missing", [90, 0]), 0);
   assert.equal(await openPreview("network", [80]), 80);
   assert.equal(await openPreview("file", [70]), 70);
+});
+
+test("预览键盘焦点留在一栏时，另一栏独立恢复同团开合记录", async () => {
+  const now = Date.parse("2026-12-27T04:00:00Z");
+  // 标题上直接激活无需滚动，Tab 到链接后浏览器可能先滚动再收到完整档案。
+  for (const [name, tab] of [
+    ["pending", false],
+    ["history", false],
+    ["pending", true],
+    ["history", true],
+  ]) {
+    const scroll = await openPreview(
+      tab ? "pending" : "ok",
+      tab ? [50] : [],
+      "g032",
+      (phase, main, _, win) => {
+        const detail = main.querySelector("#group-" + name);
+        const summary = detail.querySelector("summary");
+        const target = tab ? detail.querySelector("a") : summary;
+        if (phase === "preview") {
+          summary.focus();
+          main.click({ target: summary, isTrusted: true });
+          detail.open = !detail.open;
+          if (tab) target.focus();
+        } else {
+          assert.equal(win.document.activeElement, target);
+          assert.equal(main.querySelector("#group-history").open, true);
+          assert.equal(main.querySelector("#group-pending").open, true);
+        }
+      },
+      now,
+      { pending: name === "history", past: name === "pending" },
+    );
+    assert.equal(scroll, tab ? 430 : 0);
+  }
 });
 
 test("预览手动开合优先于旧位置，未操作的栏沿用旧记录，程序展开不算用户选择", async () => {

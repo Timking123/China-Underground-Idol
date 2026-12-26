@@ -668,8 +668,17 @@ async function openGroup() {
     // 最后一次滚动事件可能尚未派发。替换 DOM 之前先取坐标，避免短暂收缩造成误判。
     noteMovement();
     const currentY = window.scrollY;
-    const readingPreview =
-      moved || oldSection?.contains(document.activeElement);
+    const focus = oldSection?.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    const focusPanel = focus?.closest("details")?.id;
+    const box = focus?.getBoundingClientRect();
+    const visibleFocus = box && box.bottom > 0 && box.top < window.innerHeight;
+    // Tab 也会引起滚动。焦点仍可见时按栏保留选择，滚离焦点后则保留正在阅读的布局。
+    const keepPreview = (panel: string) =>
+      previewChoices?.has(panel) ||
+      focusPanel === panel ||
+      (moved && !visibleFocus);
     render();
     const section = required("group-events");
     const past = section.querySelector<HTMLDetailsElement>("#group-history");
@@ -678,28 +687,44 @@ async function openGroup() {
       '[aria-label="资料依据与身份说明"] details',
     );
     if (past)
-      past.open =
-        readingPreview || previewChoices?.has("group-history")
-          ? opened === true
-          : previous?.id === id && previous.past === true;
+      past.open = keepPreview("group-history")
+        ? opened === true
+        : previous?.id === id && previous.past === true;
     if (review) {
-      const expanded =
-        readingPreview || previewChoices?.has("group-pending")
-          ? pending
-          : previous?.id === id
-            ? previous.pending
-            : undefined;
+      const expanded = keepPreview("group-pending")
+        ? pending
+        : previous?.id === id
+          ? previous.pending
+          : undefined;
       if (typeof expanded === "boolean") review.open = expanded;
     }
     if (evidence)
       evidence.open = previous?.id === id && previous.evidence === true;
     restore();
+    // 完整档案或上方待核栏会推移历史链接。只对齐原本可见的控件，不把读者拉回屏外焦点。
+    const active = document.activeElement;
+    if (
+      visibleFocus &&
+      active &&
+      active !== section &&
+      section.contains(active)
+    ) {
+      const next = active.getBoundingClientRect();
+      if (moved || next.top < 0 || next.bottom > window.innerHeight) {
+        const top = Math.max(
+          0,
+          Math.min(box.top, window.innerHeight - next.height),
+        );
+        window.scrollBy({ top: next.top - top, behavior: "instant" });
+        return;
+      }
+    }
     if (oldTop !== undefined && oldTop < 130 && currentY > 0)
       window.scrollBy({
         top: section.getBoundingClientRect().top - oldTop,
         behavior: "instant",
       });
-    else if (readingPreview || previewChoices?.size) {
+    else if (moved || focus || previewChoices?.size) {
       if (window.scrollY !== currentY)
         window.scrollTo({ top: currentY, behavior: "instant" });
     } else if (previous?.id === id && Number.isFinite(previous.scroll))
