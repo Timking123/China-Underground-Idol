@@ -408,6 +408,19 @@ test("本机治理：结构化改场可凭证据清空旧说明，不得代写�
     /城市尚未公布/u,
   );
 });
+test("本机治理：历史场馆缺城市可更正其他事实、清空旧馆，不能借此更换到另一馆", async (t) => {
+  const f = await localReview(t, {
+    ...editorialDataset.events[0],
+    city: null,
+    venue: "原公告所列旧馆",
+    address: null,
+  });
+  const fix = f.handoff(f.approve(f.draft({ title: "合成更正演出名称" })));
+  assert.equal(fix.candidate.patch.title, "合成更正演出名称");
+  assert.throws(() => f.draft({ venue: "无城市的新馆" }), /城市尚未公布/u);
+  assert.throws(() => f.draft({ address: "未经核实的新门牌" }), /城市尚未公布/u);
+  assert.equal(f.handoff(f.approve(f.draft({ venue: null }))).candidate.patch.venue, null);
+});
 test("本机治理：跟踪参数不拆分受理或交付，跨反馈仍逐项比较归档、实质查询和锚点", async (t) => {
   const f = await localReview(t);
   const url = "https://example.org/proof?show=1#part-a";

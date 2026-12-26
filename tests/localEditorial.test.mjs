@@ -123,12 +123,15 @@ test("四层资料在封口快照构建并通过两级发布校验，重复应�
     const events = JSON.parse(
       await readFile(path.join(source, "data/events.v1.json")),
     );
-    assert.equal(events.events[0].venue, "合成星光现场");
+    assert.equal(
+      events.events.find((row) => row.id === f.eventId)?.venue,
+      "合成星光现场",
+    );
     const verification = JSON.parse(
       await readFile(path.join(source, "data/event-verifications.v1.json")),
     );
     assert.equal(
-      verification.records.some((item) => item.eventId === events.events[0].id),
+      verification.records.some((item) => item.eventId === f.eventId),
       false,
     );
     const updates = JSON.parse(

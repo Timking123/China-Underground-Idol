@@ -24,7 +24,16 @@ export async function localEditorialFixture({
   const key = randomBytes(32);
   const store = new runtime.ConsoleStore(path.join(directory, "private"), key);
   const baseline = await readFile(path.join(root, "data/events.v1.json"));
-  const event = JSON.parse(baseline).events[0];
+  // 选已核对城市、缺场馆且有核验快照的场次，让发布后的旧核验失效断言有真实前置条件。
+  const checks = JSON.parse(
+    await readFile(path.join(root, "data/event-verifications.v1.json"), "utf8"),
+  );
+  const verified = new Set(checks.records.map((row) => row.eventId));
+  const event = JSON.parse(baseline).events.find(
+    (row) => row.city && !row.venue && !row.address && verified.has(row.id),
+  );
+  if (!event)
+    throw new Error("缺少有核验快照且已知城市、待补场馆的合成验收基线");
   const now = new Date();
   const source = {
     id: "synthetic-local-editorial",
@@ -150,6 +159,7 @@ export async function localEditorialFixture({
     key,
     directory,
     baseline,
+    eventId: event.id,
     revision,
     now,
     proof,

@@ -397,7 +397,14 @@ function applyInput(
       );
   }
   const event = { ...structuredClone(old), ...input.patch } as EventRecord;
-  if (event.city === null && (event.venue || event.address))
+  // 旧档案中有仅公布场馆名的活动。补时间、改状态和清空旧地点仍应可用；
+  // 新增、替换具体地点，或撤掉城市后保留具体地点时，必须先核实城市。
+  if (
+    event.city === null &&
+    ((cityChanged && (event.venue || event.address)) ||
+      (venueChanged && event.venue) ||
+      (old.address !== event.address && event.address))
+  )
     throw new HttpError(400, "城市尚未公布时不能保留具体场馆或地址");
   const diff: EditorialDiff[] = [];
   for (const field of editorialFields)
