@@ -7,11 +7,15 @@ import {
 } from "../events/facts";
 import type { CatalogGroup } from "../catalog/model";
 import type { EventRecord } from "../events/model";
+import {
+  eventFieldLabel,
+  type EventVerificationRecord,
+} from "../events/verification";
 import { element, imageBlock, link } from "../groups/dom";
 import { eventStatusText } from "../groups/model";
-import { eventUrl, groupUrl } from "../discover/model";
+import { eventUrl, eventWindowNotice, groupUrl } from "../discover/model";
 import { followButton } from "../preferences/browser";
-import { checkedEventRecord, presentedEventField } from "./eventPresentation";
+import { checkedEventRecord } from "./eventPresentation";
 
 /** 城市、关注和行程共用。只接收当前主档的说明，不用上次保存的内容补空。 */
 export function appendEventNotes(root: HTMLElement, event: EventRecord) {
@@ -41,10 +45,36 @@ export function appendEventNotes(root: HTMLElement, event: EventRecord) {
   root.append(more);
 }
 
+/** 演出、城市、关注和清单共用同一时段提示。核验标记跟随本次结束时间，取消或延期仍用原状态。 */
+export function eventTiming(
+  event: EventRecord,
+  now: Date,
+  record?: EventVerificationRecord,
+) {
+  const ended = eventHasEnded(event, now);
+  if (ended)
+    return {
+      ended,
+      notice: "",
+      status: event.status === "scheduled" ? "原计划举行" : undefined,
+    };
+  const notice = event.endsAt
+    ? eventWindowNotice(event, now, eventFieldLabel(event, record, "endsAt"))
+    : eventStartNotice(event, now);
+  const status =
+    notice && event.status === "scheduled"
+      ? event.endsAt
+        ? "原定时段内"
+        : "入场待核"
+      : undefined;
+  return { ended, notice, status };
+}
+
 export function eventRow(
   event: EventRecord,
   today?: string,
   checkedEvents?: readonly EventRecord[],
+  now = new Date(),
 ): HTMLElement {
   const item = element("li", "", "city-event-row");
   const date = element("time", event.date);
@@ -52,15 +82,12 @@ export function eventRow(
   const copy = element("div");
   const title = element("h3");
   title.append(link(event.title, eventUrl(event)));
-  const now = new Date();
-  const past =
-    today &&
-    (event.date < today || (event.date === today && eventHasEnded(event, now)));
-  const notice = past ? "" : eventStartNotice(event, now);
-  const status =
-    (past || notice) && event.status === "scheduled"
-      ? "原计划举行"
-      : eventStatusText(event);
+  const record = checkedEventRecord(event, checkedEvents);
+  const {
+    ended: past,
+    notice,
+    status = eventStatusText(event),
+  } = eventTiming(event, now, record);
   if (past)
     copy.append(
       element(
@@ -71,18 +98,18 @@ export function eventRow(
         "city-archive-label",
       ),
     );
+  copy.append(title);
+  if (notice) copy.append(element("strong", notice));
   copy.append(
-    title,
     element(
       "p",
-      `${status} · 开门 ${presentedEventField(event, "opensAt", checkedEvents)} · 开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
+      `${status} · 开门 ${eventFieldLabel(event, record, "opensAt")} · 开演 ${eventFieldLabel(event, record, "startsAt")}`,
     ),
     element(
       "p",
-      `${event.city ?? "城市待核实"} · 场地 ${presentedEventField(event, "venue", checkedEvents)}`,
+      `${event.city ?? "城市待核实"} · 场地 ${eventFieldLabel(event, record, "venue")}`,
     ),
   );
-  if (notice) copy.append(element("strong", notice));
   appendEventNotes(copy, event);
   const change = eventChange(event.id);
   if (change) copy.append(link(changeText(change), eventUrl(event)));
@@ -105,7 +132,6 @@ export function eventRow(
         true,
       ),
     );
-  const record = checkedEventRecord(event, checkedEvents);
   if (record?.verifiedAt) {
     const dateText = new Intl.DateTimeFormat("zh-CN", {
       timeZone: "Asia/Shanghai",
@@ -158,12 +184,15 @@ export function appendEvents(
   empty: string,
   today?: string,
   checkedEvents?: readonly EventRecord[],
+  now = new Date(),
 ): void {
   if (!events.length) {
     root.append(element("p", empty, "city-note"));
     return;
   }
   const list = element("ul", "", "city-list");
-  events.forEach((event) => list.append(eventRow(event, today, checkedEvents)));
+  events.forEach((event) =>
+    list.append(eventRow(event, today, checkedEvents, now)),
+  );
   root.append(list);
 }

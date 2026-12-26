@@ -5,7 +5,6 @@ import rawState from "../../data/feed-state.v1.json";
 import { fieldLabels } from "../content/correction";
 import { enableEntryReload } from "../site/entryReload";
 import {
-  eventHasEnded,
   eventNotePreview,
   eventStartNotice,
   nextEventBoundary,
@@ -29,6 +28,7 @@ import {
 import { loadScriptCatalog } from "../catalog/runtime";
 import { normalizeRegionName } from "../catalog/model";
 import { knownCityNames } from "../city/model";
+import { eventTiming } from "../city/views";
 import { eventUrl } from "../discover/model";
 import {
   buildCalendarIcs,
@@ -374,7 +374,7 @@ function staleNotice(event?: EventRecord): HTMLElement {
   return article;
 }
 
-function eventEntry(
+export function eventEntry(
   event: EventRecord,
   now: Date,
   verification?: EventVerificationRecord,
@@ -394,8 +394,11 @@ function eventEntry(
   const body = element("div");
   const badges = element("div", "", "events-badges");
   const temporal = getEventTemporalState(event, now);
-  const ended = eventHasEnded(event, now);
-  const notice = ended ? "" : eventStartNotice(event, now);
+  const {
+    ended,
+    notice,
+    status: label = STATUS_LABELS[event.status],
+  } = eventTiming(event, now, verification);
   if (inactive) badges.append(element("span", "原定日期", "events-badge"));
   else if (temporal === "past")
     badges.append(element("span", "日期已过 · 历史归档", "events-badge"));
@@ -405,13 +408,7 @@ function eventEntry(
     badges.append(element("span", "今天", "events-badge"));
   else if (isNearEvent(event, now))
     badges.append(element("span", "近 48 小时", "events-badge"));
-  const status = element(
-    "span",
-    (ended || notice) && event.status === "scheduled"
-      ? "原计划举行"
-      : STATUS_LABELS[event.status],
-    "events-badge",
-  );
+  const status = element("span", label, "events-badge");
   status.dataset.status = event.status;
   badges.append(status);
   const verificationBadge = element(

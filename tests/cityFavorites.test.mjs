@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import {
+  eventVerificationSnapshot,
+  validateEventVerificationDataset,
+  VERIFICATION_FIELDS,
+} from "../src/events/verification.ts";
+import { reviewTrips } from "../src/favorites/tripPlan.ts";
 import {
   resolveField,
   venueEvidenceFromIndex,
@@ -17,7 +25,7 @@ import {
   archiveNotice,
   visibleSchedule,
 } from "../src/discover/model.ts";
-import { createTrips, snapshot } from "../src/preferences/trips.ts";
+import { canAddTrip, createTrips, snapshot } from "../src/preferences/trips.ts";
 const normalize = (value) => value.replace(/市$/u, "");
 const event = (id, patch = {}) => ({
   id,
@@ -212,6 +220,331 @@ test("可信场馆须同时有地址与合格来源，按最近记录去重但�
   assert.deepEqual(
     cityVenues(records).map((item) => item.event.id),
     ["new"],
+  );
+});
+
+// 用同一套合成原文核验演出、城市场馆、关注和行程的实际视图，不读公开演出资料。
+test("开演、结束与场馆来源各自采用本场核验依据", async (t) => {
+  const stamp = "2026-09-18T04:00:00Z";
+  const shows = ["ticketing", "organizer", "venue"].map((kind) =>
+    event("e-" + kind, {
+      title: "合成活动",
+      province: "广东省",
+      status: "scheduled",
+      startsAt: "12:00",
+      endsAt: "14:00",
+      opensAt: "11:00",
+      venue: "测试场馆",
+      address: "测试路 1 号",
+      poster: null,
+      notes: "",
+      sources: [
+        {
+          kind,
+          label: "原文",
+          url: "https://example.org/" + kind,
+          publisher: "测试",
+          observedAt: stamp,
+        },
+      ],
+    }),
+  );
+  const [ticket, official, venue] = shows;
+  const proof = {
+    schemaVersion: "idol-event-verifications-v1",
+    updatedAt: stamp,
+    coverage: "partial",
+    records: shows.map((show) => {
+      const { url, publisher, kind } = show.sources[0];
+      const confirmed = VERIFICATION_FIELDS.filter(
+        (field) => show !== ticket || field !== "endsAt",
+      );
+      return {
+        eventId: show.id,
+        snapshot: eventVerificationSnapshot(show),
+        checkedAt: stamp,
+        verifiedAt: stamp,
+        outcome: "verified",
+        summary: "合成核验",
+        changes: [],
+        fields: Object.fromEntries(
+          VERIFICATION_FIELDS.map((field) => [
+            field,
+            confirmed.includes(field) ? "verified" : "unverified",
+          ]),
+        ),
+        evidence: [
+          {
+            url,
+            publisher,
+            role: kind,
+            observedAt: stamp,
+            result: "read",
+            fields: confirmed,
+            note: "合成来源",
+          },
+        ],
+      };
+    }),
+  };
+  const result = validateEventVerificationDataset(proof, shows);
+  assert.equal(result.valid, true, JSON.stringify(result.errors));
+  const bundle = await build({
+    stdin: {
+      resolveDir: fileURLToPath(new URL("..", import.meta.url)),
+      contents: `
+      export {eventEntry} from "./src/events/page";
+      export {eventRow} from "./src/city/views";
+      export {cityVenueList} from "./src/city/page";
+      export {watchStaleTrips} from "./src/favorites/trip";
+      export {renderTrip,mountTripReview} from "./src/favorites/tripView";`,
+    },
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    write: false,
+    loader: { ".json": "empty" },
+    plugins: [
+      {
+        name: "synthetic-verification",
+        setup(builder) {
+          builder.onLoad({ filter: /event-verifications\.v1\.json$/ }, () => ({
+            loader: "json",
+            contents: JSON.stringify(proof),
+          }));
+        },
+      },
+    ],
+  });
+  const views = await import(
+    "data:text/javascript;base64," +
+      Buffer.from(bundle.outputFiles[0].contents).toString("base64")
+  );
+  const at = (time) => new Date(ticket.date + "T" + time + "+08:00");
+  class Element extends globalThis.EventTarget {
+    dataset = {};
+    children = [];
+    classList = { toggle() {} };
+    append(...items) {
+      this.children.push(...items);
+    }
+    prepend(...items) {
+      this.children.unshift(...items);
+    }
+    replaceChildren(...items) {
+      this.children = items;
+    }
+    setAttribute(name, value) {
+      this[name] = value;
+    }
+    querySelectorAll() {
+      return [];
+    }
+    before() {}
+    get childElementCount() {
+      return this.children.length;
+    }
+  }
+  const nodes = new Map();
+  const field = (id) => {
+    if (!nodes.has(id)) nodes.set(id, new Element());
+    return nodes.get(id);
+  };
+  const all = (node) =>
+    typeof node === "string" ? [node] : [node, ...node.children.flatMap(all)];
+  const text = (node) =>
+    all(node)
+      .map((part) => (typeof part === "string" ? part : part.textContent))
+      .join("");
+  globalThis.document = Object.assign(new globalThis.EventTarget(), {
+    visibilityState: "visible",
+    createElement: () => new Element(),
+    getElementById: field,
+  });
+  t.after(() => {
+    delete globalThis.document;
+  });
+  await t.test(
+    "从原定开演到结束前只提示一次，结束字段单独待核，用户仍可主动操作",
+    () => {
+      for (const show of [ticket, official]) {
+        const record = proof.records.find((item) => item.eventId === show.id);
+        for (const time of [
+          "11:59:59.999",
+          "12:00:00",
+          "13:59:59.999",
+          "14:00:00",
+        ]) {
+          const now = at(time);
+          const within = now >= at("12:00:00") && now < at("14:00:00");
+          const [row] = reviewTrips(
+            [snapshot(show, 1)],
+            shows,
+            [],
+            now,
+            1,
+          ).rows;
+          for (const card of [
+            views.eventEntry(show, now, record),
+            views.eventRow(show, show.date, shows, now),
+            views.renderTrip(row, now, record),
+          ]) {
+            const copy = text(card);
+            assert.equal(
+              copy.split("能否入场请向主办方核实").length - 1,
+              Number(within),
+              copy,
+            );
+            if (within) {
+              assert.match(copy, /原定时段内/u);
+              assert.doesNotMatch(copy, /计划举行|近 48 小时|正在演出/u);
+              assert.match(
+                copy,
+                show === ticket
+                  ? /原定 14:00（尚未核实） 结束/u
+                  : /原定 14:00 结束/u,
+              );
+              assert.ok(
+                all(card).some((node) => node.dataset?.tripId === show.id),
+              );
+            }
+          }
+          assert.equal(canAddTrip(show, now), now < at("14:00:00"));
+        }
+      }
+    },
+  );
+  await t.test("取消、延期、待确认、未知结束和过期快照互不覆盖", () => {
+    const now = at("13:59:59.999");
+    const stale = proof.records[1];
+    for (const status of [
+      "cancelled",
+      "postponed",
+      "unconfirmed",
+      "scheduled",
+    ]) {
+      const show = {
+        ...official,
+        status,
+        endsAt: status === "scheduled" ? null : "14:00",
+      };
+      const [row] = reviewTrips([snapshot(show, 1)], [show], [], now, 1).rows;
+      for (const card of [
+        views.eventEntry(show, now),
+        views.eventRow(show, show.date, [show], now),
+        views.renderTrip(row, now),
+      ]) {
+        const copy = text(card);
+        if (status === "scheduled")
+          assert.match(copy, /结束时间未知.*请向主办方核实/u);
+        else if (status === "unconfirmed") assert.match(copy, /待确认/u);
+        else assert.doesNotMatch(copy, /已到原定开演时间|原定时段内|入场待核/u);
+      }
+    }
+    const later = { ...official, endsAt: "15:00" };
+    assert.match(
+      text(views.eventEntry(later, now, stale)),
+      /原定 15:00（尚未核实）/u,
+    );
+    const [blocked] = reviewTrips(
+      [snapshot(official, 1)],
+      shows,
+      [],
+      now,
+      1,
+      new Set([official.id]),
+    ).rows;
+    assert.doesNotMatch(
+      text(views.renderTrip(blocked, now, stale)),
+      /14:00|原定时段内|能否入场/u,
+    );
+    const old = {
+      ...snapshot(official, 1),
+      status: "postponed",
+      dataTime: null,
+    };
+    const legacy = views.renderTrip(
+      { ...blocked, saved: old },
+      now,
+      stale,
+      official,
+    );
+    assert.match(text(legacy), /原定 14:00 结束.*核实.*更新旧记录/u);
+  });
+  await t.test(
+    "行程板跨越开演点转入待核实，休眠恢复后从已过时段撤下入场提示",
+    (clock) => {
+      clock.mock.timers.enable({
+        apis: ["Date", "setTimeout"],
+        now: at("11:59:59.999").getTime(),
+      });
+      const raw = JSON.stringify({
+        version: 2,
+        trips: [snapshot(official, 1)],
+      });
+      const store = createTrips({ getItem: () => raw }, 1);
+      globalThis.HTMLButtonElement = class {};
+      globalThis.window = Object.assign(new globalThis.EventTarget(), {
+        idolTripState: { store },
+        setTimeout,
+        clearTimeout,
+      });
+      clock.after(() => {
+        delete globalThis.window;
+        delete globalThis.HTMLButtonElement;
+      });
+      views.mountTripReview(shows, {
+        read: () => ({ group: [] }),
+        subscribe() {},
+      });
+      const stop = views.watchStaleTrips(shows, () => store.refresh());
+      const board = field("trip-board");
+      const group = () =>
+        all(board).find((node) => node.dataset?.tripGroup)?.dataset.tripGroup;
+      try {
+        assert.equal(group(), "soon");
+        clock.mock.timers.tick(1);
+        assert.equal(group(), "pending");
+        assert.match(text(board), /原定 14:00 结束。能否入场请向主办方核实/u);
+        assert.doesNotMatch(text(board), /计划举行|近 48 小时/u);
+        document.visibilityState = "hidden";
+        document.dispatchEvent(new Event("visibilitychange"));
+        clock.mock.timers.tick(7200000);
+        document.visibilityState = "visible";
+        document.dispatchEvent(new Event("visibilitychange"));
+        assert.equal(group(), "ended");
+        assert.doesNotMatch(text(board), /能否入场|原定时段内/u);
+      } finally {
+        stop();
+      }
+    },
+  );
+  await t.test(
+    "可导航的票务地址不等于场馆来源，版本冲突只解释实际隐藏的合格记录",
+    () => {
+      const venues = (rows, hidden = []) =>
+        views.cityVenueList(rows, shows, new Set(hidden));
+      const limited = venues([ticket]);
+      assert.equal(limited.records.length, 0);
+      assert.match(limited.empty, /缺少官方、主办方或场馆来源/u);
+      assert.doesNotMatch(limited.empty, /版本/u);
+      assert.equal(venues([official], [ticket.id]).records.length, 1);
+      assert.match(venues([official], [official.id]).empty, /版本待核/u);
+      assert.match(
+        venues([ticket, official], [official.id]).empty,
+        /版本待核.*缺少官方/u,
+      );
+      assert.deepEqual(
+        venues([official, venue], [official.id]).records.map(
+          (row) => row.event.id,
+        ),
+        [venue.id],
+      );
+      assert.doesNotMatch(
+        venues([{ ...official, address: "别处" }]).empty,
+        /版本待核|已有核验/u,
+      );
+    },
   );
 });
 

@@ -8,7 +8,7 @@ import {
 } from "../events/facts";
 import { normalizeRegionName } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
-import { validateEventDataset } from "../events/model";
+import { validateEventDataset, type EventRecord } from "../events/model";
 import {
   ARCHIVE_PREVIEW_LIMIT,
   chinaToday,
@@ -26,7 +26,6 @@ import {
   quickAgenda,
   agendaVersions,
   appendAgendaNotice,
-  eventWindowNotice,
   watchAgenda,
   visibleSchedule,
 } from "../discover/model";
@@ -40,7 +39,32 @@ import {
   knownCityNames,
 } from "./model";
 import { mountTripButtons, getTripStore } from "../favorites/trip";
-import { appendEvents, eventRow, groupRow, section } from "./views";
+import { appendEvents, groupRow, section } from "./views";
+
+/** 导航地址已核验，场馆清单仍要求官方、主办或场馆来源。先隔离旧版本再按场馆去重。 */
+export function cityVenueList(
+  allInCity: readonly EventRecord[],
+  events: readonly EventRecord[],
+  stale: ReadonlySet<string>,
+) {
+  const candidates = allInCity.filter((event) =>
+    buildVenueNavigationUrl(event, checkedEventRecord(event, events)),
+  );
+  const { visible, hidden } = visibleSchedule(candidates, stale);
+  const records = cityVenues(visible);
+  if (records.length) return { records, empty: "" };
+  const reasons: string[] = [];
+  if (hidden && cityVenues(candidates).length)
+    reasons.push("相关场次的资料版本待核，场馆记录暂时隐藏。");
+  if (visible.length)
+    reasons.push(
+      "场馆和地址已有核验记录，但缺少官方、主办方或场馆来源，暂不列入。",
+    );
+  return {
+    records,
+    empty: reasons.join("") || "尚未收录同时具备可靠来源和地址的场馆记录。",
+  };
+}
 
 export function mountCityPage(): void {
   const root = required("city-content");
@@ -210,20 +234,7 @@ export function mountCityPage(): void {
         undefined,
         "city-events-refresh",
       );
-      if (entries.length && selectedPeriod !== "past") {
-        const list = element("ul", "", "city-list");
-        for (const event of entries) {
-          const row = eventRow(event, today, events);
-          const note = eventWindowNotice(
-            event,
-            now,
-            presentedEventField(event, "endsAt", events),
-          );
-          if (note) row.querySelector("h3")?.after(element("strong", note));
-          list.append(row);
-        }
-        agenda.append(list);
-      } else if (entries.length || (!total && !incoming))
+      if (entries.length || (!total && !incoming))
         appendEvents(
           agenda,
           entries,
@@ -234,6 +245,7 @@ export function mountCityPage(): void {
           }[selectedPeriod],
           today,
           events,
+          now,
         );
       if (pending.length) {
         const review = element("details", "", "site-evidence-details");
@@ -292,7 +304,7 @@ export function mountCityPage(): void {
         );
         if (recent.length) {
           archive.append(element("p", archiveNotice(recent, now), "city-note"));
-          appendEvents(archive, recent, "", today, events);
+          appendEvents(archive, recent, "", today, events, now);
           main.append(archive);
         }
       }
@@ -335,14 +347,11 @@ export function mountCityPage(): void {
     venues.append(
       element(
         "p",
-        "仅列出场馆和地址均经原文核验的记录。出发前请查看当场公告。",
+        "仅列出场馆和地址均经原文核验，且有官方、主办方或场馆来源的记录。出发前请查看当场公告。",
         "city-note",
       ),
     );
-    const candidates = allInCity.filter((event) =>
-      buildVenueNavigationUrl(event, checkedEventRecord(event, events)),
-    );
-    const records = cityVenues(visibleSchedule(candidates, stale).visible);
+    const { records, empty } = cityVenueList(allInCity, events, stale);
     for (const venue of records) {
       const item = element("article", "", "city-venue");
       item.append(
@@ -364,11 +373,7 @@ export function mountCityPage(): void {
       venues.append(
         element(
           "p",
-          candidates.length
-            ? "相关场次的资料版本待核，场馆记录暂时隐藏。"
-            : checked.valid
-              ? "尚未收录同时具备可靠来源和地址的场馆记录。"
-              : "演出资料不可用，暂不能展示场馆依据。",
+          checked.valid ? empty : "演出资料不可用，暂不能展示场馆依据。",
         ),
       );
     const guide = section("出发之前", "city-guide");

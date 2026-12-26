@@ -1,9 +1,8 @@
 import verificationInput from "../../data/event-verifications.v1.json";
-import { appendEventNotes } from "../city/views";
+import { appendEventNotes, eventTiming } from "../city/views";
 import type { EventRecord } from "../events/model";
 import {
   eventNotePreview,
-  eventStartNotice,
   preferredEventSource,
   watchEventClock,
 } from "../events/facts";
@@ -14,7 +13,7 @@ import {
   validateEventVerificationDataset,
   type EventVerificationRecord,
 } from "../events/verification";
-import { eventUrl } from "../discover/model";
+import { eventUrl, eventWindowNotice } from "../discover/model";
 import { element, link, required } from "../groups/dom";
 import type { PreferenceStore } from "../preferences/model";
 import { MAX_TRIP_BYTES, parseTrips } from "../preferences/trips";
@@ -195,11 +194,11 @@ export function renderTrip(
   body.append(title);
   if (event) {
     const inactive = inactiveWarning(event);
-    const notice = row.historical ? "" : eventStartNotice(event, now);
-    const status =
-      (row.historical || notice) && event.status === "scheduled"
-        ? "原计划举行"
-        : statusText[event.status];
+    const { notice, status = statusText[event.status] } = eventTiming(
+      event,
+      now,
+      verification,
+    );
     meta.append(element("span", status));
     title.append(link(event.title, eventUrl(event)));
     if (inactive) {
@@ -219,10 +218,10 @@ export function renderTrip(
           ),
         );
       }
-      showTimes(body, event, verification);
       if (notice) body.append(element("p", notice, "trip-warning"));
       else if (row.group === "pending" && !event.startsAt)
         body.append(element("p", "开演时间未知，无法确定是否在 48 小时内。"));
+      showTimes(body, event, verification);
     }
     // 说明变动时由下方对照给出全文，确认后继续显示当前版本。
     if (saved.notes === event.notes) appendEventNotes(body, event);
@@ -390,7 +389,7 @@ export function renderTrip(
             (rescheduled.venue ?? "场馆待核"),
         ),
       );
-      const notice = eventStartNotice(rescheduled, now);
+      const { notice } = eventTiming(rescheduled, now, verification);
       if (notice) review.append(element("p", notice, "trip-warning"));
       review.append(sourceLink(preferredEventSource(rescheduled)), upgrade);
       body.append(review);
@@ -466,13 +465,19 @@ export function mountTripReview(
     const { trips, mode } = store.read();
     const now = new Date();
     const followed = preferences.read().group;
-    const { rows, priority } = reviewTrips(
+    const { rows: reviewed, priority } = reviewTrips(
       trips,
       events ?? [],
       followed,
       now,
       store.dataTime,
       store.conflicts(events ?? []),
+    );
+    // 仅调整展示分组。开演点后仍保留时段冲突、改期提醒和用户主动操作，不再列作临近开演。
+    const rows = reviewed.map((row) =>
+      row.group === "soon" && row.event && eventWindowNotice(row.event, now)
+        ? { ...row, group: "pending" as const }
+        : row,
     );
     const rescheduled = new Map<string, EventRecord>();
     for (const row of rows) {
@@ -495,9 +500,9 @@ export function mountTripReview(
         row.outdated,
         rescheduled.has(row.saved.id),
         rescheduled.has(row.saved.id) &&
-          eventStartNotice(rescheduled.get(row.saved.id)!, now),
+          !!eventTiming(rescheduled.get(row.saved.id)!, now).notice,
         row.scheduleWarning,
-        row.event && eventStartNotice(row.event, now),
+        row.event && !!eventTiming(row.event, now).notice,
       ]),
     ]);
     if (view === lastView) return;
