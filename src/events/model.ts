@@ -167,6 +167,8 @@ export function validateEventDataset(
     if (
       typeof value !== "string" ||
       (!empty && !value.trim()) ||
+      // eslint-disable-next-line no-control-regex -- 主档文字允许换行和制表，拒绝其余 C0 控制符。
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value) ||
       (typeof value === "string" && [...value].length > max)
     ) {
       fail(
@@ -426,7 +428,7 @@ export function getEventTemporalState(
       : "today";
 }
 
-function escapeIcsText(value: string): string {
+export function escapeIcsText(value: string): string {
   return (
     value
       .replace(/\\/g, "\\\\")
@@ -438,14 +440,15 @@ function escapeIcsText(value: string): string {
   );
 }
 
-function foldIcsLine(value: string): string {
-  const encoder = new TextEncoder();
+export function foldIcsLine(value: string): string {
   let line = "";
   let bytes = 0;
   const lines: string[] = [];
   // 按 Unicode 码点遍历，续行空格也占一个字节，不截断中文或 emoji。
   for (const character of value) {
-    const length = encoder.encode(character).length;
+    // 直接数当前码点的 UTF-8 字节数，避免为每个字符创建一份缓冲区。
+    const code = character.codePointAt(0)!;
+    const length = code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
     if (bytes + length > 75) {
       lines.push(line);
       line = " ";

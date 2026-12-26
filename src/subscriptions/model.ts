@@ -1,6 +1,8 @@
 import { normalizeRegionName, type GroupCatalog } from "../catalog/model.ts";
 import {
   calendarSummaryLines,
+  escapeIcsText,
+  foldIcsLine,
   validateEventDataset,
   type EventRecord,
   type CalendarRevision,
@@ -267,33 +269,7 @@ export function validateFeedState(input: unknown): FeedState {
   return state;
 }
 
-export function escapeIcsText(value: string): string {
-  return value
-    .replace(/\\/gu, "\\\\")
-    .replace(/\r\n|\r|\n/gu, "\\n")
-    .replace(/;/gu, "\\;")
-    .replace(/,/gu, "\\,");
-}
-
-/** RFC 5545 的 75 octets 限制包括续行空格，不能按 JS 字符数折行。 */
-export function foldIcsLine(value: string): string {
-  const encoder = new TextEncoder();
-  const lines: string[] = [];
-  let line = "";
-  let bytes = 0;
-  for (const char of value) {
-    const size = encoder.encode(char).length;
-    if (bytes + size > 75) {
-      lines.push(line);
-      line = " ";
-      bytes = 1;
-    }
-    line += char;
-    bytes += size;
-  }
-  lines.push(line);
-  return lines.join("\r\n");
-}
+export { escapeIcsText, foldIcsLine };
 
 function stamp(value: string): string {
   return new Date(value)
@@ -408,6 +384,7 @@ function renderSubscription(
       `SEQUENCE:${record.sequence}`,
     );
     if (placeholder) {
+      // 已订阅的单日占位保留原写法，不添加猜测时长，也不变动修订号。
       lines.push(`DTSTART;VALUE=DATE:${event.date.replace(/-/gu, "")}`);
     } else {
       lines.push(
@@ -472,7 +449,7 @@ function renderSubscription(
     lines.push(
       `SUMMARY:${escapeIcsText(`【${label}】${correction ? "【" + correction + "】" : ""}${event.title}${placeholder ? "（日期占位）" : ""}`)}`,
       `DESCRIPTION:${escapeIcsText(description)}`,
-      ...(withdrawn
+      ...(withdrawn || !location
         ? []
         : [
             `${event.status === "postponed" ? "COMMENT:原场地待重新确认 · " : "LOCATION:"}${escapeIcsText(location)}`,

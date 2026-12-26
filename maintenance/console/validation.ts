@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import {
   correctionError,
   parseFieldRef,
+  publicSource,
 } from "../../src/content/correction.ts";
 import type { IncomingMessage } from "node:http";
 import {
@@ -41,20 +42,8 @@ export function feedbackInput(value: unknown): FeedbackInput {
   if (!feedbackKinds.includes(input.kind as FeedbackInput["kind"]))
     throw new HttpError(400, "请选择有效的反馈类型");
   const source = textField(input.source, 800);
-  if (source) {
-    let url: URL;
-    try {
-      url = new URL(source);
-    } catch {
-      throw new HttpError(400, "来源链接不正确");
-    }
-    if (
-      !["https:", "http:"].includes(url.protocol) ||
-      url.username ||
-      url.password
-    )
-      throw new HttpError(400, "来源须为公开 HTTP 或 HTTPS 链接");
-  }
+  if (source && !publicSource(source))
+    throw new HttpError(400, "来源须为不含登录信息或私人联系方式的公开 HTTP 或 HTTPS 链接");
   const requestId = textField(input.requestId, 36, true);
   if (
     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu.test(

@@ -434,6 +434,17 @@ export function publicSource(value: string): boolean {
   const url = new URL(value);
   const host = url.hostname.replace(/\.$/u, "");
   const decoded = decodeURIComponent(value);
+  // 票务详情的纯数字编号可能恰好符合手机号格式。例外仅限确定的主机和路径，
+  // 查询串、片段、投稿正文及其他来源仍逐一检查，原文链接保持原样。
+  const eventPath =
+    /^(?:[a-z0-9-]+\.)*showstart\.com$/u.test(host) &&
+    /^\/(?:[a-z]+\/)?event\/\d+\/?$/iu.test(url.pathname) &&
+    !url.port &&
+    value.includes(url.pathname);
+  const checked =
+    eventPath && decoded === url.href
+      ? url.origin + "/event/" + url.search + url.hash
+      : decoded;
   return (
     host.includes(".") &&
     host
@@ -442,7 +453,7 @@ export function publicSource(value: string): boolean {
     !/^\d+(\.\d+){3}$/u.test(host) &&
     !/(^|\.)(?:localhost|local|internal|lan|home|arpa)$/iu.test(host) &&
     !executable(decoded) &&
-    !sensitiveContact(decoded) &&
+    !sensitiveContact(checked) &&
     !/(?:token|password|secret|authorization|cookie)/iu.test(
       decodeURIComponent(url.search + url.hash),
     )

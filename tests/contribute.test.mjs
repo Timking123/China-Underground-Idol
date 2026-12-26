@@ -86,6 +86,10 @@ test("来源只接受公开 HTTP(S) URL，允许未提供", () => {
     "file:///tmp/test",
     "//example.com",
     "https://u:p@example.com",
+    "http://127.0.0.1:8788/",
+    "http://192.168.1.1/",
+    "https://test.internal/",
+    "https://showstart.com/event/13800000000?phone=13900000000",
     "https://example.com\r\nBcc:x",
     "not a URL",
   ])

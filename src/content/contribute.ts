@@ -4,6 +4,7 @@ import {
   correctionError,
   displayValue,
   fieldLabel,
+  publicSource,
   type FieldSnapshot,
 } from "./correction.ts";
 import { configureCorrection } from "./field-form.ts";
@@ -181,7 +182,7 @@ export function parseContributionContext(
       !base.password
     ) {
       source = new URL(pageLink, base).href;
-      if (source.length > FIELD_LIMITS.source) source = "";
+      if (!publicSource(source)) source = "";
     }
   } catch {
     /* 离线或不可解析的宿主地址不进入草稿。 */
@@ -226,22 +227,10 @@ export function buildMailDraft(input: DraftInput): MailDraft {
   const details = cleanField(input.details, FIELD_LIMITS.details, "说明");
   if (!target || !details)
     throw new Error("请填写相关页面或名称，以及具体说明。");
-  if (source) {
-    let url: URL;
-    try {
-      url = new URL(source);
-    } catch {
-      throw new Error("来源请填写完整的 HTTP 或 HTTPS 公开链接，或留空。");
-    }
-    if (
-      !/^https?:$/.test(url.protocol) ||
-      url.username ||
-      url.password ||
-      /\s/u.test(source)
-    ) {
-      throw new Error("来源仅接受不含登录信息的 HTTP 或 HTTPS 公开链接。");
-    }
-  }
+  if (source && !publicSource(source))
+    throw new Error(
+      "来源请填写不含登录信息或私人联系方式的公开 HTTP 或 HTTPS 链接，或留空。",
+    );
   // 邮件头完全由固定模板产生；所有用户输入只放入编码后的正文。
   const subject = `【地偶档案·${template.label}】资料反馈`;
   const body = [

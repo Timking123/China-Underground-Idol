@@ -76,6 +76,19 @@ test("深链只定位可信字段，重复、原型键、无关 ID 不进入结�
     assert.equal(manualReview(ref, text, ""), true);
 });
 
+test("票务编号可用，普通反馈与字段投稿同样只接受公开链接",()=>{
+  const full=proposal();
+  const plain={...full};
+  delete plain.correction;
+  for(const input of [plain,full]){
+    const link="https://www.showstart.com/event/18923456789";
+    assert.equal(feedbackInput({...input,source:link}).source,link);
+    for(const source of ["http://127.0.0.1:8788/admin/", "http://[::1]/", "https://www.showstart.com.invalid/event/18923456789",link+"?phone=13800138000",link+"#13900000000",link+"?token=abc","https://example.org/18923456789"]) {
+      assert.throws(()=>feedbackInput({...input,source}),{status:400});
+    }
+  }
+});
+
 test("拒绝执行内容、异常来源、越界长度和伪造字段，日期时间使用真实边界", () => {
   const valid = proposal();
   for (const source of [

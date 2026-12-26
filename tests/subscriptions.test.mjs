@@ -9,6 +9,7 @@ import {
   buildFeedManifest,
   feedPath,
   foldIcsLine,
+  escapeIcsText,
   requestedFeedId,
   validateFeedState,
 } from "../src/subscriptions/model.ts";
@@ -249,6 +250,30 @@ test("UTF8折行每物理行至多75字节，转义防日历属性注入", () =>
     foldIcsLine("中".repeat(26)).replace(/\r\n /gu, ""),
     "中".repeat(26),
   );
+});
+
+test("未知地点不生成空地址，空白控制符不进入文本，长行按 UTF-8 实际字节折叠", () => {
+  const row = event({ city: null, province: null });
+  const ics = unfold(
+    buildSubscriptionIcs(GROUP, initial(dataset([row])).state),
+  );
+  assert.match(ics, /^UID:/mu);
+  assert.doesNotMatch(ics, /^LOCATION:/mu);
+  assert.equal(escapeIcsText("A\u0007B\u0000C\u007f\nD"), "ABC\\nD");
+  assert.throws(() => initial(dataset([event({ title: "演出\u0007" })])));
+  for (const sample of [
+    "甲",
+    "a",
+    "字🎤·",
+    "é🤍混排",
+    "\u007f\u0080\u07ff\u0800\uffff𐀀",
+  ]) {
+    const long = sample.repeat(210);
+    const lines = foldIcsLine(long).split("\r\n");
+    assert.equal(lines.join("\r\n").replace(/\r\n /gu, ""), long);
+    assert.ok(lines.every((line) => Buffer.byteLength(line, "utf8") <= 75));
+    assert.ok(lines.slice(1).every((line) => line.startsWith(" ")));
+  }
 });
 
 test("来源或记录缺席只产生撤下变更，保留UID且不伪造取消", () => {
