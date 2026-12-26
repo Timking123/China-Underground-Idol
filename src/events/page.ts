@@ -1756,6 +1756,39 @@ export function mountEventsPage(
 
 declare const __INLINE_DIRECTORY__: boolean;
 declare const __DIRECTORY_ROWS__: [string, string, string | null][];
+
+// 旧页面可能没有静态引导，共用导航脚本也可能被拦截。挂载失败时保留原场次入口。
+function showEventRecovery(help: HTMLElement | null): void {
+  if (!help) {
+    const shell = document.querySelector?.(".events-shell");
+    if (!shell) return;
+    help = element("aside", "", "site-fallback");
+    help.id = "events-loading-help";
+    const archive = element("a", "演出静态档案");
+    archive.href = "events/index.html";
+    help.append("可在演出档案选场次，查看已收录的公告原文。", archive);
+    shell.before(help);
+  }
+  help.hidden = false;
+  help.querySelector('a[href=""]')?.remove();
+  let button = help.querySelector<HTMLButtonElement>(
+    "button[data-entry-reload]",
+  );
+  if (!button) {
+    button = element("button", "重试当前页");
+    button.type = "button";
+    button.hidden = true;
+    button.dataset.entryReload = "";
+    help.append(button);
+  }
+  if (button.hidden) {
+    button.addEventListener("click", () => window.location.reload());
+    button.hidden = false;
+  }
+  const hint = help.querySelector<HTMLElement>("[data-entry-hint]");
+  if (hint) hint.hidden = true;
+}
+
 function boot(groups: GroupReference[] | null): void {
   const loadingHelp = document.getElementById("events-loading-help");
   try {
@@ -1779,15 +1812,18 @@ function boot(groups: GroupReference[] | null): void {
     );
     loadingHelp?.remove();
   } catch {
-    if (loadingHelp) loadingHelp.hidden = false;
-    required("events-result-status").textContent =
-      "活动资料暂时无法读取，请重新打开完整站点文件，或稍后重试。";
+    showEventRecovery(loadingHelp);
+    const status = document.getElementById("events-result-status");
+    if (status) status.textContent = "活动资料暂时无法读取，请查看档案或重试。";
     const verificationStatus = document.getElementById(
       "events-verification-summary",
     );
     if (verificationStatus)
       verificationStatus.textContent = "活动资料暂不可用，核验记录暂停展示。";
-    required<HTMLButtonElement>("events-export").disabled = true;
+    const download = document.getElementById(
+      "events-export",
+    ) as HTMLButtonElement | null;
+    if (download) download.disabled = true;
     for (const control of document.querySelectorAll<
       HTMLInputElement | HTMLButtonElement | HTMLSelectElement
     >("#events-filters input, #events-filters button, #events-filters select"))
@@ -1795,7 +1831,8 @@ function boot(groups: GroupReference[] | null): void {
   }
 }
 
-if (typeof document !== "undefined" && document.getElementById("events-app")) {
+function startEventsPage(): void {
+  if (!document.getElementById("events-app")) return;
   if (typeof __INLINE_DIRECTORY__ !== "undefined" && __INLINE_DIRECTORY__) {
     boot(
       __DIRECTORY_ROWS__.map(([id, name, city]) => ({
@@ -1805,7 +1842,16 @@ if (typeof document !== "undefined" && document.getElementById("events-app")) {
       })),
     );
   } else
-    void loadScriptCatalog().then((catalog) =>
-      boot(catalog.valid ? catalog.data.groups : null),
+    void loadScriptCatalog().then(
+      (catalog) => boot(catalog.valid ? catalog.data.groups : null),
+      () => boot(null),
     );
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", startEventsPage, {
+      once: true,
+    });
+  else startEventsPage();
 }

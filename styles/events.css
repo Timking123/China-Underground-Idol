@@ -56,9 +56,11 @@
   font-size: 13px;
   color: var(--text-soft);
 }
-.events-verification-intro a {
+.events-verification-intro a,
+#events-result-status > a {
   display: inline-block;
   padding: 8px 0;
+  min-height: 44px;
 }
 .events-entry-actions {
   display: flex;
@@ -121,7 +123,12 @@
 .events-page select {
   font: inherit;
 }
+.events-page :where(button) {
+  min-width: 44px;
+}
 .events-page button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-xs);
   padding: 8px 14px;
@@ -518,7 +525,8 @@
 .events-performers a {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
+  min-width: 44px;
 }
 .events-detail {
   margin-top: 8px;
@@ -540,7 +548,8 @@
 }
 .events-detail-body a {
   display: inline-block;
-  min-height: 40px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 8px 0;
   overflow-wrap: anywhere;
 }
@@ -630,7 +639,7 @@
 }
 .events-footer a {
   display: inline-block;
-  min-height: 40px;
+  min-height: 44px;
 }
 @media (hover: hover) {
   .events-page button:not(:disabled):hover {
@@ -731,6 +740,13 @@
     flex: 1 0 auto;
     padding-inline: 4px;
   }
+  .events-filter-fields > label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .events-detail-body a + a,
+  .events-change a + a {
+    margin-inline-start: 0;
+  }
   .events-region-options {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -774,6 +790,9 @@
     min-height: 66px;
     padding: 6px;
   }
+  .events-page button.events-day:focus-visible {
+    outline-offset: -3px;
+  }
   .events-month-controls {
     gap: 8px;
   }
@@ -782,6 +801,22 @@
   }
   #events-current-month {
     flex-basis: 100%;
+  }
+}
+@media (max-width: 364px) {
+  /* 七列各留 44px，六条间隔各 1px。只向两边借用必要的页边距。 */
+  .events-month-grid {
+    margin-inline: min(0px, calc((100% - 314px) / 2));
+    column-gap: 1px;
+  }
+  .events-page button.events-day {
+    padding-inline: 3px;
+    align-items: center;
+  }
+}
+@media (max-width: 400px) {
+  .events-filter-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (prefers-reduced-motion: reduce) {
