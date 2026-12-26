@@ -871,3 +871,38 @@ a.discover-change {
     font-size: 22px;
   }
 }
+
+/* 宽屏用同一行筛选城市与日期，让首个演出及团体名称都落在首屏。 */
+@media (min-width: 1000px) {
+  .discover-quick:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+    border-bottom: 1px solid var(--line);
+  }
+  .discover-city-preference {
+    grid-column: 1 / -1;
+    padding-block: 12px;
+  }
+  .discover-controls {
+    justify-content: flex-start;
+    padding: 8px 0;
+  }
+  .discover-toolbar {
+    align-items: flex-start;
+    border: 0;
+  }
+  .discover-lead {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+  }
+  .discover-lead-copy {
+    padding-top: 0;
+    min-width: 0;
+  }
+  .discover-figure {
+    min-width: 0;
+  }
+}

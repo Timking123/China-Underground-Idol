@@ -118,7 +118,9 @@ function leadGroup(group: CatalogGroup): HTMLElement {
     const caption = element(
       "figcaption",
       "discover-image-caption",
-      `${image.label} · 资料图不代表当前完整阵容。`,
+      image.label.includes("阵容")
+        ? image.label
+        : `${image.label} · 资料图不代表当前完整阵容。`,
     );
     if (image.sourceUrl)
       caption.append(" ", sourceLink("图像来源", image.sourceUrl));

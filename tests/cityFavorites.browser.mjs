@@ -58,7 +58,7 @@ export async function runBrowserChecks(
     );
     check(
       (await page.locator("#city-upcoming > .city-note").innerText()).includes(
-        "UTC+8",
+        "2026-09-19 至 2026-09-20 · 北京时间",
       ),
       "周末明确日期范围",
     );
