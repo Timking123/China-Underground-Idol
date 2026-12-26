@@ -12,6 +12,7 @@ import {
   watchEventClock,
 } from "./facts";
 import { bindFollowButtons, followButton } from "../preferences/browser";
+import type { Trip } from "../preferences/trips";
 import {
   getTripStore,
   mountTripButtons,
@@ -52,6 +53,7 @@ import {
   weekendDates,
   type EventPeriod,
   type FilterOptions,
+  type PageFilters,
 } from "./navigation";
 import {
   buildVenueNavigationUrl,
@@ -87,6 +89,33 @@ declare const __PUBLISHED_EVENT_CALENDAR__: boolean;
 declare const __EVENT_CALENDAR__: PageCalendar;
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+
+/** 新版快照只参与筛选核对。仅返回标识和下次复核时刻，不能作为卡片或 ICS 输入。 */
+export function calendarSnapshotScope(
+  snapshots: readonly Trip[],
+  filters: PageFilters,
+  at: Date,
+) {
+  const rows = snapshots.map((trip) => ({
+    ...trip,
+    notes: trip.notes ?? "",
+    sources: [],
+    poster: null,
+  }));
+  const matched = selectPageEvents(rows, filters, at);
+  // 旧目录的时钟不知道新增场次何时归档。历史筛选也要在它进入范围时复核。
+  const pending =
+    filters.period === "past"
+      ? selectPageEvents(rows, { ...filters, period: "upcoming" }, at)
+      : matched;
+  return {
+    ids: new Set(matched.map((event) => event.id)),
+    boundary:
+      filters.period === "all" || !pending.length
+        ? Infinity
+        : nextEventBoundary(pending, at.getTime()),
+  };
+}
 
 /** 只从当前可见的编年列表找目标。已到原定开演点而结束未知的场次保留在原位。 */
 export function nextAfterPending(events: readonly EventRecord[], now: Date) {
@@ -324,18 +353,20 @@ function withdrawnNotice(entry: PageEntry): HTMLElement {
   return article;
 }
 
-function staleNotice(event: EventRecord): HTMLElement {
+function staleNotice(event?: EventRecord): HTMLElement {
   const article = element("article", "", "events-change events-stale");
-  article.id = event.id;
+  if (event) article.id = event.id;
   article.tabIndex = -1;
   const reload = element("button", "刷新页面复核");
   reload.type = "button";
   reload.addEventListener("click", () => window.location.reload());
   article.append(
-    element("h3", event.title),
+    element("h3", event?.title ?? "当前筛选涉及新版场次"),
     element(
       "p",
-      "本页资料较旧或与本机「准备去」的版本冲突。该场安排和相关操作已暂停，请刷新后核对。",
+      event
+        ? "本页资料较旧或与本机「准备去」的版本冲突。该场安排和相关操作已暂停，请刷新后核对。"
+        : "本页检测到与当前筛选有关的新版行程，场次可能新增或已变更。请刷新页面核对后再下载 ICS。",
     ),
     reload,
   );
@@ -717,7 +748,7 @@ export function mountEventsPage(
   const jump = element("button", "", "events-jump-next");
   jump.type = "button";
   let jumpTarget: ReturnType<typeof nextAfterPending> = null;
-  let jumpTimer: number | undefined;
+  let extraTimer: number | undefined;
   const archive = required("events-archive");
   const archiveList = required("events-archive-list");
   const linked = required("events-linked");
@@ -832,6 +863,11 @@ export function mountEventsPage(
   const tripStore = getTripStore();
   const dataTime = Date.parse(dataset.updatedAt);
   let stale = staleTripIds(dataset.events, dataTime);
+  const readNewer = () => (revisions ? tripStore.newerSnapshots() : []);
+  let newer = readNewer();
+  const newerScope = (at: Date) =>
+    calendarSnapshotScope(invalidScope ? [] : newer, filters, at);
+  let scoped: ReturnType<typeof calendarSnapshotScope>;
   const currentEvent = (event: EventRecord) => !stale.has(event.id);
   let exportPaused = false;
   let view: "list" | "month" = "list";
@@ -1031,8 +1067,14 @@ export function mountEventsPage(
     const conflicts = stale.size
       ? selected.filter((event) => stale.has(event.id))
       : [];
-    exportPaused = conflicts.length > 0;
-    matches = exportPaused ? selected.filter(currentEvent) : selected;
+    // 原归属和新版归属均可能命中。改场只计一次，新增场次不写回旧目录。
+    scoped = newerScope(at);
+    const conflictCount = new Set([
+      ...conflicts.map((event) => event.id),
+      ...scoped.ids,
+    ]).size;
+    exportPaused = conflictCount > 0;
+    matches = conflicts.length ? selected.filter(currentEvent) : selected;
     if (resetMonth) {
       month = (
         filters.from ||
@@ -1077,7 +1119,7 @@ export function mountEventsPage(
       ? "近期暂无收录"
       : `${rangeLabel} · 共 ${matches.length} 场已收录活动${view === "month" ? `，当前${selectedDate ? "日期" : "月份"} ${visible.length} 场` : ""}`;
     if (exportPaused)
-      status.textContent += ` · 另有 ${conflicts.length} 场版本冲突，当前筛选的整份 ICS 已暂停下载。`;
+      status.textContent += ` · 另有 ${conflictCount} 场版本冲突，当前筛选的整份 ICS 已暂停下载。`;
     exportButton.disabled = !revisions || !matches.length || exportPaused;
     exportButton.setAttribute(
       "aria-label",
@@ -1096,13 +1138,14 @@ export function mountEventsPage(
     );
     const jumpFocused = document.activeElement === jump;
     jumpTarget = nextAfterPending(visible, at);
-    // 已知结束时间的目标可能先于公共时钟的下一个边界到达开演点。只补这一个缺口。
-    if (jumpTimer !== undefined) window.clearTimeout(jumpTimer);
-    jumpTimer =
-      !now && jumpTarget && jumpTarget.start < boundary
+    // 只为早于公共时钟的跳转目标或新版场次安排一个补充定时器。
+    const next = Math.min(jumpTarget?.start ?? Infinity, scoped.boundary);
+    if (extraTimer !== undefined) window.clearTimeout(extraTimer);
+    extraTimer =
+      !now && next < boundary
         ? window.setTimeout(
             () => refreshIfElapsed(),
-            Math.max(1, jumpTarget.start - Date.now()),
+            Math.max(1, next - Date.now()),
           )
         : undefined;
     caption.hidden =
@@ -1154,6 +1197,7 @@ export function mountEventsPage(
     };
     linked.replaceChildren();
     if (withdrawn) linked.append(withdrawnNotice(withdrawn));
+    if (conflictCount > conflicts.length) linked.append(staleNotice());
     if (stale.size) {
       for (const event of dataset.events) {
         if (currentEvent(event)) continue;
@@ -1643,6 +1687,7 @@ export function mountEventsPage(
   const refreshIfElapsed = (at = readNow()) => {
     if (
       at.getTime() >= boundary ||
+      at.getTime() >= scoped.boundary ||
       today !== chinaToday(at) ||
       (jumpTarget && at.getTime() >= jumpTarget.start)
     )
@@ -1653,12 +1698,21 @@ export function mountEventsPage(
     // 整机休眠时标签可能始终可见，在窗口重新获得焦点时也核对北京时间。
     window.addEventListener("focus", () => refreshIfElapsed());
   }
-  const checkConflicts = () => {
+  const checkConflicts = (at = readNow()) => {
+    // 旧目录没有新增场次的 ID。即使当前范围不变，也保留新证据供切换筛选时使用。
     const next = staleTripIds(dataset.events, dataTime);
-    if (next.size === stale.size && [...next].every((id) => stale.has(id)))
+    newer = readNewer();
+    const scope = newerScope(at);
+    if (
+      next.size === stale.size &&
+      [...next].every((id) => stale.has(id)) &&
+      scope.boundary === scoped.boundary &&
+      scope.ids.size === scoped.ids.size &&
+      [...scope.ids].every((id) => scoped.ids.has(id))
+    )
       return;
     stale = next;
-    refreshClock();
+    refreshClock(at);
   };
   tripStore.subscribe(checkConflicts);
   jump.addEventListener("click", () => {
@@ -1675,9 +1729,9 @@ export function mountEventsPage(
   });
   exportButton.addEventListener("click", () => {
     // 另一标签刚写入时，storage 通知可能还未到达。先同步复核，再决定整批能否导出。
-    checkConflicts();
     // 同一次时刻用于成员、日期标签和 ICS，刷新结果不能回填未提交的表单草稿。
     const at = readNow();
+    checkConflicts(at);
     refreshIfElapsed(at);
     if (exportPaused || !matches.length || !revisions) return;
     try {
@@ -1703,6 +1757,7 @@ export function mountEventsPage(
 declare const __INLINE_DIRECTORY__: boolean;
 declare const __DIRECTORY_ROWS__: [string, string, string | null][];
 function boot(groups: GroupReference[] | null): void {
+  const loadingHelp = document.getElementById("events-loading-help");
   try {
     if (!groups) throw new Error("团体索引缺失或无效");
     const validation = validateEventDataset(
@@ -1714,14 +1769,17 @@ function boot(groups: GroupReference[] | null): void {
       rawVerificationDataset,
       validation.data.events,
     );
+    // 挂载时会同步定位深链。先让静态入口退出布局，避免定位后再移除导致偏移。
+    if (loadingHelp) loadingHelp.hidden = true;
     mountEventsPage(
       validation.data,
       groups,
       undefined,
       verification.valid ? verification.data : undefined,
     );
-    document.getElementById("events-loading-help")?.remove();
+    loadingHelp?.remove();
   } catch {
+    if (loadingHelp) loadingHelp.hidden = false;
     required("events-result-status").textContent =
       "活动资料暂时无法读取，请重新打开完整站点文件，或稍后重试。";
     const verificationStatus = document.getElementById(

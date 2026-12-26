@@ -190,6 +190,74 @@ test("页面过滤真正消费领域模型：省市并集与日期、团体、�
   );
 });
 
+test("新版快照按完整筛选求交，取消、延期也属于手动日历，结果只含标识和时钟", () => {
+  const filters = {
+    ...page.emptyFilters(),
+    period: "all",
+    province: ["广东"],
+    city: ["桂林"],
+    from: "2026-09-06",
+    to: "2026-09-07",
+    group: "g001",
+    q: "ｌｉｖｅ 另见",
+  };
+  const newer = (id, fields) =>
+    fixture({ id, dataTime: 2, notes: "另见公告", ...fields });
+  const rows = [
+    newer("e-new"),
+    newer("e-cancel", { status: "cancelled" }),
+    newer("e-delay", {
+      province: null,
+      city: "桂林市",
+      date: filters.to,
+      status: "postponed",
+    }),
+    newer("e-region", { province: null, city: null }),
+    newer("e-date", { date: "2026-09-08" }),
+    newer("e-group", { performers: [{ groupId: "g002", name: "测试团体" }] }),
+    newer("e-text", { notes: "" }),
+  ];
+  const now = new Date("2026-09-06T00:00:00Z");
+  assert.deepEqual(page.calendarSnapshotScope(rows, filters, now), {
+    ids: new Set(["e-new", "e-cancel", "e-delay"]),
+    boundary: Infinity,
+  });
+});
+
+test("新版场次在已知结束或北京时间跨日的毫秒边界进出筛选，不受范围外更早结束干扰", () => {
+  for (const [endsAt, time] of [
+    ["17:00", "2026-09-06T09:00Z"],
+    [null, "2026-09-06T16:00Z"],
+  ]) {
+    const rows = [
+      fixture({ id: "e-new", endsAt, startsAt: "15:00", dataTime: 2 }),
+      fixture({
+        id: "e-elsewhere",
+        city: "桂林",
+        endsAt: "16:00",
+        dataTime: 2,
+      }),
+    ];
+    const boundary = Date.parse(time);
+    const scope = (period, ms) =>
+      page.calendarSnapshotScope(
+        rows,
+        { ...page.emptyFilters(), city: ["深圳"], period },
+        new Date(ms),
+      );
+    for (const period of ["upcoming", "past"]) {
+      const before = scope(period, Date.parse("2026-09-06T07:59Z"));
+      assert.equal(before.boundary, boundary);
+      assert.equal(
+        scope(period, boundary - 1).ids.has("e-new"),
+        period === "upcoming",
+      );
+      assert.equal(scope(period, boundary).ids.has("e-new"), period === "past");
+      assert.equal(scope(period, boundary).boundary, Infinity);
+    }
+  }
+});
+
 test("日程按日期和开演时间排序且不修改原始数组", () => {
   const events = [
     fixture({ id: "e-test-only-c", date: "2026-09-07" }),
