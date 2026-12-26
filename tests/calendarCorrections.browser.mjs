@@ -292,12 +292,71 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
             download.match(/^UID:/gmu)?.length === 1,
           "跨日下载只含页面筛选项，排除正在阅读的过期场次",
         );
+        const assertDates = async (from, to, shortcut) => {
+          const url = new URL(page.url());
+          assert.equal(url.searchParams.get("city"), "深圳");
+          for (const [key, value] of [
+            ["from", from],
+            ["to", to],
+          ]) {
+            assert.equal(await at("#events-" + key).inputValue(), value);
+            assert.equal(url.searchParams.get(key), value);
+          }
+          for (const key of ["today", "weekend"])
+            assert.equal(
+              await at("#events-" + key).getAttribute("aria-pressed"),
+              String(key === shortcut),
+            );
+        };
+        await at("#events-today").click();
+        await assertDates("2026-12-26", "2026-12-26", "today");
+        await at("#events-month-view").click();
+        await at("#events-query").fill("保留未提交的搜索");
+        await at('button[data-date="2026-12-26"]').click();
+        const depth = await page.evaluate(() => history.length);
         await page.clock.fastForward(24 * 3600000);
-        await at("#events-weekend").click();
+        await assertDates("2026-12-27", "2026-12-27", "today");
         check(
-          (await at("#events-from").inputValue()) === "2026-12-27" &&
-            (await at("#events-to").inputValue()) === "2026-12-27",
-          "周日速查不回到昨天",
+          (await count()) === 1 &&
+            (await at("#events-query").inputValue()) === "保留未提交的搜索" &&
+            (await page.evaluate(
+              () => document.activeElement?.dataset.date,
+            )) === "2026-12-27" &&
+            (await page.evaluate(() => history.length)) === depth &&
+            (await downloadText(page, "#events-export")).includes(
+              "UID:e-clock-future@",
+            ),
+          "周六的今天自动跨日，月历、焦点、搜索草稿、地址和下载保持一致，不增加历史步骤",
+        );
+        await at("#events-weekend").click();
+        await assertDates("2026-12-27", "2026-12-27", "weekend");
+        await page.goBack();
+        await assertDates("2026-12-27", "2026-12-27", "today");
+        await page.goForward();
+        await assertDates("2026-12-27", "2026-12-27", "weekend");
+        await at("#events-month-view").click();
+        await at('button[data-date="2026-12-27"]').focus();
+        await page.clock.setSystemTime(new Date("2026-12-27T16:00:00Z"));
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await assertDates("2027-01-02", "2027-01-03", "weekend");
+        check(
+          (await page.evaluate(() => document.activeElement?.dataset.date)) ===
+            "2027-01-02" &&
+            (await count()) === 0 &&
+            (await at("#events-export").isDisabled()),
+          "周日快捷按钮互斥，休眠至周一后本周末指向新年首个周末",
+        );
+        await page.goBack();
+        await assertDates("2026-12-28", "2026-12-28", "today");
+        await at("#events-advanced > summary").click();
+        await at("#events-from").fill("2026-12-27");
+        await at("#events-to").fill("2026-12-27");
+        await page.clock.fastForward(24 * 3600000);
+        await assertDates("2026-12-27", "2026-12-27", null);
+        check(
+          (await count()) === 1 &&
+            new URL(page.url()).searchParams.get("period") === "all",
+          "手写日期跨日后仍能查看指定日期的历史演出",
         );
       } else {
         const count = async (total, near) => {

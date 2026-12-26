@@ -12,10 +12,11 @@ const result = await build({
       export { reviewTrips } from "./src/favorites/tripPlan";
       export { snapshot, createTrips } from "./src/preferences/trips";
       export { eventRow } from "./src/city/views";
-      export { correctionFields } from "./src/events/page";
+      export { correctionFields, mountEventsPage } from "./src/events/page";
     `,
   },
   loader: { ".json": "empty" },
+  footer: { js: "//# sourceURL=event-tips-fixture.mjs" },
   platform: "node",
   bundle: true,
   format: "esm",
@@ -38,6 +39,9 @@ function element(tag) {
     },
     prepend(...items) {
       this.children.unshift(...items);
+    },
+    replaceChildren(...items) {
+      this.children = items;
     },
     setAttribute(name, value) {
       this[name] = value;
@@ -78,6 +82,198 @@ const show = {
   notes: "主办方要求凭饮料券入场。",
 };
 const now = new Date("2028-02-29T11:00:00Z");
+
+test("真实页入口区分快捷日期和旧日期链接，跨日回到正确范围，核验与检查分别标时", (t) => {
+  const start = Date.parse("2026-12-26T15:59:59.999Z");
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const savedDocument = globalThis.document;
+  const url = new URL(
+    "https://fixture.invalid/events.html?city=深圳&from=2026-12-26&to=2026-12-26&period=upcoming",
+  );
+  const entries = [{ url: url.href, state: null }];
+  const history = {
+    get state() {
+      return entries.at(-1).state;
+    },
+    pushState(state, _, next) {
+      url.href = new URL(next, url).href;
+      entries.push({ url: url.href, state });
+    },
+    replaceState(state, _, next) {
+      if (next) url.href = new URL(next, url).href;
+      entries[entries.length - 1] = { url: url.href, state };
+    },
+    back() {
+      entries.pop();
+      url.href = entries.at(-1).url;
+      window.dispatchEvent(new Event("popstate"));
+    },
+  };
+  // 只模拟页面外壳。日期计算、区域筛选、列表、核验文案和历史动作均由页面代码生成。
+  const nodes = new Map();
+  const node = (id) => {
+    if (id.startsWith("e-")) return null;
+    if (!nodes.has(id))
+      nodes.set(
+        id,
+        Object.assign(element("div"), {
+          value: "",
+          options: [],
+          querySelectorAll: () => [],
+          querySelector: node,
+          contains: () => false,
+          setCustomValidity() {},
+        }),
+      );
+    return nodes.get(id);
+  };
+  const field = (name) => node("events-" + name);
+  const click = (name) => field(name).dispatchEvent(new Event("click"));
+  const active = (name) => field(name)["aria-pressed"] === "true";
+  const ids = () => field("list").children.map((item) => item.id);
+  const grid = field("month-grid");
+  grid.contains = (item) => grid.children.includes(item);
+  grid.querySelector = (selector) =>
+    grid.children.find(
+      (item) => selector === `[data-date="${item.dataset.date}"]`,
+    );
+  globalThis.location = url;
+  globalThis.document = Object.assign(new globalThis.EventTarget(), {
+    visibilityState: "visible",
+    createElement: (tag) =>
+      tag === "button"
+        ? Object.assign(new HTMLButtonElement(), element(tag), {
+            closest: () => null,
+            focus() {
+              document.activeElement = this;
+            },
+          })
+        : element(tag),
+    getElementById: node,
+    createTextNode: String,
+  });
+  globalThis.HTMLElement = class {};
+  globalThis.HTMLButtonElement = class extends globalThis.EventTarget {};
+  globalThis.requestAnimationFrame = (fn) => fn();
+  globalThis.window = Object.assign(new globalThis.EventTarget(), {
+    location: url,
+    history,
+    scrollY: 0,
+    scrollTo() {},
+    setTimeout: () => 1,
+    clearTimeout() {},
+    idolTripState: { store: { subscribe() {}, conflicts: () => new Set() } },
+    idolPreferences: {
+      read: () => ({ storage: "persistent" }),
+      subscribe: () => () => {},
+    },
+  });
+  t.after(() => {
+    globalThis.document = savedDocument;
+    for (const key of [
+      "location",
+      "window",
+      "HTMLElement",
+      "HTMLButtonElement",
+      "requestAnimationFrame",
+    ])
+      delete globalThis[key];
+  });
+  const events = ["26", "27", "28"].map((day) => ({
+    ...show,
+    id: "e-clock-" + day,
+    date: "2026-12-" + day,
+    city: "深圳",
+    startsAt: null,
+  }));
+  const verified = {
+    eventId: events[1].id,
+    snapshot: events[1],
+    outcome: "partial",
+    fields: {},
+    changes: [],
+    verifiedAt: "2026-12-25T16:31:00Z",
+    checkedAt: "2026-12-25T17:55:00Z",
+  };
+  views.mountEventsPage(
+    { events, updatedAt: verified.checkedAt },
+    [],
+    undefined,
+    {
+      records: [
+        verified,
+        {
+          ...verified,
+          eventId: events[0].id,
+          snapshot: events[0],
+          verifiedAt: null,
+        },
+      ],
+    },
+  );
+  assert.deepEqual(ids(), ["e-clock-26"]);
+  assert.match(text(field("list")), /最近检查 .*01:55/u);
+  assert.doesNotMatch(text(field("list")), /原文核验/u);
+  assert.equal(active("today") || active("weekend"), false);
+  click("today");
+  field("query").value = "未提交草稿";
+  t.mock.timers.tick(1);
+  window.dispatchEvent(new Event("focus"));
+  assert.deepEqual(ids(), ["e-clock-27"]);
+  assert.match(text(field("list")), /原文核验 .*00:31.*最近检查 .*01:55/u);
+  assert.equal(field("query").value, "未提交草稿");
+  assert.equal(field("from").value, "2026-12-27");
+  assert.equal(url.searchParams.get("to"), "2026-12-27");
+  assert.equal(url.searchParams.get("city"), "深圳");
+  assert.equal(entries.length, 2);
+  assert.deepEqual([active("today"), active("weekend")], [true, false]);
+  click("weekend");
+  assert.deepEqual([active("today"), active("weekend")], [false, true]);
+  click("month-view");
+  grid.querySelector('[data-date="2026-12-27"]').focus();
+  document.visibilityState = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(86400000);
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(field("from").value, "2027-01-02");
+  assert.equal(field("to").value, "2027-01-03");
+  assert.equal(document.activeElement.dataset.date, "2027-01-02");
+  assert.deepEqual(ids(), []);
+  history.back();
+  assert.deepEqual(ids(), ["e-clock-28"]);
+  assert.equal(url.searchParams.get("from"), "2026-12-28");
+  assert.deepEqual([active("today"), active("weekend")], [true, false]);
+  history.back();
+  assert.equal(field("from").value, "2026-12-26");
+  assert.equal(field("to").value, "2026-12-26");
+  assert.equal(active("today") || active("weekend"), false);
+  assert.deepEqual(ids(), []);
+
+  click("today");
+  const form = field("filters");
+  form.reportValidity = () => true;
+  form.requestSubmit = () => form.dispatchEvent(new Event("submit"));
+  const formData = Object.getOwnPropertyDescriptor(globalThis, "FormData");
+  globalThis.FormData = class extends URLSearchParams {
+    constructor() {
+      super(["from", "to", "period"].map((key) => [key, field(key).value]));
+    }
+  };
+  t.after(() => Object.defineProperty(globalThis, "FormData", formData));
+  // 人工重填相同日期，由日期控件的 change 触发真实提交，后续跨日仍是绝对日期。
+  const change = new Event("change");
+  Object.defineProperty(change, "target", { value: field("from") });
+  form.dispatchEvent(change);
+  t.mock.timers.tick(86400000);
+  window.dispatchEvent(new Event("pageshow"));
+  assert.equal(url.searchParams.get("period"), "all");
+  assert.equal(field("from").value, "2026-12-28");
+  assert.equal(field("to").value, "2026-12-28");
+  assert.equal(active("today") || active("weekend"), false);
+  assert.deepEqual(ids(), ["e-clock-28"]);
+});
+
 function trip(saved, records, conflicts) {
   const { rows } = views.reviewTrips([saved], records, [], now, 2, conflicts);
   return views.renderTrip(rows[0], now);

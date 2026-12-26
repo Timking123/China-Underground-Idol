@@ -190,6 +190,17 @@ export function formatVerificationTime(timestamp: string): string {
   return verificationTimeFormatter.format(new Date(timestamp));
 }
 
+function verificationTimes(record: EventVerificationRecord): string {
+  const checked = "最近检查 " + formatVerificationTime(record.checkedAt);
+  return record.verifiedAt
+    ? "原文核验 " +
+        formatVerificationTime(record.verifiedAt) +
+        " · " +
+        checked +
+        "（北京时间） · 非实时确认"
+    : checked + "（北京时间） · 尚未取得充分原文";
+}
+
 export function correctionFields(event: EventRecord): HTMLDetailsElement {
   const menu = element("details", "", "events-corrections");
   const summary = element("summary", "纠错");
@@ -372,15 +383,7 @@ function eventEntry(
   if (ended) body.append(title, badges);
   else body.append(badges, title);
   if (verification)
-    body.append(
-      element(
-        "p",
-        verification.verifiedAt
-          ? `原文核验 ${formatVerificationTime(verification.verifiedAt)} · 非实时确认`
-          : `最近检查 ${formatVerificationTime(verification.checkedAt)} · 尚未取得充分原文`,
-        "events-meta",
-      ),
-    );
+    body.append(element("p", verificationTimes(verification), "events-meta"));
   const facts = element("dl", "", "events-facts");
   for (const field of [
     "opensAt",
@@ -489,7 +492,7 @@ function eventDetails(
     review.append(
       element(
         "p",
-        `最近检查：${formatVerificationTime(verification.checkedAt)}（UTC+8）。尚未公布表示原文明示未公布；尚未核实表示本站未取得充分依据。`,
+        `${verificationTimes(verification)}。尚未公布表示原文明示未公布；尚未核实表示本站未取得充分依据。`,
         "events-meta",
       ),
     );
@@ -662,6 +665,14 @@ export function eventRegionOptions(
   return { options, emptyCities };
 }
 
+type DateShortcut = "today" | "weekend";
+
+function shortcutDates(shortcut: DateShortcut, at: Date) {
+  if (shortcut === "weekend") return weekendDates(at);
+  const date = chinaToday(at);
+  return { from: date, to: date };
+}
+
 export function mountEventsPage(
   dataset: EventDataset,
   groups: GroupReference[],
@@ -785,6 +796,9 @@ export function mountEventsPage(
   required("events-updated").textContent =
     `主档编辑于 ${formatVerificationTime(dataset.updatedAt)}（UTC+8），各场核验、检查与来源观察时间见详情。仅部分收录。`;
   let filters = emptyFilters();
+  // 只有实际点击快捷按钮的历史条目才跟随日历。旧链接和手写日期即使正好是今天也保持绝对日期。
+  let shortcut: DateShortcut | null = null;
+  let activeUrl = location.href;
   let invalidScope = false;
   let matches: EventRecord[] = [];
   const tripStore = getTripStore();
@@ -802,7 +816,6 @@ export function mountEventsPage(
   regionRoot.prepend(extraRegions);
   const fixedCheckboxes = checkboxes.length;
   const syncForm = (): void => {
-    today = chinaToday(readNow());
     checkboxes.length = fixedCheckboxes;
     extraRegions.replaceChildren(element("legend", "本站暂未收录"));
     for (const node of form.querySelectorAll("[data-unknown]")) node.remove();
@@ -859,6 +872,9 @@ export function mountEventsPage(
     required("events-advanced-count").textContent = advancedCount
       ? `（${advancedCount}）`
       : "";
+    syncActiveFilters();
+  };
+  const syncActiveFilters = () => {
     required("events-active-filters").textContent = [
       filters.q ? `关键词：${filters.q}` : "",
       filters.from || filters.to
@@ -872,6 +888,50 @@ export function mountEventsPage(
     ]
       .filter(Boolean)
       .join(" · ");
+  };
+  const updateShortcut = (at: Date) => {
+    if (!shortcut) return;
+    const range = shortcutDates(shortcut, at);
+    if (range.from === filters.from && range.to === filters.to) return;
+    // 表单可能正处于尚未提交、甚至首尾日期暂时倒置的编辑中。
+    if (
+      periodInput.value === "upcoming" &&
+      from.value === filters.from &&
+      to.value === filters.to
+    ) {
+      from.value = range.from;
+      to.value = range.to;
+    }
+    Object.assign(filters, range);
+    syncActiveFilters();
+    if (selectedDate < range.from || selectedDate > range.to) selectedDate = "";
+    if (month < range.from.slice(0, 7) || month > range.to.slice(0, 7))
+      month = range.from.slice(0, 7);
+    // 替换当前条目的日期，不新增历史步骤，不丢失旧链接上的其他条件及场次锚点。
+    if (location.href !== activeUrl) return;
+    const url = new URL(activeUrl);
+    url.searchParams.set("from", range.from);
+    url.searchParams.set("to", range.to);
+    try {
+      const state = window.history.state;
+      window.history.replaceState(
+        {
+          ...state,
+          eventsView: {
+            ...state?.eventsView,
+            url: url.href,
+            shortcut,
+            month,
+            selectedDate,
+          },
+        },
+        "",
+        url.href,
+      );
+      activeUrl = location.href;
+    } catch {
+      notice.textContent = "当前浏览器未允许更新地址，筛选仍可使用。";
+    }
   };
   const renderCalendar = (): void => {
     required("events-month-heading").textContent =
@@ -924,22 +984,14 @@ export function mountEventsPage(
       !reading && today === chinaToday(at) && at.getTime() < boundary;
     today = chinaToday(at);
     if (!samePeriod) boundary = nextEventBoundary(dataset.events, at.getTime());
+    updateShortcut(at);
     required("events-today").setAttribute(
       "aria-pressed",
-      String(
-        filters.period === "upcoming" &&
-          filters.from === today &&
-          filters.to === today,
-      ),
+      String(shortcut === "today"),
     );
-    const weekend = weekendDates(at);
     required("events-weekend").setAttribute(
       "aria-pressed",
-      String(
-        filters.period === "upcoming" &&
-          filters.from === weekend.from &&
-          filters.to === weekend.to,
-      ),
+      String(shortcut === "weekend"),
     );
     // 领域筛选是唯一事实来源；页面仅对月历当前可见日期做展示切片。
     const selected = invalidScope
@@ -1141,6 +1193,7 @@ export function mountEventsPage(
     position?: ReturnType<typeof readingPosition>,
   ) => ({
     url: location.href,
+    shortcut,
     view,
     month,
     selectedDate,
@@ -1154,8 +1207,10 @@ export function mountEventsPage(
     corrections: [...root.querySelectorAll(".events-corrections[open]")].map(
       (node) => node.closest("article")!.id,
     ),
+    notes: [...root.querySelectorAll(".events-change details[open]")].map(
+      (node) => node.closest("article")!.id,
+    ),
   });
-  let activeUrl = location.href;
   const recordView = (
     y: number,
     position?: ReturnType<typeof readingPosition>,
@@ -1176,6 +1231,7 @@ export function mountEventsPage(
   };
   const restore = (): void => {
     activeUrl = location.href;
+    const at = readNow();
     const saved = window.history.state?.eventsView as
       ReturnType<typeof currentState> | undefined;
     const previous = saved?.url === activeUrl ? saved : undefined;
@@ -1184,9 +1240,16 @@ export function mountEventsPage(
       window.location.hash,
       options,
       dataset.events,
-      readNow(),
+      at,
     );
     filters = parsed.filters;
+    shortcut =
+      filters.period === "upcoming" &&
+      filters.from &&
+      filters.to &&
+      (previous?.shortcut === "today" || previous?.shortcut === "weekend")
+        ? previous.shortcut
+        : null;
     invalidScope =
       parsed.ignored && invalidFilterScope(window.location.search, filters);
     anchor = parsed.anchor;
@@ -1215,9 +1278,10 @@ export function mountEventsPage(
       selectedDate = previous.selectedDate;
     }
     syncForm();
-    render(readNow(), !previous);
+    render(at, !previous);
     if (previous) {
-      for (const id of previous.expanded) {
+      const restoredUrl = location.href;
+      for (const id of previous.expanded ?? []) {
         const details = document
           .getElementById(id)
           ?.querySelector<HTMLDetailsElement>(".events-detail");
@@ -1235,17 +1299,23 @@ export function mountEventsPage(
           menu.dispatchEvent(new Event("toggle"));
         }
       }
+      for (const id of previous.notes ?? []) {
+        const notes = document
+          .getElementById(id)
+          ?.querySelector<HTMLDetailsElement>(".events-change details");
+        if (notes) notes.open = true;
+      }
       // 先定位到原场次，邻近卡片与展开的详情完成排版后再对齐一次。
       const card =
         previous.position && document.getElementById(previous.position.id);
       const align = () => {
-        if (previous.url !== location.href) return;
+        if (restoredUrl !== location.href) return;
         if (card && list.contains(card) && previous.position)
           window.scrollBy({
             top: card.getBoundingClientRect().top - previous.position.top,
             behavior: "instant",
           });
-        else window.scrollTo({ top: previous.y, behavior: "instant" });
+        else window.scrollTo({ top: previous.y ?? 0, behavior: "instant" });
       };
       if (card) align();
       requestAnimationFrame(() => requestAnimationFrame(align));
@@ -1258,12 +1328,16 @@ export function mountEventsPage(
       target?.scrollIntoView({ block: "start" });
     }
   };
-  const save = (returnToList = false): void => {
+  const save = (returnToList = false, nextShortcut = shortcut): void => {
     // 在改写列表之前读取一次位置。若新列表变短，浏览器的滚动事件会补记实际位置。
     const y = window.scrollY;
     invalidScope = false;
     const search = serializeFilters(filters);
-    if (search !== window.location.search || window.location.hash) {
+    if (
+      search !== window.location.search ||
+      window.location.hash ||
+      shortcut !== nextShortcut
+    ) {
       recordView(y, readingPosition(y));
       try {
         window.history.pushState(
@@ -1278,6 +1352,7 @@ export function mountEventsPage(
         notice.textContent = "当前浏览器未允许更新地址，筛选仍可使用。";
       }
     }
+    shortcut = nextShortcut;
     if (returnToList) view = "list";
     syncForm();
     render(readNow(), true);
@@ -1303,13 +1378,18 @@ export function mountEventsPage(
         "筛选条件无效或超出上限，请减少选项后重试。已保留原结果。";
       return;
     }
+    const keepShortcut =
+      parsed.filters.period === "upcoming" &&
+      parsed.filters.from === filters.from &&
+      parsed.filters.to === filters.to;
     filters = parsed.filters;
     notice.textContent = parsed.ignored
       ? "部分筛选无效或团体未收录，保留可用条件和指定范围。"
       : "";
-    save();
+    save(false, keepShortcut ? shortcut : null);
   });
-  form.addEventListener("input", () => {
+  form.addEventListener("input", (event) => {
+    if (event.target === from || event.target === to) periodInput.value = "all";
     to.setCustomValidity("");
     resetButton.hidden = !(
       serializeFilters(filters) ||
@@ -1336,7 +1416,7 @@ export function mountEventsPage(
     filters.from = "";
     filters.to = "";
     notice.textContent = "";
-    save(true);
+    save(true, null);
   };
   for (const button of form.querySelectorAll<HTMLButtonElement>(
     "[data-period]",
@@ -1347,23 +1427,26 @@ export function mountEventsPage(
   required("events-empty-history").addEventListener("click", () =>
     choosePeriod("past"),
   );
-  const chooseDates = (range: { from: string; to: string }): void => {
-    filters = { ...filters, ...range, period: "upcoming" };
+  const chooseDates = (choice: DateShortcut): void => {
+    filters = {
+      ...filters,
+      ...shortcutDates(choice, readNow()),
+      period: "upcoming",
+    };
     notice.textContent = "";
-    save(true);
+    save(true, choice);
   };
-  required("events-today").addEventListener("click", () => {
-    const date = chinaToday(readNow());
-    chooseDates({ from: date, to: date });
-  });
+  required("events-today").addEventListener("click", () =>
+    chooseDates("today"),
+  );
   required("events-weekend").addEventListener("click", () =>
-    chooseDates(weekendDates(readNow())),
+    chooseDates("weekend"),
   );
   query.addEventListener("search", () => form.requestSubmit());
   const reset = (): void => {
     filters = emptyFilters();
     notice.textContent = "";
-    save(true);
+    save(true, null);
   };
   form.addEventListener("reset", (event) => {
     event.preventDefault();
@@ -1443,6 +1526,7 @@ export function mountEventsPage(
       focus instanceof HTMLButtonElement && grid.contains(focus)
         ? focus.dataset.date
         : undefined;
+    const oldFrom = filters.from;
     const reading = new Map<string, HTMLElement>();
     for (const article of root.querySelectorAll<HTMLElement>(".events-entry")) {
       if (article.contains(focus) || article.querySelector("details[open]"))
@@ -1453,28 +1537,44 @@ export function mountEventsPage(
         ? focus.getBoundingClientRect().top
         : undefined;
     render(at, false, reading);
-    if (date)
-      grid
-        .querySelector<HTMLButtonElement>(`[data-date="${date}"]`)
-        ?.focus({ preventScroll: true });
-    else if (focusedId && stale.has(focusedId))
+    if (date) {
+      // 月历重建后优先回到同一天。快捷范围跨月时，原日期已不在新范围内，跟随新起点。
+      const target =
+        shortcut &&
+        oldFrom !== filters.from &&
+        (date < filters.from || date > filters.to)
+          ? filters.from
+          : date;
+      (
+        grid.querySelector<HTMLButtonElement>(`[data-date="${target}"]`) ??
+        required("events-month-heading")
+      ).focus({ preventScroll: true });
+    } else if (focusedId && stale.has(focusedId))
       document.getElementById(focusedId)?.focus();
     else if (
       top !== undefined &&
       focus instanceof HTMLElement &&
       focus.isConnected
     ) {
-      (focus.matches(":disabled")
+      const target = focus.matches(":disabled")
         ? focus.closest<HTMLElement>(".events-entry")
-        : focus
-      )?.focus({ preventScroll: true });
+        : focus;
+      if (!target) return;
+      target.focus({ preventScroll: true });
       window.scrollBy({
-        top: focus.getBoundingClientRect().top - top,
+        top: target.getBoundingClientRect().top - top,
         behavior: "instant",
       });
     }
   };
-  if (!now) watchEventClock(dataset.events, refreshClock);
+  const refreshIfElapsed = (at = readNow()) => {
+    if (at.getTime() >= boundary || today !== chinaToday(at)) refreshClock(at);
+  };
+  if (!now) {
+    watchEventClock(dataset.events, refreshIfElapsed);
+    // 整机休眠时标签可能始终可见，在窗口重新获得焦点时也核对北京时间。
+    window.addEventListener("focus", () => refreshIfElapsed());
+  }
   const checkConflicts = () => {
     const next = staleTripIds(dataset.events, dataTime);
     if (next.size === stale.size && [...next].every((id) => stale.has(id)))
@@ -1488,7 +1588,7 @@ export function mountEventsPage(
     checkConflicts();
     // 同一次时刻用于成员、日期标签和 ICS，刷新结果不能回填未提交的表单草稿。
     const at = readNow();
-    if (at.getTime() >= boundary || today !== chinaToday(at)) refreshClock(at);
+    refreshIfElapsed(at);
     if (exportPaused || !matches.length || !revisions) return;
     try {
       const content = buildCalendarIcs(matches, at, revisions);
