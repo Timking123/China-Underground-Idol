@@ -229,6 +229,7 @@ export function renderTrip(
       body.append(element("p", conflicts[0], "trip-warning"));
       if (conflicts.length > 1) {
         const more = element("details");
+        more.dataset.tripSection = "conflicts";
         more.append(
           element(
             "summary",
@@ -298,8 +299,14 @@ export function renderTrip(
       element(
         "p",
         verification
-          ? VERIFICATION_LABELS[verification.outcome] +
-              " · 最近核对 " +
+          ? (verification.verifiedAt
+              ? "原文核验 " +
+                checkedTime.format(new Date(verification.verifiedAt)) +
+                "（" +
+                VERIFICATION_LABELS[verification.outcome] +
+                "）"
+              : "原文尚未核实") +
+              " · 最近检查 " +
               checkedTime.format(new Date(verification.checkedAt))
           : "暂无匹配的核对记录",
         "trip-check",
@@ -312,6 +319,7 @@ export function renderTrip(
     actions.append(sourceLink(primary), link("演出详情", eventUrl(event)));
     if (others.length) {
       const more = element("details");
+      more.dataset.tripSection = "sources";
       more.append(element("summary", "其他出处（" + others.length + "）"));
       const list = element("ul");
       for (const source of others) {
@@ -354,6 +362,43 @@ export function renderTrip(
   return item;
 }
 
+/** 同一链接可能出现在多场、标题和详情中。先恢复各场独立的折叠区，再返回原控件。 */
+function rememberTripReading(board: HTMLElement) {
+  const key = (node: Element) => {
+    const section = node.closest("details");
+    return JSON.stringify([
+      node.closest(".trip-item")?.id,
+      section ? (section.dataset.tripSection ?? "notes") : null,
+      node.tagName,
+      node.getAttribute("href"),
+      !!node.closest("h4"),
+      node.getAttribute("data-trip-id"),
+      node.getAttribute("data-confirm-trip"),
+    ]);
+  };
+  const opened = new Set(
+    Array.from(board.querySelectorAll("details[open]"), key),
+  );
+  const active = document.activeElement;
+  const focused = active && board.contains(active) ? key(active) : null;
+  const cardId = focused ? active?.closest(".trip-item")?.id : undefined;
+  return () => {
+    if (opened.size)
+      for (const section of board.querySelectorAll("details"))
+        if (opened.has(key(section))) section.open = true;
+    if (!focused) return;
+    const card = cardId ? document.getElementById(cardId) : null;
+    const target = Array.from(
+      (card ?? board).querySelectorAll<HTMLElement>("a[href],summary,button"),
+    ).find(
+      (node) =>
+        key(node) === focused &&
+        !node.closest("[hidden],details:not([open]) > :not(summary)"),
+    );
+    (target ?? card ?? required("trip-title")).focus({ preventScroll: true });
+  };
+}
+
 export function mountTripReview(
   events: readonly EventRecord[] | null,
   preferences: PreferenceStore,
@@ -365,27 +410,35 @@ export function mountTripReview(
   const feedback = required("trip-backup-status");
   let verification: Map<string, EventVerificationRecord> | undefined;
   let stopOriginalClock: (() => void) | undefined;
-  const known = new Set(events?.map((event) => event.id));
+  const known = new Map(events?.map((event) => [event.id, event]));
+  let lastView: string | undefined;
   function render() {
-    const reading = new Set(
-      Array.from(
-        board.querySelectorAll(".event-notes-detail[open]"),
-        (node) => node.closest(".trip-item")?.id,
-      ),
-    );
-    const focused = board.contains(document.activeElement)
-      ? document.activeElement?.closest<HTMLElement>(".trip-item")?.id
-      : undefined;
     const { trips, mode } = store.read();
     const now = new Date();
+    const followed = preferences.read().group;
     const { rows, priority } = reviewTrips(
       trips,
       events ?? [],
-      preferences.read().group,
+      followed,
       now,
       store.dataTime,
       store.conflicts(events ?? []),
     );
+    // 主档在本页内固定。其他场次跨过边界时，保留当前节点、焦点和读屏位置。
+    const view = JSON.stringify([
+      mode,
+      followed,
+      rows.map((row) => [
+        row.saved,
+        row.group,
+        row.historical,
+        row.outdated,
+        row.scheduleWarning,
+        row.event && eventStartNotice(row.event, now),
+      ]),
+    ]);
+    if (view === lastView) return;
+    const restoreReading = rememberTripReading(board);
     // 主档时钟只认识更正后的时间。旧时段有明确终点时，提醒要在该点自动退出。
     // 原结束未知时由页面已有的北京时间跨日刷新处理，不补造旧开演时刻。
     stopOriginalClock?.();
@@ -457,26 +510,16 @@ export function mountTripReview(
             element("p", "按日期或已知结束时间归档，不代表实际举办。"),
           );
         const list = element("ul");
-        for (const row of group === "ended" ? items.reverse() : items) {
-          const item = renderTrip(row, now, verification.get(row.saved.id));
-          if (reading.has(item.id)) {
-            const notes = item.querySelector<HTMLDetailsElement>(
-              ".event-notes-detail",
-            );
-            if (notes) notes.open = true;
-          }
-          list.append(item);
-        }
+        for (const row of group === "ended" ? items.reverse() : items)
+          list.append(renderTrip(row, now, verification.get(row.saved.id)));
         section.append(list);
         board.append(section);
       }
     }
     mountTripButtons(board, events ?? []);
     board.setAttribute("aria-busy", "false");
-    if (focused)
-      (document.getElementById(focused) ?? required("trip-title")).focus({
-        preventScroll: true,
-      });
+    lastView = view;
+    restoreReading();
   }
   required("trip-backup-link").addEventListener("click", () => {
     required<HTMLDetailsElement>("trip-backup").open = true;
@@ -518,7 +561,7 @@ export function mountTripReview(
       return;
     }
     store.refresh();
-    const { eligible, blocked } = store.restoreCandidates(entries);
+    const { eligible, blocked } = store.restoreCandidates(entries, known);
     const previewIds = new Set(eligible.map((entry) => entry.id));
     const unknown = eligible.filter((entry) => !known.has(entry.id));
     const available = eligible.length - unknown.length;

@@ -165,6 +165,56 @@ test("备份原子校验、身份限制和合并，不覆盖已确认的版本",
   assert.deepEqual(fresh.read().trips, [a, b]);
 });
 
+test("备份预览按主档版本区分冲突、可核对和未收录，未确认的记录不污染本页", () => {
+  const index = new Map([
+    [first.id, first],
+    [second.id, second],
+  ]);
+  const safe = snapshot(second, 2);
+  const missing = snapshot({ ...second, id: "e-absent" }, 3);
+  for (const blocked of [
+    snapshot({ ...first, status: "cancelled" }, 3),
+    snapshot({ ...first, venue: "同代异馆" }, 2),
+    { ...snapshot({ ...first, status: "postponed" }), notes: null },
+  ]) {
+    for (const selection of ["all", "known"]) {
+      const disk = memory();
+      const store = createTrips(disk, 2);
+      const raw = json(blocked, safe, missing);
+      const preview = store.restoreCandidates(parseTrips(raw), index);
+      assert.deepEqual(preview, {
+        eligible: [safe, missing],
+        blocked: [blocked],
+      });
+      assert.equal(store.isStale(first.id), false);
+      assert.equal(disk.getItem(TRIPS_KEY), null);
+      const only = store.restore(json(blocked), index);
+      assert.equal(only.ok, false);
+      assert.equal(disk.getItem(TRIPS_KEY), null);
+      const result = store.restore(
+        raw,
+        index,
+        selection,
+        new Set(preview.eligible.map((row) => row.id)),
+      );
+      assert.equal(result.ok, true);
+      assert.match(result.message, /1 场因版本冲突未恢复/);
+      assert.deepEqual(
+        store.read().trips,
+        selection === "all" ? [safe, missing] : [safe],
+      );
+    }
+  }
+  const newer = snapshot(first, 3);
+  const stale = createTrips(memory(), 2);
+  assert.equal(stale.restore(json(newer), known).ok, false);
+  assert.equal(
+    stale.restore(json(newer), index, "all", new Set([first.id])).ok,
+    false,
+  );
+  assert.equal(createTrips(memory(), 4).restore(json(newer), index).ok, true);
+});
+
 test("北京时间 48 小时边界、零点、入场不代替开演、延期取消和缺档", () => {
   const group = (patch, when = now) => tripGroup({ ...first, ...patch }, when);
   assert.equal(group({}), "soon");

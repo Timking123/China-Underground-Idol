@@ -17,6 +17,7 @@ export type Trip = LegacyTrip & {
 };
 type Mode = PreferenceSnapshot["storage"];
 type Result = { ok: boolean; message: string };
+type RestoreCatalog = ReadonlyMap<string, EventRecord> | ReadonlySet<string>;
 
 export function snapshot(
   event: EventRecord,
@@ -350,14 +351,21 @@ export function createTrips(
     return { ok: true, message };
   }
 
-  // 预览和落盘都按本标签页已知的冲突筛选。移除记录不代表旧资料重新可信。
-  function restoreCandidates(entries: readonly Trip[]) {
+  // 预览与写入均比对主档。未确认导入的备份不写入标签页冲突集，避免取消预览后误锁。
+  function restoreCandidates(entries: readonly Trip[], known?: RestoreCatalog) {
     const existing = new Set(trips.map((item) => item.id));
     const eligible: Trip[] = [];
     const blocked: Trip[] = [];
     for (const entry of entries) {
       if (existing.has(entry.id)) continue;
-      if (conflicts.has(entry.id)) blocked.push(entry);
+      const event = known && "get" in known ? known.get(entry.id) : undefined;
+      // 旧调用方只有 ID 集合时仍可判断代际。未收录的场次保留在待核实区。
+      const outdated = event
+        ? outdatedTrip(entry, event, dataTime)
+        : (!known || known.has(entry.id)) &&
+          entry.dataTime !== null &&
+          (dataTime === null || entry.dataTime > dataTime);
+      if (conflicts.has(entry.id) || outdated) blocked.push(entry);
       else eligible.push(entry);
     }
     return { eligible, blocked };
@@ -439,7 +447,7 @@ export function createTrips(
     backup: () => encode(trips),
     restore(
       raw: string,
-      known: ReadonlySet<string>,
+      known: RestoreCatalog,
       selection: "all" | "known" = "all",
       preview?: ReadonlySet<string>,
     ): Result {
@@ -447,7 +455,7 @@ export function createTrips(
       if (!entries || !entries.length)
         return fail("备份格式、版本或内容无效，清单未更改。");
       reload();
-      const { eligible, blocked } = restoreCandidates(entries);
+      const { eligible, blocked } = restoreCandidates(entries, known);
       if (
         preview &&
         (preview.size !== eligible.length ||

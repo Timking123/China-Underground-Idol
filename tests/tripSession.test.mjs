@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getEventListeners } from "node:events";
+import { setImmediate as nextTask } from "node:timers/promises";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -54,7 +55,16 @@ class Element extends globalThis.EventTarget {
 async function page(entry) {
   const { outputFiles, metafile } = await build({
     absWorkingDir: fileURLToPath(root),
-    entryPoints: [entry],
+    ...(entry === "review"
+      ? {
+          stdin: {
+            resolveDir: fileURLToPath(root),
+            contents: `export * from "./src/favorites/trip";
+        export {mountTripReview,renderTrip} from "./src/favorites/tripView";
+        export {bindFollowButtons,followButton} from "./src/preferences/browser";`,
+          },
+        }
+      : { entryPoints: [entry] }),
     bundle: true,
     write: false,
     format: "iife",
@@ -108,6 +118,8 @@ async function page(entry) {
   const context = vm.createContext({
     window,
     document,
+    HTMLButtonElement: class {},
+    TextDecoder: globalThis.TextDecoder,
     location,
     TextEncoder,
     URLSearchParams,
@@ -278,10 +290,88 @@ test("订阅页排队移除只暂停受影响团体、城市的本地导出，�
   assert.match(node("feed-mode").textContent, /版本冲突/);
 });
 
-test("行程入口收到排队通知时同步导出复核，提前时段的原结束边界自动刷新", async () => {
-  const { api, window, notify, timer, advance } = await page(
-    "src/favorites/trip.ts",
-  );
+// 仅模拟行程组件使用的树关系和焦点，不把节点模拟当作浏览器验收。
+async function reviewPage() {
+  const env = await page("review");
+  const { document, node } = env;
+  class Part extends Element {
+    constructor(tag) {
+      super();
+      this.tagName = tag.toUpperCase();
+    }
+    classList = { add() {}, toggle() {} };
+    dataset = {};
+    style = {};
+    append(...nodes) {
+      for (const child of nodes)
+        if (child instanceof Part) child.parentElement = this;
+      super.append(...nodes);
+    }
+    prepend(child) {
+      child.parentElement = this;
+      this.children.unshift(child);
+    }
+    getAttribute(name) {
+      if (name === "data-trip-id") return this.dataset.tripId ?? null;
+      if (name === "data-confirm-trip") return this.dataset.confirmTrip ?? null;
+      return this[name] ?? null;
+    }
+    focus() {
+      document.activeElement = this;
+    }
+    closest(selector) {
+      const matches = selector.startsWith(".")
+        ? this.className === selector.slice(1)
+        : selector.startsWith("#")
+          ? this.id === selector.slice(1)
+          : this.tagName === selector.toUpperCase();
+      return matches ? this : (this.parentElement?.closest(selector) ?? null);
+    }
+    all() {
+      return [
+        this,
+        ...this.children.flatMap((el) => (el instanceof Part ? el.all() : [])),
+      ];
+    }
+    contains(el) {
+      return this.all().includes(el);
+    }
+    querySelectorAll(selector) {
+      return this.all().filter((item) =>
+        selector.split(",").some((token) => {
+          if (token === "details[open]")
+            return item.tagName === "DETAILS" && item.open;
+          if (token === "button[data-trip-id]") return !!item.dataset.tripId;
+          if (token === "a[href]") return item.tagName === "A" && item.href;
+          return item.tagName === token.toUpperCase();
+        }),
+      );
+    }
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0];
+    }
+  }
+  document.createElement = (tag) => new Part(tag);
+  const board = new Part("div");
+  board.id = "trip-board";
+  document.getElementById = (id) =>
+    id === "trip-temporary"
+      ? null
+      : (board.all().find((el) => el.id === id) ?? node(id));
+  node("trip-storage").classList = { toggle() {} };
+  node("trip-backup-status").before = (preview) => {
+    node("trip-backup-status").previous = preview;
+  };
+  return {
+    ...env,
+    board,
+    preferences: { read: () => ({ group: [] }), subscribe() {} },
+  };
+}
+
+test("行程组件只注册一份原结束时钟，撤下提醒后继续复核排队通知", async () => {
+  const { api, window, notify, timer, advance, board, preferences } =
+    await reviewPage();
   const past = events.find(
     (event) => event.date < "2026-12-26" && event.status === "scheduled",
   );
@@ -301,14 +391,15 @@ test("行程入口收到排队通知时同步导出复核，提前时段的原�
     ),
   );
   const store = api.getTripStore();
-  let renders = 0;
-  store.subscribe(() => renders++);
+  assert.equal(timer.size, 0);
+  api.mountTripReview(events, preferences);
+  assert.match(board.textContent, /请勿按原安排出发/);
   assert.equal(timer.size, 1);
   const [[callback, delay]] = timer;
   assert.equal(delay, 60000);
   advance(delay);
   callback();
-  assert.equal(renders, 1);
+  assert.doesNotMatch(board.textContent, /请勿按原安排出发/);
   assert.equal(timer.size, 0);
   let changed = 0;
   const stop = api.watchStaleTrips(events, () => changed++);
@@ -323,4 +414,140 @@ test("行程入口收到排队通知时同步导出复核，提前时段的原�
     false,
   );
   stop();
+});
+
+test("恢复控件预览和实际写入都隔离新版冲突，保留未收录快照", async () => {
+  const { api, node, preferences, window } = await reviewPage();
+  const newer = snapshot({ ...target, status: "cancelled" }, version + 1);
+  const safe = snapshot(shenzhen, version);
+  const unknown = { ...newer, id: "e-unknown" };
+  api.mountTripReview([target, shenzhen], preferences);
+  const input = node("trip-import");
+  input.focus = () => {};
+  const preview = node("trip-backup-status").previous;
+  const choose = async (raw) => {
+    const bytes = new TextEncoder().encode(raw);
+    input.files = [
+      { size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.buffer) },
+    ];
+    input.dispatchEvent(new Event("change"));
+    // 文件来自测试宿主，读取回调在独立页面上下文中继续执行。
+    await nextTask();
+    assert.equal(node("trip-backup-status").textContent, "");
+  };
+  await choose(encode(newer));
+  assert.match(preview.textContent, /可核对 0 场.*1 场版本冲突/);
+  assert.deepEqual(
+    preview
+      .querySelectorAll("button")
+      .map((button) => button.dataset.tripRestore),
+    ["cancel"],
+  );
+  assert.equal(window.localStorage.getItem(TRIPS_KEY), null);
+  await choose(encode(newer, safe, unknown));
+  assert.match(preview.textContent, /可核对 1 场.*未收录 1 场.*1 场版本冲突/);
+  preview
+    .querySelectorAll("button")
+    .find((button) => button.dataset.tripRestore === "all")
+    .click();
+  assert.deepEqual(JSON.parse(window.localStorage.getItem(TRIPS_KEY)).trips, [
+    safe,
+    unknown,
+  ]);
+  assert.match(
+    node("trip-backup-status").textContent,
+    /已恢复 2 场.*1 场因版本冲突未恢复/,
+  );
+});
+
+test("时钟重绘保留多卡独立展开、同网址出处链接和冲突摘要焦点，不相关刷新复用原节点", async () => {
+  const { api, window, document, advance, board, preferences } =
+    await reviewPage();
+  const shows = [1, 2, 3].map((n) => ({
+    ...target,
+    id: "e-focus-" + n,
+    startsAt: "10:01",
+    opensAt: null,
+    endsAt: n === 3 ? null : "11:00",
+    notes: "公开说明".repeat(25),
+    sources: [
+      { kind: "official", label: "主办方", url: "https://test.invalid/main" },
+      { kind: "venue", label: "场馆", url: "https://test.invalid/venue" },
+    ],
+  }));
+  window.localStorage.setItem(
+    TRIPS_KEY,
+    encode(...shows.map((event) => snapshot(event, version))),
+  );
+  api.mountTripReview(shows, preferences);
+  const card = (id) => document.getElementById("trip-e-focus-" + id);
+  const sections = (id) => card(id).querySelectorAll("details");
+  const fold = (id, type) =>
+    sections(id).find((el) => el.dataset.tripSection === type);
+  assert.equal(sections(2).length, 3);
+  for (const section of sections(2)) section.open = true;
+  fold(1, "sources").open = true;
+  const link = () => fold(2, "sources").querySelector("a[href]");
+  const original = link();
+  original.focus();
+  const store = api.getTripStore();
+  store.refresh();
+  assert.equal(link(), original);
+  advance(60000);
+  store.refresh();
+  assert.notEqual(link(), original);
+  assert.equal(document.activeElement, link());
+  assert.equal(sections(2).filter((el) => el.open).length, 3);
+  assert.equal(sections(1).filter((el) => el.open).length, 1);
+  assert.match(board.textContent, /已到原定开演时间/);
+  fold(2, "conflicts").querySelector("summary").focus();
+  store.add({ ...target, id: "e-extra" }, new Date("2026-12-26T02:00Z"));
+  assert.equal(
+    document.activeElement,
+    fold(2, "conflicts").querySelector("summary"),
+  );
+  store.remove(shows[2].id);
+  assert.equal(document.activeElement, card(2));
+});
+
+test("关注和行程辅助名包含可见操作，原文核验时间与最近检查分别标注", async () => {
+  const { api, document, window } = await reviewPage();
+  window.localStorage.setItem(TRIPS_KEY, encode(snapshot(target, version)));
+  const action = document.createElement("button");
+  action.dataset.tripId = target.id;
+  api.mountTripButtons({ querySelectorAll: () => [action] }, [target]);
+  const follow = api.followButton("event", target.id, target.title);
+  window.idolPreferences = {
+    has: () => true,
+    read: () => ({ storage: "persistent" }),
+    subscribe() {},
+  };
+  api.bindFollowButtons({ querySelectorAll: () => [follow] });
+  for (const button of [action, follow]) {
+    assert.match(button.textContent, /已.*移除/);
+    assert.equal(
+      button.getAttribute("aria-label"),
+      button.textContent + " · " + target.title,
+    );
+  }
+  const row = {
+    event: target,
+    saved: snapshot(target),
+    conflicts: [],
+    changes: [],
+  };
+  const info = {
+    outcome: "verified",
+    verifiedAt: "2026-12-25T16:31Z",
+    checkedAt: "2026-12-25T17:55Z",
+    snapshot: snapshot(target),
+    fields: {},
+  };
+  const render = (record) =>
+    api.renderTrip(row, new Date("2026-12-26T02:00Z"), record).textContent;
+  assert.match(render(info), /原文核验 .*00:31.*最近检查 .*01:55/);
+  assert.match(
+    render({ ...info, outcome: "unverified", verifiedAt: null }),
+    /原文尚未核实.*最近检查 .*01:55/,
+  );
 });

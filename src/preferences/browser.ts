@@ -122,7 +122,7 @@ export function bindFollowButtons(root: ParentNode = document): () => void {
         button.setAttribute("aria-pressed", String(active));
         button.setAttribute(
           "aria-label",
-          `${active ? "取消关注" : "关注"}${button.dataset.followLabel ?? button.dataset.followId}`,
+          `${button.textContent} · ${button.dataset.followLabel ?? button.dataset.followId}`,
         );
         if (button.dataset.followBound) return;
         button.dataset.followBound = "true";
