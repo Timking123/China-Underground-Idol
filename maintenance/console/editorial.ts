@@ -51,7 +51,7 @@ function digest(value: unknown): string {
     throw new HttpError(400, "基线或候选哈希不正确");
   return hash;
 }
-/** 归档原文允许明确的时区和一至三位小数。保留原始写法，不能把核对时刻当作观察时刻。 */
+/** 已交付候选按原文回读和核对摘要，兼容曾经写入的时区和一至三位小数。 */
 function observationTime(value: unknown, now: number): string {
   const text = textField(value, 32, true);
   const day = text.slice(0, 10);
@@ -72,6 +72,7 @@ function observationTime(value: unknown, now: number): string {
 function timestamp(value: unknown, now: number): string {
   const text = textField(value, 32, true);
   if (
+    text.startsWith("0000-") ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/u.test(text) ||
     !Number.isFinite(Date.parse(text)) ||
     new Date(text).toISOString().replace(".000Z", "Z") !==
@@ -222,7 +223,12 @@ function verifyFieldBasis(
   if (checkFieldLink(store, revision, bytes).basis !== revision.fieldBasis)
     throw new HttpError(409, "关联投稿核对依据已变化，请重新审核修订");
 }
-function parseInput(value: unknown, now: number): EditorialInput {
+function parseInput(
+  value: unknown,
+  now: number,
+  // 新写入与旧版共用 UTC 整秒或三位毫秒格式，管理页提交前已换算归档时刻。
+  readObservation = timestamp,
+): EditorialInput {
   const data = strict(value, [
     "feedbackId",
     "baselineSha256",
@@ -290,7 +296,7 @@ function parseInput(value: unknown, now: number): EditorialInput {
       label: publicText(source.label, 160),
       publisher: publicText(source.publisher, 160),
       kind: source.kind as EditorialEvidence["kind"],
-      observedAt: observationTime(source.observedAt, now),
+      observedAt: readObservation(source.observedAt, now),
       excerpt: publicText(source.excerpt, 3000),
       supports: source.supports as EditorialField[],
     };
@@ -419,31 +425,32 @@ function applyInput(
     );
   return { event, diff };
 }
-/** 公开和交付比对共用来源顺序。改场原文优先，同等优先级且同一时刻保留编辑选择的顺序。 */
+/** 同一原文同一毫秒的摘录合并支持字段。公开和交付比对共用顺序，同优先级同时刻保留首次出现顺序。 */
 function orderedObservations(input: EditorialInput): EventRecord["sources"] {
   const observations: EventRecord["sources"] = [];
+  const sameObservation = (
+    row: EventRecord["sources"][number],
+    url: string,
+    observedAt: string,
+  ) => row.url === url && Date.parse(row.observedAt) === Date.parse(observedAt);
   for (const { url, label, publisher, kind, observedAt } of input.evidence) {
     // 同一原文一次观察的不同摘录只生成一条公开出处，不带入归档编号和摘录。
-    if (
-      !observations.some(
-        (row) => row.url === url && row.observedAt === observedAt,
-      )
-    )
+    if (!observations.some((row) => sameObservation(row, url, observedAt)))
       observations.push({ url, label, publisher, kind, observedAt });
   }
-  // 入库时已拒绝城市或场馆与原档相同的无效修改。
-  const main = Object.hasOwn(input.patch, "city")
-    ? "city"
-    : Object.hasOwn(input.patch, "venue")
-      ? "venue"
-      : undefined;
+  // 取消、延期或改期时，先核对决定是否出行的公告，不能被同时补录且观察更晚的地址挤到后面。
+  const main =
+    input.patch.status === "cancelled" || input.patch.status === "postponed"
+      ? "status"
+      : (["date", "city", "venue"] as const).find((field) =>
+          Object.hasOwn(input.patch, field),
+        );
   const supportsChange = (source: EventRecord["sources"][number]) =>
     Number(
       !main ||
         input.evidence.some(
           (row) =>
-            row.url === source.url &&
-            row.observedAt === source.observedAt &&
+            sameObservation(row, source.url, source.observedAt) &&
             row.supports.includes(main),
         ),
     );
@@ -499,6 +506,7 @@ export function prepareEditorialCandidate(
       ].map((key) => [key, data[key]]),
     ),
     now,
+    observationTime,
   );
   const candidate: EditorialCandidate = {
     ...input,
@@ -590,9 +598,9 @@ function handoffEvidenceKey(input: EditorialInput): string {
     supports: [...row.supports].sort(),
   }));
   // 证据逐条绑定归档和支持字段。仅当调序不改变实际公开出处顺序时，才视为同一次交付。
-  const order = orderedObservations({ ...input, evidence }).map((row) => [
+  const order = orderedObservations(input).map((row) => [
     row.url,
-    row.observedAt,
+    Date.parse(row.observedAt),
   ]);
   return canonical([evidence.map(canonical).sort(), order]);
 }
@@ -796,6 +804,8 @@ export function mutateEditorial(
           throw new HttpError(409, "仅已审核修订可交付");
         if (!bytes) throw new HttpError(503, "公开基线不可用");
         verifyFieldBasis(store, revision, bytes);
+        // 曾用过渡版本批准的稿件也不得新交付旧版无法回读的时间。已签发候选仍按原字节核验。
+        for (const row of revision.evidence) timestamp(row.observedAt, now);
         preventDuplicateHandoff(store, revision);
         const candidate: EditorialCandidate = {
           schemaVersion: "idol-editorial-candidate-v1",

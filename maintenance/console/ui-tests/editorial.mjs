@@ -116,17 +116,19 @@ async function ready() {
     );
   });
 }
-async function fillSource() {
-  await page.getByLabel("来源标题", { exact: true }).fill("合成主办方公告");
-  await page.getByLabel("发布者", { exact: true }).fill("合成主办方");
-  await page.getByLabel("来源类型", { exact: true }).selectOption("organizer");
-  await page
+async function fillSource(section = page) {
+  await section.getByLabel("来源标题", { exact: true }).fill("合成主办方公告");
+  await section.getByLabel("发布者", { exact: true }).fill("合成主办方");
+  await section
+    .getByLabel("来源类型", { exact: true })
+    .selectOption("organizer");
+  await section
     .getByLabel("归档观察时间（含时区）", { exact: true })
-    .fill("2026-09-19T01:00:00.000Z");
-  await page
+    .fill("2026-09-19T09:00:00.1+08:00");
+  await section
     .getByLabel("支持修订的原文摘录", { exact: true })
     .fill("合成验收演出将于合成星光现场举办。");
-  await page
+  await section
     .locator(".editorial-supports")
     .getByLabel("场馆", { exact: true })
     .check();
@@ -229,10 +231,54 @@ try {
       ),
   );
   await page.setViewportSize({ width: 1440, height: 1050 });
+  const excerpt = page.getByLabel("支持修订的原文摘录", { exact: true });
+  const original = await excerpt.inputValue();
+  const long = "演".repeat(3000);
+  await excerpt.fill(long);
+  const lastProof = page.locator("fieldset.editorial-evidence").last();
+  for (const n of [1, 2]) {
+    await page.getByRole("button", { name: "添加另一条证据" }).click();
+    await lastProof
+      .getByLabel("公开来源链接", { exact: true })
+      .fill("https://example.org/proof-" + n);
+    await fillSource(lastProof);
+    await lastProof
+      .getByLabel("支持修订的原文摘录", { exact: true })
+      .fill(long);
+  }
+  let sent = 0;
+  const countWrites = (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url() === origin + "/api/v1/admin/editorial"
+    )
+      sent++;
+  };
+  page.on("request", countWrites);
+  await page.getByRole("button", { name: "保存修订并待审核" }).click();
+  await page
+    .getByText("超过 UTF-8 上限 24000 字节", { exact: false })
+    .waitFor();
+  page.off("request", countWrites);
+  check(
+    "超限时先提示 UTF-8 总字节并保留全部证据，不发请求",
+    sent === 0 &&
+      (await excerpt.count()) === 3 &&
+      (await excerpt.last().inputValue()) === long,
+  );
+  for (let i = 0; i < 2; i++)
+    await lastProof.getByRole("button", { name: "移除此证据" }).click();
+  await excerpt.fill(original);
   await page.getByRole("button", { name: "保存修订并待审核" }).click();
   await page
     .getByRole("heading", { name: "待审核 · 第 1 版", exact: true })
     .waitFor();
+  check(
+    "归档时刻换算成旧版可读的 UTC 毫秒",
+    (await page.locator(".editorial-detail").innerText()).includes(
+      "2026-09-19T01:00:00.100Z",
+    ),
+  );
   check(
     "审批卡及列表常显场次身份",
     eventIdentity(first, await page.locator(".editorial-detail").innerText()) &&

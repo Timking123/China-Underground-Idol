@@ -286,6 +286,144 @@ test("归档观察保留原时区和小数位，同一瞬间可换算，错时�
     );
   }
 });
+test("同一公告的等价归档时间合并支持字段，旧候选摘要和真实归档不被改写", () => {
+  const address = capture(
+    registry.sources[0],
+    1,
+    "合成场馆的详细地址",
+    "2026-09-19T11:59:00+08:00",
+  );
+  const venue = capture(
+    registry.sources[0],
+    1,
+    "合成场馆名称",
+    "2026-09-19T03:59:00Z",
+  );
+  const other = capture(registry.sources[1], 1, "另一份合成场馆名称");
+  const records = [address, other, venue];
+  const rows = records.map(citation);
+  rows[0].supports = ["address"];
+  for (const first of [rows[0].observedAt, "2026-09-19T03:59:00.000Z"]) {
+    const value = {
+      ...candidate,
+      patch: { venue: "合成场馆", address: "合成地址" },
+      evidence: [{ ...rows[0], observedAt: first }, ...rows.slice(1)],
+    };
+    const reviewed = prepare(value);
+    assert.deepEqual(reviewed.candidate.evidence, value.evidence);
+    assert.deepEqual(
+      reviewed.event.sources.map((row) => row.url),
+      [rows[0].url, rows[1].url, editorialDataset.events[0].sources[0].url],
+    );
+    const applied = runtime.prepareEventUpdate(
+      editorialBytes,
+      {
+        schemaVersion: "idol-reviewed-event-update-v1",
+        baselineSha256: hash(editorialBytes),
+        reviewedAt: candidate.reviewedAt,
+        reviewedBy: candidate.reviewedBy,
+        changes: [
+          {
+            action: "update",
+            event: reviewed.event,
+            evidence: reviewed.candidate.evidence,
+            rationale: candidate.rationale,
+          },
+        ],
+      },
+      records,
+      registry,
+      [],
+      now,
+    );
+    assert.equal(
+      applied.dataset.events[0].sources[0].observedAt,
+      address.source.observedAt,
+    );
+  }
+  assert.equal(address.source.observedAt, "2026-09-19T11:59:00+08:00");
+});
+test("取消、延期、改期优先本轮直接原文，旧式编号稿也不能把旧改场公告或较晚补址排在前面", () => {
+  const [move] = prepared.event.sources.filter(
+    (row) => row.url === evidence[0].url,
+  );
+  const previous = {
+    ...editorialDataset.events[0],
+    venue: "原改场馆",
+    status: "scheduled",
+    sources: [{ ...move, primaryFor: "venue" }],
+  };
+  const bytes = Buffer.from(
+    JSON.stringify({ ...editorialDataset, events: [previous] }),
+  );
+  const notice = capture(registry.sources[1], 10, "本场安排现有调整");
+  const address = capture(registry.sources[1], 1, "晚些时候补录合成地址");
+  for (const patch of [
+    { status: "cancelled" },
+    { status: "postponed" },
+    { date: "2026-09-21" },
+  ]) {
+    const rows = [
+      { ...citation(address), supports: ["address"] },
+      { ...citation(notice), supports: Object.keys(patch) },
+    ];
+    const { event } = runtime.prepareEditorialCandidate(
+      {
+        ...candidate,
+        baselineSha256: hash(bytes),
+        patch: { ...patch, address: "合成地址" },
+        evidence: rows,
+      },
+      bytes,
+      editorialTime,
+    );
+    const [main, extra, history] = event.sources;
+    assert.equal(main.observedAt, notice.source.observedAt);
+    assert.ok(Date.parse(history.observedAt) > Date.parse(main.observedAt));
+    for (const proof of [
+      rows,
+      rows.map(({ captureId, excerpt, supports }) => ({
+        captureId,
+        excerpt,
+        supports,
+      })),
+    ]) {
+      const check = (sources) =>
+        runtime.prepareEventUpdate(
+          bytes,
+          {
+            schemaVersion: "idol-reviewed-event-update-v1",
+            baselineSha256: hash(bytes),
+            reviewedAt: candidate.reviewedAt,
+            reviewedBy: candidate.reviewedBy,
+            changes: [
+              {
+                action: "update",
+                event: { ...event, sources },
+                evidence: proof,
+                rationale: candidate.rationale,
+              },
+            ],
+          },
+          [notice, address],
+          registry,
+          [],
+          now,
+        );
+      const result = check(event.sources).dataset.events[0];
+      assert.deepEqual(result.sources[0], main);
+      assert.equal(result.sources.at(-1).primaryFor, "venue");
+      assert.throws(
+        () => check([history, main, extra]),
+        /stale_location_priority/u,
+      );
+      assert.throws(
+        () => check([extra, main, history]),
+        /schedule_primary_source_mismatch/u,
+      );
+    }
+  }
+});
 test("归档和摘录成对交换、发布者错位、来源或字段错配都无法通过维护校验", () => {
   const altered = globalThis.structuredClone(evidence);
   for (const key of ["captureId", "excerpt"])

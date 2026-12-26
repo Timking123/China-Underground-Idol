@@ -243,6 +243,21 @@ export function prepareEventUpdate(
       Array.isArray(change.event.sources),
       "missing_reviewed_sources",
     );
+    // 改场与取消或改期可能在同一轮发生。仍需逐项验证地点，但首项应为本轮取消、延期或改期的完整原文。
+    const schedule =
+      old &&
+      old.status !== change.event.status &&
+      (change.event.status === "cancelled" ||
+        change.event.status === "postponed")
+        ? "status"
+        : old && old.date !== change.event.date
+          ? "date"
+          : undefined;
+    const direct = (capture: SourceCapture) =>
+      capture.source.completeness === "complete" &&
+      ["official", "organizer", "venue", "ticketing"].includes(
+        capture.source.kind,
+      );
     if (old && (changedCity || changedVenue)) {
       // 清空和同省跨城的明确复核也必须有出处，不能靠继承旧记录或另一份完整资料代替。
       for (const field of ["city", "province", "venue", "address"] as const) {
@@ -254,30 +269,26 @@ export function prepareEventUpdate(
         requireState(
           change.evidence.some(
             (row, index) =>
-              row.supports.includes(field) &&
-              cited[index].source.completeness === "complete" &&
-              ["official", "organizer", "venue", "ticketing"].includes(
-                cited[index].source.kind,
-              ),
+              row.supports.includes(field) && direct(cited[index]),
           ),
           "missing_location_evidence_" + field,
         );
       }
-      if (attributed) {
-        const key = changedCity ? "city" : "venue";
-        requireState(
-          change.evidence.some(
-            (row, index) =>
-              row.supports.includes(key) &&
-              ["official", "organizer", "venue", "ticketing"].includes(
-                cited[index].source.kind,
-              ) &&
-              cited[index].source.completeness === "complete" &&
-              matchesObservation(cited[index], change.event.sources[0]),
-          ),
-          "location_primary_source_mismatch",
-        );
-      }
+      const key = changedCity ? "city" : "venue";
+      const locations = schedule
+        ? change.event.sources
+        : change.event.sources.slice(0, 1);
+      requireState(
+        change.evidence.some(
+          (row, index) =>
+            row.supports.includes(key) &&
+            direct(cited[index]) &&
+            locations.some((source) =>
+              matchesObservation(cited[index], source),
+            ),
+        ),
+        "location_primary_source_mismatch",
+      );
     }
     for (const source of change.event.sources) {
       if (
@@ -305,30 +316,48 @@ export function prepareEventUpdate(
     );
     // 归档和支持字段核对通过后再标记首项，不修改原审核稿。
     const approved = structuredClone(change.event);
+    const first = approved.sources[0];
+    const ongoing =
+      approved.status !== "cancelled" && approved.status !== "postponed";
+    if (first.primaryFor) {
+      // 旧式仅携带归档编号的维护稿也不得把历史改场公告重排为主证据。
+      requireState(
+        ongoing &&
+          old &&
+          JSON.stringify(first) === JSON.stringify(old.sources[0]) &&
+          !!approved[first.primaryFor] &&
+          !!approved.address &&
+          supported.size === 1 &&
+          supported.has("address") &&
+          Object.keys(old).every(
+            (key) =>
+              key === "address" ||
+              key === "sources" ||
+              JSON.stringify(old[key as keyof EventRecord]) ===
+                JSON.stringify(approved[key as keyof EventRecord]),
+          ),
+        "stale_location_priority",
+      );
+    }
+    if (schedule) {
+      const notices = cited.filter(
+        (capture, index) =>
+          direct(capture) && change.evidence[index].supports.includes(schedule),
+      );
+      // 只比较本次实际支持该字段的原文。旧公告哪怕抓取更晚，也不能夺回首位。
+      const newest = Math.max(
+        ...notices.map((capture) => Date.parse(capture.source.observedAt)),
+      );
+      requireState(
+        notices.some(
+          (capture) =>
+            Date.parse(capture.source.observedAt) === newest &&
+            matchesObservation(capture, first),
+        ),
+        "schedule_primary_source_mismatch",
+      );
+    }
     if (attributed) {
-      const first = approved.sources[0];
-      const current =
-        approved.status !== "cancelled" && approved.status !== "postponed";
-      if (first.primaryFor) {
-        // 带标记的历史原文不能绕过正常编辑器重排成主证据。
-        requireState(
-          current &&
-            old &&
-            JSON.stringify(first) === JSON.stringify(old.sources[0]) &&
-            !!approved[first.primaryFor] &&
-            !!approved.address &&
-            supported.size === 1 &&
-            supported.has("address") &&
-            Object.keys(old).every(
-              (key) =>
-                key === "address" ||
-                key === "sources" ||
-                JSON.stringify(old[key as keyof EventRecord]) ===
-                  JSON.stringify(approved[key as keyof EventRecord]),
-            ),
-          "stale_location_priority",
-        );
-      }
       for (const source of approved.sources) {
         if (
           old?.sources.some(
@@ -341,9 +370,9 @@ export function prepareEventUpdate(
           cited.find((capture) => matchesObservation(capture, source));
         if (original) source.observedAt = original.source.observedAt;
       }
-      const move = changedCity ? "city" : changedVenue ? "venue" : undefined;
-      if (move && current && approved[move]) first.primaryFor = move;
     }
+    const move = changedCity ? "city" : changedVenue ? "venue" : undefined;
+    if (!schedule && move && ongoing && approved[move]) first.primaryFor = move;
     if (old)
       next.events[next.events.findIndex((event) => event.id === id)] = approved;
     else next.events.push(approved);

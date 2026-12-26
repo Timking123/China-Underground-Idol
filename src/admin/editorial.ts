@@ -44,6 +44,24 @@ const time = (value: number | string): string =>
     timeZone: "Asia/Shanghai",
     hour12: false,
   });
+/** 保留旧版已经支持的 UTC 写法。其余合法归档时刻只在提交副本换算，不改动输入框或归档。 */
+function utcObservation(value: string): string | undefined {
+  const day = value.slice(0, 10);
+  if (
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/u.test(
+      value,
+    ) ||
+    /[+-]14:(?!00$)/u.test(value) ||
+    day.startsWith("0000-") ||
+    !Number.isFinite(Date.parse(value)) ||
+    new Date(day + "T00:00:00Z").toISOString().slice(0, 10) !== day
+  )
+    return undefined;
+  if (/:\d{2}(?:\.\d{3})?Z$/u.test(value)) return value;
+  const utc = new Date(value).toISOString();
+  return utc.length === 24 && !utc.startsWith("0000-") ? utc : undefined;
+}
+const requestByteLimit = 24000;
 type SessionEvent = EditorialBaseline["events"][number];
 /** 同日同城的同名场次也必须能直接区分，缺少时间或场馆时仍保留稳定编号。 */
 function sessionLabel(event: SessionEvent): string {
@@ -880,7 +898,7 @@ export async function renderEditorial(
         field("归档观察时间（含时区）", observed),
         element(
           "small",
-          "照录原文归档的 capturedAt，保留时区和小数位。请勿填入收件箱核对时间。",
+          "照录归档的 capturedAt，提交时自动换算为 UTC。请勿填入收件箱核对时间。",
         ),
         field("支持修订的原文摘录", excerpt),
         element("p", "这段证据支持哪些修订字段："),
@@ -948,6 +966,10 @@ export async function renderEditorial(
       evidenceHost,
       button("添加另一条证据", () => addEvidence()),
       field("公开修订依据", rationale),
+      element(
+        "small",
+        "整份修订含全部证据，按 UTF-8 编码最多 " + requestByteLimit + " 字节。",
+      ),
       save,
       result,
     );
@@ -1020,10 +1042,39 @@ export async function renderEditorial(
         evidence: evidenceReaders.map((read) => read()),
         rationale: rationale.value.trim(),
       };
+      for (const [index, row] of data.evidence.entries()) {
+        const observedAt = utcObservation(row.observedAt);
+        if (!observedAt) {
+          result.textContent =
+            "第 " +
+            (index + 1) +
+            " 份证据的归档观察时间无效，请核对日期、时区和毫秒位数。输入仍保留。";
+          return;
+        }
+        row.observedAt = observedAt;
+      }
       const body = JSON.stringify(data);
       if (body !== lastBody) {
         requestKey = crypto.randomUUID();
         lastBody = body;
+      }
+      const request = {
+        requestId: requestKey,
+        expectedVersion: revision?.version ?? 0,
+        input: data,
+      };
+      // 与管理 API 序列化同一个完整请求，计入编号、版本、转义字符及多字节正文。
+      const bytes = new TextEncoder().encode(
+        JSON.stringify(request),
+      ).byteLength;
+      if (bytes > requestByteLimit) {
+        result.textContent =
+          "本次提交共 " +
+          bytes +
+          " 字节，超过 UTF-8 上限 " +
+          requestByteLimit +
+          " 字节。请精简摘录或说明后重试，输入仍保留。";
+        return;
       }
       pending = true;
       form.inert = true;
@@ -1032,11 +1083,7 @@ export async function renderEditorial(
       void api<EditorialRevision>(
         revision ? `editorial/${revision.id}` : "editorial",
         revision ? "PATCH" : "POST",
-        {
-          requestId: requestKey,
-          expectedVersion: revision?.version ?? 0,
-          input: data,
-        },
+        request,
       )
         .then(async (saved) => {
           if (root.isConnected) {

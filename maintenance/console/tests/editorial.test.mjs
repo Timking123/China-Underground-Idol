@@ -344,31 +344,46 @@ test("不同请求键的相同修订只交付一次，原键可重试，撤回�
   );
   assert.equal((await retry()).status, 200);
 });
-test("交付按归档毫秒时刻与支持字段集合查重，不改写候选原文", async (t) => {
+test("新修订只能写入旧版可读取的 UTC 时间，整秒和零毫秒等价查重", async (t) => {
   const f = await fixture(t);
   const proof = {
     ...f.input.evidence[0],
-    observedAt: "2026-09-19T09:00:00.1+08:00",
+    observedAt: "2026-09-19T01:00:00Z",
     supports: ["venue", "address"],
   };
-  const send = async (row) =>
-    f.action(
-      await f.approved({
-        ...f.input,
-        patch: { ...f.input.patch, address: "合成路一号" },
-        evidence: [row],
-      }),
-      "handoff",
-    );
+  const input = (row) => ({
+    ...f.input,
+    patch: { ...f.input.patch, address: "合成路一号" },
+    evidence: [row],
+  });
+  const send = async (row) => f.action(await f.approved(input(row)), "handoff");
+  for (const observedAt of [
+    "2026-09-19T09:00:00+08:00",
+    "2026-09-19T01:00:00.1Z",
+    "2026-09-19T01:00:00.12Z",
+    "2026-09-19T09:00:00.123+08:00",
+  ]) {
+    const invalid = await f.create(input({ ...proof, observedAt }));
+    assert.equal(invalid.status, 400);
+    assert.match(invalid.message, /UTC/u);
+  }
   const first = await send(proof);
   assert.equal(first.status, 200, first.message);
   assert.deepEqual(first.data.candidate.evidence, [proof]);
+  // 过渡版本曾允许带时区的草稿获批，回退兼容门仍应拦住新签发。
+  const earlier = await f.approved();
+  earlier.evidence[0].observedAt = "2026-09-19T09:00:00+08:00";
+  f.store.put("editorial", earlier.id, earlier, editorialTime);
+  const refused = await f.action(earlier, "handoff");
+  assert.equal(refused.status, 400);
+  assert.match(refused.message, /UTC/u);
+  assert.equal(f.store.get("editorial", earlier.id).status, "approved");
   for (const equivalent of [
-    { ...proof, observedAt: "2026-09-19T01:00:00.100Z" },
+    { ...proof, observedAt: "2026-09-19T01:00:00.000Z" },
     { ...proof, supports: ["address", "venue"] },
     {
       ...proof,
-      observedAt: "2026-09-19T01:00:00.10Z",
+      observedAt: "2026-09-19T01:00:00.000Z",
       supports: ["address", "venue"],
     },
   ]) {
@@ -380,6 +395,38 @@ test("交付按归档毫秒时刻与支持字段集合查重，不改写候选�
     (await send({ ...proof, captureId: "synthetic-distinct-archive" })).status,
     200,
   );
+});
+test("同刻 A 地址、B 场馆、A 场馆等价写法合并一次，公开与交付查重共用顺序", async (t) => {
+  const f = await fixture(t);
+  const a = f.input.evidence[0];
+  const b = { ...a, captureId: "second", url: "https://example.org/second" };
+  const send = async (observedAt) =>
+    f.action(
+      await f.approved({
+        ...f.input,
+        patch: { ...f.input.patch, address: "合成路二号" },
+        evidence: [
+          { ...a, supports: ["address"] },
+          b,
+          { ...a, captureId: "third", observedAt },
+        ],
+      }),
+      "handoff",
+    );
+  const first = await send("2026-09-19T01:00:00Z");
+  assert.equal(first.status, 200, first.message);
+  const prepared = prepareEditorialCandidate(
+    first.data.candidate,
+    editorialBytes,
+    editorialTime,
+  );
+  assert.deepEqual(
+    prepared.event.sources.map((row) => row.url),
+    [a.url, b.url],
+  );
+  const again = await send(a.observedAt);
+  assert.equal(again.status, 409);
+  assert.ok(again.message.includes(first.data.id));
 });
 test("多来源交付保留同一时刻编辑选择的主原文，仅调换不同时间的证据仍查重", async (t) => {
   const f = await fixture(t);
