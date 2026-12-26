@@ -46,6 +46,16 @@ export function eventNotePreview(text: string): string | null {
   );
 }
 
+// 仅用于首条是历史汇总或百科的记录，直接票务原文优先于二手线索。
+const fallbackPriority: Record<EventSource["kind"], number> = {
+  official: 3,
+  organizer: 3,
+  venue: 2,
+  ticketing: 1,
+  aggregator: 0,
+  wiki: 0,
+};
+
 /** 维护端复核取消、改期和改场时已把本次直接依据排在首位。采集日期不能代表公告先后。 */
 export function preferredEventSource(
   event: Pick<EventRecord, "sources">,
@@ -53,16 +63,10 @@ export function preferredEventSource(
   const first = event.sources[0];
   if (first && first.kind !== "aggregator" && first.kind !== "wiki")
     return first;
-  // 历史资料可能以聚合页开头。找不到经过排序的首条直接依据时优先较新官宣。
   let best: EventSource | undefined;
   let priority = 0;
   for (const candidate of event.sources) {
-    const rank =
-      candidate.kind === "official" || candidate.kind === "organizer"
-        ? 3
-        : candidate.kind === "venue"
-          ? 2
-          : 1;
+    const rank = fallbackPriority[candidate.kind];
     if (
       !best ||
       rank > priority ||

@@ -210,6 +210,49 @@ test("图谱仅凭匹配的字段证据显示尚未公布，开演后单独提�
   );
 });
 
+test("图谱在原定时段内保留待确认安排，分别核验开演、结束且不借用错版证据", () => {
+  const snapshot = {
+    title: "合成场次",
+    date: "2026-12-26",
+    status: "unconfirmed",
+    startsAt: "12:30",
+    endsAt: "20:00",
+    venue: null,
+    address: null,
+    opensAt: null,
+    city: null,
+    province: null,
+  };
+  const event = { id: "e-timing", ...snapshot };
+  const now = new Date("2026-12-26T14:00:00+08:00");
+  const record = {
+    eventId: event.id,
+    snapshot,
+    fields: { startsAt: "verified", endsAt: "unverified" },
+  };
+  const display = (patch) =>
+    site.mapEventStatus({ ...event, ...patch }, record, now);
+  assert.match(
+    display({}),
+    /安排待确认.*开演 12:30（UTC\+8）.*原定 20:00（尚未核实） 结束/u,
+  );
+  record.fields.endsAt = "verified";
+  assert.match(display({}), /原定 20:00 结束/u);
+  assert.match(
+    display({ title: "异版" }),
+    /12:30（尚未核实）.*20:00（尚未核实）/u,
+  );
+  assert.match(
+    display({ endsAt: null }),
+    /安排待确认.*入场待核.*结束时间未知/u,
+  );
+  assert.doesNotMatch(display({ status: "scheduled" }), /待确认|计划举行/u);
+  for (const status of ["cancelled", "postponed"]) {
+    assert.match(display({ status }), /原安排失效/u);
+    assert.doesNotMatch(display({ status }), /待确认|20:00|12:30/u);
+  }
+});
+
 test("四入口及更多导航、可展开资料状态与指南锚点保持可达", async () => {
   for (const page of ["index", "guide", "contribute", "about"]) {
     const html = await readFile(new URL(`${page}.html`, root), "utf8");

@@ -63,7 +63,7 @@ test("演出包与同一版四源绑定，编译产物排除原始台账和完�
   );
 });
 
-test("图谱发行包不携带整份核验，逐场开演与独立完整校验一致", async () => {
+test("图谱发行包不携带整份核验，逐场开演与结束标签均和独立完整校验一致", async () => {
   const data = await read("events");
   const v = await readVerification(root, data.events);
   const plugin = await v.calendarPlugin(data, await read("updates"));
@@ -88,15 +88,31 @@ test("图谱发行包不携带整份核验，逐场开演与独立完整校验�
   assert.ok(packed.inputs["data/events.v1.json"]);
   assert.equal(packed.inputs["data/event-verifications.v1.json"], undefined);
   for (const row of data.events) {
+    const start =
+      row.startsAt && new Date(row.date + "T" + row.startsAt + ":00+08:00");
     for (const now of [
       new Date(row.date + "T00:01:00+08:00"),
+      ...(start ? [start] : []),
       new Date(row.date + "T23:59:00+08:00"),
     ]) {
+      const status = packed.api.mapEventStatus(row, undefined, now);
       assert.equal(
-        packed.api.mapEventStatus(row, undefined, now),
+        status,
         full.api.mapEventStatus(row, v.record(row.id), now),
         row.id,
       );
+      if (
+        now !== start ||
+        row.status === "cancelled" ||
+        row.status === "postponed"
+      )
+        continue;
+      if (row.status === "unconfirmed") assert.match(status, /安排待确认/u);
+      if (row.endsAt)
+        assert.ok(
+          status.includes("原定 " + v.field(row, "endsAt") + " 结束"),
+          row.id,
+        );
     }
   }
 });
@@ -204,6 +220,7 @@ test("实际打包入口拒绝验算后换入同名四源、替换摘要和伪�
   await run();
   assert.equal(Object.hasOwn(shared, "__EVENT_CALENDAR__"), false);
   assert.equal(Object.hasOwn(shared, "__MAP_START_LABELS__"), false);
+  assert.equal(Object.hasOwn(shared, "__MAP_END_LABELS__"), false);
   for (const name of names) {
     const changed = globalThis.structuredClone(sources[name]);
     if (name === "events")
@@ -229,18 +246,20 @@ test("实际打包入口拒绝验算后换入同名四源、替换摘要和伪�
     ]),
     /摘要在打包前被替换/u,
   );
-  await assert.rejects(
-    run([
-      plugin,
-      {
-        name: "replace-map-labels",
-        setup(builder) {
-          builder.initialOptions.define.__MAP_START_LABELS__ = '"{}"';
+  for (const field of ["__MAP_START_LABELS__", "__MAP_END_LABELS__"]) {
+    await assert.rejects(
+      run([
+        plugin,
+        {
+          name: "replace-map-labels",
+          setup(builder) {
+            builder.initialOptions.define[field] = '"{}"';
+          },
         },
-      },
-    ]),
-    /摘要在打包前被替换/u,
-  );
+      ]),
+      /摘要在打包前被替换/u,
+    );
+  }
   const bad = globalThis.structuredClone(sources["feed-state"]);
   bad.records[0].fingerprint = "0".repeat(64);
   await put("feed-state", bad);

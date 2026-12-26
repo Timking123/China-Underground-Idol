@@ -26,6 +26,12 @@ export async function readVerification(root, events) {
   const validation = model.validateEventVerificationDataset(input, events);
   if (!validation.valid)
     throw new Error(`静态页核验层无效：${JSON.stringify(validation.errors)}`);
+  const field = (event, key) =>
+    model.eventFieldLabel(
+      event,
+      model.getEventVerification(validation.data, event.id),
+      key,
+    );
   return {
     summaries: (raw) => model.eventRevisionSummaries(raw),
     async calendarPlugin(dataset, updates) {
@@ -42,20 +48,17 @@ export async function readVerification(root, events) {
         ["feed-state.v1.json", JSON.stringify(state)],
       ]);
       const packed = JSON.stringify(page);
-      // 图谱只显示开演字段。以校验过的同一主档生成标签，避免向图谱额外下发整份逐项核验。
-      const startLabels = JSON.stringify(
-        JSON.stringify(
-          Object.fromEntries(
-            dataset.events.map((event) => [
-              event.id,
-              model.eventFieldLabel(
-                event,
-                model.getEventVerification(validation.data, event.id),
-                "startsAt",
-              ),
-            ]),
-          ),
-        ),
+      // 由同一份核验快照生成两个时间标签。图谱只在原定时段内展示已收录的结束时刻。
+      const timeLabels = (events, key) => {
+        const labels = Object.fromEntries(
+          events.map((event) => [event.id, field(event, key)]),
+        );
+        return JSON.stringify(JSON.stringify(labels));
+      };
+      const startLabels = timeLabels(dataset.events, "startsAt");
+      const endLabels = timeLabels(
+        dataset.events.filter((event) => event.endsAt),
+        "endsAt",
       );
       return {
         name: "verified-event-calendar",
@@ -66,13 +69,16 @@ export async function readVerification(root, events) {
             __PUBLISHED_EVENT_CALENDAR__: "true",
             __EVENT_CALENDAR__: packed,
             __MAP_START_LABELS__: startLabels,
+            __MAP_END_LABELS__: endLabels,
           };
           builder.onStart(() => {
             if (
               builder.initialOptions.define?.__PUBLISHED_EVENT_CALENDAR__ !==
                 "true" ||
               builder.initialOptions.define.__EVENT_CALENDAR__ !== packed ||
-              builder.initialOptions.define.__MAP_START_LABELS__ !== startLabels
+              builder.initialOptions.define.__MAP_START_LABELS__ !==
+                startLabels ||
+              builder.initialOptions.define.__MAP_END_LABELS__ !== endLabels
             )
               throw new Error("演出日历摘要在打包前被替换");
           });
@@ -101,12 +107,7 @@ export async function readVerification(root, events) {
     },
     preferredSource: model.preferredEventSource,
     record: (id) => model.getEventVerification(validation.data, id),
-    field: (event, field) =>
-      model.eventFieldLabel(
-        event,
-        model.getEventVerification(validation.data, event.id),
-        field,
-      ),
+    field,
     navigation: (event) =>
       model.buildVenueNavigationUrl(
         event,

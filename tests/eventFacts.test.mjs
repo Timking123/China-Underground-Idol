@@ -152,6 +152,28 @@ test("本次直接依据优先；首条为聚合页时选择较新的官宣", ()
   assert.equal(preferredEventSource({ sources: [] }), undefined);
 });
 
+test("历史资料以汇总或百科开头时，直接票务原文优先于较晚采集的线索", () => {
+  const ticket = { kind: "ticketing", observedAt: "2026-12-24T11:00:00Z" };
+  const venue = { kind: "venue", observedAt: "2026-12-24T10:00:00Z" };
+  for (const kind of ["aggregator", "wiki"]) {
+    const lead = { kind, observedAt: "2026-12-24T12:00:00Z" };
+    const newer = { ...lead, observedAt: "2026-12-24T13:00:00Z" };
+    assert.equal(
+      preferredEventSource({ sources: [lead, ticket, newer] }),
+      ticket,
+    );
+    assert.equal(
+      preferredEventSource({ sources: [lead, ticket, venue] }),
+      venue,
+    );
+    assert.equal(
+      preferredEventSource({ sources: [ticket, lead, venue] }),
+      ticket,
+    );
+    assert.equal(preferredEventSource({ sources: [lead, newer] }), newer);
+  }
+});
+
 test("改场一手依据在前，旧公告即使更晚采集也不覆盖；汇总页没有优先权", () => {
   const old = { kind: "organizer", observedAt: "2026-12-24T11:30:00Z" };
   const venue = { kind: "venue", observedAt: "2026-12-24T10:30:00Z" };

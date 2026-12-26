@@ -57,14 +57,19 @@ const statuses: Record<EventRecord["status"], string> = {
   scheduled: "计划举行",
   cancelled: "已取消",
   postponed: "已延期，请核对新安排",
-  unconfirmed: "待确认，请核对官宣",
+  unconfirmed: "安排待确认，请核对官宣",
 };
 
 // 发行包和静态详情共用同一核验函数。独立调试保留完整原始核验路径。
 declare const __MAP_START_LABELS__: string;
+declare const __MAP_END_LABELS__: string;
 const mapStarts: Readonly<Record<string, string>> | undefined =
   typeof __MAP_START_LABELS__ === "string"
     ? JSON.parse(__MAP_START_LABELS__)
+    : undefined;
+const mapEnds: Readonly<Record<string, string>> | undefined =
+  typeof __MAP_END_LABELS__ === "string"
+    ? JSON.parse(__MAP_END_LABELS__)
     : undefined;
 
 export function mapEventStatus(
@@ -76,12 +81,17 @@ export function mapEventStatus(
     return statuses[event.status] + " · 原安排失效";
   const start =
     mapStarts?.[event.id] ?? eventFieldLabel(event, record, "startsAt");
+  const end = event.endsAt
+    ? (mapEnds?.[event.id] ?? eventFieldLabel(event, record, "endsAt"))
+    : null;
   const pending = eventStartNotice(event, now);
   const timing = `开演 ${start}${event.startsAt ? "（UTC+8）" : ""}`;
-  const scheduled = eventWindowNotice(event, now);
-  if (scheduled) return `${timing} · ${scheduled}`;
+  const scheduled = eventWindowNotice(event, now, end);
+  const warning =
+    event.status === "unconfirmed" ? statuses[event.status] + " · " : "";
+  if (scheduled) return `${warning}${timing} · ${scheduled}`;
   return pending
-    ? `入场待核 · ${timing} · ${pending}`
+    ? `${warning}入场待核 · ${timing} · ${pending}`
     : `${statuses[event.status]} · ${timing}`;
 }
 
@@ -409,7 +419,10 @@ export function renderGroupEvents(groupId: string): void {
       ...(typeof __DIRECTORY_ONLY__ === "undefined" ? [] : __DIRECTORY_ONLY__),
     ]);
     // 图谱不加载团体目录。只对同版完整主档核验一次，缺失或错代均标为尚未核实。
-    if (typeof __MAP_START_LABELS__ === "undefined")
+    if (
+      typeof __MAP_START_LABELS__ === "undefined" ||
+      typeof __MAP_END_LABELS__ === "undefined"
+    )
       verification = checked.valid
         ? validateEventVerificationDataset(rawVerification, checked.data.events)
         : undefined;
