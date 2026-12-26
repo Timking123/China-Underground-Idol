@@ -282,13 +282,59 @@ function compactLocation(text: string | null) {
     .replace(/[\s\p{Cf}]/gu, "")
     .toLowerCase();
 }
-function retainedAddress(event: SessionEvent, patch: EditorialPatch) {
+const equivalentNotice =
+  "省市前缀不同，可能仍是旧地址。请核对新场馆与实际地址。";
+const partialNotice = "部分归档，仅能辅助核对。改场须另有完整一手原文支持。";
+
+/** 只剥离资料中明确的地域前缀，不删区县、道路、楼层或门牌，也不把疑似同址断言为错填。 */
+function addressReview(event: SessionEvent, patch: EditorialPatch) {
   const next = { ...event, ...patch };
-  return (
-    !!event.address &&
-    (event.city !== next.city || event.venue !== next.venue) &&
-    compactLocation(next.address) === compactLocation(event.address)
-  );
+  if (
+    !event.address ||
+    !next.address ||
+    (event.city === next.city && event.venue === next.venue)
+  )
+    return;
+  const oldAddress = compactLocation(event.address);
+  const newAddress = compactLocation(next.address);
+  if (oldAddress === newAddress) return "retained";
+  // 两端按同一组已知旧地点字段比较，跨城时不能把两地的同名路误认成同址。
+  const prefixes = [
+    event.province ?? next.province,
+    event.city ?? next.city,
+  ].map((value) => normalizeRegionName(compactLocation(value)));
+  // 旧档可能只有城市。仅在地址明确写出省级后缀、紧接已知城市时识别该前缀。
+  if (!prefixes[0] && prefixes[1]) {
+    for (const address of [oldAddress, newAddress]) {
+      const region =
+        /^(\p{Script=Han}{2,8}?(?:省|自治区|特别行政区))[,、]?/u.exec(address);
+      if (region && address.slice(region[0].length).startsWith(prefixes[1])) {
+        prefixes[0] = normalizeRegionName(region[1]);
+        break;
+      }
+    }
+  }
+  const local = (address: string) => {
+    // 保留每一级写法。例如“合肥市合肥路”去市名后，只剩的“合肥路”不能再被当作市名剥掉。
+    const forms = new Set([address]);
+    for (const prefix of prefixes) {
+      if (!prefix) continue;
+      for (const value of [...forms]) {
+        if (!value.startsWith(prefix)) continue;
+        const rest = value
+          .slice(prefix.length)
+          .replace(
+            /^(?:(?:壮族|回族|维吾尔)?自治区|特别行政区|省|市)?[,、]?/u,
+            "",
+          );
+        if (rest) forms.add(rest);
+      }
+    }
+    return forms;
+  };
+  const oldForms = local(oldAddress);
+  if ([...local(newAddress)].some((item) => oldForms.has(item)))
+    return "equivalent";
 }
 export function detectStaleVenueInNotes(
   event: SessionEvent,
@@ -298,8 +344,10 @@ export function detectStaleVenueInNotes(
   const moved = event.city !== next.city || event.venue !== next.venue;
   const notes = compactLocation(next.notes);
   const warnings: string[] = [];
-  if (retainedAddress(event, patch))
+  const review = addressReview(event, patch);
+  if (review === "retained")
     warnings.push("改场后仍是旧地址，请改填新址或明确勾选未知。");
+  if (review === "equivalent") warnings.push(equivalentNotice);
   if (
     (moved || event.address !== next.address) &&
     (["venue", "address", "city"] as const).some((key) => {
@@ -334,7 +382,9 @@ const sameCaptureFields = (
     (key) => (allowBlank && !current[key]) || current[key] === fill[key],
   );
 
-function capturePicker(apply: (fill: CaptureFill) => boolean) {
+function capturePicker(
+  apply: (fill: CaptureFill, partial: boolean) => boolean,
+) {
   const panel = element("details", "", "editorial-helper");
   const paste = element("textarea");
   paste.autocomplete = "off";
@@ -404,7 +454,7 @@ function capturePicker(apply: (fill: CaptureFill) => boolean) {
               "请选中 1 至 3000 字原文，避开联系方式、凭据或标签。";
             return;
           }
-          if (!apply({ ...metadata, excerpt })) {
+          if (!apply({ ...metadata, excerpt }, completeness === "partial")) {
             status.textContent =
               "本条已有不同内容，请核对后手动清空或另加证据。";
             return;
@@ -414,7 +464,7 @@ function capturePicker(apply: (fill: CaptureFill) => boolean) {
         }),
       );
       status.textContent =
-        (completeness === "partial" ? "仅有部分原文。" : "") +
+        (completeness === "partial" ? partialNotice : "") +
         "请核对来源与场次，归档仍须维护端验证。";
       if (
         panel.open &&
@@ -565,6 +615,8 @@ export async function renderEditorial(
   feedback?: Feedback | null,
 ): Promise<HTMLElement> {
   const root = element("section", "", "panel editorial-workspace");
+  // 仅在本次页面挂载内记住部分归档的编号，原文和完整性标记都不追加到修订合同。
+  const partialIds = new Set<string>();
   const weekly = element("details", "", "editorial-helper");
   weekly.append(
     element("summary", "六城试用周报 · 离线填写"),
@@ -774,6 +826,13 @@ export async function renderEditorial(
       element("h4", "公开修订依据"),
       element("p", revision.rationale),
     );
+    const original =
+      !detail.baselineConflict &&
+      current.events.find((item) => item.id === revision.target.id);
+    const equivalent =
+      !!original && addressReview(original, revision.patch) === "equivalent";
+    if (equivalent)
+      workspace.append(element("p", equivalentNotice, "editorial-warning"));
     for (const evidence of revision.evidence) {
       const section = element("section", "", "editorial-evidence");
       section.append(
@@ -797,11 +856,13 @@ export async function renderEditorial(
           evidence.captureId
             ? "待比对维护归档 " +
                 evidence.captureId +
-                "，交付后仍须逐项核对原文。"
+                "，编号不能证明归档完整，交付后仍须逐项核对原文。"
             : "待核验：来源尚未进入受信维护归档，暂不具备交付条件。",
           "muted",
         ),
       );
+      if (partialIds.has(evidence.captureId))
+        section.append(element("p", partialNotice, "editorial-warning"));
       workspace.append(section);
     }
     if (detail.linkedReview) {
@@ -974,7 +1035,8 @@ export async function renderEditorial(
       const privacy = input();
       privacy.type = "checkbox";
       const confirmation = field(
-        "已核对公开字段、修订依据和来源，确认无私人联系方式或证件信息",
+        (equivalent ? "已复核同址的新场馆与地址。" : "") +
+          "已核对公开字段、修订依据和来源，确认无私人联系方式或证件信息",
         privacy,
       );
       confirmation.classList.add("review-confirm");
@@ -1161,6 +1223,15 @@ export async function renderEditorial(
     const venueNote = element("p", "", "muted");
     const locationWarning = statusNode();
     locationWarning.classList.add("editorial-warning");
+    const sameAddress = input();
+    sameAddress.type = "checkbox";
+    const addressCheck = field(
+      "已核对本场原文，确认新场馆仍在这个地址",
+      sameAddress,
+    );
+    addressCheck.classList.add("review-confirm");
+    addressCheck.hidden = true;
+    let reviewedLocation = "";
     let hints: VenueHint[] = [];
     let hintRegion = "";
     const names = new Map<string, Set<string>>();
@@ -1247,6 +1318,20 @@ export async function renderEditorial(
         ? detectStaleVenueInNotes(event, changes)
         : "";
       locationWarning.hidden = !locationWarning.textContent;
+      const key =
+        event && addressReview(event, changes) === "equivalent"
+          ? JSON.stringify([
+              event.id,
+              next.province,
+              next.city,
+              next.venue,
+              next.address,
+            ])
+          : "";
+      if (key !== reviewedLocation) sameAddress.checked = false;
+      reviewedLocation = key;
+      addressCheck.hidden = !key;
+      sameAddress.required = !!key;
     }
     function updatePreview(): void {
       const event = current.events.find((item) => item.id === boundId);
@@ -1470,7 +1555,15 @@ export async function renderEditorial(
           .map(([name]) => name),
       });
       evidenceReaders.push(reader);
-      const picker = capturePicker((fill) => {
+      const partialWarning = element("p", partialNotice, "editorial-warning");
+      partialWarning.setAttribute("role", "status");
+      partialWarning.hidden = !partialIds.has(capture.value);
+      capture.addEventListener("input", () => {
+        partialWarning.hidden =
+          !partialIds.has(capture.value.trim()) &&
+          !partialIds.has(imported.get(reader)?.captureId ?? "");
+      });
+      const picker = capturePicker((fill, partial) => {
         if (!sameCaptureFields(reader(), fill, true)) return false;
         capture.value = fill.captureId;
         url.value = fill.url;
@@ -1481,11 +1574,14 @@ export async function renderEditorial(
         rawExcerpt = fill.excerpt;
         excerpt.value = rawExcerpt;
         imported.set(reader, fill);
+        if (partial) partialIds.add(fill.captureId);
+        partialWarning.hidden = !partial;
         edited = true;
         excerpt.focus();
         return true;
       });
       section.insertBefore(picker, section.children[1]);
+      picker.after(partialWarning);
       section.append(
         button("移除此证据", () => {
           const index = evidenceReaders.indexOf(reader);
@@ -1528,6 +1624,7 @@ export async function renderEditorial(
       venueList,
       patchHost,
       locationWarning,
+      addressCheck,
       preview,
       notesCheck,
       element("h4", "证据与核对依据"),
@@ -1617,8 +1714,18 @@ export async function renderEditorial(
         rationale: rationale.value.trim(),
       };
       const originalEvent = current.events.find((item) => item.id === boundId);
-      if (originalEvent && retainedAddress(originalEvent, data.patch)) {
+      if (
+        originalEvent &&
+        addressReview(originalEvent, data.patch) === "retained"
+      ) {
         result.textContent = "请修订地址或勾选未知，并提供相应证据。";
+        return;
+      }
+      // 提交前用实际字段重新核对，避免旧勾选沿用到另一地址。
+      updateLocation(originalEvent, data.patch);
+      if (!addressCheck.hidden && !sameAddress.checked) {
+        result.textContent = equivalentNotice;
+        sameAddress.focus();
         return;
       }
       if (!notesCheck.hidden && retainNotes.checked) {

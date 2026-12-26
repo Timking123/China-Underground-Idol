@@ -146,17 +146,34 @@ const help = [
   "用试用页的“保存与恢复”载入输出。工具不会访问网络或发起收费查询。",
 ].join("\n");
 
+/** 解析器只保留重复键的最后一项。逐个跳过完整字符串，将原始键数与各层实际保留的键数对照。 */
+export function parsePilotJson(raw) {
+  const text = raw.replace(/^\uFEFF/u, "");
+  let retained = 0;
+  let result;
+  try {
+    result = JSON.parse(text, (_key, value) => {
+      if (object(value)) retained += Object.keys(value).length;
+      return value;
+    });
+  } catch {
+    throw new Error("无法识别输入文件，请核对 UTF-8 和 JSON 格式。");
+  }
+  // 只统计带冒号的字符串，值中的引号和冒号没有字段含义。转义拼写相同的键也会被拒绝。
+  for (const [, colon] of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/gu)) {
+    if (colon && --retained < 0)
+      throw new Error("输入文件有重复字段，请逐项核对后再生成周报。");
+  }
+  return result;
+}
+
 async function read(path) {
   const file = await open(path, "r");
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > 32768)
       throw new Error("请使用不超过 32 KiB 的 JSON 文件。");
-    try {
-      return JSON.parse((await file.readFile("utf8")).replace(/^\uFEFF/u, ""));
-    } catch {
-      throw new Error("无法识别输入文件，请核对 UTF-8 和 JSON 格式。");
-    }
+    return parsePilotJson(await file.readFile("utf8"));
   } finally {
     await file.close();
   }

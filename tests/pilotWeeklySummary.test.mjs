@@ -5,7 +5,31 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildPilotProgress } from "../scripts/pilotWeeklySummary.mjs";
+import {
+  buildPilotProgress,
+  parsePilotJson,
+} from "../scripts/pilotWeeklySummary.mjs";
+
+test("同名、Unicode 转义和原表嵌套重复键在合并前拒绝，不把字符串内容当键", () => {
+  const progress = JSON.stringify(buildPilotProgress(1, {}));
+  for (const raw of [
+    '{"重复收费次数":1,"重复收费次数":0}',
+    '{"合肥":1,"\\u5408肥":0}',
+    '{"实扣 Credit":0,"实扣 Credit":0}',
+    '{"未核公开条数":1,\n"未核公开条数" : 0}',
+    progress.replace('"wk1m2":""', '"wk1m2":"1","wk1m\\u0032":"0"'),
+    progress.replace('"fields":', '"fields":{},"fields":'),
+    progress.replace('"version":', '"version":"unknown","version":'),
+  ])
+    assert.throws(() => parsePilotJson(raw), /重复字段/u);
+  assert.deepEqual(
+    parsePilotJson("\uFEFF" + progress),
+    buildPilotProgress(1, {}),
+  );
+  const quoted = { 甲: '"乙":0', 乙: { 甲: "a\\b" }, 丙: ["键:", 1] };
+  assert.deepEqual(parsePilotJson(JSON.stringify(quoted)), quoted);
+  assert.throws(() => parsePilotJson("{"), /格式/u);
+});
 
 const week = {
   维护分钟: 120,
@@ -152,6 +176,14 @@ test("离线命令按周追加，实际消耗告警和连续零新增可见，�
       { cwd: dir, encoding: "utf8" },
     );
   try {
+    await writeFile(
+      join(dir, "周.json"),
+      '{"重复收费次数":1,"重复收费次数":0}',
+    );
+    const duplicate = run(1);
+    assert.notEqual(duplicate.status, 0);
+    assert.match(duplicate.stderr, /重复字段/u);
+    await assert.rejects(readFile(join(dir, "1.json")), { code: "ENOENT" });
     await writeFile(join(dir, "周.json"), JSON.stringify(week));
     for (let w = 1; w <= 4; w++) {
       const result = run(w, w > 1 ? ["--previous", w - 1 + ".json"] : []);
@@ -161,6 +193,11 @@ test("离线命令按周追加，实际消耗告警和连续零新增可见，�
     }
     const original = await readFile(join(dir, "1.json"), "utf8");
     assert.deepEqual(JSON.parse(original), buildPilotProgress(1, week));
+    await writeFile(
+      join(dir, "旧记录.json"),
+      original.replace('"wk1m2":', '"wk1m2":"1","wk1m2":'),
+    );
+    assert.match(run(2, ["--previous", "旧记录.json"]).stderr, /重复字段/u);
     await writeFile(
       join(dir, "周.json"),
       JSON.stringify({ 维护分钟: 120.1, 重复收费次数: 1, 未核公开条数: 1 }),

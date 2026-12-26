@@ -182,3 +182,65 @@ test("改场提示旧地址与旧说明，重填、清空与无关编辑不改�
   assert.equal(detectStaleVenueInNotes(e, { date: "2027-02-01" }), "");
   assert.equal(JSON.stringify(e), prev);
 });
+
+test("改场重核省市前缀等价旧址，不混同不同楼层、街道、明确跨城或未知值", () => {
+  const original = {
+    ...baseline.events[0],
+    address: "安徽省合肥市合成路一号",
+    notes: "",
+  };
+  const warn = (address, fields = {}, old = original) =>
+    detectStaleVenueInNotes(old, { venue: "新馆", address, ...fields });
+  for (const value of [
+    "合肥市合成路一号",
+    "合成路一号",
+    "安徽合肥合成路一号",
+    "安徽省，合肥市 合成路一号",
+    "安徽省合成路一号",
+  ]) {
+    assert.match(warn(value), /省市前缀.*旧地址/u);
+    assert.match(
+      warn(original.address, {}, { ...original, address: value }),
+      /省市前缀/u,
+    );
+  }
+  for (const [province, city, address, short] of [
+    ["广西", "南宁", "广西壮族自治区南宁市合成路", "南宁市合成路"],
+    ["北京市", "北京", "北京市海淀区一号", "海淀区一号"],
+    ["安徽", "合肥", "安徽省合肥市合肥路一号", "合肥路一号"],
+    [null, "合肥", "安徽省合肥市合成路一号", "合成路一号"],
+    [null, "南宁市", "广西壮族自治区南宁市合成路", "南宁市合成路"],
+    ["浙江", "宁波市", "浙江宁波市合成路１号", "合成路1号"],
+  ])
+    assert.match(
+      warn(short, {}, { ...original, province, city, address }),
+      /省市前缀/u,
+    );
+  assert.match(
+    warn("合成路一号", { province: "安徽省" }, { ...original, province: null }),
+    /省市前缀/u,
+  );
+  assert.match(warn(original.address), /请改填新址/u);
+  for (const value of [
+    null,
+    "合肥市合成路二号",
+    "合成路一号二楼",
+    "合成街一号",
+    "合肥市合成路一号B座",
+  ])
+    assert.equal(warn(value), "");
+  assert.equal(
+    warn("宁波市合成路一号", { city: "宁波", province: "浙江" }),
+    "",
+  );
+  assert.equal(warn("合成路一号", { venue: original.venue }), "");
+  assert.equal(
+    warn(
+      "合成路一号",
+      {},
+      { ...original, province: null, address: "另一省宁波市合成路一号" },
+    ),
+    "",
+  );
+  assert.equal(warn("合成路一号", {}, { ...original, address: null }), "");
+});

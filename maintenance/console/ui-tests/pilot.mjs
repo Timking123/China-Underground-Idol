@@ -64,7 +64,28 @@ try {
       if (key === "editorial/baseline") return data;
       if (key === "editorial?page=1")
         return { page: 1, pageSize: 10, total: 0, items: [] };
+      if (key === "editorial/pilot-draft") return window.draft;
       window.writes.push({ key, method, request });
+      // 最后一次合成保存回显只使用原有合同，不能依赖后端回传归档的完整性。
+      if (window.acceptDraft && key === "editorial") {
+        const revision = {
+          ...request.input,
+          id: "pilot-draft",
+          version: 1,
+          status: "draft",
+          history: [],
+        };
+        window.draft = {
+          revision,
+          diff: Object.entries(revision.patch).map(([field, after]) => ({
+            field,
+            before: data.events[0][field],
+            after,
+          })),
+          baselineConflict: false,
+        };
+        return revision;
+      }
       throw new Error("合成请求已截获");
     };
     document.body.append(await window.editor.renderEditorial(api));
@@ -185,6 +206,16 @@ try {
   assert.equal(await control("维护证据编号").inputValue(), raw.captureId);
   assert.equal(await paste.inputValue(), "");
   assert.equal(await body.count(), 0);
+  const partial = page
+    .locator(".editorial-evidence > .editorial-warning")
+    .filter({ hasText: "部分归档，仅能辅助核对" });
+  await partial.waitFor();
+  assert.equal(
+    await page
+      .getByText("从原文归档摘录", { exact: true })
+      .evaluate((e) => e.parentElement.open),
+    false,
+  );
   assert.equal(await page.locator(".editorial-supports :checked").count(), 0);
   for (const name of ["场馆", "地址", "公开说明"])
     await page
@@ -194,7 +225,21 @@ try {
   const save = () => click("保存修订并待审核");
   await save();
   await page.getByText(/请修订地址或勾选未知/u).waitFor();
+  const confirm = control("已核对本场原文，确认新场馆仍在这个地址");
+  await control("地址").fill("合肥市合成旧路一号");
+  await page.getByText(/省市前缀.*旧地址/u).waitFor();
+  assert.equal(await confirm.isChecked(), false);
+  await save();
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await confirm.check();
+  await control("地址").fill("安徽省合肥市合成旧路一号");
+  assert.equal(await confirm.isChecked(), false);
+  await confirm.check();
+  await control("场馆").fill("另一馆");
+  assert.equal(await confirm.isChecked(), false);
+  await control("场馆").fill("合成乙馆");
   await control("地址").fill("合成新路二号");
+  assert.equal(await confirm.isVisible(), false);
   const saved = await excerpt.inputValue();
   await excerpt.fill("追加未经归档文字");
   await save();
@@ -227,6 +272,23 @@ try {
     JSON.stringify(input),
     /bodyText|schemaVersion|evidenceSha256|event-verifications/u,
   );
+  await control("地址").fill("安徽省合肥市合成旧路一号");
+  await partial.waitFor();
+  await confirm.check();
+  await page.evaluate(() => {
+    window.acceptDraft = true;
+  });
+  await save();
+  await page.getByRole("button", { name: "核验通过" }).waitFor();
+  await page.getByText(/省市前缀.*旧地址/u).waitFor();
+  await partial.waitFor();
+  await page.getByText(/已复核同址的新场馆与地址/u).waitFor();
+  const stored = await page.evaluate(() => window.writes[1].request.input);
+  assert.deepEqual(stored, {
+    ...input,
+    patch: { ...input.patch, address: "安徽省合肥市合成旧路一号" },
+  });
+  await overflow();
   console.log("后台合成页面通过，含拒绝存储、键盘与触屏、320 / 375 / 1440。");
   // 只有本地交付目录另备主持人原表时才做原件互操作，不把交付物打进后台。
   if (process.env.PILOT_RECORD_HTML) {
