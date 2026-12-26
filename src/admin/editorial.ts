@@ -415,14 +415,21 @@ export function captureExcerpt(text: string, start: number, end: number) {
   };
   return text.slice(offset(start), offset(end)).trim();
 }
-const sameCaptureFields = (
+export function sameCaptureFields(
   current: EditorialEvidence,
   fill: CaptureFill,
   allowBlank: boolean,
-) =>
-  (Object.keys(fill) as (keyof CaptureFill)[]).every(
-    (key) => (allowBlank && !current[key]) || current[key] === fill[key],
-  );
+) {
+  // 保存副本用 UTC，归档身份仍绑定原始时区。两侧先验真实日期和偏移，避免原生解析自动进位。
+  const archived = utcObservation(fill.observedAt);
+  if (!archived) return false;
+  return (Object.keys(fill) as (keyof CaptureFill)[]).every((key) => {
+    if (allowBlank && current[key] === "") return true;
+    if (key !== "observedAt") return current[key] === fill[key];
+    const existing = utcObservation(current.observedAt);
+    return !!existing && Date.parse(existing) === Date.parse(archived);
+  });
+}
 
 function capturePicker(
   apply: (fill: CaptureFill, partial: boolean) => boolean,

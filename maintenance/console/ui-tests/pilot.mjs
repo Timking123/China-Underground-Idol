@@ -292,8 +292,31 @@ try {
     ...input,
     patch: { ...input.patch, address: "安徽省合肥市合成旧路一号" },
   });
-  // 在同份草稿中从同城切到异地。之前的勾选不能授权另一城市，也不能沿用同址问法。
   await click("编辑修订 / 重载基线");
+  // 保存后重开原证据，UTC 写法不应阻止从同一份归档重新选择更完整的原文。
+  const observed = control("归档观察时间（含时区）");
+  assert.equal(await observed.inputValue(), stored.evidence[0].observedAt);
+  await excerpt.fill("");
+  await page.getByText("从原文归档摘录", { exact: true }).press("Enter");
+  await paste.fill(JSON.stringify(raw));
+  await click("检查粘贴内容");
+  await body.press("Control+a");
+  await observed.fill("2026-01-05T18:31:01.1+14:01");
+  await click("用选区填入本条证据");
+  await page.getByText(/已有不同内容/u).waitFor();
+  assert.equal(await excerpt.inputValue(), "");
+  await observed.fill(stored.evidence[0].observedAt);
+  await body.press("Control+a");
+  await click("用选区填入本条证据");
+  assert.equal(
+    await excerpt.inputValue(),
+    raw.bodyText.replaceAll("\r\n", "\n"),
+  );
+  assert.equal(await observed.inputValue(), raw.fetchedAt);
+  assert.equal(await control("维护证据编号").inputValue(), raw.captureId);
+  assert.equal(await page.locator("fieldset.editorial-evidence").count(), 1);
+  await observed.fill("2026-01-05T04:30:01.1Z");
+  // 在同份草稿中从同城切到异地。之前的勾选不能授权另一城市，也不能沿用同址问法。
   await control("地址").fill("合肥市，合成旧路一号");
   await confirm.check();
   for (const [key, value] of [
@@ -326,6 +349,13 @@ try {
   assert.equal(await page.getByText(/已复核同址|仍在这个地址/u).count(), 0);
   const changed = await page.evaluate(() => window.writes[2]);
   assert.equal(changed.method, "PATCH");
+  assert.deepEqual(changed.request.input.evidence, [
+    {
+      ...stored.evidence[0],
+      excerpt: raw.bodyText,
+      supports: ["province", "city", "venue", "address", "notes"],
+    },
+  ]);
   assert.deepEqual(changed.request.input.patch, {
     ...input.patch,
     province: "浙江省",

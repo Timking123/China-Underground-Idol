@@ -16,12 +16,85 @@ const buildResult = await build({
   bundle: true,
   write: false,
 });
-const { readCapture, verifiedVenues, detectStaleVenueInNotes, captureExcerpt } =
-  await import(
-    "data:text/javascript;base64," +
-      Buffer.from(buildResult.outputFiles[0].contents).toString("base64")
-  );
+const {
+  readCapture,
+  verifiedVenues,
+  detectStaleVenueInNotes,
+  captureExcerpt,
+  sameCaptureFields,
+} = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(buildResult.outputFiles[0].contents).toString("base64")
+);
 const read = (data, now) => readCapture(JSON.stringify(data), now);
+test("重新摘录只允许合法观察时刻等价，不改编号、正文或来源", async () => {
+  const archived = await read(capture());
+  const fill = { ...archived.metadata, excerpt: archived.bodyText };
+  const saved = {
+    ...fill,
+    supports: ["venue"],
+    observedAt: "2026-01-05T04:30:01.100Z",
+  };
+  assert.ok(sameCaptureFields({ ...saved, excerpt: "" }, fill, true));
+  assert.ok(!sameCaptureFields({ ...saved, excerpt: "" }, fill, false));
+  assert.ok(sameCaptureFields({ ...saved, observedAt: "" }, fill, true));
+  for (const allowBlank of [true, false]) {
+    assert.ok(sameCaptureFields(saved, fill, allowBlank));
+    for (const key of [
+      "captureId",
+      "excerpt",
+      "url",
+      "label",
+      "publisher",
+      "kind",
+    ])
+      assert.equal(
+        sameCaptureFields(
+          { ...saved, [key]: saved[key] + "改" },
+          fill,
+          allowBlank,
+        ),
+        false,
+        key,
+      );
+  }
+  assert.equal(fill.observedAt, "2026-01-05T12:30:01.1+08:00");
+  assert.equal(saved.observedAt, "2026-01-05T04:30:01.100Z");
+});
+test("跨日、闰日及毫秒等价，拒绝自动进位、错误时区与毫秒差异", () => {
+  const compare = (observedAt, other) =>
+    sameCaptureFields({ observedAt }, { observedAt: other }, false);
+  const utc = "2026-03-02T04:00:00Z";
+  for (const other of [
+    "2026-03-02T12:00:00+08:00",
+    "2026-03-02T18:00:00+14:00",
+    "2026-03-01T14:00:00-14:00",
+    "2026-03-02T04:00:00.000Z",
+  ]) {
+    assert.ok(compare(utc, other));
+    assert.ok(compare(other, utc));
+  }
+  assert.ok(compare("2024-03-01T00:15:01.2+05:45", "2024-02-29T18:30:01.200Z"));
+  for (const invalid of [
+    "2026-02-30T04:00:00Z",
+    "2026-03-02T18:01:00+14:01",
+    "2026-03-01T13:59:00-14:01",
+    "2026-03-01T24:00:00-04:00",
+    "2026-03-02T04:00:00.0000Z",
+    "2026-03-02T04:00:00",
+    "2026-03-02T12:00:00+0800",
+    "2026-02-29T04:00:00Z",
+    "0000-01-01T00:00:00Z",
+    "0001-01-01T00:00:00+14:00",
+    "9999-12-31T23:59:59-14:00",
+    "",
+  ]) {
+    assert.equal(compare(invalid, utc), false, invalid);
+    assert.equal(compare(utc, invalid), false, invalid);
+    assert.equal(compare(invalid, invalid), false, invalid);
+  }
+  assert.equal(compare(utc, "2026-03-02T12:00:00.001+08:00"), false);
+});
 test("选区以浏览器偏移量回到真实归档，保留混合换行和中文扩展字符", () => {
   const raw = "开头\r\n🌇甲馆\r\n乙馆\r丙馆\n结束";
   const visible = raw.replace(/\r\n?/gu, "\n");
