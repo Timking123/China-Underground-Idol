@@ -5,6 +5,7 @@ import {
 } from "../events/facts.ts";
 import { normalizeRegionName, type CatalogGroup } from "../catalog/model.ts";
 import type { EventRecord } from "../events/model";
+import type { Preferences } from "../preferences/model.ts";
 import type { TripStore } from "../preferences/trips.ts";
 import { versionNotice } from "../site/reading.ts";
 
@@ -283,12 +284,34 @@ export function agendaSections(visible: readonly EventRecord[], now: Date) {
   };
 }
 
-type AgendaArea = { city?: string | null; groupId?: string };
+/** 只有同日已过原定结束点的记录才按时段归档，不能据此认定整天已过。 */
+export function archiveNotice(archived: readonly EventRecord[], now: Date) {
+  const today = discoveryDate(now);
+  return archived.some((e) => e.date === today && eventHasEnded(e, now))
+    ? "今天归档的场次仅表示原定时段已过，不代表实际举办。"
+    : "原定日期已过，不代表实际举办。";
+}
+
+type AgendaArea =
+  | { city?: string | null; groupId?: string }
+  | { followed: Pick<Preferences, "group" | "city" | "event"> };
+type AgendaGuard = Pick<TripStore, "conflicts" | "newerSnapshots">;
 
 function inArea(
-  row: Pick<EventRecord, "city" | "performers">,
+  row: Pick<EventRecord, "id" | "city" | "performers">,
   area: AgendaArea,
 ) {
+  // 与关注页的公开记录筛选同口径。常看城市、出演名称都不是关注关系。
+  if ("followed" in area) {
+    const { event, city, group } = area.followed;
+    return (
+      event.includes(row.id) ||
+      (!!row.city && city.includes(normalizeRegionName(row.city))) ||
+      row.performers.some(
+        (p) => p.groupId !== null && group.includes(p.groupId),
+      )
+    );
+  }
   return (
     (!area.city ||
       (!!row.city && normalizeRegionName(row.city) === area.city)) &&
@@ -298,12 +321,12 @@ function inArea(
 
 /** 只用本机新版快照排除误导性的空态。旧版原范围已隐藏的同一场不再重复提示。 */
 export function agendaVersions(
-  store: TripStore,
+  store: AgendaGuard,
   events: readonly EventRecord[],
   area: AgendaArea,
   now: Date,
   period?: QuickPeriod | "past",
-  dataTime = store.dataTime,
+  dataTime?: number | null,
 ) {
   const stale = store.conflicts(events, dataTime);
   const newer = store.newerSnapshots().filter((row) => inArea(row, area));
@@ -349,22 +372,26 @@ export function appendAgendaNotice(
 }
 
 /** 新增场次不在旧目录中。比较本页冲突 ID 与相关快照版本，移入、移出和等量换场均重绘。 */
-export function watchAgenda(
-  store: TripStore,
+export function watchAgendaClock(
+  store: AgendaGuard,
   events: readonly EventRecord[],
   area: AgendaArea,
   refresh: () => void,
+  onBoundary = refresh,
 ) {
   let key: string | undefined;
   let stop = () => {};
-  const sync = () => {
+  const sync = (boundary: boolean) => {
     const stale = store.conflicts(events);
     const newer = store.newerSnapshots().filter((row) => inArea(row, area));
     const next = JSON.stringify([
-      [...stale],
+      events.filter((e) => stale.has(e.id) && inArea(e, area)).map((e) => e.id),
       newer.map(({ id, dataTime }) => [id, dataTime]),
     ]);
-    if (key === next) return;
+    if (key === next) {
+      if (boundary) onBoundary();
+      return;
+    }
     const mounted = key !== undefined;
     key = next;
     stop();
@@ -383,15 +410,36 @@ export function watchAgenda(
             poster: null,
           })),
       ],
-      refresh,
+      () => sync(true),
+      check,
     );
-    if (mounted) refresh();
+    if (boundary) onBoundary();
+    else if (mounted) refresh();
   };
-  sync();
-  const unsubscribe = store.subscribe(sync);
+  const check = () => sync(false);
+  check();
+  window.addEventListener("focus", check);
+  return {
+    check,
+    dispose() {
+      window.removeEventListener("focus", check);
+      stop();
+    },
+  };
+}
+
+export function watchAgenda(
+  store: TripStore,
+  events: readonly EventRecord[],
+  area: AgendaArea,
+  refresh: () => void,
+  onBoundary = refresh,
+) {
+  const clock = watchAgendaClock(store, events, area, refresh, onBoundary);
+  const unsubscribe = store.subscribe(clock.check);
   return () => {
     unsubscribe();
-    stop();
+    clock.dispose();
   };
 }
 

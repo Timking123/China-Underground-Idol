@@ -1,8 +1,11 @@
-import { eventStartNotice, watchEventClock } from "../events/facts.ts";
+import { eventStartNotice } from "../events/facts.ts";
 import {
+  agendaVersions,
+  archiveNotice,
   quickAgenda,
   eventWindowNotice,
   visibleSchedule,
+  watchAgendaClock,
 } from "../discover/model.ts";
 import { keepReadingPlace } from "./reading";
 import {
@@ -87,6 +90,7 @@ export function getGroupActivitySummary(
   groupId: string,
   now: Date,
   stale?: ReadonlySet<string>,
+  incoming = false,
 ): {
   total: number;
   hiddenCount: number;
@@ -106,18 +110,18 @@ export function getGroupActivitySummary(
   const pending = upcoming
     .slice(3)
     .filter((event) => eventStartNotice(event, now));
-  const message =
-    related.length === 0
-      ? hiddenCount
-        ? `已收录 ${all.length} 条活动资料，全部暂时隐藏。`
-        : "尚未收录相关活动，不代表该团没有活动。"
-      : upcoming.length === 0
-        ? notices.length
-          ? "暂无可列出的近期安排。"
-          : hiddenCount
-            ? `当前可见 ${related.length} 条历史活动资料。日期经过不代表实际举办。`
-            : `已收录 ${related.length} 条日期已过的活动资料，尚未收录近期安排。日期经过不代表实际举办。`
-        : `近期收录 ${upcoming.length} 条活动资料，以下最多显示 3 条。资料为部分收录，出发前请核对官宣及变更。`;
+  let message = "";
+  if (upcoming.length)
+    message = `近期收录 ${upcoming.length} 条活动资料，以下最多显示 3 条。资料为部分收录，出发前请核对官宣及变更。`;
+  else if (notices.length) {
+    if (!incoming) message = "暂无可列出的近期安排。";
+  } else if (related.length) {
+    message = `当前可见 ${related.length} 条历史活动资料。${archiveNotice(related, now)}`;
+    if (!hiddenCount && !incoming) message += "尚未收录近期安排。";
+  } else if (hiddenCount)
+    message = `已收录 ${all.length} 条活动资料，全部暂时隐藏。`;
+  else if (!incoming) message = "尚未收录相关活动，不代表该团没有活动。";
+  if (incoming) message += "本机清单中有新版资料待核，请刷新页面并核对官宣。";
   return {
     total: related.length,
     hiddenCount,
@@ -342,7 +346,7 @@ let checked: ReturnType<typeof validateEventDataset> | undefined;
 let verification:
   ReturnType<typeof validateEventVerificationDataset> | undefined;
 let stopDetailClock: (() => void) | undefined;
-let redrawDetail: ((stale?: ReadonlySet<string>) => void) | undefined;
+let redrawDetail: (() => void) | undefined;
 let guard: ReturnType<typeof createTripGuard> | undefined;
 
 // 版本证据属于整个图谱页，切团时不能丢失。详情的时钟和重绘回调只保留当前团体的。
@@ -361,7 +365,7 @@ function mapTripGuard(dataTime: number) {
       if (!checked?.valid) return;
       const events = checked.data.events;
       if (!current.observe(change, events)) return;
-      redrawDetail?.(current.conflicts(events));
+      redrawDetail?.();
     });
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) redrawDetail?.();
@@ -421,33 +425,37 @@ export function renderGroupEvents(groupId: string): void {
   const trips = mapTripGuard(Date.parse(updatedAt));
   const related = filterEvents(events, { group: groupId });
   summary.setAttribute("role", "status");
-  let hiddenIds: string[] = [];
-  const render = (stale?: ReadonlySet<string>) => {
+  const area = { groupId };
+  const render = () => {
     if (section.hidden) return;
     const now = new Date();
-    const conflicts = stale ?? trips.conflicts(events);
-    // 旧版延期复核与另一场取消可能同时生效。只比较本团场次身份，等量替换也要更新。
-    const hidden = related.filter((e) => conflicts.has(e.id)).map((e) => e.id);
-    if (
-      stale &&
-      hidden.length === hiddenIds.length &&
-      hidden.every((id, i) => id === hiddenIds[i])
-    )
-      return;
-    hiddenIds = hidden;
-    const result = getGroupActivitySummary(related, groupId, now, conflicts);
+    const { stale, incoming } = agendaVersions(
+      trips,
+      related,
+      area,
+      now,
+      "upcoming",
+    );
+    const result = getGroupActivitySummary(
+      related,
+      groupId,
+      now,
+      stale,
+      incoming,
+    );
     const restore = keepReadingPlace(section, "group-events-link");
     summary.textContent = result.message;
-    if (result.hiddenCount) {
+    if (result.hiddenCount || incoming) {
       const refresh = document.createElement("button");
       refresh.id = "map-group-events-refresh";
       refresh.type = "button";
       refresh.textContent = "刷新核对";
       refresh.addEventListener("click", () => window.location.reload());
-      summary.append(
-        ` 有 ${result.hiddenCount} 场资料版本待核，已暂时隐藏。 `,
-        refresh,
-      );
+      if (result.hiddenCount)
+        summary.append(
+          ` 有 ${result.hiddenCount} 场资料版本待核，已暂时隐藏。`,
+        );
+      summary.append(" ", refresh);
     }
     list.replaceChildren();
     for (const event of result.upcoming) {
@@ -467,20 +475,15 @@ export function renderGroupEvents(groupId: string): void {
     list.hidden = result.upcoming.length === 0;
     restore();
   };
-  redrawDetail = render;
-  render();
   if (
     typeof document.addEventListener === "function" &&
     typeof window.addEventListener === "function"
   ) {
-    const recheck = () => redrawDetail?.(trips.conflicts(events));
-    window.addEventListener("focus", recheck);
-    const stopClock = watchEventClock(related, render, recheck);
-    stopDetailClock = () => {
-      window.removeEventListener("focus", recheck);
-      stopClock();
-    };
-  }
+    const clock = watchAgendaClock(trips, related, area, render);
+    redrawDetail = clock.check;
+    stopDetailClock = clock.dispose;
+  } else redrawDetail = render;
+  render();
 }
 
 declare global {

@@ -206,6 +206,38 @@ test("旧页无此 ID 时响应移入、再移出、盘面领先与版本回放�
   stop();
   store.refresh();
   assert.equal(timers.size, 0);
+  // 切换到关注页，盘面已经领先通知；恢复焦点和可见性都要发现移入，且不重复挂钟。
+  const followed = { group: ["g409"], city: [], event: [] };
+  const updates = [];
+  const read = () =>
+    agendaVersions(store, [], { followed }, new Date(at), "upcoming").incoming;
+  const unbind = watchAgenda(
+    store,
+    [],
+    { followed },
+    () => updates.push(read()),
+    () => updates.push("到期:" + read()),
+  );
+  const later = { ...transfer, endsAt: "20:01" };
+  raw = encode(later, 5);
+  window.dispatchEvent(new Event("focus"));
+  window.dispatchEvent(new Event("focus"));
+  assert.deepEqual(updates, [true]);
+  assert.deepEqual(
+    [...timers.values()].map((v) => v.ms),
+    [60000],
+  );
+  raw = encode(localShow, 6);
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(updates, [true, false]);
+  notify(encode(later, 7));
+  at += 60000;
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(updates, [true, false, true, "到期:false"]);
+  assert.equal(timers.size, 1);
+  unbind();
+  window.dispatchEvent(new Event("focus"));
+  assert.equal(timers.size, 0);
 });
 
 test("近期按 UTC+8 跨日，不依赖宿主时区", () => {

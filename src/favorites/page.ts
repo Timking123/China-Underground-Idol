@@ -2,8 +2,11 @@ import { normalizeRegionName } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
 import { chinaToday } from "../events/navigation";
-import { watchEventClock } from "../events/facts";
-import { visibleSchedule } from "../discover/model";
+import {
+  agendaVersions,
+  appendAgendaNotice,
+  visibleSchedule,
+} from "../discover/model";
 import { keepReadingPlace, versionNotice } from "../site/reading";
 import eventInput from "../../data/events.v1.json";
 import { element, link, required } from "../groups/dom";
@@ -15,12 +18,7 @@ import {
 } from "../preferences/browser";
 import { appendEvents, eventRow, groupRow, section } from "../city/views";
 import { followedEvents } from "./model";
-import {
-  getTripStore,
-  mountTripButtons,
-  staleTripIds,
-  watchStaleTrips,
-} from "./trip";
+import { getTripStore, mountTripButtons, watchStaleTrips } from "./trip";
 import { mountTripReview } from "./tripView";
 
 export function mountFavoritesPage(): void {
@@ -68,12 +66,27 @@ export function mountFavoritesPage(): void {
       return;
     }
     const upcoming = section("与你有关的近期演出", "favorites-upcoming");
-    const stale = staleTripIds(records);
+    const { stale, incoming } = checked?.valid
+      ? agendaVersions(
+          getTripStore(),
+          records,
+          { followed: state },
+          now,
+          "upcoming",
+        )
+      : { stale: new Set<string>(), incoming: false };
     if (checked?.valid) {
       const related = followedEvents(records, state, now, normalizeRegionName);
       const { visible, total, hidden } = visibleSchedule(related, stale);
-      if (hidden) upcoming.append(versionNotice(total, hidden));
-      if (visible.length || !total)
+      appendAgendaNotice(
+        upcoming,
+        total,
+        hidden,
+        incoming,
+        undefined,
+        "favorites-events-refresh",
+      );
+      if (visible.length || (!total && !incoming))
         appendEvents(
           upcoming,
           visible,
@@ -161,15 +174,20 @@ export function mountFavoritesPage(): void {
     store.clear();
     required("favorites-title").focus();
   });
-  store.subscribe(render);
-  watchStaleTrips(records, render);
-  watchEventClock(records, () => {
+  const onBoundary = () => {
     const restore = keepReadingPlace(required("trip-board"), "trip-title");
     getTripStore().refresh();
     render();
     restore();
-  });
-  render();
+  };
+  let stop = () => {};
+  const bind = () => {
+    stop();
+    stop = watchStaleTrips(records, render, store.read(), onBoundary);
+    render();
+  };
+  store.subscribe(bind);
+  bind();
 }
 if (
   typeof document !== "undefined" &&

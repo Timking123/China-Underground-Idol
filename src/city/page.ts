@@ -18,6 +18,7 @@ import {
 import eventInput from "../../data/events.v1.json";
 import {
   admissionTitle,
+  archiveNotice,
   admissionSource,
   calendarWindow,
   eventUrl,
@@ -289,10 +290,8 @@ export function mountCityPage(): void {
           `最近归档 · ${recent.length} 场`,
           "city-archive",
         );
-        archive.append(
-          element("p", "原定日期已结束，不代表活动实际举办。", "city-note"),
-        );
         if (recent.length) {
+          archive.append(element("p", archiveNotice(recent, now), "city-note"));
           appendEvents(archive, recent, "", today, events);
           main.append(archive);
         }

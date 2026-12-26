@@ -12,6 +12,12 @@ import {
   knownCityNames,
 } from "../src/city/model.ts";
 import { followedEvents } from "../src/favorites/model.ts";
+import {
+  agendaVersions,
+  archiveNotice,
+  visibleSchedule,
+} from "../src/discover/model.ts";
+import { createTrips, snapshot } from "../src/preferences/trips.ts";
 const normalize = (value) => value.replace(/市$/u, "");
 const event = (id, patch = {}) => ({
   id,
@@ -112,6 +118,85 @@ test("相关活动按稳定团体 ID/城市/演出取并集，保留取消延期
     [],
   );
 });
+test("当日已归档和跨日历史并存时不把整天写成已结束", () => {
+  const show = event("e-today", { startsAt: "12:00", endsAt: "14:00" });
+  const earlier = event("e-earlier", { date: "2026-09-18" });
+  for (const now of [
+    "2026-09-19T14:00:00+08:00",
+    "2026-09-19T23:59:59.999+08:00",
+  ]) {
+    for (const list of [[show], [earlier, show]]) {
+      const text = archiveNotice(list, new Date(now));
+      assert.match(text, /原定时段已过.*不代表实际举办/);
+      assert.doesNotMatch(text, /日期已过|日期已结束|没有活动/);
+    }
+  }
+  assert.match(
+    archiveNotice([show], new Date("2026-09-20T00:00:00+08:00")),
+    /原定日期已过/,
+  );
+});
+
+test("只剩历史的关注页按稳定编号、规范城市和单场并集识别新版，排除同名团与常看城市", () => {
+  const now = new Date("2026-12-28T00:00:00+08:00");
+  const history = event("e-past", {
+    date: "2026-12-27",
+    performers: [{ groupId: "g173", name: "甲" }],
+  });
+  const original = event("e-wuhan", {
+    date: "2026-12-31",
+    city: "武汉",
+    performers: [{ groupId: "g001", name: "乙" }],
+  });
+  const moved = {
+    ...original,
+    status: "scheduled",
+    title: "仅本机可见",
+    notes: "本机说明",
+    city: "厦门市",
+    province: null,
+    venue: null,
+    address: null,
+    opensAt: null,
+    endsAt: null,
+    performers: [
+      { groupId: "g173", name: "甲" },
+      { groupId: null, name: "g999" },
+    ],
+  };
+  const events = [history, original];
+  const version = now.getTime() - 1;
+  const follow = { group: [], city: [], event: [], activeCity: "厦门" };
+  for (const [patch, incoming, hidden] of [
+    [{ group: ["g173"] }, true, 0],
+    [{ city: ["厦门"] }, true, 0],
+    [{ group: ["g173"], city: ["厦门"] }, true, 0],
+    [{ city: ["武汉"] }, false, 1],
+    [{ event: [original.id], group: ["g173"] }, false, 1],
+    [{ event: ["e-past"] }, false, 0],
+    [{ group: ["g999"] }, false, 0],
+    [{}, false, 0],
+  ]) {
+    const followed = { ...follow, ...patch };
+    const raw = JSON.stringify({
+      version: 2,
+      trips: [snapshot(moved, version + 1)],
+    });
+    const store = createTrips({ getItem: () => raw }, version);
+    assert.equal(store.mode(), "persistent");
+    const state = agendaVersions(store, events, { followed }, now, "upcoming");
+    const selection = visibleSchedule(
+      followedEvents(events, followed, now, normalize),
+      state.stale,
+    );
+    assert.equal(state.incoming, incoming);
+    assert.equal(selection.hidden, hidden);
+    assert.equal(selection.total, hidden);
+    assert.deepEqual(selection.visible, []);
+    assert.doesNotMatch(JSON.stringify(state), /仅本机可见|本机说明/);
+  }
+});
+
 test("可信场馆须同时有地址与合格来源，按最近记录去重但不猜测营业", () => {
   const venue = {
     venue: "现场",

@@ -142,6 +142,41 @@ test("图谱先列仍可选择的场次，隐藏唯一未来场次时保留历�
   assert.match(all.message, /全部暂时隐藏/);
 });
 
+test("图谱新版移入只提示待核，不计入收录和推荐，同日历史不表示日期已过", () => {
+  const at = new Date("2026-12-27T14:00:00+08:00");
+  const past = {
+    id: "e-prior",
+    date: "2026-12-27",
+    startsAt: "11:00",
+    endsAt: "14:00",
+    status: "scheduled",
+    performers: [{ groupId: "g173" }],
+  };
+  const later = { ...past, id: "e-future", date: "2026-12-31" };
+  for (const list of [[], [past], [past, later]]) {
+    const result = site.getGroupActivitySummary(
+      list,
+      "g173",
+      at,
+      new Set(),
+      true,
+    );
+    assert.equal(result.total, list.length);
+    assert.equal(result.hiddenCount, 0);
+    assert.deepEqual(result.upcoming, list.includes(later) ? [later] : []);
+    assert.match(result.message, /新版资料待核/);
+    assert.doesNotMatch(result.message, /日期已过|未收录|已更新|已变更/);
+    if (list.length === 1)
+      assert.match(result.message, /原定时段已过.*不代表实际举办/);
+  }
+  const dayAfter = site.getGroupActivitySummary(
+    [past],
+    "g173",
+    new Date("2026-12-28T00:00:00+08:00"),
+  );
+  assert.match(dayAfter.message, /日期已过.*不代表实际举办/);
+});
+
 test("图谱仅凭匹配的字段证据显示尚未公布，开演后单独提示入场待核", () => {
   const time = new Date("2026-12-26T14:30:00+08:00");
   const event = {

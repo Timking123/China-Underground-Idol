@@ -2,6 +2,8 @@ import eventInput from "../../data/events.v1.json";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import { publishedGroupIds } from "../preferences/browser";
+import type { Preferences } from "../preferences/model";
+import { watchAgenda } from "../discover/model";
 import {
   canAddTrip,
   createTrips,
@@ -166,22 +168,20 @@ export function staleTripIds(
   );
 }
 
-/** 仅当本页首次出现新的冲突时重绘，普通的关注、加入和移除不会重建列表。 */
+/** 关注范围变化时由页面重新绑定。普通加入、移除及无关通知不重建列表。 */
 export function watchStaleTrips(
   events: readonly EventRecord[],
   render: () => void,
+  followed?: Preferences,
+  onBoundary = render,
 ): () => void {
-  let conflicts = staleTripIds(events);
-  return getTripStore().subscribe(() => {
-    const next = staleTripIds(events);
-    if (
-      next.size === conflicts.size &&
-      [...next].every((id) => conflicts.has(id))
-    )
-      return;
-    conflicts = next;
-    render();
-  });
+  return watchAgenda(
+    getTripStore(),
+    events,
+    followed ? { followed } : {},
+    render,
+    onBoundary,
+  );
 }
 
 export function staleTripNotice(): HTMLElement {
