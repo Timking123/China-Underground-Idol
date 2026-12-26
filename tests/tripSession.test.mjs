@@ -61,6 +61,7 @@ async function page(entry) {
             resolveDir: fileURLToPath(root),
             contents: `export * from "./src/favorites/trip";
         export {mountTripReview,renderTrip} from "./src/favorites/tripView";
+        export {keepReadingPlace} from "./src/site/reading";
         export {bindFollowButtons,followButton} from "./src/preferences/browser";`,
           },
         }
@@ -118,6 +119,7 @@ async function page(entry) {
   const context = vm.createContext({
     window,
     document,
+    HTMLElement: Element,
     HTMLButtonElement: class {},
     TextDecoder: globalThis.TextDecoder,
     location,
@@ -385,6 +387,110 @@ test("新版新增场次在旧订阅台账中不存在，仍按城市和参演�
 });
 
 // 仅模拟行程组件使用的树关系和焦点，不把节点模拟当作浏览器验收。
+test("订阅连续跨城换团后保护中间归属，切换、清空和恢复不放行，其他订阅不混入快照", async () => {
+  const { window, node, downloads } = await page("src/subscriptions/page.ts");
+  const button = node("feed-download");
+  const select = (type, id) => {
+    node("feed-type").value = type;
+    node("feed-range").value = id;
+    node("feed-range").dispatchEvent(new Event("change"));
+    assert.ok(node("feed-url").value);
+  };
+  const move = (city, groupId, generation) =>
+    encode(
+      snapshot(
+        {
+          ...target,
+          title: "内存行程标题",
+          city,
+          performers: [{ groupId, name: "同名团" }],
+        },
+        version + generation,
+      ),
+    );
+  const dispatch = (oldValue, newValue) => {
+    window.localStorage.setItem(TRIPS_KEY, newValue);
+    window.dispatchEvent(
+      Object.assign(new Event("storage"), {
+        key: TRIPS_KEY,
+        storageArea: window.localStorage,
+        oldValue,
+        newValue,
+      }),
+    );
+  };
+  select("city", "上海");
+  const url = node("feed-url").value;
+  const count = node("feed-count").textContent;
+  const via = move("上海市", "g185", 1);
+  const end = move("广州市", "g263", 2);
+  dispatch(null, via);
+  assert.equal(button.disabled, true);
+  dispatch(via, end);
+  assert.equal(button.disabled, true);
+  assert.equal(node("feed-url").value, url);
+  assert.equal(node("feed-count").textContent, count);
+  assert.doesNotMatch(node("feed-correction-list").textContent, /内存行程标题/);
+  dispatch(end, encode());
+  window.dispatchEvent(
+    Object.assign(new Event("pageshow"), { persisted: true }),
+  );
+  for (const [type, ids] of [
+    ["city", ["武汉", "上海", "广州"]],
+    ["group", ["g362", "g185", "g263"]],
+  ]) {
+    for (const id of ids) {
+      select(type, id);
+      assert.equal(button.disabled, true, id);
+      assert.match(node("feed-mode").textContent, /有 1 场.*版本冲突/);
+      button.click();
+    }
+  }
+  assert.equal(downloads.length, 0);
+  for (const [type, id] of [
+    ["city", "深圳"],
+    ["group", "g190"],
+  ]) {
+    select(type, id);
+    assert.equal(button.disabled, false);
+    button.click();
+    assert.doesNotMatch(await downloads.at(-1).text(), /内存行程标题/);
+  }
+  assert.equal(downloads.length, 2);
+});
+
+test("订阅范围满额后重复通知不误报，溢出提示保持可操作并只影响该范围", async () => {
+  const { window, node, downloads } = await page("src/subscriptions/page.ts");
+  const write = (entries) => {
+    window.localStorage.setItem(TRIPS_KEY, encode(...entries));
+    window.dispatchEvent(
+      Object.assign(new Event("pageshow"), { persisted: true }),
+    );
+  };
+  const row = (n) =>
+    snapshot(
+      {
+        ...target,
+        id: "e-cap-" + n,
+        city: null,
+        performers: [{ groupId: "g362", name: "测试团" }],
+      },
+      version + 1,
+    );
+  write(Array.from({ length: 500 }, (_, i) => row(i)));
+  write([row(1)]);
+  assert.match(node("feed-mode").textContent, /有 500 场/);
+  write([row(500)]);
+  assert.match(node("feed-mode").textContent, /至少 500 场.*刷新核对/);
+  node("feed-download").click();
+  assert.equal(downloads.length, 0);
+  node("feed-range").value = "g185";
+  node("feed-range").dispatchEvent(new Event("change"));
+  assert.equal(node("feed-download").disabled, false);
+  node("feed-download").click();
+  assert.equal(downloads.length, 1);
+});
+
 async function reviewPage() {
   const env = await page("review");
   const { document, node } = env;
@@ -408,12 +514,21 @@ async function reviewPage() {
     getAttribute(name) {
       if (name === "data-trip-id") return this.dataset.tripId ?? null;
       if (name === "data-confirm-trip") return this.dataset.confirmTrip ?? null;
+      if (name === "data-upgrade-trip") return this.dataset.upgradeTrip ?? null;
       return this[name] ?? null;
     }
+    hasAttribute(name) {
+      return this.getAttribute(name) !== null;
+    }
+    get isConnected() {
+      return board.contains(this);
+    }
     focus() {
+      this.focusCount = (this.focusCount ?? 0) + 1;
       document.activeElement = this;
     }
     closest(selector) {
+      if (selector.includes(".trip-item")) selector = ".trip-item";
       const matches = selector.startsWith(".")
         ? this.className === selector.slice(1)
         : selector.startsWith("#")
@@ -433,6 +548,11 @@ async function reviewPage() {
     querySelectorAll(selector) {
       return this.all().filter((item) =>
         selector.split(",").some((token) => {
+          if (token === "details > summary")
+            return (
+              item.tagName === "SUMMARY" &&
+              item.parentElement?.tagName === "DETAILS"
+            );
           if (token === "details[open]")
             return item.tagName === "DETAILS" && item.open;
           if (token === "button[data-trip-id]") return !!item.dataset.tripId;
@@ -559,6 +679,54 @@ test("旧版延期备份可显式保留，在主档原文复核后升级，同�
   assert.equal(feed.node("feed-download").disabled, false);
   feed.node("feed-download").click();
   assert.equal(feed.downloads.length, 1);
+});
+
+test("旧版延期核对时跨过开演点，外层复位不抢升级焦点，按钮失效则回到本场", async () => {
+  const { api, window, board, preferences, document, advance } =
+    await reviewPage();
+  const shows = ["e-rebook-a", "e-rebook-b"].map((id) => ({
+    ...target,
+    id,
+    date: "2026-12-26",
+    opensAt: null,
+    startsAt: "10:01",
+    endsAt: null,
+  }));
+  const trips = shows.map((show) => {
+    const old = snapshot({ ...show, date: "2026-12-01", status: "postponed" });
+    delete old.dataTime;
+    delete old.notes;
+    return old;
+  });
+  window.localStorage.setItem(TRIPS_KEY, JSON.stringify({ version: 1, trips }));
+  api.mountTripReview(shows, preferences);
+  const current = () =>
+    board.all().find((item) => item.dataset.upgradeTrip === shows[1].id);
+  const before = current();
+  before.closest("details").open = true;
+  before.focus();
+  const restore = api.keepReadingPlace(board, "trip-title");
+  const restoreWithoutInnerFocus = api.keepReadingPlace(board, "trip-title");
+  advance(60000);
+  api.getTripStore().refresh();
+  const after = current();
+  assert.notEqual(after, before);
+  assert.equal(document.activeElement, after);
+  restore();
+  assert.equal(document.activeElement, after);
+  assert.equal(after.focusCount, 1);
+  assert.ok(after["aria-label"].includes(after.textContent));
+  document.activeElement = null;
+  after.closest("details").open = false;
+  restoreWithoutInnerFocus();
+  assert.equal(document.activeElement, after);
+  assert.equal(after.closest("details").open, true);
+  const expire = api.keepReadingPlace(board, "trip-title");
+  advance(86400000);
+  api.getTripStore().refresh();
+  expire();
+  assert.equal(current(), undefined);
+  assert.equal(document.activeElement.id, "trip-" + shows[1].id);
 });
 
 test("原定日期已过时，取消与延期都保留确认按钮，普通历史安排不开放确认", async () => {

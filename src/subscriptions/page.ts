@@ -7,9 +7,8 @@ import { eventUrl } from "../discover/model";
 import { eventHasEnded, watchEventClock } from "../events/facts";
 import { isNearEvent } from "../events/navigation";
 import { readCatalog } from "../catalog/runtime";
-import { normalizeRegionName } from "../catalog/model";
 import { getPreferences, storageMessage } from "../preferences/browser";
-import { createTripGuard } from "../preferences/trips";
+import { createFeedTripGuard } from "../preferences/trips";
 import {
   buildFeedManifest,
   buildSubscriptionIcs,
@@ -47,11 +46,12 @@ function start(): void {
       // 未允许站点存储时，仍可使用经过校验的公开订阅。
     }
     const dataTime = Date.parse(updatedAt);
-    const trips = createTripGuard(
+    const trips = createFeedTripGuard(
       storage,
       Number.isFinite(dataTime) ? dataTime : null,
+      manifest.feeds,
     );
-    let conflicts = new Set<string>();
+    let conflicts = { ids: new Set<string>(), overflow: false };
     const type = element<HTMLSelectElement>("feed-type");
     const range = element<HTMLSelectElement>("feed-range");
     const following = element<HTMLInputElement>("feed-following");
@@ -72,26 +72,13 @@ function start(): void {
     let selected: FeedManifestEntry | undefined;
     let records: ReturnType<typeof recordsForScope> = [];
     let desired: string | null = null;
-    // 原归属以订阅台账为准，新增及转入的场次还要看新版快照。两边只取并集，不拼接不同版本的 ICS。
-    const scopeConflicts = () => {
-      const stale = trips.conflicts(events);
-      const blocked = new Set(
-        records
-          .map(({ snapshot }) => snapshot.event.id)
-          .filter((id) => stale.has(id)),
+    // 台账原归属与本页观察过的新版归属都需要更正。筛选、计数和下载仍取同一版台账。
+    const scopeConflicts = () =>
+      trips.conflicts(
+        events,
+        selected,
+        records.map(({ snapshot }) => snapshot.event.id),
       );
-      const scope = selected;
-      if (scope) {
-        for (const entry of trips.newerSnapshots()) {
-          const matched =
-            scope.type === "city"
-              ? !!entry.city && normalizeRegionName(entry.city) === scope.id
-              : entry.performers.some((p) => p.groupId === scope.id);
-          if (matched) blocked.add(entry.id);
-        }
-      }
-      return blocked;
-    };
     // 时间边界只更新计数，不重建用户正在阅读的更正或覆盖已选择的订阅地址。
     const refreshCount = () => {
       const scope = selected;
@@ -99,7 +86,7 @@ function start(): void {
       const upcoming = records.filter(
         (record) =>
           scope &&
-          !conflicts.has(record.snapshot.event.id) &&
+          !conflicts.ids.has(record.snapshot.event.id) &&
           currentInScope(record, scope) &&
           record.snapshot.event.status === "scheduled" &&
           !eventHasEnded(record.snapshot.event, now),
@@ -113,14 +100,14 @@ function start(): void {
     };
     const renderRecords = () => {
       const scope = selected;
-      download.disabled = !scope || conflicts.size > 0;
+      download.disabled = !scope || conflicts.ids.size > 0;
       const corrections = element("feed-corrections");
       const list = element("feed-correction-list");
       list.replaceChildren();
       for (const record of records
         .filter(
           (item) =>
-            !conflicts.has(item.snapshot.event.id) &&
+            !conflicts.ids.has(item.snapshot.event.id) &&
             (item.sequence > 0 || item.snapshot.event.status !== "scheduled"),
         )
         .sort((a, b) => Date.parse(b.modifiedAt) - Date.parse(a.modifiedAt))) {
@@ -162,9 +149,9 @@ function start(): void {
       }
       corrections.hidden = !list.childElementCount;
       refreshCount();
-      if (conflicts.size) {
+      if (conflicts.ids.size) {
         mode.replaceChildren(
-          `本范围有 ${conflicts.size} 场与本机「准备去」的版本冲突，已从计划场次中排除，暂停整份本地 ICS 下载。旧版延期记录可核对后更新。已移除的记录请刷新核对。`,
+          `本范围有${conflicts.overflow ? "至少" : ""} ${conflicts.ids.size} 场与本机「准备去」的版本冲突，已从计划场次中排除，暂停整份本地 ICS 下载。旧版延期记录可核对后更新。已移除的记录请刷新核对。`,
           isHttp ? "固定订阅地址仍可使用。 " : " ",
           manage,
           " ",
@@ -270,14 +257,15 @@ function start(): void {
     const checkConflicts = () => {
       const next = scopeConflicts();
       const changed =
-        next.size !== conflicts.size ||
-        [...next].some((id) => !conflicts.has(id));
+        next.overflow !== conflicts.overflow ||
+        next.ids.size !== conflicts.ids.size ||
+        [...next.ids].some((id) => !conflicts.ids.has(id));
       conflicts = next;
       if (changed) {
         actionStatus.textContent = "";
         renderRecords();
       }
-      return conflicts.size > 0;
+      return conflicts.ids.size > 0;
     };
     window.addEventListener("storage", (event) => {
       if (trips.observe(event, events)) checkConflicts();

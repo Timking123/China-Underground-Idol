@@ -1,4 +1,6 @@
 import type { EventRecord } from "../events/model";
+import { normalizeRegionName } from "../catalog/model.ts";
+import type { FeedScope } from "../subscriptions/model";
 import { eventHasEnded } from "../events/facts.ts";
 import {
   eventVerificationSnapshot,
@@ -239,13 +241,13 @@ type TripChange = Pick<
 >;
 
 /** 行程、图谱和订阅共用的只读版本核对。跨代证据只在本页内使用。 */
-export function createTripGuard(
+function createVersionGuard(
   storage: PreferenceStorage | undefined,
   dataTime: number | null,
-  ids = new Set<string>(),
+  ids: Set<string>,
+  onNewer: (saved: Trip, version: number) => void,
 ) {
   const legacy = new Set<string>();
-  const newer = new Map<string, Trip>();
   function block(saved: Trip) {
     // 只有无代际的延期可以明确核对升级。取消和有版本的冲突不能被旧文件降级或解锁。
     if (saved.dataTime === null && saved.status === "postponed") {
@@ -263,14 +265,12 @@ export function createTripGuard(
     if (!entries.length) return;
     const index = new Map(events.map((event) => [event.id, event]));
     for (const saved of entries) {
-      // 旧页未收录的新场次无法从原列表反查。保留按范围复核所需的最新快照，
-      // 只作导出保护，不将备份内容作为已发布场次展示或写入日历。
+      // 通知可乱序，盘面也可能领先。先交给各自的导出保护，再查旧页是否有同一场。
       if (
         saved.dataTime !== null &&
-        (pageTime === null || saved.dataTime > pageTime) &&
-        saved.dataTime > (newer.get(saved.id)?.dataTime ?? -Infinity)
+        (pageTime === null || saved.dataTime > pageTime)
       )
-        newer.set(saved.id, saved);
+        onNewer(saved, saved.dataTime);
       const original = index.get(saved.id);
       if (!original) continue;
       if (outdatedTrip(saved, original, pageTime)) block(saved);
@@ -332,7 +332,67 @@ export function createTripGuard(
     conflicts,
     block,
     legacyOnly: (id: string) => legacy.has(id),
+  };
+}
+
+/** 手动日历按当前筛选核对同一场的最新资料，不能把历史归属当成当前安排。 */
+export function createTripGuard(
+  storage: PreferenceStorage | undefined,
+  dataTime: number | null,
+  ids = new Set<string>(),
+) {
+  const newer = new Map<string, Trip>();
+  const guard = createVersionGuard(storage, dataTime, ids, (saved, version) => {
+    if (version > (newer.get(saved.id)?.dataTime ?? -Infinity))
+      newer.set(saved.id, saved);
+  });
+  return {
+    ...guard,
     newerSnapshots: () => structuredClone([...newer.values()]),
+  };
+}
+
+type Scope = Pick<FeedScope, "type" | "id">;
+
+/** 订阅会向历次归属发送更正。仅在本标签的已发布范围中记录受影响的 ID，
+ * 不保留历史正文，不扩充可选订阅，也不将本机记录写入公开台账或 ICS。 */
+export function createFeedTripGuard(
+  storage: PreferenceStorage | undefined,
+  dataTime: number | null,
+  feeds: readonly Scope[],
+) {
+  const scopes = new Map(
+    feeds.map(({ type, id }) => [
+      type + ":" + id,
+      { ids: new Set<string>(), overflow: false },
+    ]),
+  );
+  function remember(key: string, id: string) {
+    const entry = scopes.get(key);
+    if (!entry || entry.overflow || entry.ids.has(id)) return;
+    // 多次导入或切换清单可能累计超过单份上限。只降级该范围的计数，不能解锁下载。
+    if (entry.ids.size >= LIMIT) entry.overflow = true;
+    else entry.ids.add(id);
+  }
+  const guard = createVersionGuard(storage, dataTime, new Set(), (saved) => {
+    if (saved.city)
+      remember("city:" + normalizeRegionName(saved.city), saved.id);
+    for (const { groupId } of saved.performers)
+      if (groupId) remember("group:" + groupId, saved.id);
+  });
+  return {
+    observe: guard.observe,
+    conflicts(
+      events: readonly EventRecord[],
+      scope: Scope | undefined,
+      originalIds: readonly string[],
+    ) {
+      const stale = guard.conflicts(events);
+      const entry = scope && scopes.get(scope.type + ":" + scope.id);
+      const ids = new Set(originalIds.filter((id) => stale.has(id)));
+      if (entry) for (const id of entry.ids) ids.add(id);
+      return { ids, overflow: entry?.overflow ?? false };
+    },
   };
 }
 

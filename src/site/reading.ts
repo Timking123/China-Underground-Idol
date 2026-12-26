@@ -40,6 +40,7 @@ function detailKey(node: HTMLElement) {
   // 数量和摘要可能随时间更新，仍应回到同一条目的同一种说明。
   return (
     detail.id ||
+    detail.dataset.tripSection ||
     detail
       .querySelector("summary")
       ?.textContent?.split(/[（·\d]/u)[0]
@@ -50,6 +51,7 @@ function detailKey(node: HTMLElement) {
 
 function identity(node: HTMLElement) {
   if (node.id) return "id:" + node.id;
+  if (node.dataset.upgradeTrip) return "upgrade:" + node.dataset.upgradeTrip;
   const key = node.dataset.tripId
     ? "trip:" + node.dataset.tripId
     : node.dataset.followId
@@ -128,6 +130,16 @@ export function keepReadingPlace(
       }
     }
     if (!focus || focus.isConnected) return;
+    // 行程板等内层组件已恢复到新控件或原卡片时，外层只对齐读屏位置，不再抢焦点。
+    const active = document.activeElement;
+    if (
+      active?.isConnected &&
+      active !== focus &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      root.contains(active)
+    )
+      return;
     const matches = key
       ? Array.from(
           root.querySelectorAll<HTMLElement>("[id],a[href],button,summary"),

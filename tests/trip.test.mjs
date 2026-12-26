@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
+  createFeedTripGuard,
   createTripGuard,
   createTrips,
   MAX_TRIP_BYTES,
@@ -955,6 +956,126 @@ test("新增场次虽不在旧主档，仍能从通知两端按范围核对；�
   assert.equal(older.newerSnapshots()[0].city, second.city);
   assert.deepEqual(newer.newerSnapshots(), []);
   assert.equal(older.has(second.id), false);
+});
+
+test("订阅记住历次归属，通知乱序、重复、移除及盘面领先都不改变手动日历只看最新的语义", () => {
+  const city = (id) => ({ type: "city", id });
+  const group = (id) => ({ type: "group", id });
+  const scopes = [
+    city("武汉"),
+    city("上海"),
+    city("广州"),
+    city("深圳"),
+    group("g001"),
+    group("g002"),
+    group("g003"),
+    group("g004"),
+  ];
+  const moved = (city, groupId, time) =>
+    snapshot(
+      {
+        ...first,
+        city,
+        performers: [
+          { name: "同名", groupId },
+          { name: "待核", groupId: null },
+        ],
+      },
+      time,
+    );
+  const original = {
+    ...first,
+    city: "武汉",
+    performers: [{ name: "同名", groupId: "g001" }],
+  };
+  const via = moved("上海市", "g002", 2);
+  const latest = moved("广州市", "g003", 3);
+  for (const [oldValue, newValue] of [
+    [json(via), json(latest)],
+    [json(latest), json(via)],
+    [json(via), null],
+  ]) {
+    const disk = memory(json(latest));
+    const feed = createFeedTripGuard(disk, 1, scopes);
+    const calendar = createTripGuard(disk, 1);
+    const change = { key: TRIPS_KEY, storageArea: disk, oldValue, newValue };
+    const check = (scope, originalIds = []) =>
+      feed.conflicts([original], scope, originalIds);
+    check(scopes[2]);
+    calendar.conflicts([original]);
+    disk.data.delete(TRIPS_KEY);
+    for (const guard of [feed, calendar]) {
+      guard.observe(change, [original]);
+      guard.observe(change, [original]);
+    }
+    for (const i of [0, 1, 2, 4, 5, 6]) {
+      const result = check(scopes[i], [0, 4].includes(i) ? [original.id] : []);
+      assert.deepEqual(result, { ids: new Set([first.id]), overflow: false });
+      result.ids.clear();
+    }
+    assert.deepEqual(check(scopes[1]).ids, new Set([first.id]));
+    assert.equal(check(scopes[3]).ids.size, 0);
+    assert.equal(check(scopes[7]).ids.size, 0);
+    assert.deepEqual(calendar.newerSnapshots(), [latest]);
+    assert.equal(disk.getItem(TRIPS_KEY), null);
+  }
+});
+
+test("订阅归属只接受有效跨代证据和已发布范围，受限盘面不解除已知保护", () => {
+  const disk = memory();
+  const scope = { type: "city", id: "广州" };
+  const guard = createFeedTripGuard(disk, 3, [scope]);
+  const check = (item = scope) => guard.conflicts([], item, []).ids;
+  const observe = (newValue, overrides) =>
+    guard.observe(
+      {
+        key: TRIPS_KEY,
+        storageArea: disk,
+        oldValue: null,
+        newValue,
+        ...overrides,
+      },
+      [],
+    );
+  const raw = json(snapshot(second, 4));
+  assert.equal(observe(raw, { storageArea: memory() }), false);
+  assert.equal(observe(raw, { key: PREFERENCES_KEY }), false);
+  for (const value of [
+    json(snapshot(second, 2)),
+    json(snapshot(second, 3)),
+    json(snapshot(second)),
+    json({ ...snapshot(second, 4), id: "<伪造>" }),
+    "{",
+  ])
+    observe(value);
+  assert.equal(check().size, 0);
+  observe(raw);
+  disk.getItem = () => {
+    throw new Error("读取受限");
+  };
+  assert.deepEqual(check(), new Set([second.id]));
+  assert.equal(check({ type: "group", id: "g001" }).size, 0);
+});
+
+test("单范围累计超过 500 场才降级为下限，继续拦截该范围并保留其他范围的独立计数", () => {
+  const disk = memory();
+  const scope = { type: "city", id: "广州" };
+  const other = { type: "city", id: "深圳" };
+  const guard = createFeedTripGuard(disk, 1, [scope, other]);
+  const rows = Array.from({ length: 500 }, (_, n) =>
+    snapshot({ ...second, id: "e-many-" + n }, 2),
+  );
+  const check = (item) => guard.conflicts([], item, []);
+  disk.setItem(TRIPS_KEY, json(...rows));
+  assert.equal(check(scope).ids.size, 500);
+  assert.equal(check(scope).overflow, false);
+  disk.setItem(TRIPS_KEY, json(snapshot(second, 2)));
+  assert.equal(check(scope).overflow, true);
+  assert.deepEqual(check(other), { ids: new Set(), overflow: false });
+  disk.setItem(TRIPS_KEY, json(snapshot(first, 2)));
+  assert.deepEqual(check(other), { ids: new Set([first.id]), overflow: false });
+  assert.equal(check(scope).ids.size, 500);
+  assert.equal(check(scope).overflow, true);
 });
 
 test("原日期经过仍能明确确认取消或延期，已结束的普通安排仍然只读", () => {

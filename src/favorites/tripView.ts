@@ -361,6 +361,10 @@ export function renderTrip(
       const upgrade = element("button", "我已核实重新定档，更新旧记录");
       upgrade.type = "button";
       upgrade.dataset.upgradeTrip = saved.id;
+      upgrade.setAttribute(
+        "aria-label",
+        upgrade.textContent + " · " + rescheduled.title,
+      );
       upgrade.addEventListener("click", () => {
         const store = getTripStore();
         const result = store.upgradeLegacy(saved, rescheduled);
@@ -419,6 +423,7 @@ function rememberTripReading(board: HTMLElement) {
       !!node.closest("h4"),
       node.getAttribute("data-trip-id"),
       node.getAttribute("data-confirm-trip"),
+      node.getAttribute("data-upgrade-trip"),
     ]);
   };
   const opened = new Set(
