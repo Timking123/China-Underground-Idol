@@ -1,4 +1,4 @@
-import { geoMercator, geoPath } from "d3-geo";
+import { geoMercator, geoPath, geoTransform } from "d3-geo";
 import type { CityGroup, GeoBasemap, GeoCity, GeographyData } from "./types";
 
 export interface MapCamera {
@@ -242,9 +242,36 @@ export class GeographyMap {
       ],
       this.basemap,
     );
+    // 同一投影下，生成路径时即可取得全国边界。使用裁剪、重采样后的原始坐标，
+    // 不从已舍入的 SVG 字符串倒推。尺寸变化时与路径一同重算。
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    const bounds = geoTransform({
+      point(x, y) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        this.stream.point(x, y);
+      },
+    });
+    const path = geoPath({
+      stream: (output) => this.projection.stream(bounds.stream(output)),
+    });
     [...this.land.children].forEach((node, i) =>
-      node.setAttribute("d", this.path(this.basemap.features[i]) ?? ""),
+      node.setAttribute("d", path(this.basemap.features[i]) ?? ""),
     );
+    if (x0 <= x1 && y0 <= y1) {
+      const center = this.projection.invert?.([(x0 + x1) / 2, (y0 + y1) / 2]);
+      if (center)
+        this.fits.set("", {
+          longitude: center[0],
+          latitude: center[1],
+          zoom: 1,
+        });
+    }
     this.projectCities();
     this.draw();
   }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { geoContains, geoMercator } from "d3-geo";
+import { geoContains, geoMercator, geoPath } from "d3-geo";
 import { fileURLToPath } from "node:url";
 import { buildGroupCatalog } from "../scripts/groupCatalog.mjs";
 
@@ -239,6 +239,50 @@ test("聚合点间距不重叠，保持单城列表，不修改输入", () => {
     for (const b of clusters)
       if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 56);
   assert.equal(JSON.stringify(input), before);
+});
+
+test("全国视角复用未舍入的投影边界，窄屏、横向切换后路径和中心不变", () => {
+  const basemap = renderer.orientBasemap(page.GEOGRAPHY_DATA.basemap);
+  const projection = geoMercator();
+  const original = geoPath(projection);
+  const children = basemap.features.map(() => ({
+    setAttribute(key, value) {
+      this[key] = value;
+    },
+  }));
+  // 只替换画布与交互绘制，执行实际的尺寸处理、路径生成与视角选择。
+  const map = Object.assign(Object.create(renderer.GeographyMap.prototype), {
+    host: {},
+    svg: { setAttribute() {} },
+    land: { children },
+    projection,
+    basemap,
+    path: original,
+    fits: new Map(),
+    centroids: new Map(),
+    entries: [],
+    draw() {},
+  });
+  for (const [width, height] of [
+    [341, 378],
+    [796, 618],
+    [286, 378],
+  ]) {
+    Object.assign(map.host, { clientWidth: width, clientHeight: height });
+    map.resize();
+    const [[x0, y0], [x1, y1]] = original.bounds(basemap);
+    const [longitude, latitude] = projection.invert([
+      (x0 + x1) / 2,
+      (y0 + y1) / 2,
+    ]);
+    const expected = { longitude, latitude, zoom: 1 };
+    assert.deepEqual(map.fits.get(""), expected);
+    map.fit();
+    assert.deepEqual(map.getCamera(), expected);
+    basemap.features.forEach((feature, i) => {
+      assert.equal(children[i].d, original(feature) ?? "");
+    });
+  }
 });
 
 test("真实全国投影保留四大片区，各自可点，所有团体只计一次", async () => {
