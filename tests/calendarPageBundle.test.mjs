@@ -181,9 +181,14 @@ test("实际打包入口拒绝验算后换入同名四源、替换摘要和伪�
   }
   const v = await readVerification(tmp, sources.events.events);
   const plugin = await v.calendarPlugin(sources.events, sources.updates);
+  const shared = Object.freeze({
+    ...bundleOptions.define,
+    __BASE_MARK__: '"base"',
+  });
   const run = (plugins = [plugin]) =>
     build({
       ...bundleOptions,
+      define: shared,
       stdin: {
         contents:
           names
@@ -197,6 +202,8 @@ test("实际打包入口拒绝验算后换入同名四源、替换摘要和伪�
       plugins,
     });
   await run();
+  assert.equal(Object.hasOwn(shared, "__EVENT_CALENDAR__"), false);
+  assert.equal(Object.hasOwn(shared, "__MAP_START_LABELS__"), false);
   for (const name of names) {
     const changed = globalThis.structuredClone(sources[name]);
     if (name === "events")

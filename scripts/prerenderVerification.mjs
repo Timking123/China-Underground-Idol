@@ -60,10 +60,13 @@ export async function readVerification(root, events) {
       return {
         name: "verified-event-calendar",
         setup(builder) {
-          const define = (builder.initialOptions.define ??= {});
-          define.__PUBLISHED_EVENT_CALENDAR__ = "true";
-          define.__EVENT_CALENDAR__ = packed;
-          define.__MAP_START_LABELS__ = startLabels;
+          // 每次构建单独绑定四源摘要，避免修改团档、发现和全站入口共用的基础配置。
+          builder.initialOptions.define = {
+            ...builder.initialOptions.define,
+            __PUBLISHED_EVENT_CALENDAR__: "true",
+            __EVENT_CALENDAR__: packed,
+            __MAP_START_LABELS__: startLabels,
+          };
           builder.onStart(() => {
             if (
               builder.initialOptions.define?.__PUBLISHED_EVENT_CALENDAR__ !==
