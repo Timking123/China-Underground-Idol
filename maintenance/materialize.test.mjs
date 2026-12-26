@@ -14,9 +14,9 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
-import { SOURCE_PROVENANCE, STAGE, ARCHIVE } from "./materialize.mjs";
+import { SOURCE_PROVENANCE, STAGE, ARCHIVE, materialize } from "./materialize.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const productionCode = await readFile(
@@ -95,6 +95,22 @@ async function fixture(t) {
   const { materialize } = await import(pathToFileURL(modulePath).href);
   return { root, options, materialize, modulePath };
 }
+
+test("仓库真实维护源码逐份通过打包摘要，计划模式不创建目标目录", async (t) => {
+  const { options } = await fixture(t);
+  const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+  const result = await materialize({ ...options, repoRoot, planOnly: true });
+  assert.equal(result.mode, "plan");
+  const audited = result.files.filter((file) => file.originalSha256);
+  assert.equal(audited.length, SOURCE_PROVENANCE.length);
+  const entries = new Map(audited.map((file) => [file.source, file]));
+  for (const item of SOURCE_PROVENANCE) {
+    const source = entries.get(item.path);
+    assert.equal(source?.sha256, item.packagedSha256, item.path);
+    assert.equal(source.originalSha256, item.sha256, item.path);
+  }
+  await assert.rejects(lstat(options.workspaceRoot), { code: "ENOENT" });
+});
 
 test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开保存", () => {
   assert.equal(SOURCE_PROVENANCE.length, 43);
