@@ -1277,12 +1277,23 @@ export function mountEventsPage(
         : "本站暂未收录符合条件的演出。尚未收录不代表没有活动。试试其他日期或城市，也可补充可靠官宣。";
     required("events-empty-history").hidden = !history.length;
   };
+  // 原场次跨过结束点后可能转入链接区或归档预览。同 ID 的撤下、冲突提示不能充当场次卡片。
+  const readingCard = (node: Element | null) => {
+    const card = node?.closest<HTMLElement>(".events-entry");
+    if (
+      card &&
+      (card.parentElement === list ||
+        card.parentElement === linked ||
+        card.parentElement === archiveList)
+    )
+      return card;
+  };
   // 屏外卡片尚未排版时，绝对滚动高度会变化。以视口中的场次为准，兼容旧历史的像素位置。
   const readingPosition = (y: number) => {
     if (y <= 0) return;
-    const card = document
-      .elementFromPoint(window.innerWidth / 2, window.innerHeight / 2)
-      ?.closest("#events-list > .events-entry");
+    const card = readingCard(
+      document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2),
+    );
     if (card) return { id: card.id, top: card.getBoundingClientRect().top };
   };
   const currentState = (
@@ -1327,7 +1338,9 @@ export function mountEventsPage(
     const y = window.scrollY;
     recordView(y, readingPosition(y));
   };
+  let visit = 0;
   const restore = (): void => {
+    const currentVisit = ++visit;
     const lastUrl = activeUrl;
     activeUrl = location.href;
     const at = readNow();
@@ -1418,19 +1431,27 @@ export function mountEventsPage(
           ?.querySelector<HTMLDetailsElement>(".events-change details");
         if (notes) notes.open = true;
       }
-      // 先定位到原场次，邻近卡片与展开的详情完成排版后再对齐一次。
-      const card =
-        previous.position && document.getElementById(previous.position.id);
+      // 两次排版之间，卡片可能已移区或失效。仅在同一次访问中按当前节点对齐。
+      const { position } = previous;
       const align = () => {
-        if (restoredUrl !== location.href) return;
-        if (card && list.contains(card) && previous.position)
-          window.scrollBy({
-            top: card.getBoundingClientRect().top - previous.position.top,
-            behavior: "instant",
-          });
-        else window.scrollTo({ top: previous.y ?? 0, behavior: "instant" });
+        if (currentVisit !== visit || restoredUrl !== location.href) return;
+        if (!position) {
+          window.scrollTo({ top: previous.y ?? 0, behavior: "instant" });
+          return;
+        }
+        const card = readingCard(document.getElementById(position.id));
+        if (!card || card.id !== position.id || !Number.isFinite(position.top))
+          return;
+        const { top, height } = card.getBoundingClientRect();
+        if (!height) return;
+        // 详情变短或视口缩小后，旧偏移可能让整张卡片落在屏外。
+        const offset =
+          position.top + height > 0 && position.top < window.innerHeight
+            ? position.top
+            : 0;
+        window.scrollBy({ top: top - offset, behavior: "instant" });
       };
-      if (card) align();
+      if (position) align();
       requestAnimationFrame(() => requestAnimationFrame(align));
     } else if (anchor || withdrawn) {
       const target = document.getElementById(parsed.requestedId);
@@ -1444,6 +1465,7 @@ export function mountEventsPage(
     }
   };
   const save = (returnToList = false, nextShortcut = shortcut): void => {
+    visit++;
     // 在改写列表之前读取一次位置。若新列表变短，浏览器的滚动事件会补记实际位置。
     const y = window.scrollY;
     invalidScope = false;
@@ -1631,7 +1653,10 @@ export function mountEventsPage(
     },
     true,
   );
-  window.addEventListener("pagehide", remember);
+  window.addEventListener("pagehide", () => {
+    visit++;
+    remember();
+  });
   window.addEventListener("popstate", restore);
   window.addEventListener("hashchange", () => {
     if (activeUrl !== location.href) restore();

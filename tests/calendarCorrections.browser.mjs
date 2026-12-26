@@ -1220,6 +1220,48 @@ export async function runCalendarChecks(
       "更新页同名换绑显示前后 ID，手机可读",
     );
     await capture("updates-320");
+    // 旧链接首次进入时仍在近期列表靠后。重载后同一卡片移到前面的链接区或归档预览。
+    for (const [id, area, after] of [
+      ["e-test-sold", "linked", "2026-12-27T16:00:00Z"],
+      ["e-test-move", "archive-list", "2027-01-01T16:00:00Z"],
+    ]) {
+      await page.clock.setFixedTime(new Date("2026-12-25T16:05:00Z"));
+      await go("?event=" + id);
+      const original = at("#events-list > #" + id);
+      await original.locator(".events-detail-body").waitFor();
+      await original.evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      await page.waitForFunction((id) => {
+        const saved = window.history.state?.eventsView?.position;
+        const rect = document.getElementById(id).getBoundingClientRect();
+        return saved?.id === id && Math.abs(rect.top - saved.top) < 2;
+      }, id);
+      const offset = await original.evaluate(
+        (node) => node.getBoundingClientRect().top,
+      );
+      await page.clock.setFixedTime(new Date(after));
+      await page.reload();
+      const restored = at("#events-" + area + " > #" + id);
+      await restored.locator(".events-detail-body").waitFor();
+      check(
+        await restored.evaluate(async (node, offset) => {
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const rect = node.getBoundingClientRect();
+          return (
+            rect.bottom > 0 &&
+            rect.top < window.innerHeight &&
+            Math.abs(rect.top - offset) < 6
+          );
+        }, offset),
+        "旧场次移至" +
+          (area === "linked" ? "独立定位区" : "归档区") +
+          "后刷新保持原阅读位置",
+      );
+    }
+    await page.clock.setFixedTime(new Date("2026-12-25T16:05:00Z"));
     await checkClock(browser, localAssets, assets, inputs, check, errors);
     await checkTripConflicts(browser, localAssets, assets, check, errors);
     assets.set(

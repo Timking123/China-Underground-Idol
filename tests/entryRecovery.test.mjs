@@ -262,7 +262,7 @@ function openPage(
       Event,
       Element: Node,
       HTMLElement: Node,
-      requestAnimationFrame: (fn) => fn(),
+      requestAnimationFrame: window.requestAnimationFrame ?? ((fn) => fn()),
       Date: calendar
         ? class extends Date {
             constructor(...args) {
@@ -321,6 +321,7 @@ function openPage(
       Object.assign(new Node(), { dataset: { entryHint: "" } }),
     );
   if (incomplete) get("city-list").remove();
+  calendar?.prepare?.({ get, document, window });
   if (early) {
     document.readyState = "interactive";
     document.dispatchEvent(new Event("DOMContentLoaded"));
@@ -472,7 +473,7 @@ test("日程标题只定位，不重置月历、已选日、未提交草稿及�
   }
 });
 
-test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成员保持一致", async () => {
+async function calendarFixture() {
   const updatedAt = "2026-12-26T04:00:00Z";
   const past = "e-fixture-past";
   const future = "e-fixture-future";
@@ -511,7 +512,7 @@ test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成
     now: Date.parse("2028-02-29T04:00:00Z"),
     records,
   };
-  const mount = (href, state) =>
+  const mount = (href, state, prepare) =>
     openPage(code, {
       name: "events",
       calendar: {
@@ -519,6 +520,7 @@ test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成
         records,
         href,
         state,
+        prepare,
         get now() {
           return calendar.now;
         },
@@ -547,6 +549,11 @@ test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成
       ids.map((id) => "UID:" + id + "@idol-events.local"),
     );
   };
+  return { calendar, past, future, mount, check };
+}
+
+test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成员保持一致", async () => {
+  const { calendar, past, future, mount, check } = await calendarFixture();
   for (const [suffix, ids] of [
     ["#" + past, [past, future]],
     ["?event=" + past, [past, future]],
@@ -629,6 +636,118 @@ test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成
       : [past, future];
     await check(mount(link.href), direct);
     await check(mount(link.href, heading.state), direct);
+  }
+});
+
+test("旧链接跨结束点刷新或回退时，按实际阅读的场次恢复独立定位区和归档预览", async () => {
+  const { calendar, past, future, mount, check } = await calendarFixture();
+  const href = "https://example.invalid/events.html?event=" + past;
+  const frames = [];
+  const settle = () => {
+    while (frames.length) frames.shift()();
+  };
+  // 只模拟布局和帧调度，卡片的生成、移区、历史读写与导出走实际页面。
+  const layout = { list: 4668, linked: 640, "archive-list": 1500 };
+  const prepare = ({ get, document, window }) => {
+    window.innerWidth = 320;
+    window.innerHeight = 700;
+    window.requestAnimationFrame = (fn) => frames.push(fn);
+    window.scrollTo = ({ top }) => (window.scrollY = top);
+    window.scrollBy = ({ top }) => (window.scrollY += top);
+    get("archive").querySelector = () => ({});
+    const lookup = document.getElementById;
+    document.getElementById = (id) => {
+      if (id !== past) return lookup(id);
+      for (const area of Object.keys(layout)) {
+        const card = get(area).children.find((item) => item.id === id);
+        if (!card) continue;
+        card.parentElement = get(area);
+        card.closest = (selector) =>
+          selector === "." + card.className ? card : null;
+        card.scrollIntoView = () => (window.scrollY = layout[area] + 32);
+        card.getBoundingClientRect = () => ({
+          top: layout[area] - window.scrollY,
+          height: card.hidden ? 0 : 720,
+        });
+        return card;
+      }
+      return null;
+    };
+    document.elementFromPoint = () => document.getElementById(past);
+  };
+  calendar.now = Date.parse("2028-02-28T10:59:59.999Z");
+  const original = mount(href, null, prepare);
+  const { window } = original;
+  const { state } = window.history;
+  assert.equal(state.eventsView.y, 4700);
+  assert.equal(state.eventsView.position.id, past);
+  assert.equal(state.eventsView.position.top, -32);
+  for (const [area, instant] of [
+    ["list", calendar.now],
+    ["linked", calendar.now + 1],
+    ["archive-list", Date.parse("2028-03-01T11:00:00Z")],
+  ]) {
+    calendar.now = instant;
+    window.scrollY = 0;
+    window.history.state = state;
+    window.dispatchEvent(new Event("popstate"));
+    const refreshed = mount(href, state, prepare);
+    settle();
+    for (const page of [original, refreshed]) {
+      assert.ok(page.get(area).children.some((node) => node.id === past));
+      assert.equal(page.window.scrollY, layout[area] + 32);
+      page.window.dispatchEvent(new Event("pagehide"));
+      const saved = page.window.history.state.eventsView;
+      assert.equal(saved.position.id, past);
+      assert.equal(saved.position.top, -32);
+      if (area === "linked") await check(page, [future]);
+      if (area === "archive-list")
+        assert.equal(page.get("export").disabled, true);
+    }
+  }
+  // 两帧之间同一场次换了节点，位置以新节点为准。
+  const replaced = mount(href, state, prepare);
+  replaced.get("archive-list").replaceChildren();
+  replaced.get("archive").hidden = true;
+  replaced.get("linked").hidden = false;
+  replaced.get("linked").append({ id: past, className: "events-entry" });
+  settle();
+  assert.equal(replaced.window.scrollY, layout.linked + 32);
+  // 第二帧不能按旧节点或旧像素位置覆盖用户已到达的新页面。
+  for (const change of ["撤下", "冲突", "隐藏", "移除", "换页", "离开"]) {
+    const page = mount(href, state, prepare);
+    const card = page.document.getElementById(past);
+    if (change === "撤下") card.className = "events-change";
+    if (change === "冲突") card.className = "events-change events-stale";
+    if (change === "隐藏") card.hidden = true;
+    if (change === "移除") page.get("archive-list").replaceChildren();
+    if (change === "换页") page.window.location.hash = "events-heading";
+    if (change === "离开") page.window.dispatchEvent(new Event("pagehide"));
+    page.window.scrollY = 90;
+    settle();
+    assert.equal(page.window.scrollY, 90, change);
+  }
+  // 同一地址可快速前进再后退。前一轮对齐不能干扰新的条目；没有锚点的旧快照仍按像素恢复。
+  const replay = mount(href, state, prepare);
+  frames.shift()();
+  const lateAlignment = frames.shift();
+  replay.window.history.state = {
+    eventsView: { ...state.eventsView, position: undefined, y: 275 },
+  };
+  replay.window.dispatchEvent(new Event("popstate"));
+  settle();
+  lateAlignment();
+  assert.equal(replay.window.scrollY, 275);
+  for (const top of [-720, 700]) {
+    const resized = mount(
+      href,
+      {
+        eventsView: { ...state.eventsView, position: { id: past, top } },
+      },
+      prepare,
+    );
+    settle();
+    assert.equal(resized.window.scrollY, layout["archive-list"]);
   }
 });
 
