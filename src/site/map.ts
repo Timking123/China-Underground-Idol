@@ -1,4 +1,8 @@
-import { eventStartNotice, watchEventClock } from "../events/facts.ts";
+import {
+  eventHasEnded,
+  eventStartNotice,
+  watchEventClock,
+} from "../events/facts.ts";
 import { discoveryEvents, visibleSchedule } from "../discover/model.ts";
 import { keepReadingPlace } from "./reading";
 import {
@@ -91,7 +95,18 @@ export function getGroupActivitySummary(
   const all = filterEvents(events, { group: groupId });
   // 先移除旧安排，再计算数量及前三项，避免空位和失效的深链。
   const { visible: related, hidden: hiddenCount } = visibleSchedule(all, stale);
-  const upcoming = discoveryEvents(related, now, related.length);
+  const notices = related.filter(
+    (event) =>
+      (event.status === "cancelled" || event.status === "postponed") &&
+      !eventHasEnded(event, now),
+  );
+  const upcoming = discoveryEvents(
+    related.filter(
+      (event) => event.status !== "cancelled" && event.status !== "postponed",
+    ),
+    now,
+    related.length,
+  );
   const pending = upcoming
     .slice(3)
     .filter((event) => eventStartNotice(event, now));
@@ -101,18 +116,25 @@ export function getGroupActivitySummary(
         ? `已收录 ${all.length} 条活动资料，全部暂时隐藏。`
         : "尚未收录相关活动，不代表该团没有活动。"
       : upcoming.length === 0
-        ? hiddenCount
-          ? `当前可见 ${related.length} 条历史活动资料。日期经过不代表实际举办。`
-          : `已收录 ${related.length} 条日期已过的活动资料，尚未收录近期安排。日期经过不代表实际举办。`
+        ? notices.length
+          ? "暂无可列出的近期安排。"
+          : hiddenCount
+            ? `当前可见 ${related.length} 条历史活动资料。日期经过不代表实际举办。`
+            : `已收录 ${related.length} 条日期已过的活动资料，尚未收录近期安排。日期经过不代表实际举办。`
         : `近期收录 ${upcoming.length} 条活动资料，以下最多显示 3 条。资料为部分收录，出发前请核对官宣及变更。`;
   return {
     total: related.length,
     hiddenCount,
     upcomingCount: upcoming.length,
     upcoming: upcoming.slice(0, 3),
-    message: pending.length
-      ? message + ` 另有 ${pending.length} 场已到原定开演时间，入场待核。`
-      : message,
+    message:
+      message +
+      (pending.length
+        ? ` 另有 ${pending.length} 场已到原定开演时间，入场待核。`
+        : "") +
+      (notices.length
+        ? ` 另有 ${notices.length} 场取消或延期，请在全部活动中核对变更。`
+        : ""),
   };
 }
 
@@ -403,19 +425,21 @@ export function renderGroupEvents(groupId: string): void {
   const trips = mapTripGuard(Date.parse(updatedAt));
   const related = filterEvents(events, { group: groupId });
   summary.setAttribute("role", "status");
-  let hiddenCount = 0;
+  let hiddenIds: string[] = [];
   const render = (stale?: ReadonlySet<string>) => {
     if (section.hidden) return;
     const now = new Date();
-    const result = getGroupActivitySummary(
-      related,
-      groupId,
-      now,
-      stale ?? trips.conflicts(events),
-    );
-    // 同一页冲突只增不减，其他团体的通知不重建列表或打断键盘焦点。
-    if (stale && result.hiddenCount === hiddenCount) return;
-    hiddenCount = result.hiddenCount;
+    const conflicts = stale ?? trips.conflicts(events);
+    // 旧版延期复核与另一场取消可能同时生效。只比较本团场次身份，等量替换也要更新。
+    const hidden = related.filter((e) => conflicts.has(e.id)).map((e) => e.id);
+    if (
+      stale &&
+      hidden.length === hiddenIds.length &&
+      hidden.every((id, i) => id === hiddenIds[i])
+    )
+      return;
+    hiddenIds = hidden;
+    const result = getGroupActivitySummary(related, groupId, now, conflicts);
     const restore = keepReadingPlace(section, "group-events-link");
     summary.textContent = result.message;
     if (result.hiddenCount) {
@@ -453,7 +477,13 @@ export function renderGroupEvents(groupId: string): void {
     typeof document.addEventListener === "function" &&
     typeof window.addEventListener === "function"
   ) {
-    stopDetailClock = watchEventClock(related, render);
+    const recheck = () => redrawDetail?.(trips.conflicts(events));
+    window.addEventListener("focus", recheck);
+    const stopClock = watchEventClock(related, render, recheck);
+    stopDetailClock = () => {
+      window.removeEventListener("focus", recheck);
+      stopClock();
+    };
   }
 }
 

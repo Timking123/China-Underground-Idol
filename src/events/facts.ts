@@ -2,11 +2,20 @@ import type { EventRecord, EventSource } from "./model.ts";
 
 const day = 86400000;
 const offset = 8 * 3600000;
-const inChina = (date: string, time: string) => Date.parse(date + "T" + time + ":00+08:00");
+const inChina = (date: string, time: string) =>
+  Date.parse(date + "T" + time + ":00+08:00");
 
 /** 只使用确知的当日结束时间。没有具体结束时间时，次日才归档。 */
-export function eventHasEnded(event: Pick<EventRecord, "date" | "endsAt">, now = new Date()): boolean {
-  return now.getTime() >= (event.endsAt ? inChina(event.date, event.endsAt) : inChina(event.date, "00:00") + day);
+export function eventHasEnded(
+  event: Pick<EventRecord, "date" | "endsAt">,
+  now = new Date(),
+): boolean {
+  return (
+    now.getTime() >=
+    (event.endsAt
+      ? inChina(event.date, event.endsAt)
+      : inChina(event.date, "00:00") + day)
+  );
 }
 
 /** 到原定开演点只说明时刻已到。结束时间缺失的场次仍按北京时间跨日归档。 */
@@ -15,10 +24,14 @@ export function eventStartNotice(
   now: Date,
 ): string {
   if (
-    !event.startsAt || event.endsAt ||
-    event.status === "cancelled" || event.status === "postponed"
-  ) return "";
-  return now.getTime() >= inChina(event.date, event.startsAt) && !eventHasEnded(event, now)
+    !event.startsAt ||
+    event.endsAt ||
+    event.status === "cancelled" ||
+    event.status === "postponed"
+  )
+    return "";
+  return now.getTime() >= inChina(event.date, event.startsAt) &&
+    !eventHasEnded(event, now)
     ? "已到原定开演时间，结束时间未知。是否已开演、已结束或仍可入场，请向主办方核实。"
     : "";
 }
@@ -27,19 +40,35 @@ export function eventStartNotice(
 export function eventNotePreview(text: string): string | null {
   const chars = Array.from(text);
   if (chars.length <= 80 && text.split(/\r\n?|\n/u, 3).length <= 2) return null;
-  return chars.slice(0, 32).join("").replace(/\s+/gu, " ").trim() + (chars.length > 32 ? "…" : "");
+  return (
+    chars.slice(0, 32).join("").replace(/\s+/gu, " ").trim() +
+    (chars.length > 32 ? "…" : "")
+  );
 }
 
 /** 维护端复核取消、改期和改场时已把本次直接依据排在首位。采集日期不能代表公告先后。 */
-export function preferredEventSource(event: Pick<EventRecord, "sources">): EventSource | undefined {
+export function preferredEventSource(
+  event: Pick<EventRecord, "sources">,
+): EventSource | undefined {
   const first = event.sources[0];
-  if (first && first.kind !== "aggregator" && first.kind !== "wiki") return first;
+  if (first && first.kind !== "aggregator" && first.kind !== "wiki")
+    return first;
   // 历史资料可能以聚合页开头。找不到经过排序的首条直接依据时优先较新官宣。
   let best: EventSource | undefined;
   let priority = 0;
   for (const candidate of event.sources) {
-    const rank = candidate.kind === "official" || candidate.kind === "organizer" ? 3 : candidate.kind === "venue" ? 2 : 1;
-    if (!best || rank > priority || (rank === priority && Date.parse(candidate.observedAt) > Date.parse(best.observedAt))) {
+    const rank =
+      candidate.kind === "official" || candidate.kind === "organizer"
+        ? 3
+        : candidate.kind === "venue"
+          ? 2
+          : 1;
+    if (
+      !best ||
+      rank > priority ||
+      (rank === priority &&
+        Date.parse(candidate.observedAt) > Date.parse(best.observedAt))
+    ) {
       best = candidate;
       priority = rank;
     }
@@ -56,15 +85,22 @@ export function nextEventBoundary(events: readonly EventRecord[], now: number) {
     const soon = start - 2 * day;
     if (end > now && end < next) next = end;
     if (
-      !e.endsAt && start > now && start < next &&
-      e.status !== "cancelled" && e.status !== "postponed"
-    ) next = start;
+      start > now &&
+      start < next &&
+      e.status !== "cancelled" &&
+      e.status !== "postponed"
+    )
+      next = start;
     if (soon > now && soon < next) next = soon;
   }
   return next;
 }
 
-export function watchEventClock(events: readonly EventRecord[], refresh: () => void) {
+export function watchEventClock(
+  events: readonly EventRecord[],
+  refresh: () => void,
+  resume?: () => void,
+) {
   let timer = 0;
   let disposed = false;
   let deadline = nextEventBoundary(events, Date.now());
@@ -76,18 +112,29 @@ export function watchEventClock(events: readonly EventRecord[], refresh: () => v
       deadline = nextEventBoundary(events, now);
       refresh();
     }
-    if (!disposed) timer = window.setTimeout(check, Math.max(1, deadline - now));
+    if (!disposed)
+      timer = window.setTimeout(check, Math.max(1, deadline - now));
+  };
+  const resumeVisible = () => {
+    // 休眠期间可能漏掉存储通知。已越过时间边界时 check 本身会重绘并重新读取盘面。
+    if (
+      !disposed &&
+      document.visibilityState !== "hidden" &&
+      deadline > Date.now()
+    )
+      resume?.();
+    check();
   };
   const pause = () => window.clearTimeout(timer);
   window.addEventListener("pagehide", pause);
   window.addEventListener("pageshow", check);
-  document.addEventListener("visibilitychange", check);
+  document.addEventListener("visibilitychange", resumeVisible);
   check();
   return () => {
     disposed = true;
     pause();
     window.removeEventListener("pagehide", pause);
     window.removeEventListener("pageshow", check);
-    document.removeEventListener("visibilitychange", check);
+    document.removeEventListener("visibilitychange", resumeVisible);
   };
 }

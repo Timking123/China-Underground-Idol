@@ -246,7 +246,9 @@ export function projectPageCalendar(
           recordedAt: entry.recordedAt,
           fields: entry.changes.map((change) => change.field),
           lines: revisionMessages(entry, false),
-          sources: distinctUpdateSources(entry.sources).map(({ label, url }) => ({ label, url })),
+          sources: distinctUpdateSources(entry.sources).map(
+            ({ label, url }) => ({ label, url }),
+          ),
         })),
       },
     ]),

@@ -256,6 +256,22 @@ export function validateEventDataset(
       fail(`${p}.opensAt`, "入场不能晚于同日开演；跨日信息请留空并备注");
     }
     if (
+      event.startsAt === null &&
+      typeof event.opensAt === "string" &&
+      typeof event.endsAt === "string" &&
+      event.opensAt >= event.endsAt
+    ) {
+      fail(`${p}.endsAt`, "结束必须晚于同日入场；跨日信息请留空并备注");
+    }
+    // 北京时间转换到 UTC 不得落入公元 0 年，保证订阅和手动日历使用同一时间范围。
+    if (
+      event.date === "0001-01-01" &&
+      typeof event.startsAt === "string" &&
+      event.startsAt < "08:00"
+    ) {
+      fail(`${p}.startsAt`, "开演时刻超出可导出的 UTC 日期范围");
+    }
+    if (
       typeof event.startsAt === "string" &&
       typeof event.endsAt === "string" &&
       event.endsAt <= event.startsAt
@@ -330,7 +346,8 @@ export function validateEventDataset(
         if (
           Object.hasOwn(source, "primaryFor") &&
           ((source.primaryFor !== "city" && source.primaryFor !== "venue") ||
-            source.kind === "aggregator" || source.kind === "wiki")
+            source.kind === "aggregator" ||
+            source.kind === "wiki")
         )
           fail(`${sp}.primaryFor`, "地点主证据必须为直接公告并注明城市或场馆");
       });
@@ -448,7 +465,8 @@ export function foldIcsLine(value: string): string {
   for (const character of value) {
     // 直接数当前码点的 UTF-8 字节数，避免为每个字符创建一份缓冲区。
     const code = character.codePointAt(0)!;
-    const length = code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+    const length =
+      code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
     if (bytes + length > 75) {
       lines.push(line);
       line = " ";

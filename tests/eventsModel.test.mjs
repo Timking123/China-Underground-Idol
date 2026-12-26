@@ -62,6 +62,28 @@ function rejected(value, path) {
   );
   assert(!("data" in result));
 }
+test("开演未知仍验证入场早于散场，日历转换不得越过 UTC 年界", () => {
+  for (const endsAt of ["19:00", "20:00"]) {
+    const show = event({ opensAt: "20:00", endsAt });
+    rejected(dataset([show]), "$.events[0].endsAt");
+    assert.throws(() => buildCalendarIcs([show], GENERATED_AT), /入场/);
+  }
+  const early = event({ date: "0001-01-01", startsAt: "07:59" });
+  rejected(dataset([early]), "$.events[0].startsAt");
+  assert.throws(() => buildCalendarIcs([early], GENERATED_AT), /UTC/);
+  assert.match(
+    buildCalendarIcs([{ ...early, startsAt: "08:00" }], GENERATED_AT),
+    /DTSTART:00010101T000000Z/,
+  );
+  assert.equal(
+    validateEventDataset(
+      dataset([event({ opensAt: "20:00", endsAt: "20:01" })]),
+      KNOWN_IDS,
+    ).valid,
+    true,
+  );
+});
+
 const unfold = (ics) => ics.replace(/\r\n[ \t]/g, "");
 
 test("正式活动通过完整主档、来源与本地素材维护合同，不限制首批数量", async () => {

@@ -174,6 +174,59 @@ async function page(entry) {
   };
 }
 
+test("图谱等量换场、未送达通知及恢复焦点时按活动编号更新", async () => {
+  const { api, window, document, node } = await page("src/site/map.ts");
+  window.IDOL_MAP_DATA = { groups: groupIds.map((id) => ({ id })) };
+  const other = events.find(
+    (e) =>
+      e.id !== target.id &&
+      e.performers.some((p) => p.groupId === "g362") &&
+      e.date === "2026-12-31",
+  );
+  const old = snapshot({ ...target, status: "postponed" });
+  delete old.dataTime;
+  delete old.notes;
+  const initial = JSON.stringify({ version: 1, trips: [old] });
+  const latest = encode(
+    snapshot(target, version),
+    snapshot({ ...other, status: "cancelled" }, version + 1),
+  );
+  const list = node("group-events-list");
+  window.localStorage.setItem(TRIPS_KEY, initial);
+  api.renderGroupEvents("g362");
+  assert.equal(list.children.length, 1);
+  assert.ok(list.children[0].children[0].href.endsWith(other.id));
+  window.localStorage.setItem(TRIPS_KEY, latest);
+  window.dispatchEvent(
+    Object.assign(new Event("storage"), {
+      key: TRIPS_KEY,
+      storageArea: window.localStorage,
+      oldValue: initial,
+      newValue: latest,
+    }),
+  );
+  assert.equal(list.children.length, 1);
+  assert.ok(list.children[0].children[0].href.endsWith(target.id));
+  const saved = list.children[0];
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(list.children[0], saved);
+  window.localStorage.setItem(TRIPS_KEY, encode(snapshot(target, version + 1)));
+  window.dispatchEvent(new Event("focus"));
+  assert.equal(list.hidden, true);
+  api.clearGroupEvents();
+  assert.equal(getEventListeners(window, "focus").length, 0);
+  const actual = api.getGroupActivitySummary(
+    ["cancelled", "postponed", "scheduled", "scheduled", "scheduled"].map(
+      (status, i) => ({ ...target, id: "e-test-" + i, status }),
+    ),
+    "g362",
+    new Date("2026-12-25T23:00Z"),
+  );
+  assert.equal(actual.upcoming.length, 3);
+  assert.ok(actual.upcoming.every((e) => e.status === "scheduled"));
+  assert.match(actual.message, /2 场取消或延期/);
+});
+
 test("图谱 g362 切团、移除通知、清空筛选及前三项补位不依赖完整目录", async (t) => {
   const { api, window, document, node, notify, metafile, timer } =
     await page("src/site/map.ts");

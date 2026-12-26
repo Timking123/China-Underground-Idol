@@ -80,6 +80,28 @@ test("后台越过原定开演点、缓存恢复越过午夜，各补算一次�
   window.dispatchEvent(new Event("pageshow"));
   assert.deepEqual(updates, [updates[0], ""]);
   stop();
+  const timed = {
+    ...late,
+    date: "2026-12-26",
+    startsAt: "12:30",
+    endsAt: "20:00",
+  };
+  time = Date.parse("2026-12-26T12:29:59.999+08:00");
+  const changes = [];
+  const quit = watchEventClock([timed], () => changes.push(time));
+  assert.deepEqual([...timers.keys()], [1]);
+  time++;
+  timers.get(1)();
+  assert.deepEqual(changes, [time]);
+  assert.deepEqual([...timers.keys()], [27000000]);
+  document.visibilityState = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  time += 27000000;
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("pageshow"));
+  assert.deepEqual(changes, [time - 27000000, time]);
+  quit();
   window.dispatchEvent(new Event("pageshow"));
   assert.equal(timers.size, 0);
 });
@@ -88,6 +110,9 @@ test("北京时间跨日、已知结束、缺失时刻与临界刷新", () => {
   const show = { date: "2026-12-31", startsAt: "13:00", endsAt: "14:00" };
   const end = Date.parse("2026-12-31T06:00:00Z");
   const soon = Date.parse("2026-12-29T05:00:00Z");
+  const start = Date.parse("2026-12-31T05:00:00Z");
+  assert.equal(nextEventBoundary([show], start - 1), start);
+  assert.equal(nextEventBoundary([show], start), end);
   const next = Date.parse("2026-12-31T16:00:00Z");
   assert.equal(nextEventBoundary([show], soon - 1), soon);
   assert.equal(nextEventBoundary([show], end - 1), end);
