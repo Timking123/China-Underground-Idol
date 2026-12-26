@@ -65,6 +65,54 @@ async function checkCalendar(page) {
   assert.equal(new URL(page.url()).searchParams.get("q"), "深圳");
 }
 
+async function checkHeading(page) {
+  // 跨闰日和月末，不依赖当天是否有演出。只通过键盘激活页首跳转链接。
+  await page.clock.setFixedTime(new Date("2028-02-29T15:59:59Z"));
+  await page.goto(origin + "/events.html");
+  await page.locator("#events-today").click();
+  await page.locator("#events-month-view").click();
+  await page.locator("#events-advanced > summary").click();
+  await page.locator(".events-regions > summary").click();
+  const before = page.url();
+  const skip = page.locator('a.skip-link[href="#events-heading"]');
+  await skip.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(before + "#events-heading");
+  assert.ok(
+    await page
+      .locator("#events-heading")
+      .evaluate((heading) => heading === document.activeElement),
+  );
+  const check = async (date) => {
+    for (const id of ["month-view", "today"])
+      assert.equal(
+        await page.locator("#events-" + id).getAttribute("aria-pressed"),
+        "true",
+      );
+    for (const field of ["from", "to"])
+      assert.equal(await page.locator("#events-" + field).inputValue(), date);
+    assert.equal(
+      await page
+        .locator("#events-advanced[open] .events-regions[open]")
+        .count(),
+      1,
+    );
+  };
+  await check("2028-02-29");
+  await page.goBack();
+  assert.equal(page.url(), before);
+  await check("2028-02-29");
+  await page.goForward();
+  assert.equal(page.url(), before + "#events-heading");
+  await check("2028-02-29");
+  await page.reload();
+  await check("2028-02-29");
+  await page.clock.setFixedTime(new Date("2028-02-29T16:00:00Z"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await check("2028-03-01");
+  assert.equal(new URL(page.url()).hash, "#events-heading");
+}
+
 export async function runEntryRecovery(browser) {
   const files = new Map();
   for (const name of [
@@ -80,7 +128,9 @@ export async function runEntryRecovery(browser) {
     "assets/metrics.js",
   ])
     files.set("/" + name, await readFile(new URL(name, root)));
-  for (const mode of ["disabled", "blocked", "retry"]) {
+  for (const mode of ["disabled", "blocked", "retry", "independent"]) {
+    const independent = mode === "independent";
+    const canRetry = mode === "retry" || independent;
     const context = await browser.newContext({
       javaScriptEnabled: mode !== "disabled",
       serviceWorkers: "block",
@@ -103,8 +153,10 @@ export async function runEntryRecovery(browser) {
         const script = pathname.endsWith(".js");
         if (
           script &&
-          !recover &&
-          (mode !== "retry" || pathname !== "/assets/metrics.js")
+          (independent
+            ? pathname !== "/assets/discover.js"
+            : !recover &&
+              (mode !== "retry" || pathname !== "/assets/metrics.js"))
         )
           return route.abort();
         if (request.isNavigationRequest()) documents++;
@@ -113,14 +165,20 @@ export async function runEntryRecovery(browser) {
           : pathname.endsWith(".css")
             ? "text/css"
             : "text/html";
+        let body = files.get(pathname);
+        // 发现脚本可用，导航一直被拦截。首份旧网页缺少挂载节点，刷新后再提供完整页面。
+        if (independent && !recover && pathname === "/discover.html")
+          body = body
+            .toString("utf8")
+            .replace('id="discover-city-list"', 'id="missing-city-list"');
         return route.fulfill({
-          body: files.get(pathname),
+          body,
           contentType: type + "; charset=utf-8",
         });
       });
       const page = await context.newPage();
       page.setDefaultTimeout(7000);
-      for (const url of urls) {
+      for (const url of independent ? [urls[1]] : urls) {
         recover = false;
         const before = documents;
         await page.goto(url);
@@ -131,8 +189,14 @@ export async function runEntryRecovery(browser) {
         assert.equal(page.url(), url);
         const retry = help.locator("[data-entry-reload]");
         const hint = help.locator("[data-entry-hint]");
-        assert.equal(await retry.isVisible(), mode === "retry");
-        assert.equal(await hint.isVisible(), mode !== "retry");
+        assert.equal(await help.locator('a[href=""]').count(), 0);
+        assert.equal(await retry.isVisible(), canRetry);
+        assert.equal(await hint.isVisible(), !canRetry);
+        if (independent)
+          assert.match(
+            await page.locator("#discover-event-status").textContent(),
+            /页面内容不完整/u,
+          );
         assert.ok(
           await page.evaluate(
             () =>
@@ -140,7 +204,7 @@ export async function runEntryRecovery(browser) {
               document.documentElement.clientWidth,
           ),
         );
-        if (mode === "retry") {
+        if (canRetry) {
           const box = await retry.boundingBox();
           assert.ok(box && box.width >= 44 && box.height >= 44);
           recover = true;
@@ -160,6 +224,7 @@ export async function runEntryRecovery(browser) {
           await checkCalendar(page);
         }
       }
+      if (mode === "retry") await checkHeading(page);
     } finally {
       await context.close();
     }
@@ -182,7 +247,9 @@ if (
   });
   try {
     await runEntryRecovery(browser);
-    console.log("静态入口、整页刷新深链、320–375px 月历控件与搜索复验通过");
+    console.log(
+      "静态与独立入口重试、日程标题历史、跨月快选、320–375px 月历控件与搜索复验通过",
+    );
   } finally {
     await browser.close();
   }

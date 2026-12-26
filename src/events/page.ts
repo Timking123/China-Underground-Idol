@@ -3,6 +3,7 @@ import rawVerificationDataset from "../../data/event-verifications.v1.json";
 import rawUpdates from "../../data/updates.v1.json";
 import rawState from "../../data/feed-state.v1.json";
 import { fieldLabels } from "../content/correction";
+import { enableEntryReload } from "../site/entryReload";
 import {
   eventHasEnded,
   eventNotePreview,
@@ -1326,11 +1327,25 @@ export function mountEventsPage(
     recordView(y, readingPosition(y));
   };
   const restore = (): void => {
+    const lastUrl = activeUrl;
     activeUrl = location.href;
     const at = readNow();
     const saved = window.history.state?.eventsView as
       ReturnType<typeof currentState> | undefined;
     const previous = saved?.url === activeUrl ? saved : undefined;
+    // 原生跳转只定位标题，浏览器可能为它建立没有状态的新历史条目。
+    // 保留原表单草稿、展开项和月历；已有历史快照及真正的场次链接仍按原路径恢复。
+    if (
+      !previous &&
+      lastUrl !== activeUrl &&
+      ((location.hash === "#events-heading" &&
+        lastUrl.split("#", 1)[0] === activeUrl.split("#", 1)[0]) ||
+        (!location.hash && lastUrl === activeUrl + "#events-heading"))
+    ) {
+      refreshIfElapsed(at);
+      remember();
+      return;
+    }
     const parsed = resolveEventLocation(
       window.location.search,
       window.location.hash,
@@ -1770,23 +1785,7 @@ function showEventRecovery(help: HTMLElement | null): void {
     shell.before(help);
   }
   help.hidden = false;
-  help.querySelector('a[href=""]')?.remove();
-  let button = help.querySelector<HTMLButtonElement>(
-    "button[data-entry-reload]",
-  );
-  if (!button) {
-    button = element("button", "重试当前页");
-    button.type = "button";
-    button.hidden = true;
-    button.dataset.entryReload = "";
-    help.append(button);
-  }
-  if (button.hidden) {
-    button.addEventListener("click", () => window.location.reload());
-    button.hidden = false;
-  }
-  const hint = help.querySelector<HTMLElement>("[data-entry-hint]");
-  if (hint) hint.hidden = true;
+  enableEntryReload(help);
 }
 
 function boot(groups: GroupReference[] | null): void {

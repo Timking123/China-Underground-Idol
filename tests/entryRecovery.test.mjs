@@ -101,6 +101,7 @@ function openPage(
     early = false,
     invalid = false,
     incomplete = false,
+    calendar,
   } = {},
 ) {
   const ids = new Map();
@@ -110,7 +111,17 @@ function openPage(
     children = [];
     dataset = {};
     hidden = false;
+    value = "";
+    options = [];
+    open = false;
     classList = { toggle() {} };
+    setCustomValidity() {}
+    get childElementCount() {
+      return this.children.length;
+    }
+    prepend(node) {
+      this.children.unshift(node);
+    }
     append(...nodes) {
       for (const node of nodes)
         if (typeof node === "object") node.parent = this;
@@ -130,10 +141,6 @@ function openPage(
           (node) => node !== this,
         );
     }
-    replaceWith(node) {
-      this.parent.append(node);
-      this.remove();
-    }
     querySelectorAll() {
       return [];
     }
@@ -141,8 +148,12 @@ function openPage(
       return null;
     }
     querySelector(selector) {
+      if (selector === ".events-regions") return get("regions");
+      if (selector === 'button[type="reset"]') return get("reset");
       return (
         this.children.find((item) => {
+          if (item.dataset?.date)
+            return selector === '[data-date="' + item.dataset.date + '"]';
           if (selector === 'a[href=""]') return item.href === "";
           if (selector.includes("[data-entry-reload]"))
             return item.dataset?.entryReload !== undefined;
@@ -162,6 +173,8 @@ function openPage(
   const get = (id) => ids.get(name + "-" + id);
   const document = Object.assign(new Node(), {
     readyState: early ? "loading" : "interactive",
+    visibilityState: "visible",
+    createTextNode: String,
     getElementById: (id) => ids.get(id) ?? null,
     querySelector: (selector) => {
       if (selector.includes("#" + name + "-loading-help"))
@@ -184,14 +197,28 @@ function openPage(
     },
   });
   const location = new URL(
-    name +
-      ".html?city=试验市&when=weekend&city=&q=a%26b+%2B&period=all#e-test-1",
+    calendar?.href ??
+      name +
+        ".html?city=试验市&when=weekend&city=&q=a%26b+%2B&period=all" +
+        (name === "events" ? "#e-test-1" : "#discover-events-heading"),
     base,
   );
   const original = location.href;
   location.reload = () => reloads.push(location.href);
   const window = Object.assign(new Node(), {
     location,
+    scrollY: 0,
+    scrollTo() {},
+    history: {
+      state: calendar?.state ?? null,
+      replaceState(state, _, url) {
+        this.state = state;
+        if (url) location.href = new URL(url, location).href;
+      },
+      pushState(state, _, url) {
+        this.replaceState(state, _, url);
+      },
+    },
     setTimeout() {},
     clearTimeout() {},
     events: invalid
@@ -211,6 +238,20 @@ function openPage(
       structuredClone: globalThis.structuredClone,
       URL,
       URLSearchParams,
+      Event,
+      Element: Node,
+      HTMLElement: Node,
+      requestAnimationFrame: (fn) => fn(),
+      Date: calendar
+        ? class extends Date {
+            constructor(...args) {
+              super(...(args.length ? args : [calendar.now]));
+            }
+            static now() {
+              return calendar.now;
+            }
+          }
+        : Date,
       clearTimeout() {},
       HTMLAnchorElement: class {},
       HTMLButtonElement: class {},
@@ -235,6 +276,12 @@ function openPage(
     const id = name + "-" + key;
     ids.set(id, Object.assign(new Node(), { id }));
   }
+  if (calendar) {
+    for (const [, id] of calendar.html.matchAll(/\bid="(events-[^"]+)"/gu))
+      if (!ids.has(id)) ids.set(id, Object.assign(new Node(), { id }));
+    ids.set("events-regions", new Node());
+    ids.set("events-reset", new Node());
+  }
   if (legacy) get("loading-help").remove();
   else if (oldLink)
     get("loading-help").append(Object.assign(new Node(), { href: "" }));
@@ -256,6 +303,8 @@ function openPage(
 }
 
 const navigation = await bundle(false, "src/site/nav.ts");
+const events = await bundle(true, "src/events/page.ts");
+const published = await bundle(true);
 function assertReload(page) {
   const help = page.get("loading-help");
   assert.equal(help.querySelector('a[href=""]'), null);
@@ -267,7 +316,7 @@ function assertReload(page) {
   assert.deepEqual(page.reloads, []);
   assert.match(
     page.original,
-    /\?city=.*&city=&q=a%26b\+%2B&period=all#e-test-1$/u,
+    /\?city=.*&city=&q=a%26b\+%2B&period=all#(?:e-test-1|discover-events-heading)$/u,
   );
   retry.dispatchEvent(new Event("click"));
   assert.deepEqual(page.reloads, [page.original]);
@@ -289,16 +338,20 @@ test("导航早于旧发现脚本时，文档就绪后移除晚到的空地址�
   const old = page.document.createElement("a");
   old.href = "";
   page.get("loading-help").append(old);
+  old.focus();
   page.window.dispatchEvent(new Event("load"));
+  assert.equal(
+    page.document.activeElement,
+    page.get("loading-help").querySelector("button[data-entry-reload]"),
+  );
   assertReload(page);
 });
 
-test("演出资料失败时，无共用导航、脚本顺序颠倒及历史页面均可原址刷新", async () => {
-  const code = await bundle(true, "src/events/page.ts");
+test("演出资料失败时，无共用导航、脚本顺序颠倒及历史页面均可原址刷新", () => {
   for (const scripts of [
-    code,
-    code + "\n" + navigation,
-    navigation + "\n" + code,
+    events,
+    events + "\n" + navigation,
+    navigation + "\n" + events,
   ])
     for (const settings of [
       { legacy: true },
@@ -317,34 +370,154 @@ test("演出资料失败时，无共用导航、脚本顺序颠倒及历史页�
     }
 });
 
-test("发布脚本无需整表，早于网页或遇到旧目录时仍能挂载，挂载不完整和活动无效均保留退路", async () => {
-  const code = (await bundle(true)) + "\n" + navigation;
-  assert.ok(!code.includes("assets/groups-data.js"));
-  for (const legacy of [true, false]) {
-    const page = openPage(code, { legacy, early: true, included: legacy });
-    await tick();
-    assert.match(page.get("event-status").textContent, /试验/u);
-    assert.equal(page.get("events-heading").textContent, "本周末演出");
-    assert.equal(page.get("loading-help"), undefined);
-    assert.deepEqual(page.requests, []);
-    for (const bad of [{ invalid: true }, { incomplete: true }]) {
-      const failed = openPage(code, { legacy, ...bad });
+test("日程标题只定位，不重置月历、已选日、未提交草稿及跨月跟随的今天", async () => {
+  const markup = await html("events");
+  for (const mode of ["popstate", "hashchange", "retained"]) {
+    const calendar = {
+      html: markup,
+      href: "https://example.invalid/events.html",
+      now: Date.parse("2028-02-29T15:59:59.999Z"),
+    };
+    const page = openPage(events, { name: "events", calendar });
+    const { get, window, document } = page;
+    const { history, location } = window;
+    assert.equal(
+      get("loading-help"),
+      undefined,
+      get("result-status").textContent,
+    );
+    get("today").dispatchEvent(new Event("click"));
+    get("month-view").dispatchEvent(new Event("click"));
+    get("month-grid")
+      .querySelector('[data-date="2028-02-29"]')
+      .dispatchEvent(new Event("click"));
+    get("advanced").open = true;
+    get("regions").open = true;
+    get("query").value = "未提交";
+    // 原生标题跳转前，页面会为离开的地址记录历史。浏览器对新条目可能清空或沿用状态。
+    window.dispatchEvent(new Event("pagehide"));
+    const before = { href: location.href, state: history.state };
+    if (mode !== "retained") history.state = null;
+    location.hash = "events-heading";
+    get("heading").focus();
+    if (mode !== "hashchange") window.dispatchEvent(new Event("popstate"));
+    window.dispatchEvent(new Event("hashchange"));
+    assert.equal(document.activeElement, get("heading"));
+    assert.equal(get("query").value, "未提交");
+    const checkView = (field, date) => {
+      assert.equal(field("month-view")["aria-pressed"], "true");
+      assert.equal(field("today")["aria-pressed"], "true");
+      assert.equal(field("advanced").open, true);
+      assert.equal(field("regions").open, true);
+      assert.equal(field("from").value, date);
+      assert.equal(field("to").value, date);
+    };
+    checkView(get, "2028-02-29");
+    assert.equal(history.state.eventsView.url, location.href);
+    assert.equal(history.state.eventsView.selectedDate, "2028-02-29");
+    const after = { href: location.href, state: history.state };
+    for (const step of [before, after]) {
+      location.href = step.href;
+      history.state = step.state;
+      window.dispatchEvent(new Event("popstate"));
+      window.dispatchEvent(new Event("hashchange"));
+      checkView(get, "2028-02-29");
+    }
+    calendar.now++;
+    window.dispatchEvent(new Event("focus"));
+    checkView(get, "2028-03-01");
+    assert.equal(location.hash, "#events-heading");
+    assert.equal(location.searchParams.get("from"), "2028-03-01");
+    assert.equal(history.state.eventsView.selectedDate, "");
+    const reloaded = openPage(events, {
+      name: "events",
+      calendar: { ...calendar, href: location.href, state: history.state },
+    });
+    checkView(reloaded.get, "2028-03-01");
+    // 查询改变时即便同为标题锚点，手写日期仍是绝对值；真正的场次锚点仍交给原路由。
+    history.state = null;
+    location.search = "?from=2028-02-28&to=2028-02-28";
+    window.dispatchEvent(new Event("popstate"));
+    assert.equal(get("today")["aria-pressed"], "false");
+    assert.equal(get("from").value, "2028-02-28");
+    location.hash = "e-missing";
+    window.dispatchEvent(new Event("hashchange"));
+    assert.match(get("filter-notice").textContent, /活动标识无效/u);
+  }
+});
+
+test("跨年恢复时先跳转标题也会更新本周末，清除标题锚点时保留相对日期", async () => {
+  const calendar = {
+    html: await html("events"),
+    href: "file:///C:/offline/events.html",
+    now: Date.parse("2028-12-31T15:59:59.999Z"),
+  };
+  const { get, window } = openPage(events, { name: "events", calendar });
+  const { location, history } = window;
+  get("weekend").dispatchEvent(new Event("click"));
+  assert.equal(get("from").value, "2028-12-31");
+  assert.equal(get("to").value, "2028-12-31");
+  calendar.now++;
+  for (const hash of ["#events-heading", ""]) {
+    history.state = null;
+    location.hash = hash;
+    window.dispatchEvent(new Event("hashchange"));
+    assert.equal(location.hash, hash);
+    assert.equal(get("weekend")["aria-pressed"], "true");
+    assert.equal(get("today")["aria-pressed"], "false");
+    assert.equal(get("from").value, "2029-01-06");
+    assert.equal(get("to").value, "2029-01-07");
+    assert.equal(history.state.eventsView.shortcut, "weekend");
+    assert.equal(history.state.eventsView.url, location.href);
+  }
+});
+
+test("发布脚本无需整表，早于网页或遇到旧目录时仍能挂载", async () => {
+  for (const code of [published, published + "\n" + navigation]) {
+    assert.ok(!code.includes("assets/groups-data.js"));
+    for (const legacy of [true, false]) {
+      const page = openPage(code, { legacy, early: true, included: legacy });
       await tick();
-      assert.match(
-        failed.get("event-status").textContent,
-        /无法读取|页面内容不完整/u,
-      );
-      assert.equal(failed.get("event-status").role, "alert");
-      const urls = failed.get("loading-help").children.map((item) => item.href);
-      assertReload(failed);
-      if (legacy)
-        assert.ok(
-          urls.includes("events/index.html") &&
-            urls.includes("groups/index.html"),
-        );
-      assert.deepEqual(failed.requests, []);
+      assert.match(page.get("event-status").textContent, /试验/u);
+      assert.equal(page.get("events-heading").textContent, "本周末演出");
+      assert.equal(page.get("loading-help"), undefined);
+      assert.deepEqual(page.requests, []);
     }
   }
+});
+
+test("发现页挂载不完整或资料无效时，无导航脚本、乱序及旧页面均能原址重试一次", async () => {
+  for (const scripts of [
+    published,
+    published + "\n" + navigation,
+    navigation + "\n" + published,
+  ])
+    for (const settings of [
+      {},
+      { legacy: true },
+      { oldLink: true },
+      { early: true },
+    ])
+      for (const bad of [{ invalid: true }, { incomplete: true }]) {
+        const failed = openPage(scripts, { ...settings, ...bad });
+        await tick();
+        failed.window.dispatchEvent(new Event("load"));
+        assert.match(
+          failed.get("event-status").textContent,
+          /无法读取|页面内容不完整/u,
+        );
+        assert.equal(failed.get("event-status").role, "alert");
+        const urls = failed
+          .get("loading-help")
+          .children.map((item) => item.href);
+        assertReload(failed);
+        if (settings.legacy)
+          assert.ok(
+            urls.includes("events/index.html") &&
+              urls.includes("groups/index.html"),
+          );
+        assert.deepEqual(failed.requests, []);
+      }
 });
 
 test("旧网页的目录乱序或失败都不发第二次请求，独立开发入口仍可按原方式降级", async () => {

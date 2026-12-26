@@ -1,4 +1,5 @@
 import { eventChange, changeText } from "../events/summary";
+import { enableEntryReload } from "../site/entryReload";
 import { keepReadingPlace } from "../site/reading";
 import { eventStartNotice, preferredEventSource } from "../events/facts";
 import { normalizeRegionName, type CatalogImage } from "../catalog/model";
@@ -919,9 +920,7 @@ function ensureLoadingHelp(): void {
     if (shell) shell.before(help);
     else document.body.prepend(help);
   }
-  // 空的相对地址保留当前查询参数，对离线打开的网页同样有效。
-  if (!help.querySelector('a[href=""]'))
-    help.append(" ", link("重试当前页", ""));
+  enableEntryReload(help);
 }
 
 async function boot(): Promise<void> {

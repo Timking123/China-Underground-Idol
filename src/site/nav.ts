@@ -1,38 +1,23 @@
-// 与访问统计互不依赖。主入口请求失败时，手动刷新仍沿用完整的查询和场次锚点。
-function enableEntryReload(): void {
-  const help = document.querySelector?.<HTMLElement>(
-    "#events-loading-help, #discover-loading-help",
-  );
-  if (!help) return;
-  const old = help.querySelector<HTMLAnchorElement>('a[href=""]');
-  let button = help.querySelector<HTMLButtonElement>(
-    "button[data-entry-reload]",
-  );
-  if (!button && old) {
-    button = document.createElement("button");
-    button.type = "button";
-    button.hidden = true;
-    button.dataset.entryReload = "";
-    button.textContent = "重试当前页";
-    if (help.id === "discover-loading-help") button.className = "discover-link";
-    old.replaceWith(button);
-  } else old?.remove();
-  if (!button?.hidden) return;
-  button.addEventListener("click", () => window.location.reload());
-  button.hidden = false;
-  const hint = help.querySelector<HTMLElement>("[data-entry-hint]");
-  if (hint) hint.hidden = true;
-}
+import { enableEntryReload } from "./entryReload";
 
+// 主入口请求失败时，独立导航仍可提供手动刷新。与访问统计互不依赖。
 if (typeof document !== "undefined") {
   const prepare = () => {
-    enableEntryReload();
+    const help = document.querySelector?.<HTMLElement>(
+      "#events-loading-help, #discover-loading-help",
+    );
+    if (!help) return;
+    enableEntryReload(help);
     // 旧发现脚本可能晚于导航，且会在启动时追加空地址链接。只在引导仍在时补查一次。
-    if (
-      document.readyState !== "complete" &&
-      document.querySelector?.("#events-loading-help, #discover-loading-help")
-    )
-      window.addEventListener("load", enableEntryReload, { once: true });
+    if (document.readyState !== "complete")
+      window.addEventListener(
+        "load",
+        () => {
+          if (document.getElementById(help.id) === help)
+            enableEntryReload(help);
+        },
+        { once: true },
+      );
   };
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", prepare, { once: true });
