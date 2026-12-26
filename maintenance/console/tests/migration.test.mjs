@@ -1,16 +1,60 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  lstatSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { ConsoleStore } from "../store.ts";
 import { packageMigration } from "../../../scripts/packageMigration.mjs";
 
-test("在线 backup 纳入 WAL，原 key 验证旧新 bucket 与原始到期；只读核验拒绝错 key/空库", async () => {
+// 只在本次合成夹具内模拟工具安装，不改共享构建目录的权限或属主。
+function privateTools(root, tools) {
+  const directory = path.join(root, "tools");
+  mkdirSync(directory, { mode: 0o700 });
+  if (process.platform !== "win32") {
+    const info = lstatSync(directory);
+    assert.equal(info.uid, process.geteuid());
+    assert.equal(info.mode & 0o777, 0o700);
+  }
+  const names = ["snapshot.py", "verify-release.py", "verify-store.mjs"];
+  const files = ["manifest.json", ...names];
+  assert.deepEqual(readdirSync(tools.output).sort(), files);
+  for (const name of files)
+    copyFileSync(path.join(tools.output, name), path.join(directory, name));
+  // 非 root 的生产入口先拒绝工具目录，夹具仍须逐项验证本次打包的完整性。
+  const manifest = JSON.parse(
+    readFileSync(path.join(directory, "manifest.json"), "utf8"),
+  );
+  assert.deepEqual(manifest, {
+    schemaVersion: "idol-migration-tools-v1",
+    files: tools.files,
+  });
+  assert.deepEqual(Object.keys(manifest.files).sort(), names);
+  for (const name of names) {
+    const bytes = readFileSync(path.join(directory, name));
+    assert.equal(
+      createHash("sha256").update(bytes).digest("hex"),
+      manifest.files[name],
+      name,
+    );
+  }
+  return directory;
+}
+
+test("在线 backup 纳入 WAL，原 key 验证旧新 bucket 与原始到期；只读核验拒绝错 key/空库", async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "idol-migration-store-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   const live = path.join(root, "live"),
     copy = path.join(root, "snapshot"),
     key = randomBytes(32);
@@ -56,7 +100,14 @@ test("在线 backup 纳入 WAL，原 key 验证旧新 bucket 与原始到期；�
       "import importlib.util,sys;from pathlib import Path;s=importlib.util.spec_from_file_location('migration',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);m.online_database_copy(Path(sys.argv[2]),Path(sys.argv[3]))";
     const result = spawnSync(
       "python",
-      ["-c", py, source, store.filename, path.join(copy, "console.sqlite")],
+      [
+        "-B",
+        "-c",
+        py,
+        source,
+        store.filename,
+        path.join(copy, "console.sqlite"),
+      ],
       { encoding: "utf8", timeout: 20000 },
     );
     assert.equal(result.status, 0, result.stderr);
@@ -92,15 +143,56 @@ test("在线 backup 纳入 WAL，原 key 验证旧新 bucket 与原始到期；�
     const tools = await packageMigration(
       fileURLToPath(new URL("../../../", import.meta.url)),
     );
+    const directory = privateTools(root, tools);
     const validate =
       "import importlib.util,sys,json;from pathlib import Path;s=importlib.util.spec_from_file_location('migration',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(json.dumps(m.inspect_database(Path(sys.argv[2]),Path(sys.argv[3]),Path(sys.argv[4]),sys.argv[5])))";
     const cli = spawnSync(
       "python",
-      ["-c", validate, source, copy, keyFile, tools.output, process.execPath],
+      [
+        "-B",
+        "-c",
+        validate,
+        path.join(directory, "snapshot.py"),
+        copy,
+        keyFile,
+        directory,
+        process.execPath,
+      ],
       { encoding: "utf8", timeout: 20000 },
     );
-    assert.equal(cli.status, 0, cli.stderr);
-    assert.equal(JSON.parse(cli.stdout).initialized, false);
+    // 账户、会话、修订、未知桶及原库的密钥校验记录均须可读。
+    const expected = {
+      status: "verified",
+      records: 5,
+      visits: 0,
+      initialized: false,
+    };
+    if (process.platform !== "win32" && process.geteuid() !== 0) {
+      assert.equal(cli.status, 1, cli.stderr);
+      assert.match(
+        cli.stderr.trimEnd(),
+        /(?:^|\n)RuntimeError: tool_directory_not_private_root$/u,
+      );
+      assert.equal(cli.stdout, "");
+    } else {
+      assert.equal(cli.status, 0, cli.stderr);
+      assert.deepEqual(JSON.parse(cli.stdout), expected);
+    }
+    // 各平台均独立执行本次生成的只读工具，只传入合成副本与原测试密钥。
+    const verified = spawnSync(
+      process.execPath,
+      [
+        path.join(directory, "verify-store.mjs"),
+        "--data-dir",
+        copy,
+        "--key-file",
+        keyFile,
+      ],
+      { encoding: "utf8", timeout: 20000 },
+    );
+    assert.equal(verified.status, 0, verified.stderr);
+    assert.deepEqual(JSON.parse(verified.stdout), expected);
+    assert.deepEqual(readFileSync(path.join(copy, "console.sqlite")), before);
     const empty = path.join(root, "empty");
     mkdirSync(empty, { mode: 0o700 });
     writeFileSync(path.join(empty, "console.sqlite"), Buffer.alloc(0), {

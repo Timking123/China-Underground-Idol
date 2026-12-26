@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  chmodSync,
   mkdtempSync,
   mkdirSync,
   readdirSync,
@@ -223,7 +224,10 @@ test("事务失败回滚，限流跨连接和重启保持", (t) => {
 test("空数据库初始化中断后可以使用原密钥恢复", (t) => {
   const directory = mkdtempSync(path.join(scratch, "empty-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  new DatabaseSync(path.join(directory, "console.sqlite")).close();
+  const filename = path.join(directory, "console.sqlite");
+  new DatabaseSync(filename).close();
+  // 原生 SQLite 创建空文件时受宿主 umask 影响，恢复前须与服务创建的私有库权限一致。
+  if (process.platform !== "win32") chmodSync(filename, 0o600);
   const store = new ConsoleStore(directory, randomBytes(32));
   try {
     assert.equal(store.get("meta", "key-check").check, "idol-console-v1");
