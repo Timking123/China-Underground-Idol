@@ -1,7 +1,6 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
-import { releaseBudget, packagePlan } from "./siteBudget.mjs";
+import { releaseBudget, packagePlan, releaseGzip } from "./siteBudget.mjs";
 import { validateMedia, MEDIA_MANIFEST, sha256 } from "./validateMedia.mjs";
 import { readAtlas } from "./mapAtlas.mjs";
 import { isPublicImage, originalsManifestPath } from "./siteManifest.mjs";
@@ -216,7 +215,7 @@ export function projectMediaVault(full) {
   const compressed = new Map(full.compressed);
   for (const [name, bytes] of [
     [originalsManifestPath, raw],
-    [originalsManifestPath + ".gz", gzipSync(raw, { level: 9 })],
+    [originalsManifestPath + ".gz", releaseGzip(raw)],
   ]) {
     compressed.set(name, bytes);
     records.push({ path: name, bytes: bytes.length, sha256: sha256(bytes) });

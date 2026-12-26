@@ -17,8 +17,7 @@ import {
   readPublicArtifactManifest,
   readOrdinaryPublicFile,
 } from "./publicArtifacts.mjs";
-import { gzipSync } from "node:zlib";
-import { releaseBudget, packagePlan } from "./siteBudget.mjs";
+import { releaseBudget, packagePlan, releaseGzip } from "./siteBudget.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -77,7 +76,7 @@ async function planFiles(root, localPosters, inspect = () => {}) {
       throw new Error(`活动海报在预检期间变化：${file}`);
     inspect(file, bytes);
     if (compressible.test(file)) {
-      const gzip = gzipSync(bytes, { level: 9 });
+      const gzip = releaseGzip(bytes);
       compressed.set(`${file}.gz`, gzip);
       include(`${file}.gz`, gzip);
     }

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, rename } from "node:fs/promises";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { normalizeGzipOS, releaseGzip } from "../scripts/siteBudget.mjs";
 import { packageSite } from "../scripts/packageSite.mjs";
 import { originalManifest, rehearseMedia } from "../scripts/rehearseMedia.mjs";
 import { originalsManifestPath } from "../scripts/siteManifest.mjs";
@@ -11,6 +12,43 @@ import { withTinySite } from "./packageSiteFixture.mjs";
 const avatar = "assets/avatars/g001.webp";
 const poster = "assets/event-posters/show-1.jpg";
 const image = { path: avatar, sha256: "a".repeat(64), bytes: 1 };
+
+test("发布 gzip 只统一 OS 字节，保留九级压缩、正文和尾部校验", () => {
+  for (const raw of [
+    Buffer.alloc(0),
+    Buffer.from("合成场次\r\n日历与原图\n"),
+    Buffer.alloc(16385, 0xff),
+  ]) {
+    const expected = gzipSync(raw, { level: 9 });
+    expected[9] = 255;
+    const actual = releaseGzip(raw);
+    assert.deepEqual(actual, expected);
+    assert.deepEqual(gunzipSync(actual), raw);
+    for (const os of [3, 10, 255]) {
+      const variant = Buffer.from(expected);
+      variant[9] = os;
+      assert.deepEqual(normalizeGzipOS(variant), expected);
+    }
+  }
+});
+
+test("发布 gzip 对截断、错误格式、头校验和扩展标记在改写前拒绝", () => {
+  const raw = gzipSync("", { level: 9 });
+  raw[9] = 3;
+  assert.throws(() => normalizeGzipOS(raw.subarray(0, 19)), /gzip 头/u);
+  for (const [index, mask] of [
+    [0, 1],
+    [1, 1],
+    [2, 1],
+    ...[1, 2, 4, 8, 16, 32, 64, 128].map((flag) => [3, flag]),
+  ]) {
+    const invalid = Buffer.from(raw);
+    invalid[index] ^= mask;
+    const before = Buffer.from(invalid);
+    assert.throws(() => normalizeGzipOS(invalid), /gzip 头/u);
+    assert.deepEqual(invalid, before);
+  }
+});
 
 test("清单按 URL 排序，保留同内容不同路径，只转交原始位图", () => {
   const other = { ...image, path: poster };
@@ -112,8 +150,23 @@ test("紧凑包显式启用，两份清单及 gzip 同版，原图留在完整�
     assert.equal(vault.checksumSha256, sha256(manifest));
     assert.equal(vault.files, names.length);
     let total = Buffer.byteLength(manifest);
-    for (const name of names)
-      total += (await readFile(at(prefix + name))).length;
+    for (const name of names) {
+      const bytes = await readFile(at(prefix + name));
+      total += bytes.length;
+      if (!name.endsWith(".gz")) continue;
+      assert.equal(bytes[9], 255, name);
+      assert.deepEqual(
+        gunzipSync(bytes),
+        await readFile(at(prefix + name.slice(0, -3))),
+        name,
+      );
+      if (name !== originalsManifestPath + ".gz")
+        assert.deepEqual(
+          bytes,
+          await readFile(at(".build/site/" + name)),
+          name,
+        );
+    }
     assert.equal(vault.totalBytes, total);
     assert.deepEqual(
       raw,
