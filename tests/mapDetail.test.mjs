@@ -4,7 +4,12 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-import { projectMap, mapPreview, dossier } from "../scripts/mapProjection.mjs";
+import {
+  projectMap,
+  projectMapMedia,
+  mapPreview,
+  dossier,
+} from "../scripts/mapProjection.mjs";
 import { readDisplayMap } from "../scripts/groupCatalog.mjs";
 const root = new URL("../", import.meta.url);
 const original = await readFile(new URL("data.js", root), "utf8");
@@ -31,6 +36,51 @@ const packed = projectMap(archive);
 const preview = display(packed);
 const summary = preview.groups.find((g) => g.mapSummary);
 const group = dossier(archive.groups.find((g) => g.id === summary.id));
+
+test("媒体按图集编号查找，缺图集仍保持缩略图、高清图和原图回退", () => {
+  const avatar = "assets/avatars/g001.jpg";
+  const small = "assets/weibo-avatars/g002.jpg";
+  const poster = "assets/posters/g001.jpg";
+  const image = (key, widths, bytes) => ({
+    sha256: key.repeat(64),
+    bytes: 100,
+    variants: widths.map((width) => ({
+      width,
+      bytes,
+      src: `assets/media-optimized/${key.repeat(20)}-${width}.webp`,
+    })),
+  });
+  const images = {
+    [avatar]: image("a", [96, 180], 80),
+    [small]: image("b", [50], 100),
+    [poster]: image("c", [96, 320, 640], 90),
+  };
+  const thumbnails = {
+    [avatar]: images[avatar].variants[0].src,
+    [small]: images[small].variants[0].src,
+  };
+  // 刻意颠倒清单顺序，覆盖位置 0 和变体与原图等大的边界。
+  for (const atlas of [{ positions: { [small]: 0, [avatar]: 1 } }, null]) {
+    const media = projectMapMedia(images, thumbnails, atlas);
+    const window = {};
+    vm.runInNewContext(built.outputFiles[0].text, {
+      window,
+      __MAP_ATLAS__: atlas,
+      __MAP_MEDIA__: JSON.parse(JSON.stringify(media)),
+    });
+    const { mapThumbnail, detailPreview } = window.IDOL_SITE;
+    assert.equal(mapThumbnail(avatar), thumbnails[avatar]);
+    assert.equal(detailPreview(avatar), images[avatar].variants[1].src);
+    assert.equal(mapThumbnail(small), thumbnails[small]);
+    assert.equal(detailPreview(small), null);
+    assert.equal(mapThumbnail(poster), null);
+    assert.equal(detailPreview(poster), images[poster].variants[2].src);
+    for (const path of ["0", "toString", "__proto__", "assets/missing.jpg"]) {
+      assert.equal(mapThumbnail(path), null);
+      assert.equal(detailPreview(path), null);
+    }
+  }
+});
 
 test("切团后空列表不读取滚动位置，已有场次跨日重绘仍保留阅读定位", async () => {
   const { events } = JSON.parse(

@@ -1,5 +1,25 @@
 import { createHash } from "node:crypto";
 
+// validateMedia 已校验同一原图各尺寸共用文件名前缀。图集中有位置的头像
+// 直接复用它的编号，其余图片（包括图集失效时的头像）按原路径查找。
+export function projectMapMedia(images, avatarPaths, atlas) {
+  const tiles = [];
+  const paths = Object.create(null);
+  for (const [source, image] of Object.entries(images)) {
+    const thumbnail = Object.hasOwn(avatarPaths, source)
+      ? image.variants[0].width
+      : 0;
+    const last = image.variants.at(-1);
+    const detail = last && last.bytes < image.bytes ? last.width : 0;
+    if (!thumbnail && !detail) continue;
+    const entry = [image.sha256.slice(0, 20), thumbnail, detail];
+    if (atlas && Object.hasOwn(atlas.positions, source))
+      tiles[atlas.positions[source]] = entry;
+    else paths[source] = entry;
+  }
+  return { tiles, paths };
+}
+
 // 地域筛选只消费地名、解析状态和冲突标记。来源、候选及复核正文留在完整档案。
 function regionSlot(slot) {
   if (!slot || typeof slot !== "object") return slot;

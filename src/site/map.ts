@@ -149,14 +149,11 @@ export function getGroupActivitySummary(
   };
 }
 
-declare const __DETAIL_PATHS__: Readonly<Record<string, string>>;
-const detailPaths =
-  typeof __DETAIL_PATHS__ === "undefined" ? null : __DETAIL_PATHS__;
-function detailPreview(path: string): string | null {
-  return detailPaths && Object.hasOwn(detailPaths, path)
-    ? detailPaths[path]
-    : null;
-}
+type MapImage = readonly [hash: string, thumbnail: number, detail: number];
+declare const __MAP_MEDIA__: {
+  tiles: readonly MapImage[];
+  paths: Readonly<Record<string, MapImage>>;
+};
 declare const __MAP_ATLAS__: {
   file: string;
   side: number;
@@ -173,14 +170,29 @@ function withCurrentStatus(groups: MapGroup[]): MapGroup[] {
   const revisions = new Map(__MAP_REVISIONS__.map((r) => [r.id, r]));
   return groups.map((group) => ({ ...group, ...revisions.get(group.id) }));
 }
-declare const __AVATAR_PATHS__: Readonly<Record<string, string>>;
 const atlas = typeof __MAP_ATLAS__ === "undefined" ? null : __MAP_ATLAS__;
-const thumbnails =
-  typeof __AVATAR_PATHS__ === "undefined" ? null : __AVATAR_PATHS__;
-function mapThumbnail(path: string): string | null {
-  return thumbnails && Object.hasOwn(thumbnails, path)
-    ? thumbnails[path]
+const media = typeof __MAP_MEDIA__ === "undefined" ? null : __MAP_MEDIA__;
+
+// 零宽表示此用途仍用原图。仅在实际请求某个尺寸时还原已校验的变体路径。
+function mapImage(path: string, size: 1 | 2): string | null {
+  if (!media) return null;
+  const image =
+    atlas && Object.hasOwn(atlas.positions, path)
+      ? media.tiles[atlas.positions[path]]
+      : Object.hasOwn(media.paths, path)
+        ? media.paths[path]
+        : null;
+  return image?.[size]
+    ? `assets/media-optimized/${image[0]}-${image[size]}.webp`
     : null;
+}
+
+function mapThumbnail(path: string): string | null {
+  return mapImage(path, 1);
+}
+
+function detailPreview(path: string): string | null {
+  return mapImage(path, 2);
 }
 
 interface MapGroup {

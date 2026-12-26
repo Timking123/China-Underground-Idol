@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { readEventAssets } from "./eventAssets.mjs";
 import { readAtlas } from "./mapAtlas.mjs";
-import { projectMap } from "./mapProjection.mjs";
+import { projectMap, projectMapMedia } from "./mapProjection.mjs";
 import { writeGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { entryPoints as candidates, publicFiles } from "./siteManifest.mjs";
 import { writePublicArtifactManifest } from "./publicArtifacts.mjs";
@@ -65,7 +65,6 @@ async function generateSite(root, partial) {
   const archive = await readDisplayMap(root, "archive");
   const compactImages = Object.create(null);
   const avatarPaths = Object.create(null);
-  const detailPaths = Object.create(null);
   for (const [source, image] of Object.entries(media.manifest.images)) {
     compactImages[source] = [
       image.width,
@@ -73,8 +72,6 @@ async function generateSite(root, partial) {
       image.sha256.slice(0, 20),
       ...image.variants.map((variant) => variant.width),
     ];
-    const detail = image.variants.at(-1);
-    if (detail && detail.bytes < image.bytes) detailPaths[source] = detail.src;
     if (
       !/^assets\/(?:avatars|weibo-avatars|weibo-api-avatar-candidates)\//u.test(
         source,
@@ -119,7 +116,9 @@ async function generateSite(root, partial) {
       __PREFERENCE_INDEX__: JSON.stringify(preferences),
       __IMAGE_INDEX__: JSON.stringify(compactImages),
       __AVATAR_PATHS__: JSON.stringify(avatarPaths),
-      __DETAIL_PATHS__: JSON.stringify(detailPaths),
+      __MAP_MEDIA__: JSON.stringify(
+        projectMapMedia(media.manifest.images, avatarPaths, atlas),
+      ),
       __MAP_ATLAS__: JSON.stringify(atlas),
       __MAP_PREVIEW__: JSON.stringify(
         JSON.stringify(projectMap(archive, media.manifest)),
