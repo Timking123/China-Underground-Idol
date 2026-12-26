@@ -1,6 +1,8 @@
 import { build } from "esbuild";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readJson } from "./mediaFiles.mjs";
+import { readJson, safePath } from "./mediaFiles.mjs";
 import { escapeHtml, timeHtml } from "./prerenderFormat.mjs";
 
 /** 使用 A 的唯一验证模型；核验快照与主档失配时终止构建。 */
@@ -8,7 +10,7 @@ export async function readVerification(root, events) {
   const result = await build({
     stdin: {
       contents:
-        'export * from "./verification.ts"; export { preferredEventSource } from "./facts.ts"; export { eventRevisionSummaries } from "./revisions.ts";',
+        'export * from "./verification.ts"; export { preferredEventSource } from "./facts.ts"; export { eventRevisionSummaries, projectPageCalendar } from "./revisions.ts";',
       resolveDir: fileURLToPath(new URL("../src/events/", import.meta.url)),
       loader: "ts",
     },
@@ -26,6 +28,57 @@ export async function readVerification(root, events) {
     throw new Error(`静态页核验层无效：${JSON.stringify(validation.errors)}`);
   return {
     summaries: (raw) => model.eventRevisionSummaries(raw),
+    async calendarPlugin(dataset, updates) {
+      const state = await readJson(root, "data/feed-state.v1.json");
+      const { validateFeedLedger } =
+        await import("./generateSubscriptions.mjs");
+      validateFeedLedger(state, updates);
+      const page = model.projectPageCalendar(dataset.events, updates, state);
+      // 只在构建进程保留四源原件。生成摘要后即使同 ID、同时间的文件被替换也拒绝打包。
+      const inputs = new Map([
+        ["events.v1.json", JSON.stringify(dataset)],
+        ["event-verifications.v1.json", JSON.stringify(input)],
+        ["updates.v1.json", JSON.stringify(updates)],
+        ["feed-state.v1.json", JSON.stringify(state)],
+      ]);
+      const packed = JSON.stringify(page);
+      return {
+        name: "verified-event-calendar",
+        setup(builder) {
+          const define = (builder.initialOptions.define ??= {});
+          define.__PUBLISHED_EVENT_CALENDAR__ = "true";
+          define.__EVENT_CALENDAR__ = packed;
+          builder.onStart(() => {
+            if (
+              builder.initialOptions.define?.__PUBLISHED_EVENT_CALENDAR__ !==
+                "true" ||
+              builder.initialOptions.define.__EVENT_CALENDAR__ !== packed
+            )
+              throw new Error("演出日历摘要在打包前被替换");
+          });
+          builder.onLoad(
+            {
+              filter:
+                /[\\/]data[\\/](events|event-verifications|updates|feed-state)\.v1\.json$/,
+            },
+            async (args) => {
+              const name = path.basename(args.path);
+              // 校验后直接交给打包器本次读取的原始字节，避免二次打开文件或改写其他入口的 JSON。
+              const contents = await readFile(
+                await safePath(root, "data/" + name),
+                "utf8",
+              );
+              if (
+                path.resolve(root, "data", name) !== args.path ||
+                JSON.stringify(JSON.parse(contents)) !== inputs.get(name)
+              )
+                throw new Error("演出日历输入与校验版本不一致：" + name);
+              return { loader: "json", contents };
+            },
+          );
+        },
+      };
+    },
     preferredSource: model.preferredEventSource,
     record: (id) => model.getEventVerification(validation.data, id),
     field: (event, field) =>

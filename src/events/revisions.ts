@@ -120,6 +120,14 @@ export function calendarRevisions(
   history: UpdateDataset,
   input: unknown,
 ): Map<string, ManualCalendarRevision> {
+  return checkedCalendar(events, history, input).revisions;
+}
+
+function checkedCalendar(
+  events: readonly EventRecord[],
+  history: unknown,
+  input: unknown,
+) {
   // 只有初始化台账确实含有相同快照时才允许第 0 版。缺项和多项一样要阻断错版下载。
   const state = validateFeedState(input);
   const index = checkSubscriptionRevisions(state, validateUpdates(history));
@@ -176,7 +184,144 @@ export function calendarRevisions(
     });
   }
   if (result.size !== active.size) throw new Error("当前场次数量与台账不一致");
-  return result;
+  return { index, revisions: result, initializedAt: state.initializedAt };
+}
+
+export interface PageEntry extends Pick<
+  UpdateEntry,
+  "eventId" | "title" | "kind" | "sequence" | "reason" | "recordedAt"
+> {
+  fields: string[];
+  lines: string[];
+  sources: Pick<UpdateEntry["sources"][number], "label" | "url">[];
+}
+
+export interface PageRevision {
+  entries: PageEntry[];
+  summary?: EventChangeSummary;
+}
+
+export interface PageCalendar {
+  initializedAt: string;
+  active: [
+    id: string,
+    sequence: number,
+    createdAt: string,
+    modifiedAt: string,
+  ][];
+  history: [id: string, item: PageRevision][];
+}
+
+/** 先在完整快照上逐场验算，页面只携带版本、已核对的差异和历史来源。
+ * 新增修订的 record.after 已含整份主档，不能再把它和订阅快照重复发送。 */
+export function projectPageCalendar(
+  events: readonly EventRecord[],
+  updates: unknown,
+  state: unknown,
+): PageCalendar {
+  const { index, revisions, initializedAt } = checkedCalendar(
+    events,
+    updates,
+    state,
+  );
+  return {
+    initializedAt,
+    active: Array.from(revisions, ([id, row]) => [
+      id,
+      row.sequence,
+      row.createdAt,
+      row.modifiedAt,
+    ]),
+    history: Array.from(index, ([id, item]) => [
+      id,
+      {
+        summary: item.summary,
+        entries: item.entries.map((entry) => ({
+          eventId: id,
+          title: entry.title,
+          kind: entry.kind,
+          sequence: entry.sequence,
+          reason: entry.reason,
+          recordedAt: entry.recordedAt,
+          fields: entry.changes.map((change) => change.field),
+          lines: revisionMessages(entry, false),
+          sources: entry.sources.map(({ label, url }) => ({ label, url })),
+        })),
+      },
+    ]),
+  };
+}
+
+/** 独立编译与正式包共用读取端。台账不全时不推断任何场次的版本。 */
+export function readPageCalendar(
+  events: readonly EventRecord[],
+  page: PageCalendar,
+) {
+  const index = new Map(page.history);
+  const revisions = new Map<string, ManualCalendarRevision>();
+  if (
+    !Number.isFinite(Date.parse(page.initializedAt)) ||
+    events.length !== page.active.length ||
+    index.size !== page.history.length
+  )
+    throw new Error("演出日历数量不一致");
+  for (const [i, event] of events.entries()) {
+    const [id, sequence, createdAt, modifiedAt] = page.active[i];
+    const item = index.get(id);
+    const first = item?.entries[0];
+    const last = item?.entries.at(-1);
+    if (
+      id !== event.id ||
+      revisions.has(id) ||
+      createdAt !==
+        (first?.kind === "added" ? first.recordedAt : page.initializedAt) ||
+      sequence !== (last?.sequence ?? 0) ||
+      (last
+        ? last.kind === "withdrawn" ||
+          last.recordedAt !== modifiedAt ||
+          last.title !== event.title
+        : createdAt !== modifiedAt)
+    )
+      throw new Error("场次与日历版本不一致");
+    revisions.set(id, {
+      sequence,
+      createdAt,
+      modifiedAt,
+      summary: item?.summary,
+      messages: item?.summary?.messages ?? [],
+      sourceUrl: preferredEventSource(event)!.url,
+      serializedEvent: JSON.stringify(event),
+    });
+  }
+  for (const [id, item] of index) {
+    const last = item.entries.at(-1);
+    let previousAt = Date.parse(page.initializedAt);
+    let next = item.entries[0]?.kind === "added" ? 0 : 1;
+    for (const entry of item.entries) {
+      const recordedAt = Date.parse(entry.recordedAt);
+      if (
+        entry.eventId !== id ||
+        entry.sequence !== next ||
+        !(recordedAt > previousAt)
+      )
+        throw new Error("修订历史与页面不一致");
+      previousAt = recordedAt;
+      next++;
+    }
+    if (
+      !last ||
+      revisions.has(id) === (last.kind === "withdrawn") ||
+      (item.summary &&
+        !item.entries.some(
+          (entry) =>
+            entry.sequence === item.summary!.sequence &&
+            entry.recordedAt === item.summary!.recordedAt,
+        ))
+    ) {
+      throw new Error("修订历史与页面不一致");
+    }
+  }
+  return { index, revisions };
 }
 
 type Performer = EventRecord["performers"][number];

@@ -86,7 +86,11 @@ async function generateSite(root) {
       throw new Error("头像变体在构建中发生变化");
     avatarPaths[source] = variant.src;
   }
-  const pages = await generatePrerender(root, { outputRoot: root, archive });
+  const pages = await generatePrerender(root, {
+    outputRoot: root,
+    archive,
+    includeEventCalendar: true,
+  });
   const feeds = await generateFeeds(root, { outputRoot: root });
   await build({
     absWorkingDir: root,
@@ -125,6 +129,7 @@ async function generateSite(root) {
     },
     // 发布产物使用上方已核验的紧凑索引，避免打包器保留同一份原始 JSON。
     plugins: [
+      ...(pages.eventCalendar ? [pages.eventCalendar] : []),
       compactGeographyPlugin(),
       {
         name: "compact-image-index",

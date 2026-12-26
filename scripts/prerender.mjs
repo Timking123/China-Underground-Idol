@@ -238,7 +238,12 @@ export function withdrawnPage(id, summary, manifest, baseUrl) {
 /** 仅写 outputRoot 内的精确文件；旧 HTML 与脚本均不修改。 */
 export async function generatePrerender(
   root,
-  { outputRoot = root, baseUrl = "https://chikaidol.cn/", archive } = {},
+  {
+    outputRoot = root,
+    baseUrl = "https://chikaidol.cn/",
+    archive,
+    includeEventCalendar = false,
+  } = {},
 ) {
   if (!external(baseUrl) || new URL(baseUrl).search || new URL(baseUrl).hash)
     throw new Error("规范站点地址必须为无查询与锚点的 HTTP(S) 地址");
@@ -251,9 +256,11 @@ export async function generatePrerender(
   const mapArchive = archive ?? (await readDisplayMap(root, "archive"));
   const mapById = new Map(mapArchive.groups.map((g) => [g.id, g]));
   const verification = await readVerification(root, dataset.events);
-  const changes = verification.summaries(
-    await readJson(root, "data/updates.v1.json"),
-  );
+  const updates = await readJson(root, "data/updates.v1.json");
+  const changes = verification.summaries(updates);
+  const eventCalendar = includeEventCalendar
+    ? await verification.calendarPlugin(dataset, updates)
+    : undefined;
   verification.changes = changes;
   const active = new Set(dataset.events.map((e) => e.id));
   for (const [id, summary] of changes) {
@@ -351,6 +358,7 @@ export async function generatePrerender(
   );
   return {
     files: files.sort(),
+    eventCalendar,
     summaries: Object.fromEntries(
       [...changes].filter(([, entry]) => !entry.withdrawn),
     ),
