@@ -506,3 +506,43 @@ test("订阅核验只覆盖有依据的安排，不把详细地址、入场和�
       } else assert.match(ics, /字段核验：已核实/u);
     }
 });
+
+test("日期占位只提示实际写入的字段，不列出隐藏的原定开演和结束", () => {
+  for (const status of ["scheduled", "postponed", "cancelled", "unconfirmed"]) {
+    for (const startsAt of [null, "18:00"]) {
+      for (const endsAt of [null, "20:00"]) {
+        const row = event({
+          status,
+          startsAt,
+          endsAt,
+          opensAt: "17:00",
+          venue: "演出厅",
+        });
+        const { state } = initial(dataset([row]));
+        state.records[0].snapshot.verification = {
+          outcome: "partial",
+          fields: {
+            date: "verified",
+            status: "verified",
+            venue: "verified",
+            address: "unverified",
+            opensAt: "unverified",
+            startsAt: "unverified",
+            endsAt: "unverified",
+          },
+        };
+        const before = JSON.stringify(state);
+        const text = unfold(buildSubscriptionIcs(GROUP, state));
+        const placeholder = !startsAt || status === "postponed";
+        assert.equal(text.includes("DTSTART;VALUE=DATE:"), placeholder);
+        assert.equal(text.includes("DTEND:"), !placeholder && !!endsAt);
+        const fields = text.match(/字段核验：部分核实；([^；]+)尚未核实/u)?.[1];
+        const expected = ["入场时间"];
+        if (!placeholder) expected.push("开演时间");
+        if (!placeholder && endsAt) expected.push("结束时间");
+        assert.equal(fields, expected.join("、"));
+        assert.equal(JSON.stringify(state), before);
+      }
+    }
+  }
+});

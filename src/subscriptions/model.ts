@@ -320,6 +320,7 @@ export function buildFeedFiles(
 function verificationNote(
   event: EventRecord,
   check: FeedVerification | null,
+  placeholder: boolean,
 ): string {
   const labels = {
     date: "日期",
@@ -334,7 +335,10 @@ function verificationNote(
   const pending =
     check && check.outcome !== "unverified"
       ? VERIFICATION_FIELDS.filter(
-          (key) => event[key] !== null && check.fields[key] !== "verified",
+          (key) =>
+            event[key] !== null &&
+            check.fields[key] !== "verified" &&
+            !(placeholder && (key === "startsAt" || key === "endsAt")),
         )
       : [];
   const confirmed =
@@ -438,7 +442,9 @@ function renderSubscription(
       ...calendarSummaryLines(revision),
       ...(primary ? ["优先核对原文：" + primary.url] : []),
       "中国当地时间 UTC+8；部分收录，出发前请核对官宣。",
-      ...(withdrawn ? [] : [verificationNote(event, verification)]),
+      ...(withdrawn
+        ? []
+        : [verificationNote(event, verification, placeholder)]),
       ...(placeholder && !withdrawn
         ? [
             event.status === "postponed"

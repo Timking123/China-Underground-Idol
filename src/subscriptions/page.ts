@@ -254,7 +254,7 @@ function start(): void {
     });
     store.subscribe(() => renderOptions());
     // 旧归属也会写入 ICS，不能只核对当前计划场次。冲突更新不改选择、固定链接或浏览历史。
-    const checkConflicts = () => {
+    const checkConflicts = (clockChanged = false) => {
       const next = scopeConflicts();
       const changed =
         next.overflow !== conflicts.overflow ||
@@ -264,7 +264,7 @@ function start(): void {
       if (changed) {
         actionStatus.textContent = "";
         renderRecords();
-      }
+      } else if (clockChanged) refreshCount();
       return conflicts.ids.size > 0;
     };
     window.addEventListener("storage", (event) => {
@@ -309,7 +309,8 @@ function start(): void {
         "已请求下载 ICS 文件。手动导入不会自动跟随以后修订。";
     });
     restore();
-    watchEventClock(events, refreshCount);
+    // 恢复阅读时，新确认的变更可能已写入本机，但通知还未送达。
+    watchEventClock(events, () => checkConflicts(true), checkConflicts);
     element("feeds-workspace").hidden = false;
   } catch {
     status.hidden = false;

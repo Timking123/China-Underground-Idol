@@ -1710,11 +1710,6 @@ export function mountEventsPage(
     )
       refreshClock(at);
   };
-  if (!now) {
-    watchEventClock(dataset.events, refreshIfElapsed);
-    // 整机休眠时标签可能始终可见，在窗口重新获得焦点时也核对北京时间。
-    window.addEventListener("focus", () => refreshIfElapsed());
-  }
   const checkConflicts = (at = readNow()) => {
     // 旧目录没有新增场次的 ID。即使当前范围不变，也保留新证据供切换筛选时使用。
     const next = staleTripIds(dataset.events, dataTime);
@@ -1731,6 +1726,16 @@ export function mountEventsPage(
     stale = next;
     refreshClock(at);
   };
+  if (!now) {
+    // 休眠恢复时，先核对本机已确认的新安排，再按同一时刻判断是否需要更新日期。
+    // 刚因版本变化重绘过的页面已经换过边界，不必再重建一遍。
+    const resume = () => {
+      const at = readNow();
+      checkConflicts(at);
+      refreshIfElapsed(at);
+    };
+    watchEventClock(dataset.events, resume, resume);
+  }
   tripStore.subscribe(checkConflicts);
   jump.addEventListener("click", () => {
     const expected = jumpTarget;

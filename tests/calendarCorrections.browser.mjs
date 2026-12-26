@@ -719,6 +719,38 @@ async function checkTripConflicts(browser, localAssets, assets, check, errors) {
         (await stored()) === confirmed,
       "订阅下载前复核，storage 尚未派发也不会写出旧文件或改写清单",
     );
+    // 在同一页写入并只触发一次焦点恢复，模拟另一页已保存、存储通知仍在排队。
+    // 先检查屏幕上已可见的提示和计数，再考虑任何下载操作。
+    for (const [view, path, button] of [
+      [page, "events.html?period=all", "#events-export"],
+      [subscription, city, "#feed-download"],
+    ]) {
+      await view.evaluate(
+        (raw) => window.localStorage.setItem("idol.trips.v1", raw),
+        original,
+      );
+      await view.goto(base + path);
+      assert.ok(await view.locator(button).isEnabled());
+      const href = view.url();
+      await view.evaluate((raw) => {
+        window.localStorage.setItem("idol.trips.v1", raw);
+        window.dispatchEvent(new Event("focus"));
+      }, confirmed);
+      check(
+        (await view.locator(button).isDisabled()) &&
+          view.url() === href &&
+          (await stored()) === confirmed &&
+          (view === page
+            ? (await card.innerText()).includes("冲突") &&
+              (
+                await page.locator("#events-result-status").innerText()
+              ).includes("整份 ICS 已暂停")
+            : (await fixed.inputValue()) === address &&
+              (await warning.innerText()).includes("版本冲突") &&
+              (await feedCount.innerText()).includes("计划场次 0 场")),
+        path + " 恢复焦点时重读已确认的异议，保护当前范围和订阅地址",
+      );
+    }
     assets.set(
       "assets/subscriptions.js",
       await bundle("subscriptions", latestVersion),
