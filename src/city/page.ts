@@ -1,11 +1,10 @@
-import { keepReadingPlace, versionNotice } from "../site/reading";
+import { keepReadingPlace } from "../site/reading";
 import { checkedEventRecord, presentedEventField } from "./eventPresentation";
 import { buildVenueNavigationUrl } from "../events/verification";
 import {
   eventHasEnded,
   eventStartNotice,
   preferredEventSource,
-  watchEventClock,
 } from "../events/facts";
 import { normalizeRegionName } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
@@ -24,6 +23,10 @@ import {
   eventUrl,
   performerHint,
   quickAgenda,
+  agendaVersions,
+  appendAgendaNotice,
+  eventWindowNotice,
+  watchAgenda,
   visibleSchedule,
 } from "../discover/model";
 import { element, link, required } from "../groups/dom";
@@ -35,12 +38,8 @@ import {
   cityPeriod,
   knownCityNames,
 } from "./model";
-import {
-  mountTripButtons,
-  staleTripIds,
-  watchStaleTrips,
-} from "../favorites/trip";
-import { appendEvents, groupRow, section } from "./views";
+import { mountTripButtons, getTripStore } from "../favorites/trip";
+import { appendEvents, eventRow, groupRow, section } from "./views";
 
 export function mountCityPage(): void {
   const root = required("city-content");
@@ -73,15 +72,44 @@ export function mountCityPage(): void {
   if (city) select.value = city;
   if (!city) {
     required("city-title").textContent = "选择一座城市";
-    root.append(
-      element(
-        "p",
-        location.search
-          ? "未找到地址对应的已收录城市，请重新选择。"
-          : "从已收录的主要活动城市与演出记录开始。",
-        "city-note",
-      ),
-    );
+    const requested =
+      location.search.length <= 8192
+        ? new URLSearchParams(location.search).getAll("city")
+        : [];
+    const name =
+      requested.length === 1 && requested[0].length <= 64
+        ? normalizeRegionName(requested[0])
+        : "";
+    const drawMissing = () => {
+      root.replaceChildren();
+      // 地址中的新城市不加入正式目录，也不回显来自本机清单的地点。
+      if (
+        name &&
+        checked.valid &&
+        agendaVersions(
+          getTripStore(),
+          [],
+          { city: name },
+          new Date(),
+          cityPeriod(location.search),
+        ).incoming
+      ) {
+        appendAgendaNotice(root, 0, 0, true);
+        return;
+      }
+      root.append(
+        element(
+          "p",
+          location.search
+            ? "未找到地址对应的已收录城市，请重新选择。"
+            : "从已收录的主要活动城市与演出记录开始。",
+          "city-note",
+        ),
+      );
+    };
+    drawMissing();
+    if (name && checked.valid)
+      watchAgenda(getTripStore(), [], { city: name }, drawMissing);
     return;
   }
   required("city-title").textContent = `${city} · 现场与团体`;
@@ -114,7 +142,9 @@ export function mountCityPage(): void {
       document.activeElement?.getAttribute("target") === "_blank";
     const restore = keepReadingPlace(root, "city-upcoming");
     root.replaceChildren();
-    const stale = staleTripIds(allInCity);
+    const { stale, incoming } = checked.valid
+      ? agendaVersions(getTripStore(), allInCity, { city }, now, selectedPeriod)
+      : { stale: new Set<string>(), incoming: false };
     const main = element("div", "", "city-primary");
     const agenda = section(
       { upcoming: "近期演出", weekend: "本周末演出", past: "历史演出" }[
@@ -171,8 +201,28 @@ export function mountCityPage(): void {
           ? past()
           : quickAgenda(allInCity, now, selectedPeriod, stale);
       const entries = selectedPeriod === "weekend" ? dates : dates.slice(0, 20);
-      if (hidden) agenda.append(versionNotice(total, hidden));
-      if (entries.length || !total)
+      appendAgendaNotice(
+        agenda,
+        total,
+        hidden,
+        incoming,
+        undefined,
+        "city-events-refresh",
+      );
+      if (entries.length && selectedPeriod !== "past") {
+        const list = element("ul", "", "city-list");
+        for (const event of entries) {
+          const row = eventRow(event, today, events);
+          const note = eventWindowNotice(
+            event,
+            now,
+            presentedEventField(event, "endsAt", events),
+          );
+          if (note) row.querySelector("h3")?.after(element("strong", note));
+          list.append(row);
+        }
+        agenda.append(list);
+      } else if (entries.length || (!total && !incoming))
         appendEvents(
           agenda,
           entries,
@@ -347,8 +397,7 @@ export function mountCityPage(): void {
         ?.focus({ preventScroll: true });
   };
   draw();
-  watchStaleTrips(allInCity, draw);
-  watchEventClock(allInCity, draw);
+  watchAgenda(getTripStore(), allInCity, { city }, draw);
 }
 if (typeof document !== "undefined" && document.getElementById("city-content"))
   mountCityPage();

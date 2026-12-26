@@ -1,20 +1,12 @@
 import { eventChange, changeText } from "../events/summary";
-import { keepReadingPlace, versionNotice } from "../site/reading";
-import {
-  eventStartNotice,
-  preferredEventSource,
-  watchEventClock,
-} from "../events/facts";
+import { keepReadingPlace } from "../site/reading";
+import { eventStartNotice, preferredEventSource } from "../events/facts";
 import { normalizeRegionName, type CatalogImage } from "../catalog/model";
 import { loadScriptCatalog, readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import eventInput from "../../data/events.v1.json";
 import { responsiveImage } from "../media/images";
-import {
-  mountTripButtons,
-  staleTripIds,
-  watchStaleTrips,
-} from "../favorites/trip";
+import { mountTripButtons, getTripStore } from "../favorites/trip";
 import {
   checkedEventRecord,
   presentedEventField,
@@ -30,6 +22,10 @@ import {
   calendarWindow,
   discoveryDate,
   quickAgenda,
+  eventWindowNotice,
+  agendaVersions,
+  appendAgendaNotice,
+  watchAgenda,
   admissionTitle,
   admissionSource,
   performerHint,
@@ -183,10 +179,16 @@ const verifiedDate = new Intl.DateTimeFormat("zh-CN", {
 function eventCard(
   event: EventRecord,
   checkedEvents: readonly EventRecord[],
+  now: Date,
 ): HTMLElement {
   const article = element("article", "discover-event");
   article.dataset.eventId = event.id;
   const record = checkedEventRecord(event, checkedEvents);
+  const windowNote = eventWindowNotice(
+    event,
+    now,
+    presentedEventField(event, "endsAt", checkedEvents),
+  );
   const dateBlock = element("div", "discover-event-date");
   const date = element("time", "", event.date.slice(5).replace("-", "."));
   date.dateTime = event.date;
@@ -209,7 +211,9 @@ function eventCard(
     "discover-event-status discover-event-status-" + event.status,
     (event.city ? normalizeRegionName(event.city) : "城市待核实") +
       " · " +
-      STATUS_LABELS[event.status],
+      (windowNote && event.status === "scheduled"
+        ? "原定时段内"
+        : STATUS_LABELS[event.status]),
   );
   if (record?.fields.date !== "verified") status.append(" · 日期待核");
   if (record?.fields.status !== "verified" && event.status === "scheduled")
@@ -265,6 +269,7 @@ function eventCard(
         (record?.fields.address === "unannounced" ? "待公布" : "待核"),
     );
   body.append(times, place);
+  if (windowNote) body.append(element("p", "discover-change", windowNote));
   const performers = element("p", "discover-performers", "出演 · ");
   if (!event.performers.length) performers.append("阵容尚待核实");
   event.performers.slice(0, 4).forEach((performer, index) => {
@@ -397,14 +402,21 @@ export function renderDiscovery(
       catalog.data.groups.map((group) => group.id),
     );
   const events = checkedEvents.valid ? checkedEvents.data.events : [];
-  const stale = checkedEvents.valid
-    ? staleTripIds(events, Date.parse(checkedEvents.data.updatedAt))
-    : new Set<string>();
   const local = activeCity
     ? events.filter(
         (event) => event.city && normalizeRegionName(event.city) === activeCity,
       )
     : events;
+  const { stale, incoming, newerInArea } = checkedEvents.valid
+    ? agendaVersions(
+        getTripStore(),
+        events,
+        { city: activeCity },
+        now,
+        period,
+        Date.parse(checkedEvents.data.updatedAt),
+      )
+    : { stale: new Set<string>(), incoming: false, newerInArea: false };
   if (!checkedEvents.valid) {
     setStatus(
       "discover-event-status",
@@ -418,7 +430,14 @@ export function renderDiscovery(
       period,
       stale,
     );
-    if (hidden) agenda.append(versionNotice(total, hidden));
+    appendAgendaNotice(
+      agenda,
+      total,
+      hidden,
+      incoming,
+      undefined,
+      "discover-events-refresh",
+    );
     const { from, to } = calendarWindow(now, period);
     const currentRange = to
       ? from === to
@@ -443,13 +462,15 @@ export function renderDiscovery(
       ? count > maxShown
         ? "共 " + count + " 场，先看前 " + maxShown + " 场"
         : count + " 场"
-      : hidden && hidden === total
-        ? "所选场次版本待核"
-        : pending.length || warnings.length
-          ? "暂无其他可选场次"
-          : period === "upcoming"
-            ? "本站尚未收录近期活动"
-            : "本站暂未收录这段时间的演出";
+      : incoming
+        ? "有新版资料待核"
+        : hidden && hidden === total
+          ? "所选场次版本待核"
+          : pending.length || warnings.length
+            ? "暂无其他可选场次"
+            : period === "upcoming"
+              ? "本站尚未收录近期活动"
+              : "本站暂未收录这段时间的演出";
     setStatus(
       "discover-event-status",
       rangeLabel +
@@ -458,7 +479,7 @@ export function renderDiscovery(
         (pending.length ? ` · ${pending.length} 场入场待核` : "") +
         (count || pending.length
           ? "。出发前请核对原文。"
-          : hidden
+          : hidden || incoming
             ? "。请刷新核对。"
             : "。试试其他城市或日期。"),
     );
@@ -475,7 +496,34 @@ export function renderDiscovery(
         );
     }
     for (const e of dates.slice(0, maxShown))
-      agenda.append(eventCard(e, events));
+      agenda.append(eventCard(e, events, now));
+    const reviewRow = (event: EventRecord, hint: string) => {
+      const row = element("p", "discover-event-place");
+      row.dataset.eventId = event.id;
+      const detail = link(
+        `${event.date} ${presentedEventField(event, "startsAt", events)} · ${event.city || "城市待核实"} · ${event.title}`,
+        eventUrl(event),
+      );
+      detail.id = "discover-review-" + event.id;
+      row.append(detail, " · " + hint);
+      const source = preferredEventSource(event);
+      if (source) {
+        const proof = sourceLink(admissionSource(source.kind), source.url);
+        proof.id = "discover-proof-" + event.id;
+        row.append(" ", proof);
+      }
+      return row;
+    };
+    // 原定时段内的场次让出首屏推荐位后仍保留查证链接和已知结束时间。
+    for (const event of dates.slice(maxShown)) {
+      if (!event.endsAt) continue;
+      const hint = eventWindowNotice(
+        event,
+        now,
+        presentedEventField(event, "endsAt", events),
+      );
+      if (hint) agenda.append(reviewRow(event, hint));
+    }
     if (pending.length) {
       // 这些场次仍可核实原文，但不再作为“准备去”的推荐卡。
       const review = element(
@@ -494,22 +542,8 @@ export function renderDiscovery(
         element("p", "discover-status", eventStartNotice(pending[0], now)),
       );
       for (const event of pending) {
-        const row = element("p", "discover-event-place");
-        row.dataset.eventId = event.id;
-        const detail = link(
-          `${event.date} ${presentedEventField(event, "startsAt", events)} · ${event.city || "城市待核实"} · ${event.title}`,
-          eventUrl(event),
-        );
-        detail.id = "discover-review-" + event.id;
-        row.append(detail, " · " + performerHint(event));
         if (event.id === readingId) review.open = true;
-        const source = preferredEventSource(event);
-        if (source) {
-          const proof = sourceLink(admissionSource(source.kind), source.url);
-          proof.id = "discover-proof-" + event.id;
-          row.append(" ", proof);
-        }
-        review.append(row);
+        review.append(reviewRow(event, performerHint(event)));
       }
       agenda.append(review);
     }
@@ -529,7 +563,8 @@ export function renderDiscovery(
   );
   const selectedCity = cities.find((city) => city.name === activeCity);
   const pendingCity =
-    !selectedCity && local.some((event) => stale.has(event.id));
+    !selectedCity &&
+    (newerInArea || local.some((event) => stale.has(event.id)));
   const historical =
     activeCity &&
     !selectedCity &&
@@ -849,8 +884,7 @@ function start(input: DiscoveryCatalog): void {
           )
           ?.focus({ preventScroll: true });
     };
-    watchStaleTrips(checked.data.events, refresh);
-    watchEventClock(checked.data.events, refresh);
+    watchAgenda(getTripStore(), checked.data.events, {}, refresh);
   }
   window.addEventListener("pageshow", (event) => {
     const y = history.state?.discoverY;

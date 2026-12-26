@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { createTrips, snapshot, TRIPS_KEY } from "../src/preferences/trips.ts";
 
 import {
   discoveryDate,
   calendarWindow,
   quickAgenda,
+  agendaVersions,
+  eventWindowNotice,
+  watchAgenda,
   admissionTitle,
   admissionSource,
   performerHint,
@@ -37,6 +41,172 @@ const event = (id, date, patch = {}) => ({
 });
 const now = new Date("2026-09-08T12:00:00Z");
 const normalize = (value) => value.replace(/市$/u, "");
+
+test("按原定开演和结束毫秒分界，未开演优先，不推断开演、散场或在场", () => {
+  const day = "2026-12-26";
+  const start = Date.parse(day + "T12:30:00+08:00");
+  const end = Date.parse(day + "T20:00:00+08:00");
+  const noon = event("noon", day, {
+    city: "北京",
+    startsAt: "12:30",
+    endsAt: "20:00",
+  });
+  const later = event("night", day, { startsAt: "20:30" });
+  const next = event("next", "2026-12-27", { startsAt: "09:00" });
+  const unknown = { ...noon, id: "unknown", startsAt: null };
+  const cancelled = { ...noon, id: "cancel", status: "cancelled" };
+  const postponed = { ...noon, id: "post", status: "postponed" };
+  const list = [noon, cancelled, postponed, later, next, unknown];
+  assert.equal(quickAgenda(list, new Date(start - 1), "today").dates[0], noon);
+  assert.equal(eventWindowNotice(noon, new Date(start - 1)), "");
+  for (const at of [start, end - 1]) {
+    const t = new Date(at);
+    const note = eventWindowNotice(noon, t, "20:00（尚未核实）");
+    assert.match(note, /已到原定开演时间.*20:00（尚未核实）.*入场/);
+    assert.doesNotMatch(note, /正在演出|已开演|已结束|仍可入场/);
+    for (const e of [cancelled, postponed, unknown, { ...noon, endsAt: null }])
+      assert.equal(eventWindowNotice(e, t), "");
+    for (const period of ["upcoming", "weekend", "today"]) {
+      const agenda = quickAgenda(list, t, period);
+      assert.equal(agenda.dates[0], later);
+      assert.equal(agenda.dates.at(-1), noon);
+      assert.deepEqual(agenda.warnings, [cancelled, postponed]);
+      assert.deepEqual(agenda.pending, []);
+    }
+    assert.deepEqual(discoveryEvents(list, t, 3), [later, unknown, next]);
+    assert.equal(discoveryCities([], [noon], t, normalize)[0].upcomingCount, 0);
+  }
+  assert.equal(eventWindowNotice(noon, new Date(end)), "");
+  assert.deepEqual(quickAgenda(list, new Date(end), "today").dates, [later]);
+});
+
+const version = Date.parse("2026-12-25T20:00:00Z");
+const localShow = event("e-moved", "2026-12-26", {
+  title: "本机记录",
+  city: "武汉",
+  province: null,
+  address: null,
+  venue: null,
+  notes: "",
+  opensAt: null,
+  startsAt: "12:30",
+  endsAt: "20:00",
+  performers: [{ groupId: "g362", name: "甲" }],
+});
+const transfer = {
+  ...localShow,
+  city: "厦门市",
+  performers: [{ groupId: "g409", name: "乙" }],
+};
+const encode = (row, revision = 1) =>
+  JSON.stringify({ version: 2, trips: [snapshot(row, version + revision)] });
+
+test("新版转入、新增、改期只阻止范围内的误报，不增加收录数或重复计数", () => {
+  const before = new Date("2026-12-26T19:59:59.999+08:00");
+  const after = new Date(before.getTime() + 1);
+  for (const events of [[localShow], []]) {
+    const store = createTrips({ getItem: () => encode(transfer) }, version);
+    const match = (area, period, t = before) =>
+      agendaVersions(store, events, area, t, period);
+    for (const period of ["today", "weekend", "upcoming"])
+      assert.equal(match({ city: "厦门" }, period).incoming, true);
+    assert.equal(match({ city: "深圳" }, "today").incoming, false);
+    assert.equal(match({ city: "厦门" }, "tomorrow").incoming, false);
+    assert.equal(match({ city: "厦门" }, "past").incoming, false);
+    assert.equal(match({ city: "厦门" }, "past", after).incoming, true);
+    assert.equal(match({ city: "厦门" }, "today", after).incoming, false);
+    assert.equal(match({ groupId: "g409" }).incoming, true);
+    assert.equal(match({ groupId: "g362" }).incoming, false);
+    const all = match({}, "upcoming");
+    assert.equal(all.incoming, !events.length);
+    assert.equal(all.stale.size, events.length);
+    const result = quickAgenda(events, before, "today", all.stale);
+    assert.equal(result.total, events.length);
+    assert.deepEqual(result.dates, []);
+  }
+  for (const revision of [-1, 0]) {
+    const store = createTrips(
+      { getItem: () => encode(transfer, revision) },
+      version,
+    );
+    assert.equal(
+      agendaVersions(store, [], { city: "厦门" }, before).incoming,
+      false,
+    );
+  }
+  const changedDate = createTrips(
+    { getItem: () => encode({ ...localShow, date: "2026-12-27" }) },
+    version,
+  );
+  assert.equal(
+    agendaVersions(
+      changedDate,
+      [localShow],
+      { city: "武汉" },
+      before,
+      "tomorrow",
+    ).incoming,
+    true,
+  );
+});
+
+test("旧页无此 ID 时响应移入、再移出、盘面领先与版本回放，只保留一个归档时钟", (t) => {
+  let at = Date.parse("2026-12-26T19:59:59.999+08:00");
+  t.mock.method(Date, "now", () => at);
+  const timers = new Map();
+  globalThis.window = Object.assign(new globalThis.EventTarget(), {
+    clearTimeout: (id) => timers.delete(id),
+    setTimeout(fn, ms) {
+      const id = Symbol();
+      timers.set(id, { fn, ms });
+      return id;
+    },
+  });
+  globalThis.document = Object.assign(new globalThis.EventTarget(), {
+    visibilityState: "visible",
+  });
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  let raw = null;
+  const storage = { getItem: () => raw };
+  const store = createTrips(storage, version);
+  const area = { city: "厦门" };
+  const draws = [];
+  const stop = watchAgenda(store, [], area, () =>
+    draws.push(
+      agendaVersions(store, [], area, new Date(at), "upcoming").incoming,
+    ),
+  );
+  const notify = (oldValue, newValue = null) =>
+    store.receive(
+      { key: TRIPS_KEY, storageArea: storage, oldValue, newValue },
+      [],
+    );
+  notify(encode(localShow));
+  assert.deepEqual(draws, []);
+  notify(encode(transfer, 2));
+  notify(encode(transfer, 2));
+  assert.deepEqual(draws, [true]);
+  assert.deepEqual(
+    [...timers.values()].map((v) => v.ms),
+    [1],
+  );
+  raw = encode(localShow, 3);
+  notify(encode(transfer, 2));
+  assert.deepEqual(draws, [true, false]);
+  raw = null;
+  notify(null, encode(transfer, 4));
+  assert.equal(timers.size, 1);
+  at++;
+  window.dispatchEvent(new Event("pageshow"));
+  assert.deepEqual(draws, [true, false, true, false]);
+  assert.equal(timers.size, 1);
+  stop();
+  store.refresh();
+  assert.equal(timers.size, 0);
+});
 
 test("近期按 UTC+8 跨日，不依赖宿主时区", () => {
   assert.equal(discoveryDate(new Date("2026-09-07T15:59:59Z")), "2026-09-07");

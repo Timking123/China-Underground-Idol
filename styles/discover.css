@@ -517,26 +517,14 @@ a.discover-change {
   .discover-card-tools :is(a, button) {
     min-height: 44px;
   }
-  .discover-picks button,
-  .discover-periods button {
-    min-width: 44px;
-  }
-  .discover-periods {
-    flex: 1;
-  }
-  .discover-periods button {
-    flex: 1 1 auto;
-  }
-  .discover-picks {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
   .discover-city-search[open] {
     width: 100%;
+    grid-column: 1 / -1;
   }
   .discover-controls .discover-city-search summary {
     padding-inline: 0;
     min-width: 44px;
+    overflow-wrap: anywhere;
   }
   .discover-city-preference span {
     font-size: 13px;
@@ -572,12 +560,12 @@ a.discover-change {
   .discover-city-preference {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 8px;
-    padding-block: 12px;
+    gap: 4px 6px;
+    padding-block: 8px;
   }
   .discover-city-preference :is(button, select) {
-    min-width: 0;
-    padding-inline: 8px;
+    min-width: 44px;
+    padding-inline: 4px;
   }
   .discover-city-preference span {
     grid-column: 1 / -1;
@@ -784,11 +772,6 @@ a.discover-change {
     border-top: 1px solid var(--line);
     padding-top: 20px;
   }
-  .discover-controls,
-  .discover-picks,
-  .discover-periods {
-    gap: 2px;
-  }
   .discover-quick button {
     padding: 6px 8px;
     font-size: 14px;
@@ -798,6 +781,27 @@ a.discover-change {
   }
   .discover-controls {
     padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px;
+    gap: 2px;
+  }
+  /* 320px 下扣除两侧留白和输入入口，五个常用城市仍各有 44px 以上。 */
+  .discover-picks,
+  .discover-periods {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(44px, 1fr);
+    width: 100%;
+    gap: 2px;
+  }
+  .discover-picks button,
+  .discover-periods button {
+    min-width: 44px;
+    padding-inline: 1px;
+    overflow-wrap: anywhere;
+  }
+  .discover-controls:has(.discover-city-search[open]) .discover-picks {
+    grid-column: 1 / -1;
   }
   .discover-toolbar {
     padding-block: 6px;
@@ -829,6 +833,9 @@ a.discover-change {
   }
 }
 @media (max-width: 365px) {
+  .discover-controls {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
   .discover-header h1 {
     font-size: 24px;
   }
@@ -851,10 +858,6 @@ a.discover-change {
   .discover-search button {
     padding-inline: 8px;
   }
-  .discover-controls .discover-picks button {
-    padding-inline: 5px;
-  }
-
   .discover-toolbar .discover-link {
     min-height: 44px;
   }

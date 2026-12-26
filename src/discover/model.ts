@@ -1,6 +1,12 @@
-import { eventHasEnded, eventStartNotice } from "../events/facts.ts";
+import {
+  eventHasEnded,
+  eventStartNotice,
+  watchEventClock,
+} from "../events/facts.ts";
 import { normalizeRegionName, type CatalogGroup } from "../catalog/model.ts";
 import type { EventRecord } from "../events/model";
+import type { TripStore } from "../preferences/trips.ts";
+import { versionNotice } from "../site/reading.ts";
 
 export type DiscoveryGroup = Pick<
   CatalogGroup,
@@ -67,21 +73,17 @@ function byStart(a: EventRecord, b: EventRecord) {
   );
 }
 
-/** 保留取消和延期提醒。开演已到而结束未知的记录不挤占其他场次的首屏位置。 */
+/** 保留旧接口的全部状态。限制条数时先列可选场次，再列入场待核与失效提醒。 */
 export function discoveryEvents(
   events: readonly EventRecord[],
   now: Date,
   limit = 3,
 ): EventRecord[] {
-  return events
-    .filter((event) => !eventHasEnded(event, now))
-    .map((event) => ({ event, pending: eventStartNotice(event, now) ? 1 : 0 }))
-    .sort(
-      ({ event: a, pending: left }, { event: b, pending: right }) =>
-        left - right || byStart(a, b),
-    )
-    .slice(0, Math.max(0, limit))
-    .map(({ event }) => event);
+  const { dates, pending, warnings } = agendaSections(
+    events.filter((event) => !eventHasEnded(event, now)),
+    now,
+  );
+  return [...dates, ...pending, ...warnings].slice(0, Math.max(0, limit));
 }
 
 /** 城市仅来自正式主要活动地或活动字段，使用共享归一化，不推断归属。 */
@@ -113,7 +115,11 @@ export function discoveryCities(
     const city = getCity(event.city);
     if (city) {
       if (eventHasEnded(event, now)) city.pastCount += 1;
-      else if (eventStartNotice(event, now) || stopped(event))
+      else if (
+        eventStartNotice(event, now) ||
+        stopped(event) ||
+        inOriginalWindow(event, now)
+      )
         city.reviewCount = (city.reviewCount ?? 0) + 1;
       else city.upcomingCount += 1;
     }
@@ -182,6 +188,27 @@ function stopped(event: EventRecord) {
   return event.status === "cancelled" || event.status === "postponed";
 }
 
+function inOriginalWindow(event: EventRecord, now: Date) {
+  return (
+    !!event.startsAt &&
+    !!event.endsAt &&
+    !stopped(event) &&
+    now.getTime() >= Date.parse(`${event.date}T${event.startsAt}:00+08:00`) &&
+    !eventHasEnded(event, now)
+  );
+}
+
+/** 只描述公告中的时间范围，不推断演出实际进度或入场资格。 */
+export function eventWindowNotice(
+  event: EventRecord,
+  now: Date,
+  end = event.endsAt,
+): string {
+  return inOriginalWindow(event, now)
+    ? `已到原定开演时间，原定 ${end} 结束。能否入场请向主办方核实。`
+    : "";
+}
+
 /** 仅列收录的出演线索，不把拼盘阵容当作实际到场或上台情况。 */
 export function performerHint(event: EventRecord): string {
   const { performers } = event;
@@ -205,19 +232,28 @@ export function admissionSource(
     : "核对原文 ↗";
 }
 
+/** 正式场次和本机版本提示共用同一日期边界。 */
+function inPeriod(now: Date, period?: QuickPeriod | "past") {
+  const range =
+    period && period !== "past" ? calendarWindow(now, period) : null;
+  return (row: Pick<EventRecord, "date" | "endsAt">) => {
+    if (!period) return true;
+    if (!range) return eventHasEnded(row, now);
+    return (
+      row.date >= range.from &&
+      (!range.to || row.date <= range.to) &&
+      !eventHasEnded(row, now)
+    );
+  };
+}
+
 export function quickAgenda(
   events: readonly EventRecord[],
   now: Date,
   period: QuickPeriod,
   stale?: ReadonlySet<string>,
 ) {
-  const { from, to } = calendarWindow(now, period);
-  const inRange = events.filter(
-    (event) =>
-      event.date >= from &&
-      (!to || event.date <= to) &&
-      !eventHasEnded(event, now),
-  );
+  const inRange = events.filter(inPeriod(now, period));
   const { visible, total, hidden } = visibleSchedule(inRange, stale);
   return { ...agendaSections(visible, now), total, hidden };
 }
@@ -225,11 +261,13 @@ export function quickAgenda(
 /** 只对已筛出的可见近期场次分组。取消或延期的提醒不占用推荐名额。 */
 export function agendaSections(visible: readonly EventRecord[], now: Date) {
   const dates: EventRecord[] = [],
+    started: EventRecord[] = [],
     pending: EventRecord[] = [],
     warnings: EventRecord[] = [];
   for (const event of visible) {
     if (stopped(event)) warnings.push(event);
     else if (eventStartNotice(event, now)) pending.push(event);
+    else if (inOriginalWindow(event, now)) started.push(event);
     else dates.push(event);
   }
   // 待核区只比较原定开演时刻，离现在最近的排在前面。同刻保持稳定 ID 顺序。
@@ -239,9 +277,121 @@ export function agendaSections(visible: readonly EventRecord[], now: Date) {
       a.id.localeCompare(b.id),
   );
   return {
-    dates: dates.sort(byStart),
+    dates: dates.sort(byStart).concat(started.sort(byStart)),
     pending,
     warnings: warnings.sort(byStart),
+  };
+}
+
+type AgendaArea = { city?: string | null; groupId?: string };
+
+function inArea(
+  row: Pick<EventRecord, "city" | "performers">,
+  area: AgendaArea,
+) {
+  return (
+    (!area.city ||
+      (!!row.city && normalizeRegionName(row.city) === area.city)) &&
+    (!area.groupId || row.performers.some((p) => p.groupId === area.groupId))
+  );
+}
+
+/** 只用本机新版快照排除误导性的空态。旧版原范围已隐藏的同一场不再重复提示。 */
+export function agendaVersions(
+  store: TripStore,
+  events: readonly EventRecord[],
+  area: AgendaArea,
+  now: Date,
+  period?: QuickPeriod | "past",
+  dataTime = store.dataTime,
+) {
+  const stale = store.conflicts(events, dataTime);
+  const newer = store.newerSnapshots().filter((row) => inArea(row, area));
+  const matches = inPeriod(now, period);
+  const hidden = new Set(
+    events
+      .filter((e) => stale.has(e.id) && inArea(e, area) && matches(e))
+      .map((e) => e.id),
+  );
+  return {
+    stale,
+    newerInArea: newer.length > 0,
+    incoming: newer.some((row) => matches(row) && !hidden.has(row.id)),
+  };
+}
+
+/** 本页未发布的场次不计入收录数，也不显示清单内的标题、地点或阵容。 */
+export function appendAgendaNotice(
+  root: HTMLElement,
+  total: number,
+  hidden: number,
+  incoming: boolean,
+  scope?: string,
+  buttonId?: string,
+) {
+  if (hidden) {
+    const note = versionNotice(total, hidden, scope, buttonId);
+    if (incoming) note.append(" 另有新版资料待核。");
+    root.append(note);
+  } else if (incoming) {
+    const note = document.createElement("p");
+    note.className = "trip-warning";
+    note.setAttribute("role", "status");
+    note.textContent = "本机清单中有新版资料待核，请刷新页面并核对官宣。";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    if (buttonId) refresh.id = buttonId;
+    refresh.textContent = "刷新核对";
+    refresh.addEventListener("click", () => window.location.reload());
+    note.append(" ", refresh);
+    root.append(note);
+  }
+}
+
+/** 新增场次不在旧目录中。比较本页冲突 ID 与相关快照版本，移入、移出和等量换场均重绘。 */
+export function watchAgenda(
+  store: TripStore,
+  events: readonly EventRecord[],
+  area: AgendaArea,
+  refresh: () => void,
+) {
+  let key: string | undefined;
+  let stop = () => {};
+  const sync = () => {
+    const stale = store.conflicts(events);
+    const newer = store.newerSnapshots().filter((row) => inArea(row, area));
+    const next = JSON.stringify([
+      [...stale],
+      newer.map(({ id, dataTime }) => [id, dataTime]),
+    ]);
+    if (key === next) return;
+    const mounted = key !== undefined;
+    key = next;
+    stop();
+    // 沿用同一个公共时钟。新版只补充旧页缺失的归档边界，不产生可展示或可加入的场次。
+    stop = watchEventClock(
+      [
+        ...events,
+        ...newer
+          .filter((row) => row.endsAt)
+          .map((row) => ({
+            ...row,
+            startsAt: null,
+            notes: "",
+            performers: [],
+            sources: [],
+            poster: null,
+          })),
+      ],
+      refresh,
+    );
+    if (mounted) refresh();
+  };
+  sync();
+  const unsubscribe = store.subscribe(sync);
+  return () => {
+    unsubscribe();
+    stop();
   };
 }
 

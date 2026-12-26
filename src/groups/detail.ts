@@ -1,12 +1,16 @@
-import { staleTripIds, watchStaleTrips } from "../favorites/trip";
+import { getTripStore } from "../favorites/trip";
 import { eventChange, changeText } from "../events/summary";
-import { keepReadingPlace, versionNotice } from "../site/reading";
+import { keepReadingPlace } from "../site/reading";
+import { eventStartNotice, preferredEventSource } from "../events/facts";
 import {
-  eventStartNotice,
-  preferredEventSource,
-  watchEventClock,
-} from "../events/facts";
-import { admissionTitle, agendaSections, performerHint } from "../discover/model";
+  admissionTitle,
+  agendaSections,
+  agendaVersions,
+  appendAgendaNotice,
+  eventWindowNotice,
+  performerHint,
+  watchAgenda,
+} from "../discover/model";
 import {
   normalizeRegionName,
   parseCatalogGroupLink,
@@ -65,6 +69,11 @@ function eventsList(
     const item = element("li");
     item.dataset.eventId = event.id;
     const notice = eventStartNotice(event, now);
+    const windowNote = eventWindowNotice(
+      event,
+      now,
+      presentedEventField(event, "endsAt", verified),
+    );
     const date = element("time", event.date.slice(5).replace("-", "."));
     date.dateTime = event.date;
     date.append(element("span", event.date.slice(0, 4)));
@@ -75,14 +84,13 @@ function eventsList(
     );
     title.id = "group-event-" + event.id;
     body.append(title);
-    body.append(
-      element(
-        "p",
-        notice
-          ? performerHint(event)
-          : `${eventStatusText(event)}${past ? " · 原定时段已过，不代表已举办" : ""}`,
-      ),
-    );
+    let status = eventStatusText(event);
+    if (past) status += " · 原定时段已过，不代表已举办";
+    else if (notice) status = performerHint(event);
+    else if (windowNote)
+      status =
+        event.status === "scheduled" ? windowNote : status + " · " + windowNote;
+    body.append(element("p", status));
     body.append(
       element(
         "p",
@@ -114,7 +122,10 @@ function eventsList(
 
 // 一次打开团档只核验一份演出主档，慢网预览、完整内容与跨日重绘复用同一结果。
 type CheckedEvents = ReturnType<typeof validateEventDataset>;
-function activitySection(groupId: string, validation: CheckedEvents): HTMLElement {
+function activitySection(
+  groupId: string,
+  validation: CheckedEvents,
+): HTMLElement {
   const section = element("section", "", "groups-detail-section");
   section.setAttribute("aria-label", "团体相关活动");
   section.id = "group-events";
@@ -130,17 +141,29 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
   } else {
     // 先按出演 ID 统计本团收录数，再隐藏待核场次。较新的清单版本不能证明安排已改。
     const { events, updatedAt } = validation.data;
-    const stale = staleTripIds(events, Date.parse(updatedAt));
     const now = new Date();
+    const { stale, incoming } = agendaVersions(
+      getTripStore(),
+      events,
+      { groupId },
+      now,
+      undefined,
+      Date.parse(updatedAt),
+    );
     const related = relatedEvents(events, groupId, todayInChina(now), now);
     const total = related.upcoming.length + related.past.length;
     const visible = (event: EventRecord) => !stale.has(event.id);
     const upcoming = related.upcoming.filter(visible);
     const past = related.past.filter(visible);
     const hidden = total - upcoming.length - past.length;
-    if (hidden) {
-      section.append(versionNotice(total, hidden, "本团", "group-events-refresh"));
-    }
+    appendAgendaNotice(
+      section,
+      total,
+      hidden,
+      incoming,
+      "本团",
+      "group-events-refresh",
+    );
     section.append(
       element(
         "p",
@@ -148,10 +171,13 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
       ),
     );
     const { dates, pending, warnings } = agendaSections(upcoming, now);
-    if (upcoming.length || !hidden) section.append(element("h3", "近期活动"));
+    if (upcoming.length || (!hidden && !incoming))
+      section.append(element("h3", "近期活动"));
     if (dates.length)
-      section.append(eventsList(dates.slice(0, 5), groupId, false, events, now));
-    else if (!upcoming.length && !hidden)
+      section.append(
+        eventsList(dates.slice(0, 5), groupId, false, events, now),
+      );
+    else if (!upcoming.length && !hidden && !incoming)
       section.append(element("p", "尚未收录这支团体的近期活动。"));
     if (pending.length) {
       const review = element("details", "", "site-evidence-details");
@@ -174,9 +200,7 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
     if (past.length) {
       const history = element("details");
       history.id = "group-history";
-      history.append(
-        element("summary", `历史活动资料 · ${past.length} 条`),
-      );
+      history.append(element("summary", `历史活动资料 · ${past.length} 条`));
       history.append(eventsList(past.slice(0, 3), groupId, true, events, now));
       section.append(history);
     }
@@ -576,8 +600,7 @@ async function openGroup() {
     const related = validated.data.events.filter((event) =>
       event.performers.some((p) => p.groupId === id),
     );
-    watchStaleTrips(related, redrawEvents);
-    watchEventClock(related, redrawEvents);
+    watchAgenda(getTripStore(), related, { groupId: id }, redrawEvents);
   }
   const previous = window.history.state?.groupPosition;
   const savePosition = () => {

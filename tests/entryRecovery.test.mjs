@@ -208,6 +208,7 @@ function openPage(
       window,
       document,
       location,
+      structuredClone: globalThis.structuredClone,
       URL,
       URLSearchParams,
       clearTimeout() {},

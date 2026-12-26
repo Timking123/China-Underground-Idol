@@ -373,6 +373,7 @@ async function openPreview(mode, positions, id = "g410", inspect) {
   const doc = {
     visibilityState: "hidden",
     addEventListener() {},
+    removeEventListener() {},
     createElement: (tag) => new Node(tag),
     querySelector: (selector) => main.querySelector(selector),
     querySelectorAll: () => [],
@@ -435,6 +436,7 @@ async function openPreview(mode, positions, id = "g410", inspect) {
     document: doc,
     HTMLElement: Node,
     atob: globalThis.atob,
+    structuredClone: globalThis.structuredClone,
     crypto:
       mode === "file-no-digest"
         ? undefined
@@ -637,5 +639,31 @@ test("未收录活动的团保留真实空态，其他团的待核行程不影�
       main.find((node) => node.textContent === "尚未收录这支团体的近期活动。"),
     );
     assert.ok(!main.find((node) => node.className === "trip-warning"));
+  });
+});
+
+test("新版改入原本无活动的团，慢网预览和回退仅提示待核，不冒充正式收录", async () => {
+  const id = prefs.group.find(
+    (group) => !perGroup(dataset, group).events.length,
+  );
+  const moved = {
+    ...dataset.events[0],
+    title: "仅存在于本机的新版标题",
+    performers: [{ groupId: id, name: "本机临时阵容" }],
+  };
+  await openPreview("network", [], id, (phase, main, notify, win) => {
+    if (phase === "preview") notify([moved]);
+    const section = main.find((node) => node.id === "group-events");
+    assert.ok(section.find((node) => /新版资料待核/.test(node.textContent)));
+    assert.ok(
+      !section.find((node) =>
+        /尚未收录|本机临时阵容|本机的新版标题/.test(node.textContent),
+      ),
+    );
+    assert.ok(!section.find((node) => node.href?.includes(moved.id)));
+    if (phase === "ready") {
+      section.find((node) => node.id === "group-events-refresh").click();
+      assert.equal(win.refreshes, 1);
+    }
   });
 });
