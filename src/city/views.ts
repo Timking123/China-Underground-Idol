@@ -6,7 +6,7 @@ import {
   eventNotePreview,
   eventStartNotice,
 } from "../events/facts";
-import type { CatalogGroup } from "../catalog/model";
+import type { GroupRow } from "../favorites/model";
 import type { EventRecord } from "../events/model";
 import {
   eventFieldLabel,
@@ -149,7 +149,7 @@ export function eventRow(
   return item;
 }
 
-export function groupRow(group: CatalogGroup): HTMLElement {
+export function groupRow(group: GroupRow): HTMLElement {
   const item = element("li", "", "city-group-row");
   const copy = element("div");
   copy.append(

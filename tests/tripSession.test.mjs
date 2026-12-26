@@ -54,7 +54,10 @@ class Element extends globalThis.EventTarget {
   }
 }
 
-async function page(entry, { calendar, favorites, subscriptions, intl } = {}) {
+async function page(
+  entry,
+  { calendar, favorites, favoriteRows, subscriptions, intl } = {},
+) {
   const fixtures = favorites ? { "events.v1.json": favorites } : subscriptions;
   const { outputFiles, metafile } = await build({
     absWorkingDir: fileURLToPath(root),
@@ -95,6 +98,18 @@ async function page(entry, { calendar, favorites, subscriptions, intl } = {}) {
           },
         },
       ],
+    }),
+    ...(favoriteRows && {
+      define: {
+        __PUBLISHED_PREFERENCES__: "true",
+        __PREFERENCE_INDEX__: JSON.stringify({
+          group: favoriteRows.map(([id]) => id),
+          event: favorites.events.map(({ id }) => id),
+          city: ["武汉"],
+        }),
+        __INLINE_DIRECTORY__: "true",
+        __DIRECTORY_ROWS__: JSON.stringify(favoriteRows),
+      },
     }),
     bundle: true,
     write: false,
@@ -158,6 +173,7 @@ async function page(entry, { calendar, favorites, subscriptions, intl } = {}) {
   const context = vm.createContext({
     ...(intl && { Intl: intl }),
     window,
+    ...(favorites && { clearTimeout: window.clearTimeout }),
     document,
     HTMLElement: Element,
     HTMLButtonElement: class {},
@@ -781,10 +797,11 @@ function syntheticShow({ id, name }) {
   };
 }
 
-async function mountedFavorites(empty = false) {
+async function mountedFavorites(empty = false, { favoriteRows, prepare } = {}) {
   const show = syntheticShow({ id: "focus", name: "合成团" });
-  show.performers[0].groupId = null;
+  show.performers[0].groupId = favoriteRows?.[0]?.[0] ?? null;
   const env = await reviewPage({
+    favoriteRows,
     favorites: {
       schemaVersion: "idol-events-v1",
       updatedAt: stamp,
@@ -810,9 +827,163 @@ async function mountedFavorites(empty = false) {
     };
     window.localStorage.setItem(TRIPS_KEY, original);
   }
+  prepare?.(env, original);
   api.mountFavoritesPage();
-  return { ...env, root, show, original, store: window.idolTripState.store };
+  if (prepare) await nextTask();
+  return { ...env, root, show, original, store: window.idolTripState?.store };
 }
+
+const favoriteRows = [
+  ["g901", "合成团", "武汉", "有活动记录", null],
+  ["g902", "同名历史团", null, "已停止活动", null],
+];
+
+test("我的首开隔离旧网页目录，保留历史关注及行程，缓存返回时补读遗漏的变更", async () => {
+  const preferences = (group) =>
+    JSON.stringify({
+      version: 1,
+      group,
+      city: [],
+      event: [],
+      activeCity: null,
+    });
+  let saved = preferences(["g902", "g901", "g999"]);
+  const { window, root, board, timer } = await mountedFavorites(true, {
+    favoriteRows,
+    prepare({ window }, original) {
+      Object.defineProperty(window, "IDOL_GROUPS_DATA", {
+        get() {
+          throw new Error("不应读取旧网页的目录");
+        },
+      });
+      const disk = window.localStorage;
+      disk.setItem(TRIPS_KEY, original);
+      const read = disk.getItem;
+      const write = disk.setItem;
+      disk.getItem = (key) => (key === PREFERENCES_KEY ? saved : read(key));
+      disk.setItem = (key, raw) => {
+        if (key === PREFERENCES_KEY) saved = raw;
+        else write(key, raw);
+      };
+    },
+  });
+  assert.match(root.textContent, /同名历史团城市待核实 · 已停止活动/u);
+  assert.match(root.textContent, /合成团武汉 · 有活动记录/u);
+  assert.match(root.textContent, /合成演出focus/u);
+  assert.match(board.textContent, /合成演出focus/u);
+  assert.match(root.textContent, /档案暂不可用 · g999/u);
+  const store = window.idolPreferences;
+  assert.ok(store.toggle("group", "g999", false).ok);
+  assert.equal(store.toggle("group", "g999", true).ok, false);
+  assert.deepEqual(JSON.parse(saved).group, ["g902", "g901"]);
+  const timers = timer.size;
+  saved = preferences(["g902"]);
+  window.dispatchEvent(
+    Object.assign(new Event("pageshow"), { persisted: true }),
+  );
+  assert.doesNotMatch(root.textContent, /合成演出focus|合成团武汉/u);
+  assert.match(root.textContent, /同名历史团/u);
+  assert.match(board.textContent, /合成演出focus/u);
+  assert.equal(timer.size, timers);
+});
+
+test("我的不依赖全目录即可暂存关注，超限旧关注不被覆盖", async () => {
+  const oversized = JSON.stringify({
+    version: 1,
+    group: Array.from({ length: 501 }, (_, i) => "g" + (1000 + i)),
+    city: [],
+    event: [],
+    activeCity: null,
+  });
+  for (const mode of ["memory", "protected"]) {
+    let writes = 0;
+    const { window, root, store } = await mountedFavorites(true, {
+      favoriteRows,
+      prepare({ window }) {
+        delete window.IDOL_GROUPS_DATA;
+        if (mode === "memory") {
+          Object.defineProperty(window, "localStorage", {
+            get() {
+              throw new Error("拒绝存储");
+            },
+          });
+        } else {
+          window.localStorage.getItem = (key) =>
+            key === PREFERENCES_KEY ? oversized : null;
+          window.localStorage.setItem = () => writes++;
+        }
+      },
+    });
+    assert.equal(window.idolPreferences.read().storage, mode);
+    assert.ok(window.idolPreferences.toggle("group", "g901").ok);
+    assert.match(root.textContent, /合成团武汉/u);
+    assert.equal(store.read().trips.length, 0);
+    assert.equal(writes, 0);
+  }
+});
+
+test("独立开发的我的仅加载一次本地目录，加载失败仍保留原关注和行程", async () => {
+  for (const valid of [true, false]) {
+    const requests = [];
+    const { root, board, node } = await mountedFavorites(true, {
+      prepare({ document, window }, original) {
+        const catalog = window.IDOL_GROUPS_DATA;
+        delete window.IDOL_GROUPS_DATA;
+        const query = document.querySelector;
+        document.querySelector = (selector) =>
+          selector.startsWith("script[") ? null : query(selector);
+        document.head = {
+          append(script) {
+            requests.push(script.src);
+            if (valid) window.IDOL_GROUPS_DATA = catalog;
+            script[valid ? "onload" : "onerror"]();
+          },
+        };
+        window.localStorage.setItem(TRIPS_KEY, original);
+        const read = window.localStorage.getItem;
+        window.localStorage.getItem = (key) =>
+          key === PREFERENCES_KEY
+            ? JSON.stringify({
+                version: 1,
+                group: [],
+                city: ["武汉"],
+                event: [],
+                activeCity: null,
+              })
+            : read(key);
+      },
+    });
+    assert.deepEqual(requests, ["assets/groups-data.js"]);
+    assert.equal(node("trip-import").disabled, !valid);
+    assert.match(board.textContent, /合成演出focus/u);
+    assert.match(
+      root.textContent,
+      valid ? /合成演出focus/u : /原有关注仍保留/u,
+    );
+  }
+});
+
+test("旧网页的本地目录尚未就绪时独立脚本等待原请求，不重复加载", async () => {
+  let catalog;
+  const { window, board } = await mountedFavorites(true, {
+    prepare({ window, document }, original) {
+      catalog = window.IDOL_GROUPS_DATA;
+      delete window.IDOL_GROUPS_DATA;
+      document.readyState = "interactive";
+      const query = document.querySelector;
+      document.querySelector = (selector) =>
+        selector === 'script[src="assets/groups-data.js"]'
+          ? new Element()
+          : query(selector);
+      window.localStorage.setItem(TRIPS_KEY, original);
+    },
+  });
+  assert.equal(window.idolPreferences, undefined);
+  assert.equal(window.idolTripState, undefined);
+  window.IDOL_GROUPS_DATA = catalog;
+  window.dispatchEvent(new Event("load"));
+  assert.match(board.textContent, /合成演出focus/u);
+});
 
 test("空关注跨午夜保留入口，仍同步排队行程和首个跨页关注", async () => {
   const { window, root, board, original, timer, advance } =

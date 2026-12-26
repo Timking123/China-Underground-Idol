@@ -1,5 +1,5 @@
 import { normalizeRegionName } from "../catalog/model";
-import { readCatalog } from "../catalog/runtime";
+import { loadScriptCatalog, readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
 import { chinaToday } from "../events/navigation";
 import {
@@ -14,22 +14,28 @@ import {
   bindFollowButtons,
   followButton,
   getPreferences,
+  publishedGroupIds,
   storageMessage,
 } from "../preferences/browser";
 import { appendEvents, eventRow, groupRow, section } from "../city/views";
-import { followedEvents } from "./model";
+import {
+  favoriteGroupFromRow,
+  followedEvents,
+  type DirectoryRow,
+  type GroupRow,
+} from "./model";
 import { getTripStore, mountTripButtons, watchStaleTrips } from "./trip";
 import { mountTripReview } from "./tripView";
 
-export function mountFavoritesPage(): void {
+declare const __INLINE_DIRECTORY__: boolean;
+declare const __DIRECTORY_ROWS__: DirectoryRow[];
+
+function mount(groups: GroupRow[] | null): void {
   const root = required("favorites-content");
   const store = getPreferences();
-  const catalog = readCatalog();
-  const checked = catalog.valid
-    ? validateEventDataset(
-        eventInput,
-        catalog.data.groups.map((group) => group.id),
-      )
+  const byId = new Map(groups?.map((group) => [group.id, group]));
+  const checked = groups
+    ? validateEventDataset(eventInput, [...byId.keys()])
     : null;
   const records = checked?.valid ? checked.data.events : [];
   mountTripReview(checked?.valid ? records : null, store);
@@ -39,6 +45,10 @@ export function mountFavoritesPage(): void {
     if (document.visibilityState !== "hidden") trips.sync();
   };
   window.addEventListener("focus", sync);
+  // 历史缓存恢复期间可能错过另一页的关注变更，复用本页目录和已挂载的清单。
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) store.refresh();
+  });
   document.addEventListener("visibilitychange", sync);
   let unbind = () => {};
   const render = (fromClock = false) => {
@@ -116,9 +126,7 @@ export function mountFavoritesPage(): void {
     const groups = section("关注的团体", "favorites-groups");
     const groupList = element("ul", "", "city-list");
     for (const id of state.group) {
-      const group = catalog.valid
-        ? catalog.data.groups.find((item) => item.id === id)
-        : null;
+      const group = byId.get(id);
       if (group) groupList.append(groupRow(group));
       else {
         const item = element("li", "", "favorite-city-row");
@@ -192,6 +200,34 @@ export function mountFavoritesPage(): void {
   store.subscribe(bind);
   bind();
 }
+
+export function mountFavoritesPage(): void {
+  if (typeof __INLINE_DIRECTORY__ !== "undefined" && __INLINE_DIRECTORY__) {
+    // 旧 HTML 可能还加载着另一版全目录。只用与关注、行程同包的完整团号。
+    const rows = __DIRECTORY_ROWS__;
+    const ids = publishedGroupIds();
+    mount(
+      ids &&
+        rows.length === ids.length &&
+        rows.every(([id], i) => id === ids[i])
+        ? rows.map(favoriteGroupFromRow)
+        : null,
+    );
+  } else {
+    // 独立编译沿用本地目录及完整校验。旧网页自带目录时只等原请求，避免重复加载。
+    const start = (catalog: ReturnType<typeof readCatalog>) =>
+      mount(catalog.valid ? catalog.data.groups : null);
+    if (window.IDOL_GROUPS_DATA !== undefined) start(readCatalog());
+    else if (document.querySelector('script[src="assets/groups-data.js"]')) {
+      if (document.readyState === "complete") start(readCatalog());
+      else
+        window.addEventListener("load", () => start(readCatalog()), {
+          once: true,
+        });
+    } else void loadScriptCatalog().then(start, () => mount(null));
+  }
+}
+
 if (
   typeof document !== "undefined" &&
   document.getElementById("favorites-content")

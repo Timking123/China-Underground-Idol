@@ -35,7 +35,7 @@ export function required<T extends HTMLElement>(id: string): T {
 
 /** 图像加载失败仍保留相同占位和文本，不更换为未经采用的候选图片。 */
 export function imageBlock(
-  image: CatalogImage | null,
+  image: Pick<CatalogImage, "src" | "alt"> | null,
   name: string,
   large = false,
   eager = false,

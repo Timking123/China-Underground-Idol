@@ -9,6 +9,7 @@ import { buildGroupCatalog } from "../scripts/groupCatalog.mjs";
 import { directoryOptions } from "../scripts/directoryBuild.mjs";
 import { entryPoints } from "../scripts/siteManifest.mjs";
 import { normalizeRegionName } from "../src/catalog/model.ts";
+import { favoriteGroupFromRow } from "../src/favorites/model.ts";
 import {
   discoveryCities,
   groupsForCity,
@@ -77,6 +78,7 @@ const [program, discover, ...avatarPages] = await directoryOptions(
   options,
   catalog,
 );
+const favorites = avatarPages.find((page) => page.entryPoints.favorites);
 // 用真实页面的解码器复原索引，避免测试和构建同时写错字段顺序仍然通过。
 const consumer = await build({ ...discover, format: "esm", platform: "node" });
 const { discoveryGroupFromRow } = await import(
@@ -317,7 +319,7 @@ test("拒绝错版目录、缺少变体和校验后替换投影。新城市不�
 });
 test("正式脚本消除整表请求，独立编译仍使用受校验的原始索引", async () => {
   const gzip = (bytes) => gzipSync(bytes, { level: 9 }).length;
-  for (const entry of [program, discover]) {
+  for (const entry of [program, discover, favorites]) {
     const page = (await build(entry)).outputFiles[0];
     assert.ok(!page.text.includes("assets/groups-data.js"));
     const dev = (await build({ ...options, entryPoints: entry.entryPoints }))
@@ -331,7 +333,35 @@ test("正式脚本消除整表请求，独立编译仍使用受校验的原始�
   }
 });
 
-test("目录、城市与我的只带所有头像的完整变体，整表和离线入口不受影响", async () => {
+test("我的随包保留所有团号、状态、活动城市和头像替代文本，不依赖旧网页目录", async () => {
+  const html = await read("favorites.html");
+  assert.ok(html.includes('src="assets/favorites.js?dir=2"'));
+  assert.ok(!html.includes("assets/groups-data.js"));
+  assert.equal(favorites.define.__INLINE_DIRECTORY__, "true");
+  const packed = JSON.parse(favorites.define.__DIRECTORY_ROWS__);
+  assert.deepEqual(
+    packed.map(favoriteGroupFromRow),
+    groups.map(({ id, name, activity, status, avatar }) => ({
+      id,
+      name,
+      activity: { city: activity.city },
+      status,
+      avatar: avatar && { src: avatar.src, alt: avatar.alt },
+    })),
+  );
+  assert.ok(
+    packed.every((row) => row.length === 5 && (!row[4] || row[4].length === 2)),
+  );
+  await assert.rejects(
+    build({
+      ...favorites,
+      define: { ...favorites.define, __DIRECTORY_ROWS__: "[]" },
+    }),
+    /打包时速查索引已被替换/,
+  );
+});
+
+test("目录、城市与我的只带所有头像的完整变体，目录和城市仍沿用整表", async () => {
   const sources = new Set(
     groups.map((group) => group.avatar?.src).filter(Boolean),
   );
@@ -352,14 +382,23 @@ test("目录、城市与我的只带所有头像的完整变体，整表和离�
       page.define.__PREFERENCE_INDEX__,
       options.define.__PREFERENCE_INDEX__,
     );
-    assert.equal(page.define.__INLINE_DIRECTORY__, undefined);
-    assert.equal(page.define.__DIRECTORY_ROWS__, undefined);
-    assert.ok(
-      (await read(name + ".html")).includes('src="assets/groups-data.js"'),
-    );
+    if (name !== "favorites") {
+      assert.equal(page.define.__INLINE_DIRECTORY__, undefined);
+      assert.equal(page.define.__DIRECTORY_ROWS__, undefined);
+      assert.ok(
+        (await read(name + ".html")).includes('src="assets/groups-data.js"'),
+      );
+    }
     const smaller = (await build(page)).outputFiles[0];
     const complete = (
-      await build({ ...options, entryPoints: page.entryPoints })
+      await build({
+        ...options,
+        entryPoints: page.entryPoints,
+        define: {
+          ...page.define,
+          __IMAGE_INDEX__: options.define.__IMAGE_INDEX__,
+        },
+      })
     ).outputFiles[0];
     assert.ok(
       gzipSync(smaller.contents).length < gzipSync(complete.contents).length,

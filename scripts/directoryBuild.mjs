@@ -71,8 +71,13 @@ export async function directoryOptions(options, catalog) {
       ? [...base, group.styleLabel, group.styleState, avatar, visual]
       : [...base, avatar];
   });
+  // 历史团也可能已被关注。「我的」按同版完整团号保留团体行所需的展示字段。
+  const favorites = groups.map(({ status, avatar }, i) => [
+    ...entries[i],
+    status,
+    avatar ? [avatar.src, avatar.alt] : null,
+  ]);
   // 目录、城市与「我的」只有小头像，不需要团体形象照或演出海报的变体表。
-  // 三页仍读经过完整校验的团体目录，不改变搜索、关注或离线回退。
   const avatars = Object.create(null);
   for (const { avatar } of groups) {
     if (!avatar) continue;
@@ -112,8 +117,8 @@ export async function directoryOptions(options, catalog) {
   return [
     scope("events", entries, {}),
     scope("discover", discover, selected),
-    ...["groups", "favorites", "city"].map((name) =>
-      scope(name, null, avatars),
-    ),
+    scope("groups", null, avatars),
+    scope("favorites", favorites, avatars),
+    scope("city", null, avatars),
   ];
 }
