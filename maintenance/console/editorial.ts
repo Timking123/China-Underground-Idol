@@ -7,6 +7,8 @@ import {
 } from "../../src/events/model.ts";
 import {
   editorialFields,
+  canClearLocationNotes,
+  ordinaryEventTarget,
   linkedLocationFields,
   type EditorialBaseline,
   type EditorialCandidate,
@@ -27,7 +29,11 @@ import {
   reviewedCurrent,
   sensitiveContact,
 } from "../../src/content/correction.ts";
-import { fieldReview, linkedLocationReview } from "./corrections.ts";
+import {
+  fieldReview,
+  linkedLocationReview,
+  normalizeEvidenceUrl,
+} from "./corrections.ts";
 import { ConsoleStore } from "./store.ts";
 import { HttpError, object, textField } from "./validation.ts";
 
@@ -174,6 +180,39 @@ function checkFieldLink(
   const feedback = store.get<Feedback>("feedback", input.feedbackId);
   if (!feedback) throw new HttpError(404, "关联投稿不存在");
   const ref = feedback.correction;
+  if (bytes && editorialSha256(bytes) !== input.baselineSha256)
+    throw new HttpError(409, "公开基线已变化，请重新载入并核对修订");
+  const data = bytes
+    ? { ...baselineData(bytes), groups: [], archiveDate: "" }
+    : undefined;
+  const event = data?.events.find((item) => item.id === input.target.id);
+  if (data && !event) throw new HttpError(404, "当前公开基线不存在该活动");
+  if (
+    !ref &&
+    ordinaryEventTarget(feedback, data?.events ?? []) !== input.target.id
+  )
+    throw new HttpError(
+      409,
+      "须关联未退回且可对应本场的活动补充、资料投稿、资料纠错或过时资料",
+    );
+  // 普通反馈和字段投稿走同一人工复核门，不能借更换投稿编号或把高风险内容放进摘录绕开。
+  const facts = [
+    feedback.details,
+    ref?.reason,
+    ...(ref?.otherReasons ?? []),
+    ...Object.values(input.patch),
+    ...input.evidence.flatMap((row) => [row.label, row.publisher, row.excerpt]),
+  ];
+  if (
+    facts.some((value) =>
+      manualReview(
+        ref ?? { ...input.target, field: "title" },
+        value ?? "",
+        input.rationale,
+      ),
+    )
+  )
+    throw new HttpError(409, "涉及身份或归属争议，须转交第二人进行人工复核");
   if (
     ref &&
     (ref.manual ||
@@ -182,20 +221,17 @@ function checkFieldLink(
       Object.keys(input.patch).some(
         (key) =>
           key !== ref.field &&
+          !(
+            key === "notes" &&
+            input.patch.notes === "" &&
+            canClearLocationNotes(ref.field, event?.notes)
+          ) &&
           !linkedLocationFields(ref.field).includes(key as EditorialField),
       ) ||
       !Object.hasOwn(input.patch, ref.field) ||
-      !["reviewing", "resolved"].includes(feedback.status) ||
-      Object.values(input.patch).some((value) =>
-        manualReview(ref, value ?? "", input.rationale),
-      ))
+      !["reviewing", "resolved"].includes(feedback.status))
   )
     throw new HttpError(409, "此投稿须人工复核或修订目标与原字段不符");
-  if (bytes && editorialSha256(bytes) !== input.baselineSha256)
-    throw new HttpError(409, "公开基线已变化，请重新载入并核对修订");
-  const data = bytes
-    ? { ...baselineData(bytes), groups: [], archiveDate: "" }
-    : undefined;
   let origin: string | undefined;
   if (ref) {
     if (!data) throw new HttpError(409, "请先核对当前公开基线");
@@ -220,7 +256,10 @@ function verifyFieldBasis(
   revision: EditorialRevision,
   bytes?: Uint8Array,
 ) {
-  if (checkFieldLink(store, revision, bytes).basis !== revision.fieldBasis)
+  const { basis, linkedReview } = checkFieldLink(store, revision, bytes);
+  if (linkedReview?.conflicts.some((row) => row.manual))
+    throw new HttpError(409, "关联字段有高风险异议，请先在收件箱转交人工复核");
+  if (basis !== revision.fieldBasis)
     throw new HttpError(409, "关联投稿核对依据已变化，请重新审核修订");
 }
 function parseInput(
@@ -313,7 +352,7 @@ function parseInput(
     if (
       evidence.some(
         (other) =>
-          new URL(other.url).href === new URL(item.url).href &&
+          normalizeEvidenceUrl(other.url) === normalizeEvidenceUrl(item.url) &&
           (item.publisher !== other.publisher ||
             item.kind !== other.kind ||
             item.label !== other.label),
@@ -356,16 +395,32 @@ function applyInput(
         "地点已变，须逐项核对关联省份、场馆和地址。未公布的信息请明确清空并勾选依据",
       );
   }
-  if (
-    cityChanged &&
-    input.patch.city === null &&
-    (input.patch.venue || input.patch.address)
-  )
+  const event = { ...structuredClone(old), ...input.patch } as EventRecord;
+  if (event.city === null && (event.venue || event.address))
     throw new HttpError(400, "城市尚未公布时不能保留具体场馆或地址");
   const diff: EditorialDiff[] = [];
   for (const field of editorialFields)
     if (Object.hasOwn(input.patch, field)) {
       const after = input.patch[field]!;
+      // 同名场馆跨城必须在一份新原文中明确对应城市和场馆，原地址仍需重填或清空。
+      if (
+        field === "venue" &&
+        cityChanged &&
+        after !== null &&
+        after === old.venue
+      ) {
+        if (
+          !input.evidence.some(
+            (row) =>
+              row.supports.includes("city") && row.supports.includes("venue"),
+          )
+        )
+          throw new HttpError(
+            400,
+            "跨城同名场馆须有同时支持新城市和场馆的原文",
+          );
+        continue;
+      }
       // 同省跨城必须明确核对省份并绑定证据，省份本身没有变化时不产生无效差异。
       if (
         field === "province" &&
@@ -378,15 +433,14 @@ function applyInput(
         throw new HttpError(400, `字段 ${field} 没有变化`);
       diff.push({ field, before: old[field], after });
     }
-  const event = { ...structuredClone(old), ...input.patch } as EventRecord;
   const replaced = new Set<string>();
   for (const source of input.evidence) {
-    const url = new URL(source.url).href;
+    const url = normalizeEvidenceUrl(source.url);
     // 所有观察都对照不变的原档。先合并后比较会使同 URL 的第二条证据漏检。
     if (
       old.sources.some(
         (existing) =>
-          new URL(existing.url).href === url &&
+          normalizeEvidenceUrl(existing.url) === url &&
           Date.parse(existing.observedAt) > Date.parse(source.observedAt),
       )
     )
@@ -394,7 +448,7 @@ function applyInput(
     replaced.add(url);
   }
   event.sources = event.sources.filter(
-    (source) => !replaced.has(new URL(source.url).href),
+    (source) => !replaced.has(normalizeEvidenceUrl(source.url)),
   );
   // 只有单独补入地址时延续仍在首位的改场公告。历史标记、被替换的原文和已失效的安排不回升。
   const first = old.sources[0];
@@ -405,7 +459,7 @@ function applyInput(
     !!old[first.primaryFor] &&
     old.status !== "cancelled" &&
     old.status !== "postponed" &&
-    !replaced.has(new URL(first.url).href);
+    !replaced.has(normalizeEvidenceUrl(first.url));
   event.sources.splice(keepMove ? 1 : 0, 0, ...orderedObservations(input));
   const checked = validateEventDataset(
     {
@@ -427,17 +481,6 @@ function applyInput(
 }
 /** 同一原文同一毫秒的摘录合并支持字段。公开和交付比对共用顺序，同优先级同时刻保留首次出现顺序。 */
 function orderedObservations(input: EditorialInput): EventRecord["sources"] {
-  const observations: EventRecord["sources"] = [];
-  const sameObservation = (
-    row: EventRecord["sources"][number],
-    url: string,
-    observedAt: string,
-  ) => row.url === url && Date.parse(row.observedAt) === Date.parse(observedAt);
-  for (const { url, label, publisher, kind, observedAt } of input.evidence) {
-    // 同一原文一次观察的不同摘录只生成一条公开出处，不带入归档编号和摘录。
-    if (!observations.some((row) => sameObservation(row, url, observedAt)))
-      observations.push({ url, label, publisher, kind, observedAt });
-  }
   // 取消、延期或改期时，先核对决定是否出行的公告，不能被同时补录且观察更晚的地址挤到后面。
   const main =
     input.patch.status === "cancelled" || input.patch.status === "postponed"
@@ -445,20 +488,34 @@ function orderedObservations(input: EditorialInput): EventRecord["sources"] {
       : (["date", "city", "venue"] as const).find((field) =>
           Object.hasOwn(input.patch, field),
         );
-  const supportsChange = (source: EventRecord["sources"][number]) =>
-    Number(
-      !main ||
-        input.evidence.some(
-          (row) =>
-            sameObservation(row, source.url, source.observedAt) &&
-            row.supports.includes(main),
-        ),
-    );
-  return observations.sort(
-    (a, b) =>
-      supportsChange(b) - supportsChange(a) ||
-      Date.parse(b.observedAt) - Date.parse(a.observedAt),
-  );
+  const observations = new Map<
+    string,
+    { source: EventRecord["sources"][number]; primary: boolean; time: number }
+  >();
+  for (const {
+    url,
+    label,
+    publisher,
+    kind,
+    observedAt,
+    supports,
+  } of input.evidence) {
+    const time = Date.parse(observedAt);
+    const key = JSON.stringify([normalizeEvidenceUrl(url), time]);
+    const prior = observations.get(key);
+    const primary = !main || supports.includes(main);
+    // 对同一观察汇总支持字段，公开首条的实际原文，不带入归档编号或摘录。
+    if (prior) prior.primary ||= primary;
+    else
+      observations.set(key, {
+        source: { url, label, publisher, kind, observedAt },
+        primary,
+        time,
+      });
+  }
+  return [...observations.values()]
+    .sort((a, b) => Number(b.primary) - Number(a.primary) || b.time - a.time)
+    .map(({ source }) => source);
 }
 /** 维护侧必须再使用真实 SourceCapture 与 prepareEventUpdate 完成证据和发布验证。 */
 export function prepareEditorialCandidate(
@@ -565,7 +622,7 @@ export function editorialDetail(
       const { basis, linkedReview } = checkFieldLink(store, revision, bytes);
       detail.linkedReview = linkedReview;
       if (linkedReview?.conflicts.some((row) => row.manual))
-        detail.reviewIssue = "联动地点有高风险异议，请先在收件箱转交人工复核";
+        detail.reviewIssue = "关联字段有高风险异议，请先在收件箱转交人工复核";
       else if (
         ["approved", "handed_off"].includes(revision.status) &&
         basis !== revision.fieldBasis
@@ -594,12 +651,13 @@ function canonical(value: unknown): string {
 function handoffEvidenceKey(input: EditorialInput): string {
   const evidence = input.evidence.map((row) => ({
     ...row,
+    url: normalizeEvidenceUrl(row.url),
     observedAt: new Date(row.observedAt).toISOString(),
     supports: [...row.supports].sort(),
   }));
   // 证据逐条绑定归档和支持字段。仅当调序不改变实际公开出处顺序时，才视为同一次交付。
   const order = orderedObservations(input).map((row) => [
-    row.url,
+    normalizeEvidenceUrl(row.url),
     Date.parse(row.observedAt),
   ]);
   return canonical([evidence.map(canonical).sort(), order]);
@@ -629,7 +687,6 @@ function preventDuplicateHandoff(
         ["handed_off", "withdrawal_requested", "applied"].includes(
           other.status,
         ) &&
-        other.feedbackId === revision.feedbackId &&
         other.baselineSha256 === revision.baselineSha256 &&
         other.target.id === revision.target.id &&
         canonical(other.patch) === patch &&
@@ -637,7 +694,7 @@ function preventDuplicateHandoff(
       )
         throw new HttpError(
           409,
-          "相同投稿、基线、修改和证据已有交付记录，请查看修订 " + other.id,
+          "同一场次、基线、修改和证据已有交付记录，请查看修订 " + other.id,
         );
     }
     if (rows.length < batchSize) return;
@@ -760,12 +817,12 @@ export function mutateEditorial(
           if (linkedReview?.conflicts.some((row) => row.manual))
             throw new HttpError(
               409,
-              "联动地点有高风险异议，请先在收件箱转交人工复核",
+              "关联字段有高风险异议，请先在收件箱转交人工复核",
             );
           if (linkedReview?.token !== data.linkedToken)
             throw new HttpError(
               409,
-              "联动地点异议已变化，请刷新修订并逐项核对",
+              "关联字段异议已变化，请刷新修订并逐项核对",
             );
           revision.fieldBasis = basis;
           parseInput(

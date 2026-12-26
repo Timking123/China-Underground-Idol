@@ -388,7 +388,7 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     await value("内部处理说明").fill("已重查异议原文，按经核实的合成新址处理");
     await page.getByLabel("已核对公开字段").check();
     assert.ok(await action("核验通过").isDisabled());
-    await page.getByLabel("已逐项核对联动地点异议").check();
+    await page.getByLabel("已逐项核对关联字段异议").check();
     await fits("联动异议复核 375");
     await screenshot(
       "06-地址异议-375",

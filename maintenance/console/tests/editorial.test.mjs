@@ -11,8 +11,18 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { ConsoleStore } from "../store.ts";
+import { feedbackInput } from "../validation.ts";
+import {
+  checkCorrection,
+  createCorrection,
+  fieldReview,
+  normalizeEvidenceUrl,
+} from "../corrections.ts";
+import { catalog, checked, proposal, ref } from "./correction-fixture.mjs";
+import { resolveField } from "../../../src/content/correction.ts";
 import { createConsoleServer } from "../server.ts";
 import {
+  editorialDetail,
   editorialSha256,
   encodeEditorialCandidate,
   getEditorialHandoff,
@@ -30,6 +40,264 @@ import {
 const scratch = path.resolve("reports/city-upgrade-e/http-tmp");
 mkdirSync(scratch, { recursive: true });
 const ORIGIN = "https://editorial.example.invalid";
+// 不监听端口，使用合成库和真实的投稿、复核、交付及取件函数。
+async function localReview(t, event = editorialDataset.events[0]) {
+  const directory = mkdtempSync(path.join(scratch, "local-"));
+  const f = await createEditorialFixture(
+    directory,
+    randomBytes(24).toString("base64url"),
+  );
+  const { store } = f;
+  t.after(() => {
+    store.close();
+    assert.equal(path.dirname(directory), scratch);
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const data = { ...catalog, ...editorialDataset, events: [event] };
+  const bytes = Buffer.from(
+    JSON.stringify({ ...editorialDataset, events: [event] }),
+  );
+  const act = (action, revision, body = {}) =>
+    mutateEditorial(
+      store,
+      action,
+      revision?.id ?? null,
+      {
+        requestId: randomUUID(),
+        expectedVersion: revision?.version ?? 0,
+        ...body,
+      },
+      bytes,
+      "合成审核",
+      editorialTime,
+      () => {},
+    );
+  const ordinary = (change = {}) =>
+    store.createFeedback(
+      feedbackInput({
+        kind: "event",
+        target: event.id,
+        details: "新增合成演出说明",
+        source: "",
+        contact: "",
+        website: "",
+        consent: true,
+        requestId: randomUUID(),
+        ...change,
+      }),
+      "192.0.2.51",
+      editorialTime,
+    );
+  const suggest = (field, value, reason = "", source) => {
+    const raw = proposal({ ...ref, field }, value, reason);
+    if (source) raw.source = source;
+    raw.correction.version = editorialSha256(
+      resolveField(raw.correction, data).material,
+    );
+    return createCorrection(
+      store,
+      feedbackInput(raw),
+      "192.0.2.53",
+      editorialTime,
+      data,
+    ).saved;
+  };
+  const review = (item, status = "reviewing") =>
+    store.reviewFeedback(
+      item.id,
+      status,
+      "已核对合成资料",
+      "合成审核",
+      editorialTime,
+      undefined,
+      (row) =>
+        checkCorrection(
+          store,
+          row,
+          data,
+          {
+            ...checked,
+            checked: status === "reviewing",
+            reviewToken: fieldReview(store, row, data, editorialTime).token,
+          },
+          status,
+          "合成审核",
+          editorialTime,
+        ),
+    );
+  const draft = (
+    patch = f.input.patch,
+    feedback = f.feedback,
+    evidence = {},
+    rationale = f.input.rationale,
+  ) =>
+    act("create", null, {
+      input: {
+        ...f.input,
+        feedbackId: feedback.id,
+        baselineSha256: editorialSha256(bytes),
+        patch,
+        evidence: [
+          { ...f.input.evidence[0], supports: Object.keys(patch), ...evidence },
+        ],
+        rationale,
+      },
+    });
+  const approve = (row, linkedToken) =>
+    act("review", row, {
+      decision: "approve",
+      note: "已核实原文",
+      linkedToken,
+    });
+  return {
+    ...f,
+    ordinary,
+    suggest,
+    review,
+    draft,
+    approve,
+    handoff: (row) => act("handoff", row),
+    detail: (row) => editorialDetail(store, row.id, bytes),
+    take: (row) => getEditorialHandoff(store, row.id, bytes),
+  };
+}
+
+test("本机治理：普通反馈按编号、活动页或名称绑定，退回或不相干的反馈不能交付", async (t) => {
+  const f = await localReview(t);
+  const event = editorialDataset.events[0];
+  const link = "https://chikaidol.cn/events.html?period=all#" + event.id;
+  for (const [kind, target] of [
+    ["event", event.id],
+    ["submission", event.title],
+    ["error", link],
+    ["outdated", "合成团 · " + event.title + " · 演出"],
+  ]) {
+    assert.equal(
+      f.draft(undefined, f.ordinary({ kind, target })).status,
+      "draft",
+    );
+  }
+  for (const change of [
+    { kind: "rights" },
+    { kind: "suggestion" },
+    { kind: "feedback" },
+    { target: "e-unrelated" },
+    { target: "其他演出" },
+    { source: "https://chikaidol.cn/events.html#e-other" },
+  ]) {
+    assert.throws(() => f.draft(undefined, f.ordinary(change)), /未退回/u);
+  }
+  const parent = f.ordinary();
+  const sent = f.handoff(f.approve(f.draft(undefined, parent)));
+  f.review(parent, "rejected");
+  assert.throws(() => f.take(sent), /未退回/u);
+  assert.throws(() => f.draft(undefined, parent), /未退回/u);
+});
+test("本机治理：普通投稿、修订值、依据和摘录的高风险均不能由单人通过", async (t) => {
+  const f = await localReview(t);
+  for (const make of [
+    () => f.draft(undefined, f.ordinary({ details: "声明认领团体账号" })),
+    () => f.draft({ notes: "团体解散" }),
+    () => f.draft(undefined, undefined, {}, "请核实活动主办方是否已经易主。"),
+    () => f.draft(undefined, undefined, { excerpt: "原文涉及身份争议" }),
+  ])
+    assert.throws(make, /人工复核/u);
+  for (const [field, value] of [
+    ["title", "合成标题变更"],
+    ["status", "cancelled"],
+    ["date", "2026-09-21"],
+    ["notes", "合成补充内容"],
+  ]) {
+    const row = f.draft({ [field]: value });
+    f.suggest(field, value, "仍有身份争议");
+    const detail = f.detail(row);
+    assert.match(detail.reviewIssue, /人工复核/u);
+    assert.throws(() => f.approve(row, detail.linkedReview.token), /人工复核/u);
+  }
+});
+test("本机治理：门牌上行、跨省下行及取消延期异议会撤销旧审核依据", async (t) => {
+  const f = await localReview(t);
+  const address = f.handoff(f.approve(f.draft({ address: "合成门牌" })));
+  const move = f.suggest("venue", "另一场馆");
+  assert.throws(() => f.take(address), /依据已变化/u);
+  const province = f.draft({ province: "广西" });
+  const linked = f.detail(province).linkedReview;
+  assert.deepEqual(
+    linked.conflicts.map((row) => row.id),
+    [move.id],
+  );
+  assert.throws(() => f.approve(province), /异议已变化/u);
+  const approved = f.approve(province, linked.token);
+  f.suggest("status", "postponed");
+  assert.throws(() => f.handoff(approved), /依据已变化/u);
+  assert.deepEqual(
+    f.detail(province).linkedReview.conflicts.map((row) => row.field),
+    ["venue", "status"],
+  );
+  const assignment = f.suggest("address", "新建议门牌");
+  f.review(assignment);
+  const linkedAddress = f.draft({ address: "新建议门牌" }, assignment);
+  const hazard = f.suggest("address", "另一门牌", "涉及身份争议");
+  f.review(assignment);
+  assert.ok(
+    f
+      .detail(linkedAddress)
+      .linkedReview.conflicts.some((row) => row.id === hazard.id && row.manual),
+  );
+});
+test("本机治理：结构化改场可凭证据清空旧说明，不得代写新说明，无城市不能补入具体地址", async (t) => {
+  const f = await localReview(t, {
+    ...editorialDataset.events[0],
+    venue: "旧馆",
+    notes: "二楼 B 厅",
+  });
+  const venue = f.suggest("venue", "合成新馆");
+  f.review(venue);
+  const patch = { venue: "合成新馆", notes: "" };
+  assert.throws(
+    () => f.draft({ ...patch, notes: "夹带文字" }, venue),
+    /原字段/u,
+  );
+  assert.throws(
+    () => f.draft(patch, venue, { supports: ["venue"] }),
+    /缺少证据/u,
+  );
+  assert.equal(
+    f.handoff(f.approve(f.draft(patch, venue))).candidate.patch.notes,
+    "",
+  );
+  const unknown = await localReview(t, {
+    ...editorialDataset.events[0],
+    city: null,
+  });
+  assert.throws(
+    () => unknown.draft({ address: "无城市门牌" }),
+    /城市尚未公布/u,
+  );
+});
+test("本机治理：跟踪参数不拆分受理或交付，跨反馈仍逐项比较归档、实质查询和锚点", async (t) => {
+  const f = await localReview(t);
+  const url = "https://example.org/proof?show=1#part-a";
+  const alias = "https://EXAMPLE.ORG:443/proof?utm_source=home&show=1#part-a";
+  assert.equal(normalizeEvidenceUrl(alias), url);
+  const first = f.suggest("venue", "合成星光现场", "", alias);
+  const next = f.suggest("venue", "合成星光现场", "补充另一条理由", url);
+  assert.equal(next.id, first.id);
+  assert.equal(next.source, alias);
+  assert.deepEqual(next.correction.otherReasons, ["补充另一条理由"]);
+  const deliver = (proof) =>
+    f.handoff(f.approve(f.draft(undefined, f.ordinary(), proof)));
+  assert.equal(deliver({ url: alias }).candidate.evidence[0].url, alias);
+  assert.throws(() => deliver({ url }), /已有交付记录/u);
+  for (const proof of [
+    { url: url.replace("show=1", "show=2") },
+    { url: url.replace("part-a", "part-b") },
+    { url, captureId: "distinct-archive" },
+    { url, excerpt: "本次为实质不同的原文摘录" },
+  ]) {
+    assert.equal(deliver(proof).status, "handed_off");
+  }
+});
 async function fixture(t, extra = {}) {
   const directory = mkdtempSync(path.join(scratch, "run-"));
   const password = randomBytes(24).toString("base64url");

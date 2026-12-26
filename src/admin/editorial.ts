@@ -7,6 +7,8 @@ import {
 import type { Feedback, PageResult } from "./contracts";
 import {
   editorialFields,
+  canClearLocationNotes,
+  ordinaryEventTarget,
   linkedLocationFields,
   editorialFieldLabels,
   editorialStatusLabels,
@@ -363,13 +365,23 @@ export async function renderEditorial(
       workspace.append(section);
     }
     if (detail.linkedReview) {
-      workspace.append(element("h4", "联动地点的待核异议"));
+      workspace.append(element("h4", "相关字段的待核异议"));
+      const event = current.events.find(
+        (item) => item.id === revision.target.id,
+      );
       for (const row of detail.linkedReview.conflicts) {
         const section = element("section", "", "editorial-evidence");
         section.append(
           element("strong", editorialFieldLabels[row.field]),
-          element("p", "拟采用 " + display(revision.patch[row.field] ?? null)),
-          element("p", "另有建议 " + row.details),
+          element(
+            "p",
+            Object.hasOwn(revision.patch, row.field)
+              ? "拟采用 " +
+                  display(revision.patch[row.field] ?? null, row.field)
+              : "本次未修改，当前为 " +
+                  display(event?.[row.field] ?? null, row.field),
+          ),
+          element("p", "另有建议 " + display(row.details, row.field)),
           element("p", "投稿编号 " + row.id, "muted"),
         );
         for (const reason of row.reasons) section.append(element("p", reason));
@@ -531,7 +543,7 @@ export async function renderEditorial(
       linked.type = "checkbox";
       if (detail.linkedReview) {
         const confirmLinked = field(
-          "已逐项核对联动地点异议和原文，确认本次修订依据",
+          "已逐项核对关联字段异议和原文，确认本次修订依据",
           linked,
         );
         confirmLinked.classList.add("review-confirm");
@@ -687,7 +699,8 @@ export async function renderEditorial(
     let boundId =
       revision?.target.id ??
       selectedId ??
-      current.events.find((event) => event.id === origin?.target)?.id ??
+      origin?.correction?.id ??
+      (origin ? ordinaryEventTarget(origin, current.events) : undefined) ??
       "";
     eventSelect.value = boundId;
     const locked = Boolean(revision || proposed);
@@ -703,6 +716,13 @@ export async function renderEditorial(
     form.addEventListener("change", markEdited);
     const patchHost = element("div", "", "editorial-patch-fields");
     const preview = element("div");
+    const retainNotes = input();
+    retainNotes.type = "checkbox";
+    const notesCheck = field(
+      "已核对原说明中的楼层、分厅和路线等信息，确认改场后仍适用",
+      retainNotes,
+    );
+    notesCheck.hidden = true;
     const controls = new Map<
       EditorialField,
       {
@@ -723,6 +743,16 @@ export async function renderEditorial(
     function updatePreview(): void {
       const event = current.events.find((item) => item.id === boundId);
       const changes = patch();
+      const moving =
+        !!event &&
+        (["city", "venue"] as const).some(
+          (name) =>
+            Object.hasOwn(changes, name) && changes[name] !== event[name],
+        );
+      notesCheck.hidden =
+        !moving || !event?.notes?.trim() || Object.hasOwn(changes, "notes");
+      retainNotes.required = !notesCheck.hidden;
+      retainNotes.checked = false;
       preview.replaceChildren(element("h4", "差异预览"));
       if (event)
         preview.append(
@@ -747,8 +777,12 @@ export async function renderEditorial(
         return;
       }
       for (const name of editorialFields) {
-        const linked = linkedLocationFields(correctionField).includes(name);
-        const needsCheck = linked && event[name] !== null;
+        const clearNotes =
+          name === "notes" &&
+          canClearLocationNotes(correctionField, event.notes);
+        const linked =
+          clearNotes || linkedLocationFields(correctionField).includes(name);
+        const needsCheck = !clearNotes && linked && event[name] !== null;
         const group = element("fieldset", "", "editorial-patch-field");
         const enabled = input();
         enabled.type = "checkbox";
@@ -758,7 +792,12 @@ export async function renderEditorial(
           needsCheck,
         );
         if (correctionField) enabled.disabled = !linked || needsCheck;
-        const toggle = field(`修订${editorialFieldLabels[name]}`, enabled);
+        const toggle = field(
+          clearNotes
+            ? "清空旧场馆说明（须勾选公开说明的证据）"
+            : `修订${editorialFieldLabels[name]}`,
+          enabled,
+        );
         toggle.classList.add("editorial-toggle");
         const raw =
           revision && Object.hasOwn(revision.patch, name)
@@ -787,6 +826,7 @@ export async function renderEditorial(
         } else if (name === "notes") {
           value = element("textarea");
           value.maxLength = 2000;
+          value.readOnly = clearNotes;
         } else {
           value = input();
           if (name === "date") value.type = "date";
@@ -952,11 +992,12 @@ export async function renderEditorial(
       ),
       element(
         "p",
-        "改场须清空旧地址或填入已核实的新地址。跨城还须重核省份和场馆，同省也要明确填写。请为每项保留、替换或清空勾选原文依据。",
+        "改场须清空旧地址或填入已核实的新地址，并核对旧场馆说明。跨城还须重核省份和场馆，同名场馆须有同一份原文同时支持新城市和场馆。",
         "muted",
       ),
       patchHost,
       preview,
+      notesCheck,
       element("h4", "证据与核对依据"),
       element(
         "p",
@@ -1030,6 +1071,7 @@ export async function renderEditorial(
       if (
         pending ||
         !switching.hidden ||
+        (!notesCheck.hidden && !retainNotes.checked) ||
         !boundId ||
         boundId !== eventSelect.value
       )
@@ -1127,6 +1169,16 @@ export async function renderEditorial(
   );
   drawList(page);
   root.append(actions, listStatus, list, pager, workspace);
-  if (feedback) drawEditor(baseline, undefined, feedback);
+  if (feedback) {
+    if (!feedback.correction && !ordinaryEventTarget(feedback, baseline.events))
+      workspace.append(
+        element(
+          "p",
+          "无法把此反馈对应到唯一活动。请使用未退回的活动补充、资料投稿、资料纠错或过时资料，并核对活动编号、页面链接或名称。",
+          "editorial-warning",
+        ),
+      );
+    else drawEditor(baseline, undefined, feedback);
+  }
   return root;
 }

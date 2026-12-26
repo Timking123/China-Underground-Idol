@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { feedbackPriority } from "../../src/admin/contracts.ts";
-import type {
-  EditorialDetail,
-  EditorialInput,
+import {
+  editorialFields,
+  type EditorialDetail,
+  type EditorialInput,
 } from "../../src/admin/editorial-contracts.ts";
 import type {
   Feedback,
@@ -90,6 +91,19 @@ function valueTag(store: ConsoleStore, details: string) {
     details.normalize("NFC").replace(/\s+/gu, " "),
   );
 }
+/** 仅用于比较。保留实质查询参数的顺序、编码和原文锚点，不改投稿原文或归档链接。 */
+export function normalizeEvidenceUrl(value: string): string {
+  const url = new URL(value);
+  const parts = url.search.slice(1).split("&");
+  const kept = parts.filter(
+    (part) =>
+      !/^(?:utm_(?:source|medium|campaign|term|content|id)|gclid|fbclid)(?:=|$)/iu.test(
+        part,
+      ),
+  );
+  if (parts.length !== kept.length) url.search = kept.join("&");
+  return url.href;
+}
 function correctionKeys(
   store: ConsoleStore,
   input: FeedbackInput,
@@ -101,7 +115,7 @@ function correctionKeys(
   const key = JSON.stringify([
     field,
     value,
-    new URL(input.source).href,
+    normalizeEvidenceUrl(input.source),
     version,
   ]);
   const id = store.vault.tag("feedback-proposal", key).slice(0, 24);
@@ -158,9 +172,28 @@ export function createCorrection(
     if (!store.settings().acceptFeedback)
       throw new HttpError(503, "暂时暂停接收投稿");
     const legacyId = correctionKeys(store, input, ip, legacyVersion).id;
-    const existing =
+    let existing =
       store.get<Feedback>("feedback", keys.id) ??
       store.get<Feedback>("feedback", legacyId);
+    // 旧库可能把跟踪参数计入受理编号。只查同字段同建议的候选，沿用旧编号及全部核对历史。
+    if (!existing) {
+      const source = normalizeEvidenceUrl(input.source);
+      for (const row of store.db
+        .prepare(
+          "SELECT feedback_id FROM correction_queue WHERE field_tag=? AND value_tag=? ORDER BY rowid DESC",
+        )
+        .all(field, value)) {
+        const item = store.get<Feedback>("feedback", String(row.feedback_id));
+        if (
+          item?.correction &&
+          [version, legacyVersion].includes(item.correction.version) &&
+          normalizeEvidenceUrl(item.source) === source
+        ) {
+          existing = item;
+          break;
+        }
+      }
+    }
     const id = existing?.id ?? keys.id;
     let changed = !existing;
     let saved: Feedback;
@@ -382,7 +415,7 @@ function evidence(item: Feedback) {
   ];
 }
 
-/** 联动字段以本次修订值为准。仅纳入同一活动、同一适用版本的未结异议，不受收件箱分页影响。 */
+/** 写入字段、上下级地点与取消延期共用异议复核。仅纳入同场次当前版本的未结建议。 */
 export function linkedLocationReview(
   store: ConsoleStore,
   input: EditorialInput,
@@ -392,21 +425,37 @@ export function linkedLocationReview(
   const conflicts: NonNullable<EditorialDetail["linkedReview"]>["conflicts"] =
     [];
   const basis: unknown[] = [];
-  for (const field of ["province", "city", "venue", "address"] as const) {
-    if (field === originField || !Object.hasOwn(input.patch, field)) continue;
+  const touched = (field: string) => Object.hasOwn(input.patch, field);
+  const locations = ["province", "city", "venue", "address"];
+  const place = locations.some(touched);
+  const schedule = ["date", "opensAt", "startsAt", "endsAt", "status"].some(
+    touched,
+  );
+  for (const field of editorialFields) {
+    const written = touched(field);
+    const relatedPlace =
+      locations.includes(field) && (place || touched("status"));
+    const relatedStatus = field === "status" && (place || schedule);
+    if (!written && !relatedPlace && !relatedStatus) continue;
     const target = { ...input.target, field };
-    const proposed = input.patch[field];
+    const proposed = written
+      ? input.patch[field]
+      : data?.events.find((event) => event.id === input.target.id)?.[field];
     const proposedTag = proposed == null ? null : valueTag(store, proposed);
-    const peers = fieldSuggestions(store, target).filter(
+    const peers = fieldSuggestions(store, target, input.feedbackId).filter(
       (peer) =>
         pending(peer) &&
         (peer.correction!.manual ||
-          proposedTag === null ||
-          valueTag(store, peer.details) !== proposedTag),
+          (field !== originField &&
+            (written ||
+              !relatedStatus ||
+              ["cancelled", "postponed"].includes(peer.details)) &&
+            (proposedTag === null ||
+              valueTag(store, peer.details) !== proposedTag))),
     );
     if (!peers.length) continue;
     const resolved = data && resolveField(target, data);
-    if (!resolved) throw new HttpError(409, "请先核对联动地点的当前公开基线");
+    if (!resolved) throw new HttpError(409, "请先核对关联字段的当前公开基线");
     const version = digest(resolved.material);
     const legacy = digest(resolved.legacyMaterial);
     for (const peer of peers) {

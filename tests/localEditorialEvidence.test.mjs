@@ -601,7 +601,16 @@ for (const [label, field, patch, index, announcement, supplement] of [
     assert.equal((await edit({ ...patch, address: old.address })).status, 400);
     assert.equal((await edit(patch, [field])).status, 400);
     if (field === "city") {
-      assert.equal((await edit({ ...patch, venue: old.venue })).status, 400);
+      // 同名连锁场馆跨城必须同时核对新城市和馆名，不能直接继承。
+      assert.equal(
+        (
+          await edit(
+            { ...patch, venue: old.venue },
+            Object.keys(patch).filter((key) => key !== "venue"),
+          )
+        ).status,
+        400,
+      );
       assert.equal(
         (await edit({ city: patch.city, venue: null, address: null })).status,
         409,
@@ -809,6 +818,142 @@ test("连续核准改场和补址后仍首选改场原文，下一次换馆、�
   }
 });
 
+test("同名场馆跨城重核城市和馆名，原地址独立清空，归档与旧式编号稿都须有依据", () => {
+  const input = {
+    ...candidate,
+    baselineSha256: hash(bytes),
+    patch: {
+      city: "广州",
+      province: old.province,
+      venue: old.venue,
+      address: null,
+    },
+    evidence: [
+      { ...evidence[2], supports: ["city", "province", "venue", "address"] },
+    ],
+  };
+  const prepare = (value) =>
+    runtime.prepareEditorialCandidate(value, bytes, editorialTime);
+  const reviewed = prepare(input);
+  assert.deepEqual(
+    reviewed.diff.map((row) => row.field),
+    ["city", "address"],
+  );
+  assert.throws(
+    () =>
+      prepare({
+        ...input,
+        evidence: [
+          { ...evidence[0], supports: ["city", "province"] },
+          { ...evidence[2], supports: ["venue", "address"] },
+        ],
+      }),
+    /同时支持/u,
+  );
+  const apply = (event, proof) =>
+    runtime.prepareEventUpdate(
+      bytes,
+      {
+        schemaVersion: "idol-reviewed-event-update-v1",
+        baselineSha256: hash(bytes),
+        reviewedAt: candidate.reviewedAt,
+        reviewedBy: candidate.reviewedBy,
+        changes: [
+          {
+            action: "update",
+            event,
+            evidence: [proof],
+            rationale: candidate.rationale,
+          },
+        ],
+      },
+      captures,
+      registry,
+      [group.id],
+      now,
+    );
+  const { captureId, excerpt, supports } = input.evidence[0];
+  for (const proof of [input.evidence[0], { captureId, excerpt, supports }]) {
+    const actual = apply(reviewed.event, proof).dataset.events[0];
+    assert.equal(actual.city, "广州");
+    assert.equal(actual.venue, old.venue);
+    assert.equal(actual.address, null);
+    assert.equal(actual.sources[0].primaryFor, "city");
+    assert.throws(
+      () =>
+        apply(reviewed.event, {
+          ...proof,
+          supports: ["city", "province", "address"],
+        }),
+      /city_inherited_venue/u,
+    );
+    assert.throws(
+      () => apply({ ...reviewed.event, address: old.address }, proof),
+      /location_inherited_address/u,
+    );
+    assert.throws(
+      () => apply({ ...reviewed.event, city: null }, proof),
+      /unknown_city_with_location/u,
+    );
+  }
+});
+test("等价原文合并后逐条核对各自归档，不改动真实链接或采信伪造的同源地址", () => {
+  const alias = "https://EXAMPLE.ORG:443/announcement-0";
+  const extra = structuredClone(registry);
+  extra.sources[0].pinnedUrls.unshift(alias);
+  const checkedRegistry = runtime.validateSourceRegistry(extra);
+  const first = capture(
+    checkedRegistry.sources[0],
+    1,
+    "合成地址公示",
+    "2026-09-19T11:59:00+08:00",
+  );
+  const second = capture(registry.sources[0], 1, "合成场馆公示");
+  const proof = [
+    { ...citation(first), supports: ["address"] },
+    citation(second),
+  ];
+  const reviewed = prepare({
+    ...candidate,
+    patch: { venue: "合成场馆", address: "合成地址" },
+    evidence: proof,
+  });
+  assert.deepEqual(
+    reviewed.event.sources.map((row) => row.url),
+    [alias, editorialDataset.events[0].sources[0].url],
+  );
+  assert.deepEqual(reviewed.candidate.evidence, proof);
+  const apply = (event, rows = proof) =>
+    runtime.prepareEventUpdate(
+      editorialBytes,
+      {
+        schemaVersion: "idol-reviewed-event-update-v1",
+        baselineSha256: hash(editorialBytes),
+        reviewedAt: candidate.reviewedAt,
+        reviewedBy: candidate.reviewedBy,
+        changes: [
+          {
+            action: "update",
+            event,
+            evidence: rows,
+            rationale: candidate.rationale,
+          },
+        ],
+      },
+      [first, second],
+      checkedRegistry,
+      [],
+      now,
+    );
+  assert.equal(apply(reviewed.event).dataset.events[0].sources[0].url, alias);
+  assert.throws(
+    () => apply(reviewed.event, [proof[0], { ...proof[1], url: alias }]),
+    /review_capture_source_mismatch/u,
+  );
+  const invented = structuredClone(reviewed.event);
+  invented.sources[0].url += "?utm_source=unverified";
+  assert.throws(() => apply(invented), /public_source_provenance_mismatch/u);
+});
 test("独立维护入口不能绕过地点联动、清空依据和实际改场公告", () => {
   const event = {
     ...old,

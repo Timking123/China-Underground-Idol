@@ -12,12 +12,75 @@ export const editorialFields = [
   "notes",
 ] as const;
 export type EditorialField = (typeof editorialFields)[number];
+/** 普通投稿既可以填写活动编号，也可以填写名称或本站活动链接。明确的编号冲突不能靠同名覆盖。 */
+export function ordinaryEventTarget(
+  feedback: {
+    kind: string;
+    status: string;
+    target: string;
+    source: string;
+    details: string;
+  },
+  events: readonly { id: string; title: string | null }[],
+): string | undefined {
+  if (
+    !["pending", "reviewing", "resolved"].includes(feedback.status) ||
+    !["event", "submission", "error", "outdated"].includes(feedback.kind)
+  )
+    return;
+  const normalize = (value: string) =>
+    value.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  const target = normalize(feedback.target);
+  const page = (value: string) => {
+    if (!value) return;
+    try {
+      const url = new URL(value, "https://chikaidol.cn/");
+      if (
+        ["https:", "http:"].includes(url.protocol) &&
+        ["chikaidol.cn", "www.chikaidol.cn"].includes(url.hostname) &&
+        url.pathname === "/events.html"
+      ) {
+        const id = decodeURIComponent(url.hash.slice(1));
+        return /^e-[a-z0-9-]+$/u.test(id) ? id : "";
+      }
+    } catch {
+      return;
+    }
+  };
+  const fromPage = page(target);
+  const explicit = /^e-[a-z0-9-]+$/u.test(target) ? target : fromPage;
+  const source = page(feedback.source);
+  if (explicit) return !source || source === explicit ? explicit : undefined;
+  const generic =
+    fromPage === "" || ["演出", "演出日历", "活动页面"].includes(target);
+  const details = generic ? normalize(feedback.details) : "";
+  const matches = events.filter((event) => {
+    if (!event.title) return false;
+    const title = normalize(event.title);
+    return (
+      target === title ||
+      target === title + " · 演出" ||
+      target.endsWith(" · " + title + " · 演出") ||
+      (generic && details.includes(title))
+    );
+  });
+  if (source)
+    return matches.some((event) => event.id === source) ||
+      (generic && !matches.length)
+      ? source
+      : undefined;
+  return matches.length === 1 ? matches[0].id : undefined;
+}
 /** 只开放随地点变化必须重新核对的下级字段。不能借改场投稿改动时间或状态。 */
 export function linkedLocationFields(
   field?: string,
 ): readonly EditorialField[] {
   if (field === "city") return ["province", "venue", "address"];
   return field === "venue" ? ["address"] : [];
+}
+/** 旧说明可能包含原场馆楼层或分厅。结构化改场只允许有依据地清空，不附带新增说明。 */
+export function canClearLocationNotes(field?: string, notes?: string | null) {
+  return (field === "city" || field === "venue") && !!notes?.trim();
 }
 export const editorialFieldLabels: Record<EditorialField, string> = {
   title: "演出名称",

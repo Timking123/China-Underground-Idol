@@ -306,18 +306,24 @@ for (const [field, value] of [
   });
 }
 
-test("清空地址也受异议约束，旧版、未写入字段和已退回意见不阻塞", async (t) => {
+test("清空地址也核对上级城市，旧版、无关字段和已退回意见不阻塞", async (t) => {
   const f = await setup(t);
   await submit(f, proposal({ ...ref, field: "address" }, "旧版意见"));
   const draft = await linkedDraft(f, "venue", false, true);
-  await submit(f, draft.suggest("city", "广州"));
+  const city = await submit(f, draft.suggest("city", "广州"));
+  await submit(f, draft.suggest("title", "无关的合成标题"), 31);
   const retired = await submit(f, draft.suggest("address", "已退回的地址"), 24);
   await review(f, retired, "rejected");
-  assert.equal((await draft.detail()).linkedReview, undefined);
-  assert.equal((await draft.approve()).status, 200);
+  const linked = (await draft.detail()).linkedReview;
+  assert.deepEqual(
+    linked.conflicts.map((item) => item.id),
+    [city],
+  );
+  assert.equal((await draft.approve()).status, 409);
+  assert.equal((await draft.approve(linked.token)).status, 200);
   await submit(f, draft.suggest("address", "新公告的地址"), 25);
   assert.equal((await draft.handoff()).status, 409);
-  assert.equal((await draft.detail()).linkedReview.conflicts.length, 1);
+  assert.equal((await draft.detail()).linkedReview.conflicts.length, 2);
 });
 
 test("无字段旧投稿的同值意见可继续交付，联动异议不能绕过审核或人工复核", async (t) => {
