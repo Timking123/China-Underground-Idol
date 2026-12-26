@@ -1375,6 +1375,64 @@ test("时钟重绘保留多卡独立展开、同网址出处链接和冲突摘�
   assert.equal(document.activeElement, card(2));
 });
 
+test("统一加入入口在开演点拦截排队的点击，保留未知时刻、已存行程的改场复核与移除", async () => {
+  const { api, document, window, advance } = await reviewPage();
+  const root = document.createElement("section");
+  document.querySelectorAll = (selector) => root.querySelectorAll(selector);
+  const show = (id, startsAt, endsAt) => ({
+    ...syntheticShow({ id, name: "测试团" }),
+    date: "2026-12-26",
+    startsAt,
+    endsAt,
+  });
+  const changed = { ...show("g362", "10:01", "10:02"), venue: "改后场馆" };
+  const shows = [
+    show("g032", "10:01", "10:02"),
+    show("g173", "10:01", null),
+    changed,
+    show("g185", null, "10:02"),
+    show("g409", null, null),
+  ];
+  const raw = encode(snapshot({ ...changed, venue: "原场馆" }, version - 1));
+  window.localStorage.setItem(TRIPS_KEY, raw);
+  const buttons = shows.map((show) => {
+    const button = document.createElement("button");
+    button.dataset.tripId = show.id;
+    button.after = (note) => {
+      button.note = note;
+    };
+    root.append(button);
+    return button;
+  });
+  const mount = () => api.mountTripButtons(root, shows);
+  advance(59999);
+  mount();
+  assert.ok(buttons.every((button) => !button.disabled && !button.hidden));
+  const [known, noEnd, saved, noStart, neither] = buttons;
+  const store = api.getTripStore();
+  assert.ok(store.has(changed.id));
+  advance(1);
+  // 暂不派送时钟通知，让用户点击先于页面重绘到达。
+  for (const button of [known, noEnd]) {
+    button.click();
+    assert.match(button.note.textContent, /已到原定开演时间/);
+    assert.ok(button.disabled && button.hidden);
+  }
+  assert.equal(window.localStorage.getItem(TRIPS_KEY), raw);
+  mount();
+  assert.ok(!saved.disabled && !saved.hidden);
+  assert.ok(store.confirm(store.read().trips[0], changed).ok);
+  assert.equal(store.read().trips[0].venue, "改后场馆");
+  saved.click();
+  assert.ok(saved.hidden && !store.has(changed.id));
+  assert.ok(!noStart.hidden && !neither.hidden);
+  advance(60000);
+  mount();
+  assert.ok(noStart.hidden && !neither.hidden);
+  neither.click();
+  assert.ok(store.has(shows[4].id));
+});
+
 test("关注和行程辅助名包含可见操作，原文核验时间与最近检查分别标注", async () => {
   let created = 0;
   const intl = {

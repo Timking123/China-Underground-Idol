@@ -488,7 +488,6 @@ export function eventEntry(
   const trip = element("button", "准备去");
   trip.type = "button";
   trip.dataset.tripId = event.id;
-  trip.dataset.beforeStartOnly = "";
   actions.append(trip, followButton("event", event.id, event.title));
   const navigation = buildVenueNavigationUrl(event, verification);
   if (navigation) {

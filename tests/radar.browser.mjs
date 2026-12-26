@@ -19,6 +19,74 @@ const files = new Set([
   ),
 ]);
 
+// 使用同一场上海演出穿过三种列表。留在页面等真实计时回调，不靠重新进入页面更新按钮。
+async function checkAgendaStart(p, go, use, trip) {
+  await p.evaluate(
+    ({ key, prefs, id }) => {
+      window.localStorage.removeItem(key);
+      window.localStorage.setItem(
+        prefs,
+        JSON.stringify({
+          version: 1,
+          group: [],
+          event: [id],
+          city: ["上海"],
+          activeCity: "上海",
+        }),
+      );
+    },
+    { key: TRIPS_KEY, prefs: PREFERENCES_KEY, id: trip.id },
+  );
+  for (const [path, scope, count] of [
+    ["discover.html?city=上海&when=today", "#discover-agenda", 1],
+    ["city.html?city=上海", ".city-event-row", 1],
+    ["favorites.html", "#favorites-content", 2],
+  ]) {
+    await p.clock.setFixedTime(new Date("2026-12-26T05:59:59.750Z"));
+    await go(path);
+    const actions = p.locator(
+      scope + ' button[data-trip-id="' + trip.id + '"]',
+    );
+    const checkActions = async (blocked) =>
+      assert.deepEqual(
+        await actions.evaluateAll((buttons) =>
+          buttons.map((b) => [b.hidden, b.disabled]),
+        ),
+        Array(count).fill([blocked, blocked]),
+        path,
+      );
+    await checkActions(false);
+    await p.clock.setFixedTime(new Date("2026-12-26T06:00:00Z"));
+    await actions.first().waitFor({ state: "hidden" });
+    await checkActions(true);
+    // 旧行程仍可在原定时段内移除，移除后不能立即重新加入。
+    await p.evaluate(
+      ({ key, trip }) =>
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({ version: 2, trips: [trip] }),
+        ),
+      { key: TRIPS_KEY, trip },
+    );
+    await p.clock.setFixedTime(new Date("2026-12-26T06:30:00Z"));
+    await p.reload();
+    const remove = actions.first();
+    assert.equal(await remove.getAttribute("aria-pressed"), "true", path);
+    await use(remove);
+    await checkActions(true);
+    assert.equal(await p.locator(".trip-feedback:focus").count(), 1, path);
+    assert.equal(
+      await p.evaluate(
+        (key) => JSON.parse(window.localStorage.getItem(key)).trips.length,
+        TRIPS_KEY,
+      ),
+      0,
+      path,
+    );
+  }
+  await p.clock.setFixedTime(new Date("2026-12-26T02:00:00Z"));
+}
+
 // 只在独立、离线的浏览器上下文内使用本机包或同配置的内存产物。分享、剪贴板和打印均在夹具中拦截。
 export async function runRadarChecks(browser, read = asset) {
   const dataset = JSON.parse(await asset("data/events.v1.json"));
@@ -435,6 +503,7 @@ export async function runRadarChecks(browser, read = asset) {
       assert.equal(await exact.getAttribute("aria-pressed"), "true");
       await use(exact);
       assert.equal(await exact.getAttribute("aria-pressed"), "false");
+      if (width === 1440) await checkAgendaStart(p, go, use, trips.trips[0]);
       await go("discover.html?denied");
       assert.equal(await only.count(), 0);
       const follow = p.locator('button[data-follow-type="group"]').first();

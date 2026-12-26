@@ -63,10 +63,11 @@ export function downloadTrips(store: TripStore): void {
   }
 }
 
-// 演出列表与团档一样，只在开演前建议加入。已有行程仍可核对、移除，保存规则不变。
-function admissionNotice(button: Button, event: EventRecord, now: Date) {
-  if (button.dataset.beforeStartOnly === undefined) return "";
-  return eventStartNotice(event, now) || eventWindowNotice(event, now);
+// 所有入口都在原定开演点停止新增。开演时间未知时不推测，已有行程仍可核对、移除。
+function admissionNotice(event: EventRecord, now: Date) {
+  return event.endsAt
+    ? eventWindowNotice(event, now)
+    : eventStartNotice(event, now);
 }
 
 function paint(button: Button, binding: Binding, store: TripStore) {
@@ -77,7 +78,7 @@ function paint(button: Button, binding: Binding, store: TripStore) {
     !active &&
     (!event ||
       !canAddTrip(event, now) ||
-      !!admissionNotice(button, event, now) ||
+      !!admissionNotice(event, now) ||
       store.isStale(event.id));
   button.hidden = button.disabled;
   button.classList.add("trip-button");
@@ -243,18 +244,14 @@ export function mountTripButtons(
         const inReview = button.closest("#trip-board") !== null;
         const focused = document.activeElement === button;
         // 定时通知可能排在点击之后，也可能正好在此时跨过开演点。
-        const notice =
-          !remove && admissionNotice(button, current.event!, new Date());
+        const now = new Date();
+        const notice = !remove && admissionNotice(current.event!, now);
         const result = remove
           ? store.remove(id, current.event)
           : notice
             ? { ok: false, message: notice }
-            : store.add(current.event!);
-        if (notice) paint(button, current, store);
-        if (focused && button.hidden && button.isConnected)
-          button
-            .closest<HTMLElement>(".events-entry")
-            ?.focus({ preventScroll: true });
+            : store.add(current.event!, now);
+        if (!remove && !result.ok) paint(button, current, store);
         const status = document.getElementById("trip-status");
         if (status && inReview) {
           status.textContent =
@@ -289,6 +286,11 @@ export function mountTripButtons(
           link.href = "#trip-temporary";
           link.textContent = "查看与导出";
           note.append(" ", link);
+        }
+        if (focused && button.hidden && button.isConnected) {
+          const target = button.closest<HTMLElement>(".events-entry") ?? note;
+          target.tabIndex = -1;
+          target.focus({ preventScroll: true });
         }
       });
     } else {
