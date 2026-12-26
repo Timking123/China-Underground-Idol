@@ -220,7 +220,7 @@ test("四入口及更多导航、可展开资料状态与指南锚点保持可�
     assert.ok(guide.includes(`id="${id}"`));
 });
 
-test("摘要不隐藏取消延期，按 UTC+8 午夜筛选，最多显示三条且不修改源数组", async () => {
+test("摘要单列取消延期，按 UTC+8 午夜筛选，最多显示三条且不修改源数组", async () => {
   const dataset = JSON.parse(
     await readFile(
       new URL("tests/fixtures/events-seed-20260905.json", root),
@@ -243,11 +243,34 @@ test("摘要不隐藏取消延期，按 UTC+8 午夜筛选，最多显示三条�
     new Date("2026-09-05T16:00:00Z"),
   );
   assert.equal(summary.total, 5);
-  assert.equal(summary.upcomingCount, 4);
-  assert.equal(summary.upcoming.length, 3);
+  assert.equal(summary.upcomingCount, 2);
+  assert.match(summary.message, /另有 2 场取消或延期/);
   assert.deepEqual(
     summary.upcoming.map((event) => event.status),
-    ["cancelled", "postponed", "unconfirmed"],
+    ["unconfirmed", "scheduled"],
   );
+  const full = site.getGroupActivitySummary(
+    [
+      ...events,
+      { ...events[3], id: "e-summary-4" },
+      { ...events[3], id: "e-summary-5" },
+    ],
+    "g263",
+    new Date("2026-09-05T16:00:00Z"),
+  );
+  assert.equal(full.total, 7);
+  assert.equal(full.upcomingCount, 4);
+  assert.deepEqual(
+    full.upcoming.map((event) => event.id),
+    ["e-summary-2", "e-summary-3", "e-summary-4"],
+  );
+  assert.match(full.message, /另有 2 场取消或延期/);
+  const changes = site.getGroupActivitySummary(
+    events.slice(0, 2),
+    "g263",
+    new Date("2026-09-05T16:00:00Z"),
+  );
+  assert.equal(changes.upcomingCount, 0);
+  assert.match(changes.message, /暂无可列出的近期安排.*2 场取消或延期/);
   assert.equal(JSON.stringify(events), before);
 });
