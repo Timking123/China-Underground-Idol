@@ -6,6 +6,9 @@ import {
   discoveryDate,
   calendarWindow,
   quickAgenda,
+  admissionTitle,
+  admissionSource,
+  performerHint,
   visibleSchedule,
   quickPeriod,
   readQuickCity,
@@ -353,4 +356,95 @@ test("只有筛选范围内的版本冲突进入隐藏数，隐藏后不推荐�
     discoveryCities([], visible, time, normalize).map((c) => c.name),
     ["广州"],
   );
+});
+
+test("当天、周末与近期都保留行动位，入场待核按原定开演时间倒序，同刻按 ID", () => {
+  const day = "2026-12-26";
+  const show = (id, startsAt, patch = {}) =>
+    event(id, day, { startsAt, endsAt: null, ...patch });
+  const list = [
+    show("late", "20:40"),
+    show("early", "10:30"),
+    show("recent-b", "17:25"),
+    show("post", "13:00", { status: "postponed" }),
+    show("off", "15:00", { status: "cancelled" }),
+    show("recent-a", "17:25"),
+    show("first", "19:00"),
+    show("unknown", null),
+    show("past", "09:00", { endsAt: "10:00" }),
+    show("conflict", "17:59"),
+  ];
+  const before = JSON.stringify(list);
+  const ids = (rows) => rows.map((row) => row.id);
+  const now = new Date(day + "T18:00:00+08:00");
+  for (const period of ["today", "weekend", "upcoming"]) {
+    const schedule = quickAgenda(list, now, period, new Set(["conflict"]));
+    assert.deepEqual(ids(schedule.dates), ["first", "late", "unknown"]);
+    assert.deepEqual(ids(schedule.pending), ["recent-a", "recent-b", "early"]);
+    assert.deepEqual(ids(schedule.warnings), ["post", "off"]);
+    assert.equal(schedule.total, 9);
+    assert.equal(schedule.hidden, 1);
+  }
+  assert.equal(JSON.stringify(list), before);
+  assert.deepEqual(
+    quickAgenda(list, new Date("2026-12-27T00:00:00+08:00"), "weekend").pending,
+    [],
+  );
+});
+
+test("81 个北京时间切片中，结束未知只进入待核区，晚场优先且不因六场上限遗漏待核场次", () => {
+  for (const day of ["2026-12-26", "2026-12-27", "2026-12-31"]) {
+    const starts = [
+      "09:00",
+      "10:30",
+      "11:40",
+      "12:00",
+      "13:00",
+      "13:30",
+      "17:25",
+      "18:30",
+      "22:00",
+    ];
+    const shows = starts.map((startsAt, i) =>
+      event("day-" + i, day, { startsAt, endsAt: null }),
+    );
+    const future = Array.from({ length: 32 }, (_, i) =>
+      event("future-" + String(i).padStart(2, "0"), "2027-01-07"),
+    );
+    for (let i = 0; i < 27; i++) {
+      const clock =
+        String(9 + Math.floor(i / 2)).padStart(2, "0") +
+        (i % 2 ? ":30" : ":00");
+      const time = new Date(day + "T" + clock + ":00+08:00");
+      const { dates, pending } = quickAgenda(
+        [...future, ...shows],
+        time,
+        "upcoming",
+      );
+      assert.deepEqual(
+        dates.slice(0, 6),
+        [...shows.filter((s) => s.startsAt > clock), ...future].slice(0, 6),
+      );
+      assert.deepEqual(
+        pending,
+        shows.filter((s) => s.startsAt <= clock).reverse(),
+      );
+    }
+  }
+});
+
+test("出演线索只展示原收录信息，不推断在场、散场或实际阵容", () => {
+  assert.match(admissionTitle(2), /入场待核.*2 场.*结束时间未知/);
+  assert.match(admissionSource("organizer"), /原文/);
+  for (const kind of ["aggregator", "wiki"])
+    assert.doesNotMatch(admissionSource(kind), /原文/);
+  const performers = Array.from({ length: 35 }, (_, i) => ({
+    name: "出演-" + (i + 1),
+    groupId: null,
+  }));
+  assert.equal(
+    performerHint({ performers }),
+    "收录 35 组出演 · 出演-1、出演-2等",
+  );
+  assert.equal(performerHint({ performers: [] }), "出演名单待核实");
 });

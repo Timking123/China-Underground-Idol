@@ -30,6 +30,9 @@ import {
   calendarWindow,
   discoveryDate,
   quickAgenda,
+  admissionTitle,
+  admissionSource,
+  performerHint,
   quickPeriod,
   visibleSchedule,
   readQuickCity,
@@ -335,6 +338,12 @@ export function renderDiscovery(
   const agenda = document.getElementById("discover-agenda");
   const cityList = document.getElementById("discover-city-list");
   if (!feature || !groupsList || !agenda || !cityList) return;
+  const previous = document.getElementById(
+    "discover-pending",
+  ) as HTMLDetailsElement | null;
+  const readingId =
+    document.activeElement?.closest<HTMLElement>("[data-event-id]")?.dataset
+      .eventId;
   for (const node of [feature, groupsList, agenda, cityList])
     node.replaceChildren();
   document.getElementById("discover-warnings")?.replaceChildren();
@@ -462,22 +471,37 @@ export function renderDiscovery(
       agenda.append(eventCard(e, events));
     if (pending.length) {
       // 这些场次仍可核实原文，但不再作为“准备去”的推荐卡。
-      const review = element("section", "discover-pending");
+      const review = element(
+        "details",
+        "discover-pending site-evidence-details",
+      );
+      review.id = "discover-pending";
+      const scope = JSON.stringify([activeCity, period, from]);
+      review.dataset.scope = scope;
+      review.open =
+        previous?.dataset.scope === scope ? previous.open : period === "today";
+      const summary = element("summary", "", admissionTitle(pending.length));
+      summary.id = "discover-pending-title";
       review.append(
-        element("h3", "discover-event-title", "已到原定开演时间，入场待核"),
+        summary,
         element("p", "discover-status", eventStartNotice(pending[0], now)),
       );
       for (const event of pending) {
         const row = element("p", "discover-event-place");
         row.dataset.eventId = event.id;
-        row.append(
-          link(
-            `${event.date} ${presentedEventField(event, "startsAt", events)} · ${event.title}`,
-            eventUrl(event),
-          ),
+        const detail = link(
+          `${event.date} ${presentedEventField(event, "startsAt", events)} · ${event.city || "城市待核实"} · ${event.title}`,
+          eventUrl(event),
         );
+        detail.id = "discover-review-" + event.id;
+        row.append(detail, " · " + performerHint(event));
+        if (event.id === readingId) review.open = true;
         const source = preferredEventSource(event);
-        if (source) row.append(" ", sourceLink("核对原文 ↗", source.url));
+        if (source) {
+          const proof = sourceLink(admissionSource(source.kind), source.url);
+          proof.id = "discover-proof-" + event.id;
+          row.append(" ", proof);
+        }
         review.append(row);
       }
       agenda.append(review);
@@ -773,9 +797,20 @@ function start(input: DiscoveryCatalog): void {
   });
   if (checked?.valid) {
     const refresh = () => {
+      const active =
+        document.activeElement?.closest<HTMLElement>(".discover-event");
+      const proof = document.activeElement?.getAttribute("target") === "_blank";
       const restore = keepReadingPlace(document, "discover-agenda");
       render();
       restore();
+      // 关注按钮或标题刚从主列转入次区时，原控件已经离开 DOM。
+      if (active)
+        document
+          .getElementById(
+            (proof ? "discover-proof-" : "discover-review-") +
+              active.dataset.eventId,
+          )
+          ?.focus({ preventScroll: true });
     };
     watchStaleTrips(checked.data.events, refresh);
     watchEventClock(checked.data.events, refresh);

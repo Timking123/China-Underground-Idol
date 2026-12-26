@@ -6,7 +6,7 @@ import {
   preferredEventSource,
   watchEventClock,
 } from "../events/facts";
-import { discoveryEvents } from "../discover/model";
+import { admissionTitle, agendaSections, performerHint } from "../discover/model";
 import {
   normalizeRegionName,
   parseCatalogGroupLink,
@@ -69,17 +69,17 @@ function eventsList(
     date.dateTime = event.date;
     date.append(element("span", event.date.slice(0, 4)));
     const body = element("div");
-    body.append(
-      link(
-        event.title,
-        `events.html?group=${encodeURIComponent(groupId)}&period=${past ? "past" : "upcoming"}#${encodeURIComponent(event.id)}`,
-      ),
+    const title = link(
+      event.title,
+      `events.html?group=${encodeURIComponent(groupId)}&period=${past ? "past" : "upcoming"}#${encodeURIComponent(event.id)}`,
     );
+    title.id = "group-event-" + event.id;
+    body.append(title);
     body.append(
       element(
         "p",
         notice
-          ? "入场待核"
+          ? performerHint(event)
           : `${eventStatusText(event)}${past ? " · 原定时段已过，不代表已举办" : ""}`,
       ),
     );
@@ -95,12 +95,17 @@ function eventsList(
         `开演 ${presentedEventField(event, "startsAt", verified)}（UTC+8）`,
       ),
     );
-    if (notice) body.append(element("strong", notice));
     const change = eventChange(event.id);
-    if(change)body.append(element("p",changeText(change)));
-    body.append(link("静态场次", `events/${event.id}.html`));
+    if (change) body.append(element("p", changeText(change)));
+    const archive = link("静态场次", `events/${event.id}.html`);
+    archive.id = "group-archive-" + event.id;
+    body.append(archive);
     const source = preferredEventSource(event);
-    if (source) body.append(link("查看演出出处", source.url, true));
+    if (source) {
+      const proof = link("查看演出出处", source.url, true);
+      proof.id = "group-source-" + event.id;
+      body.append(proof);
+    }
     item.append(date, body);
     list.append(item);
   }
@@ -142,16 +147,33 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
         `活动资料编辑于 ${displayDate(updatedAt)} · 仅覆盖已收录资料，出发前请核对官宣。`,
       ),
     );
+    const { dates, pending, warnings } = agendaSections(upcoming, now);
     if (upcoming.length || !hidden) section.append(element("h3", "近期活动"));
-    if (upcoming.length) {
-      const sorted = discoveryEvents(upcoming, now, upcoming.length);
-      section.append(eventsList(sorted.slice(0, 5), groupId, false, events, now));
-      const pending = sorted.slice(5).filter((event) => eventStartNotice(event, now));
-      if (pending.length)
-        section.append(element("p", `另有 ${pending.length} 场已到原定开演时间，入场待核。可查看全部相关日程。`));
-    } else if (!hidden) section.append(element("p", "尚未收录这支团体的近期活动。"));
+    if (dates.length)
+      section.append(eventsList(dates.slice(0, 5), groupId, false, events, now));
+    else if (!upcoming.length && !hidden)
+      section.append(element("p", "尚未收录这支团体的近期活动。"));
+    if (pending.length) {
+      const review = element("details", "", "site-evidence-details");
+      review.id = "group-pending";
+      review.open = !dates.length;
+      const summary = element("summary", admissionTitle(pending.length));
+      summary.id = "group-pending-title";
+      review.append(
+        summary,
+        element("p", eventStartNotice(pending[0], now)),
+        eventsList(pending, groupId, false, events, now),
+      );
+      section.append(review);
+    }
+    if (warnings.length)
+      section.append(
+        element("h3", "已取消或延期 · 原安排失效"),
+        eventsList(warnings, groupId, false, events, now),
+      );
     if (past.length) {
       const history = element("details");
+      history.id = "group-history";
       history.append(
         element("summary", `历史活动资料 · ${past.length} 条`),
       );
@@ -423,20 +445,32 @@ function showCore(
   id: string,
   core: RecoveryRecord,
   checked: CheckedEvents,
-  issue?: GroupReadIssue,
+  issues: readonly GroupReadIssue[] = [],
 ) {
   const root = required("group-main");
+  const [first, retry] = issues;
   document.title = `${core.name} · 地下偶像资料档案`;
-  root.setAttribute("aria-busy", String(!issue));
+  root.setAttribute("aria-busy", String(!first));
+  const failure = retry
+    ? retry === first
+      ? `${issueText[first]}，重试后仍未恢复`
+      : `首次读取时，${issueText[first]}。重试时，${issueText[retry]}`
+    : first && issueText[first];
   const header = element("header", "", "groups-detail-header");
   const notice = element(
     "p",
-    issue
-      ? `${issueText[issue]}。以下为本页保留的资料，出发前请核对原文。`
+    failure
+      ? `${failure}。以下为本页保留的资料，出发前请核对原文。`
       : "正在读取完整档案，可先查看场次和出处。",
     "groups-notice",
   );
   notice.setAttribute("role", "status");
+  if (first && first !== "unsupported") {
+    const reload = element("button", "重新读取档案");
+    reload.type = "button";
+    reload.addEventListener("click", () => window.location.reload());
+    notice.append(" ", reload);
+  }
   header.append(
     element("p", `CN-IDOL / ${id.toUpperCase()}`, "groups-kicker"),
     element("h1", core.name),
@@ -459,6 +493,22 @@ function showCore(
   const sections = element("div", "", "groups-detail-sections");
   sections.append(activitySection(id, checked), source);
   root.replaceChildren(header, sections);
+}
+
+/** 离线目录仍需逐团验证版本。缺少安全摘要能力时只显示当前脚本内的可靠资料。 */
+async function offlineGroup(id: string, core: RecoveryRecord) {
+  if (typeof globalThis.crypto?.subtle?.digest !== "function")
+    return "unsupported";
+  const result = await readOfflineCatalog().catch(() => null);
+  if (!result?.valid) return "invalid";
+  const group = result.data.groups.find((item) => item.id === id);
+  if (!group) return "missing";
+  if (result.data.archiveDate !== recovery.archiveDate) return "mismatch";
+  try {
+    return (await matchesGroup(group, core.sha256)) ? result : "mismatch";
+  } catch {
+    return "unsupported";
+  }
 }
 
 async function openGroup() {
@@ -508,8 +558,18 @@ async function openGroup() {
       if (!section) return;
       const restore = keepReadingPlace(root, "group-events");
       const replacement = activitySection(id, validated);
-      const history = replacement.querySelector("details");
-      if (history && section.querySelector("details")?.open) history.open = true;
+      for (const selector of ["#group-history", "#group-pending"]) {
+        const before = section.querySelector<HTMLDetailsElement>(selector);
+        const after = replacement.querySelector<HTMLDetailsElement>(selector);
+        if (before && after) after.open = before.open;
+      }
+      // 正在核对的场次转入次区或历史时，保持该场链接可见。
+      const focus = document.activeElement;
+      if (focus?.id && section.contains(focus)) {
+        const detail = Array.from(replacement.querySelectorAll("a"))
+          .find((link) => link.id === focus.id)?.closest("details");
+        if (detail) detail.open = true;
+      }
       section.replaceWith(replacement);
       restore();
     };
@@ -524,8 +584,9 @@ async function openGroup() {
     const groupPosition = {
       id,
       scroll: window.scrollY,
-      past: root.querySelector<HTMLDetailsElement>("#group-events details")
+      past: root.querySelector<HTMLDetailsElement>("#group-history")
         ?.open,
+      pending: root.querySelector<HTMLDetailsElement>("#group-pending")?.open,
       evidence: root.querySelector<HTMLDetailsElement>(
         '[aria-label="资料依据与身份说明"] details',
       )?.open,
@@ -565,7 +626,12 @@ async function openGroup() {
     const restore = keepReadingPlace(root, "group-events", false);
     const oldSection = document.getElementById("group-events");
     const oldTop = oldSection?.getBoundingClientRect().top;
-    const opened = oldSection?.querySelector("details")?.open;
+    const opened = oldSection?.querySelector<HTMLDetailsElement>(
+      "#group-history",
+    )?.open;
+    const pending = oldSection?.querySelector<HTMLDetailsElement>(
+      "#group-pending",
+    )?.open;
     // 最后一次滚动事件可能尚未派发。替换 DOM 之前先取坐标，避免短暂收缩造成误判。
     noteMovement();
     const currentY = window.scrollY;
@@ -573,7 +639,8 @@ async function openGroup() {
       moved || opened || oldSection?.contains(document.activeElement);
     render();
     const section = required("group-events");
-    const past = section.querySelector("details");
+    const past = section.querySelector<HTMLDetailsElement>("#group-history");
+    const review = section.querySelector<HTMLDetailsElement>("#group-pending");
     const evidence = root.querySelector<HTMLDetailsElement>(
       '[aria-label="资料依据与身份说明"] details',
     );
@@ -581,6 +648,12 @@ async function openGroup() {
       past.open = readingPreview
         ? opened === true
         : previous?.id === id && previous.past === true;
+    if (review) {
+      const expanded = readingPreview
+        ? pending
+        : previous?.id === id ? previous.pending : undefined;
+      if (typeof expanded === "boolean") review.open = expanded;
+    }
     if (evidence)
       evidence.open = previous?.id === id && previous.evidence === true;
     restore();
@@ -598,22 +671,15 @@ async function openGroup() {
   };
   try {
     if (window.location.protocol === "file:") {
-      const result = await readOfflineCatalog();
-      const group =
-        result.valid && result.data.groups.find((item) => item.id === id);
-      if (
-        group &&
-        result.valid &&
-        result.data.archiveDate === recovery.archiveDate &&
-        (await matchesGroup(group, core.sha256))
-      )
-        finish(() => mountGroupPage(result, validated));
-      else finish(() => showCore(id, core, validated, "invalid"));
+      const result = await offlineGroup(id, core);
+      if (typeof result === "string")
+        finish(() => showCore(id, core, validated, [result]));
+      else finish(() => mountGroupPage(result, validated));
       return;
     }
     const events = validated;
     if (!events.valid) {
-      finish(() => showCore(id, core, validated, "invalid"));
+      finish(() => showCore(id, core, validated, ["invalid"]));
       return;
     }
     const result = await readGroupWithRetry(id, {
@@ -622,7 +688,7 @@ async function openGroup() {
       events: events.data,
     });
     if (result.valid) finish(() => mountGroupPage(result, validated));
-    else finish(() => showCore(id, core, validated, result.issues.at(-1)));
+    else finish(() => showCore(id, core, validated, result.issues));
   } finally {
     window.clearTimeout(preview);
     window.removeEventListener("scroll", noteMovement);

@@ -59,6 +59,14 @@ export function visibleSchedule(
   };
 }
 
+function byStart(a: EventRecord, b: EventRecord) {
+  return (
+    a.date.localeCompare(b.date) ||
+    (a.startsAt ?? "99:99").localeCompare(b.startsAt ?? "99:99") ||
+    a.id.localeCompare(b.id)
+  );
+}
+
 /** 保留取消和延期提醒。开演已到而结束未知的记录不挤占其他场次的首屏位置。 */
 export function discoveryEvents(
   events: readonly EventRecord[],
@@ -70,10 +78,7 @@ export function discoveryEvents(
     .map((event) => ({ event, pending: eventStartNotice(event, now) ? 1 : 0 }))
     .sort(
       ({ event: a, pending: left }, { event: b, pending: right }) =>
-        left - right ||
-        a.date.localeCompare(b.date) ||
-        (a.startsAt ?? "99:99").localeCompare(b.startsAt ?? "99:99") ||
-        a.id.localeCompare(b.id),
+        left - right || byStart(a, b),
     )
     .slice(0, Math.max(0, limit))
     .map(({ event }) => event);
@@ -177,6 +182,29 @@ function stopped(event: EventRecord) {
   return event.status === "cancelled" || event.status === "postponed";
 }
 
+/** 仅列收录的出演线索，不把拼盘阵容当作实际到场或上台情况。 */
+export function performerHint(event: EventRecord): string {
+  const { performers } = event;
+  if (!performers.length) return "出演名单待核实";
+  const names = performers
+    .slice(0, 2)
+    .map((p) => p.name)
+    .join("、");
+  return `收录 ${performers.length} 组出演 · ${names}${performers.length > 2 ? "等" : ""}`;
+}
+
+export function admissionTitle(count: number): string {
+  return `入场待核 · ${count} 场已到原定开演时间，结束时间未知`;
+}
+
+export function admissionSource(
+  kind: EventRecord["sources"][number]["kind"],
+): string {
+  return kind === "aggregator" || kind === "wiki"
+    ? "查看资料来源 ↗"
+    : "核对原文 ↗";
+}
+
 export function quickAgenda(
   events: readonly EventRecord[],
   now: Date,
@@ -184,11 +212,18 @@ export function quickAgenda(
   stale?: ReadonlySet<string>,
 ) {
   const { from, to } = calendarWindow(now, period);
-  // 取消、延期仍可查到，单列做行程提醒，不能当成可前往的场次。
-  const inRange = discoveryEvents(events, now, events.length).filter(
-    (event) => event.date >= from && (!to || event.date <= to),
+  const inRange = events.filter(
+    (event) =>
+      event.date >= from &&
+      (!to || event.date <= to) &&
+      !eventHasEnded(event, now),
   );
   const { visible, total, hidden } = visibleSchedule(inRange, stale);
+  return { ...agendaSections(visible, now), total, hidden };
+}
+
+/** 只对已筛出的可见近期场次分组。取消或延期的提醒不占用推荐名额。 */
+export function agendaSections(visible: readonly EventRecord[], now: Date) {
   const dates: EventRecord[] = [],
     pending: EventRecord[] = [],
     warnings: EventRecord[] = [];
@@ -197,12 +232,16 @@ export function quickAgenda(
     else if (eventStartNotice(event, now)) pending.push(event);
     else dates.push(event);
   }
+  // 待核区只比较原定开演时刻，离现在最近的排在前面。同刻保持稳定 ID 顺序。
+  pending.sort(
+    (a, b) =>
+      (b.startsAt ?? "").localeCompare(a.startsAt ?? "") ||
+      a.id.localeCompare(b.id),
+  );
   return {
-    dates,
+    dates: dates.sort(byStart),
     pending,
-    warnings,
-    total,
-    hidden,
+    warnings: warnings.sort(byStart),
   };
 }
 

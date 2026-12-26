@@ -310,6 +310,7 @@ test("同源码与压缩配置下比较团档脚本，重复构建保持字节�
 
 // 不启动浏览器。用可控的预览计时器、滚动位置和读取结果驱动真实详情脚本。
 async function openPreview(mode, positions, id = "g410", inspect) {
+  const offline = mode.startsWith("file");
   const requests = [],
     listeners = new Map(),
     storageListeners = new Set();
@@ -348,7 +349,11 @@ async function openPreview(mode, positions, id = "g410", inspect) {
       }
     }
     querySelector(selector) {
-      return this.find((node) => node.tag === selector);
+      return this.find((node) =>
+        selector.startsWith("#")
+          ? node.id === selector.slice(1)
+          : node.tag === selector,
+      );
     }
     querySelectorAll() {
       return [];
@@ -381,7 +386,7 @@ async function openPreview(mode, positions, id = "g410", inspect) {
   };
   const win = {
     location: {
-      protocol: mode === "file" ? "file:" : "https:",
+      protocol: offline ? "file:" : "https:",
       search: "?group=" + id,
       hash: "#group-events",
       reload() {
@@ -390,7 +395,7 @@ async function openPreview(mode, positions, id = "g410", inspect) {
     },
     refreshes: 0,
     localStorage: { getItem: () => null },
-    IDOL_GROUPS_DATA: mode === "file" ? catalog : undefined,
+    IDOL_GROUPS_DATA: offline ? catalog : undefined,
     history: { state: { groupPosition: { id, scroll: 705, past: true } } },
     scrollY: 0,
     scrollTo({ top }) {
@@ -415,6 +420,11 @@ async function openPreview(mode, positions, id = "g410", inspect) {
     },
     async fetch(url) {
       requests.push(url);
+      if (mode === "mismatch-network") {
+        if (requests.length > 1) throw Error("重试时网络中断");
+        const other = { ...page, events: { ...page.events, events: [] } };
+        return { ok: true, json: async () => other };
+      }
       if (mode === "network") throw Error("模拟离线");
       if (mode === "missing") return { ok: false, status: 404 };
       return { ok: true, json: async () => page };
@@ -425,7 +435,26 @@ async function openPreview(mode, positions, id = "g410", inspect) {
     document: doc,
     HTMLElement: Node,
     atob: globalThis.atob,
-    crypto: webcrypto,
+    crypto:
+      mode === "file-no-digest"
+        ? undefined
+        : mode === "file-denied"
+          ? {
+              subtle: {
+                async digest() {
+                  throw Error("浏览器不支持摘要");
+                },
+              },
+            }
+          : mode === "file-mismatch"
+            ? {
+                subtle: {
+                  async digest() {
+                    return new Uint8Array(32).buffer;
+                  },
+                },
+              }
+            : webcrypto,
     URL,
     URLSearchParams,
     AbortController,
@@ -459,10 +488,12 @@ async function openPreview(mode, positions, id = "g410", inspect) {
   await ready.promise;
   assert.equal(main["aria-busy"], "false");
   assert.equal(listeners.has("scroll"), false);
-  const degraded = ["missing", "network"].includes(mode);
+  const degraded =
+    ["missing", "network", "mismatch-network"].includes(mode) ||
+    (offline && mode !== "file");
   assert.deepEqual(
     requests,
-    Array(mode === "file" ? 0 : degraded ? 2 : 1).fill(
+    Array(offline ? 0 : degraded ? 2 : 1).fill(
       "assets/page-data/groups/" + id + ".json",
     ),
   );
@@ -490,6 +521,50 @@ test("预览滚动覆盖旧位置，读到活动时按原锚点对齐，未操�
   assert.equal(await openPreview("missing", [90, 0]), 0);
   assert.equal(await openPreview("network", [80]), 80);
   assert.equal(await openPreview("file", [70]), 70);
+});
+
+test("离线无摘要能力、摘要接口被禁和错版均保留同版资料，原因可区分", async () => {
+  for (const mode of ["file-no-digest", "file-denied", "file-mismatch"]) {
+    const position = await openPreview(mode, [70], "g410", (phase, main) => {
+      if (phase !== "ready") return;
+      const text = main.find(
+        (node) => node.className === "groups-notice",
+      ).textContent;
+      assert.match(
+        text,
+        mode === "file-mismatch" ? /版本不一致/ : /浏览器无法核验/,
+      );
+      assert.doesNotMatch(text, /未通过校验/);
+      assert.ok(
+        main.find((node) => node.textContent === recovery.groups.g410.name),
+      );
+      assert.ok(main.find((node) => node.href?.startsWith("events/")));
+      const official = catalog.groups.find((g) => g.id === "g410").officialUrl;
+      if (official) assert.ok(!main.find((node) => node.href === official));
+    });
+    assert.equal(position, 70);
+  }
+});
+
+test("首读错版、重试断网时同时保留两次原因、手动重试和静态资料", async () => {
+  assert.ok(perGroup(dataset, "g410").events.length);
+  await openPreview(
+    "mismatch-network",
+    [65],
+    "g410",
+    (phase, main, notify, win) => {
+      if (phase !== "ready") return;
+      const notice = main.find((node) => node.className === "groups-notice");
+      assert.match(
+        notice.textContent,
+        /首次读取.*版本不一致.*重试.*网络暂时不可用/,
+      );
+      assert.ok(main.find((node) => node.href?.startsWith("events/")));
+      assert.equal(win.refreshes, 0);
+      notice.find((node) => node.textContent === "重新读取档案").click();
+      assert.equal(win.refreshes, 1);
+    },
+  );
 });
 
 test("跨标签新版本只隐藏本团待核场次，预览、完整页与断网回退都区分部分和全部隐藏", async () => {

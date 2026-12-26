@@ -1,7 +1,12 @@
 import { keepReadingPlace, versionNotice } from "../site/reading";
-import { checkedEventRecord } from "./eventPresentation";
+import { checkedEventRecord, presentedEventField } from "./eventPresentation";
 import { buildVenueNavigationUrl } from "../events/verification";
-import { eventHasEnded, watchEventClock } from "../events/facts";
+import {
+  eventHasEnded,
+  eventStartNotice,
+  preferredEventSource,
+  watchEventClock,
+} from "../events/facts";
 import { normalizeRegionName } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
@@ -10,10 +15,17 @@ import {
   chinaToday,
   emptyFilters,
   selectPageEvents,
-  weekendDates,
 } from "../events/navigation";
 import eventInput from "../../data/events.v1.json";
-import { discoveryEvents, eventUrl, visibleSchedule } from "../discover/model";
+import {
+  admissionTitle,
+  admissionSource,
+  calendarWindow,
+  eventUrl,
+  performerHint,
+  quickAgenda,
+  visibleSchedule,
+} from "../discover/model";
 import { element, link, required } from "../groups/dom";
 import { bindFollowButtons, followButton } from "../preferences/browser";
 import {
@@ -91,12 +103,18 @@ export function mountCityPage(): void {
     const now = new Date();
     const today = chinaToday(now);
     unbind();
+    const previous = document.getElementById(
+      "city-pending",
+    ) as HTMLDetailsElement | null;
+    const reading = document.activeElement
+      ?.closest(".city-event-row")
+      ?.querySelector<HTMLElement>('[data-follow-type="event"]')
+      ?.dataset.followId;
+    const readingSource =
+      document.activeElement?.getAttribute("target") === "_blank";
     const restore = keepReadingPlace(root, "city-upcoming");
     root.replaceChildren();
     const stale = staleTripIds(allInCity);
-    const localEvents = stale.size
-      ? allInCity.filter((event) => !stale.has(event.id))
-      : allInCity;
     const main = element("div", "", "city-primary");
     const agenda = section(
       { upcoming: "近期演出", weekend: "本周末演出", past: "历史演出" }[
@@ -120,15 +138,16 @@ export function mountCityPage(): void {
       tabs.append(tab);
     }
     agenda.append(tabs);
-    const range = weekendDates(now);
-    if (selectedPeriod === "weekend")
+    if (selectedPeriod === "weekend") {
+      const range = calendarWindow(now, "weekend");
       agenda.append(
         element(
           "p",
-          `${range.from < today ? today : range.from} 至 ${range.to} · 北京时间，已过场次可在历史中查看。`,
+          `${range.from} 至 ${range.to} · 北京时间，已过场次可在历史中查看。`,
           "city-note",
         ),
       );
+    }
     if (!checked.valid)
       agenda.append(
         element(
@@ -138,24 +157,20 @@ export function mountCityPage(): void {
         ),
       );
     else {
-      const past = () =>
-        selectPageEvents(allInCity, { ...emptyFilters(), period: "past" }, now);
-      const matches =
+      const past = () => {
+        const archived = selectPageEvents(
+          allInCity,
+          { ...emptyFilters(), period: "past" },
+          now,
+        );
+        const { visible, total, hidden } = visibleSchedule(archived, stale);
+        return { dates: visible, total, hidden, pending: [], warnings: [] };
+      };
+      const { dates, pending, warnings, total, hidden } =
         selectedPeriod === "past"
           ? past()
-          : selectedPeriod === "weekend"
-            ? allInCity
-                .filter(
-                  (event) =>
-                    event.date >= range.from &&
-                    event.date <= range.to &&
-                    !eventHasEnded(event, now),
-                )
-                .sort((a, b) => a.date.localeCompare(b.date))
-            : discoveryEvents(allInCity, now, allInCity.length);
-      const { visible, total, hidden } = visibleSchedule(matches, stale);
-      const entries =
-        selectedPeriod === "weekend" ? visible : visible.slice(0, 20);
+          : quickAgenda(allInCity, now, selectedPeriod, stale);
+      const entries = selectedPeriod === "weekend" ? dates : dates.slice(0, 20);
       if (hidden) agenda.append(versionNotice(total, hidden));
       if (entries.length || !total)
         appendEvents(
@@ -169,15 +184,57 @@ export function mountCityPage(): void {
           today,
           events,
         );
+      if (pending.length) {
+        const review = element("details", "", "site-evidence-details");
+        review.id = "city-pending";
+        review.open = previous?.dataset.day === today ? previous.open : true;
+        review.dataset.day = today;
+        const summary = element("summary", admissionTitle(pending.length));
+        summary.id = "city-pending-title";
+        review.append(
+          summary,
+          element("p", eventStartNotice(pending[0], now), "city-note"),
+        );
+        for (const event of pending) {
+          const row = element("p", "", "city-note");
+          row.dataset.eventId = event.id;
+          const detail = link(
+            `${event.date} ${presentedEventField(event, "startsAt", events)} · ${event.title}`,
+            eventUrl(event),
+          );
+          detail.id = "city-review-" + event.id;
+          row.append(detail, " · " + performerHint(event));
+          if (event.id === reading) review.open = true;
+          const source = preferredEventSource(event);
+          if (source) {
+            const proof = link(admissionSource(source.kind), source.url, true);
+            proof.id = "city-proof-" + event.id;
+            row.append(" ", proof);
+          }
+          review.append(row);
+        }
+        agenda.append(review);
+      }
+      if (warnings.length) {
+        const alerts = element("div");
+        alerts.append(element("h3", "已取消或延期 · 原安排失效"));
+        for (const event of warnings) {
+          const row = element("p", "", "city-note");
+          const label = event.status === "cancelled" ? "已取消" : "已延期";
+          row.append(
+            link(`${label} · ${event.date} · ${event.title}`, eventUrl(event)),
+          );
+          alerts.append(row);
+        }
+        agenda.append(alerts);
+      }
       if (
         selectedPeriod === "upcoming" &&
         !entries.length &&
-        localEvents.length
+        !pending.length &&
+        !warnings.length
       ) {
-        const recent = visibleSchedule(past(), stale).visible.slice(
-          0,
-          ARCHIVE_PREVIEW_LIMIT,
-        );
+        const recent = past().dates.slice(0, ARCHIVE_PREVIEW_LIMIT);
         const archive = section(
           `最近归档 · ${recent.length} 场`,
           "city-archive",
@@ -282,6 +339,12 @@ export function mountCityPage(): void {
     unbind = bindFollowButtons();
     mountTripButtons(root, events);
     restore();
+    if (reading)
+      document
+        .getElementById(
+          (readingSource ? "city-proof-" : "city-review-") + reading,
+        )
+        ?.focus({ preventScroll: true });
   };
   draw();
   watchStaleTrips(allInCity, draw);
