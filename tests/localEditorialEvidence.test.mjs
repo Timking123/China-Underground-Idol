@@ -899,7 +899,7 @@ test("同名场馆跨城重核城市和馆名，原地址独立清空，归档�
 });
 test("等价原文合并后逐条核对各自归档，不改动真实链接或采信伪造的同源地址", () => {
   const alias = "https://EXAMPLE.ORG:443/announcement-0";
-  const extra = structuredClone(registry);
+  const extra = globalThis.structuredClone(registry);
   extra.sources[0].pinnedUrls.unshift(alias);
   const checkedRegistry = runtime.validateSourceRegistry(extra);
   const first = capture(
@@ -950,7 +950,7 @@ test("等价原文合并后逐条核对各自归档，不改动真实链接或�
     () => apply(reviewed.event, [proof[0], { ...proof[1], url: alias }]),
     /review_capture_source_mismatch/u,
   );
-  const invented = structuredClone(reviewed.event);
+  const invented = globalThis.structuredClone(reviewed.event);
   invented.sources[0].url += "?utm_source=unverified";
   assert.throws(() => apply(invented), /public_source_provenance_mismatch/u);
 });
