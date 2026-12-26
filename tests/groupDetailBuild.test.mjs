@@ -17,6 +17,7 @@ import { readEventAssets } from "../scripts/eventAssets.mjs";
 import { readVerification } from "../scripts/prerenderVerification.mjs";
 import { sha256 } from "../scripts/validateMedia.mjs";
 import { entryPoints } from "../scripts/siteManifest.mjs";
+import { snapshot, TRIPS_KEY } from "../src/preferences/trips.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const json = async (file) =>
@@ -308,10 +309,10 @@ test("同源码与压缩配置下比较团档脚本，重复构建保持字节�
 });
 
 // 不启动浏览器。用可控的预览计时器、滚动位置和读取结果驱动真实详情脚本。
-async function openPreview(mode, positions) {
-  const id = "g410";
+async function openPreview(mode, positions, id = "g410", inspect) {
   const requests = [],
-    listeners = new Map();
+    listeners = new Map(),
+    storageListeners = new Set();
   const ready = Promise.withResolvers();
   let preview,
     renders = 0;
@@ -329,7 +330,13 @@ async function openPreview(mode, positions) {
       this.children = nodes;
       renders++;
     }
-    addEventListener() {}
+    addEventListener(type, fn) {
+      if (type === "click") this.click = fn;
+    }
+    replaceWith(next) {
+      const parent = main.find((node) => node.children.includes(this));
+      parent.children[parent.children.indexOf(this)] = next;
+    }
     setAttribute(key, value) {
       this[key] = value;
     }
@@ -363,6 +370,7 @@ async function openPreview(mode, positions) {
     addEventListener() {},
     createElement: (tag) => new Node(tag),
     querySelector: (selector) => main.querySelector(selector),
+    querySelectorAll: () => [],
     getElementById: (key) => main.find((node) => node.id === key),
   };
   const group = catalog.groups.find((g) => g.id === id);
@@ -376,7 +384,12 @@ async function openPreview(mode, positions) {
       protocol: mode === "file" ? "file:" : "https:",
       search: "?group=" + id,
       hash: "#group-events",
+      reload() {
+        win.refreshes++;
+      },
     },
+    refreshes: 0,
+    localStorage: { getItem: () => null },
     IDOL_GROUPS_DATA: mode === "file" ? catalog : undefined,
     history: { state: { groupPosition: { id, scroll: 705, past: true } } },
     scrollY: 0,
@@ -394,7 +407,8 @@ async function openPreview(mode, positions) {
       if (fn === preview && preview) ready.resolve();
     },
     addEventListener(name, fn) {
-      listeners.set(name, fn);
+      if (name === "storage") storageListeners.add(fn);
+      else listeners.set(name, fn);
     },
     removeEventListener(name, fn) {
       if (listeners.get(name) === fn) listeners.delete(name);
@@ -419,8 +433,25 @@ async function openPreview(mode, positions) {
     setTimeout,
     clearTimeout,
   });
+  // 后台标签页曾接收同内容的新版本，随后清单已移除。盘面为空，仍须记住通知中的版本。
+  const notify = (events) => {
+    const oldValue = JSON.stringify({
+      version: 2,
+      trips: events.map((event) =>
+        snapshot(event, Date.parse(dataset.updatedAt) + 1),
+      ),
+    });
+    for (const receive of storageListeners)
+      receive({
+        key: TRIPS_KEY,
+        storageArea: win.localStorage,
+        oldValue,
+        newValue: null,
+      });
+  };
   preview();
   assert.equal(main["aria-busy"], "true");
+  inspect?.("preview", main, notify, win);
   for (const y of positions) {
     win.scrollY = y;
     if (mode !== "pending") listeners.get("scroll")();
@@ -432,19 +463,21 @@ async function openPreview(mode, positions) {
   assert.deepEqual(
     requests,
     Array(mode === "file" ? 0 : degraded ? 2 : 1).fill(
-      "assets/page-data/groups/g410.json",
+      "assets/page-data/groups/" + id + ".json",
     ),
   );
   assert.equal(
     Boolean(main.find((node) => node.className === "groups-detail-hero")),
     !degraded,
   );
-  assert.ok(main.find((node) => node.href === "groups/g410.html"));
-  assert.ok(
-    page.events.events.some((event) =>
-      main.find((node) => node.href === "events/" + event.id + ".html"),
-    ),
-  );
+  assert.ok(main.find((node) => node.href === "groups/" + id + ".html"));
+  if (inspect) inspect("ready", main, notify, win);
+  else
+    assert.ok(
+      page.events.events.some((event) =>
+        main.find((node) => node.href === "events/" + event.id + ".html"),
+      ),
+    );
   assert.ok(main.find((node) => node.href === recovery.groups[id].source.url));
   return win.scrollY;
 }
@@ -457,4 +490,77 @@ test("预览滚动覆盖旧位置，读到活动时按原锚点对齐，未操�
   assert.equal(await openPreview("missing", [90, 0]), 0);
   assert.equal(await openPreview("network", [80]), 80);
   assert.equal(await openPreview("file", [70]), 70);
+});
+
+test("跨标签新版本只隐藏本团待核场次，预览、完整页与断网回退都区分部分和全部隐藏", async () => {
+  const id = prefs.group.find(
+    (group) => perGroup(dataset, group).events.length === 2,
+  );
+  const [first, last] = perGroup(dataset, id).events;
+  const href = (event) => "events/" + event.id + ".html";
+  for (const mode of ["ok", "network"]) {
+    const position = await openPreview(
+      mode,
+      [75],
+      id,
+      (phase, main, notify, win) => {
+        const warning = () =>
+          main.find((node) => node.className === "trip-warning");
+        if (phase === "preview") notify([first]);
+        assert.equal(warning().role, "status");
+        assert.match(warning().textContent, /2 场活动。其中 1 场版本待核/);
+        assert.ok(!main.find((node) => node.href === href(first)));
+        assert.ok(main.find((node) => node.href === href(last)));
+        if (phase === "ready") {
+          notify([last]);
+          assert.match(warning().textContent, /2 场活动。全部场次版本待核/);
+          assert.ok(!main.find((node) => node.href === href(last)));
+          main.find((node) => node.id === "group-events-refresh").click();
+          assert.equal(win.refreshes, 1);
+        }
+        assert.ok(
+          !main.find((node) =>
+            /尚未收录这支团体的近期活动|安排已更新/.test(node.textContent),
+          ),
+        );
+      },
+    );
+    assert.equal(position, 75);
+  }
+});
+
+test("预览中全部待核，404 回退保留核验入口和活动阅读位置", async () => {
+  const events = perGroup(dataset, "g410").events;
+  assert.ok(events.length);
+  const position = await openPreview(
+    "missing",
+    [300],
+    "g410",
+    (phase, main, notify) => {
+      if (phase === "preview") notify(events);
+      const section = main.find((node) => node.id === "group-events");
+      assert.ok(
+        section.find((node) => /全部场次版本待核/.test(node.textContent)),
+      );
+      assert.ok(section.find((node) => node.id === "group-events-refresh"));
+      assert.ok(
+        !section.find((node) => /尚未收录|安排已更新/.test(node.textContent)),
+      );
+      assert.ok(!section.find((node) => node.href?.startsWith("events/")));
+    },
+  );
+  assert.equal(position, 680);
+});
+
+test("未收录活动的团保留真实空态，其他团的待核行程不影响提示", async () => {
+  const id = prefs.group.find(
+    (group) => !perGroup(dataset, group).events.length,
+  );
+  await openPreview("missing", [], id, (phase, main, notify) => {
+    if (phase === "preview") notify(perGroup(dataset, "g410").events);
+    assert.ok(
+      main.find((node) => node.textContent === "尚未收录这支团体的近期活动。"),
+    );
+    assert.ok(!main.find((node) => node.className === "trip-warning"));
+  });
 });

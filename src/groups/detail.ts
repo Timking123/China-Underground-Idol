@@ -1,4 +1,4 @@
-import { staleTripIds, staleTripNotice, watchStaleTrips } from "../favorites/trip";
+import { staleTripIds, watchStaleTrips } from "../favorites/trip";
 import { eventChange, changeText } from "../events/summary";
 import { keepReadingPlace } from "../site/reading";
 import { preferredEventSource, watchEventClock } from "../events/facts";
@@ -112,43 +112,51 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
     error.setAttribute("role", "status");
     section.append(error);
   } else {
-    const stale = staleTripIds(validation.data.events,Date.parse(validation.data.updatedAt));
-    if (stale.size && validation.data.events.some(event=>stale.has(event.id) && event.performers.some(p=>p.groupId===groupId))) section.append(staleTripNotice());
+    // 先按出演 ID 统计本团收录数，再隐藏待核场次。较新的清单版本不能证明安排已改。
+    const { events, updatedAt } = validation.data;
+    const stale = staleTripIds(events, Date.parse(updatedAt));
     const related = relatedEvents(
-      stale.size ? validation.data.events.filter(event => !stale.has(event.id)) : validation.data.events,
+      events,
       groupId,
-      todayInChina(), new Date(),
+      todayInChina(),
+      new Date(),
     );
+    const total = related.upcoming.length + related.past.length;
+    const visible = (event: EventRecord) => !stale.has(event.id);
+    const upcoming = related.upcoming.filter(visible);
+    const past = related.past.filter(visible);
+    const hidden = total - upcoming.length - past.length;
+    if (hidden) {
+      const pending = hidden === total ? "全部场次" : `其中 ${hidden} 场`;
+      const notice = element(
+        "p",
+        `本团已收录 ${total} 场活动。${pending}版本待核，已暂时隐藏。`,
+        "trip-warning",
+      );
+      notice.setAttribute("role", "status");
+      const refresh = element("button", "刷新核对");
+      refresh.id = "group-events-refresh";
+      refresh.type = "button";
+      refresh.addEventListener("click", () => window.location.reload());
+      notice.append(" ", refresh);
+      section.append(notice);
+    }
     section.append(
       element(
         "p",
-        `活动资料编辑于 ${displayDate(validation.data.updatedAt)} · 仅覆盖已收录资料，出发前请核对官宣。`,
+        `活动资料编辑于 ${displayDate(updatedAt)} · 仅覆盖已收录资料，出发前请核对官宣。`,
       ),
     );
-    section.append(element("h3", "近期活动"));
-    if (related.upcoming.length)
-      section.append(
-        eventsList(
-          related.upcoming.slice(0, 5),
-          groupId,
-          false,
-          validation.data.events,
-        ),
-      );
-    else section.append(element("p", "尚未收录这支团体的近期活动。"));
-    if (related.past.length) {
+    if (upcoming.length || !hidden) section.append(element("h3", "近期活动"));
+    if (upcoming.length)
+      section.append(eventsList(upcoming.slice(0, 5), groupId, false, events));
+    else if (!hidden) section.append(element("p", "尚未收录这支团体的近期活动。"));
+    if (past.length) {
       const history = element("details");
       history.append(
-        element("summary", `历史活动资料 · ${related.past.length} 条`),
+        element("summary", `历史活动资料 · ${past.length} 条`),
       );
-      history.append(
-        eventsList(
-          related.past.slice(0, 3),
-          groupId,
-          true,
-          validation.data.events,
-        ),
-      );
+      history.append(eventsList(past.slice(0, 3), groupId, true, events));
       section.append(history);
     }
   }
