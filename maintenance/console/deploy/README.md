@@ -1,6 +1,6 @@
 # 管理服务部署候选
 
-本目录提供 systemd/Nginx 配置、只读发行包核验器和人工安装回滚步骤。当前没有执行生产安装；没有自动部署脚本。下面的 shell 段须由维护者在已授权的目标服务器逐段执行，任一步失败都停止。数据库、主密钥、后台发行物不进入静态发布包。
+本目录提供 systemd/Nginx 配置、只读发行包核验器和人工切换说明。实际运行版本以服务器的发布回执和现场复核为准。下面的 shell 段须由维护者在已授权的目标服务器逐段执行，任一步失败都停止。数据库、主密钥、后台发行物不进入静态发布包。
 
 ## 路径、账户和发行包
 
@@ -112,42 +112,24 @@ Nginx 片段放到 `/etc/nginx/snippets/idol-console.conf`，在既有 HTTPS ser
 
 新静态候选必须含 `assets/metrics.js`；前版可为完整地图版或完整无地图版，半套地图拒绝。先更新两级发布器并离线验证，再通过既有静态发布流程发布候选；失败按既有回执回滚旧静态版本。禁止用宽泛的 `assets/*.js` 替代精确白名单。
 
-服务切换由 root 操作者串行执行，先记录前像和已验收回滚版本清单 SHA；重用上面已校验的 `target_dir` 与 `manifest_sha`。首次安装没有前像，失败时撤去代理路由并停止服务，保留 current 供定位。
+### 审核后台只允许兼容的版本接管
 
-```bash
-python3 "$base/deploy/verify-release.py" "$target_dir" --manifest-sha256 "$manifest_sha"
-previous=''
-if test -e "$base/current" || test -L "$base/current"; then
-  test -L "$base/current"
-  previous=$(readlink "$base/current")
-  [[ $previous =~ ^releases/console-[a-z0-9][a-z0-9-]{1,90}$ ]]
-fi
-# 在 root 独占目录内创建临时链接并原子替换；若已有临时文件则停止。
-test ! -e "$base/.current-next" && test ! -L "$base/.current-next"
-ln -s "releases/$release" "$base/.current-next"
-mv -Tf "$base/.current-next" "$base/current"
-systemctl restart idol-console.service
-curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 \
-  -H 'X-Console-Client-IP: 127.0.0.1' http://127.0.0.1:8788/api/v1/public-config
-```
+旧版服务能打开当前数据库，但无法识别部分关联的地址异议。**禁止把后台链接切回旧审核程序，也禁止用旧维护程序办理交接。** 已有投稿、异议、审批和账号必须保留。公开静态站与审核服务分别判断是否可以恢复。
 
-验证响应 code 为 0，随后验证 HTTPS 登录、匿名请求不可读私人数据、七类提交、完整 IP/地区统计、退出失效与 90 天清理。全部通过才 `systemctl enable idol-console.service`。本机 public-config 成功仅代表进程可响应，不能代替完整验收。
+1. 由 root 操作者持有维护锁和发布锁，核对已批准的提交、同代发行目录、原服务的 PID 与工作目录、公开站及后台清单、主档摘要和维护暂停状态。归属未知时停止操作并保留现场。
+2. 在隔离数据库验证旧版写入、新版读取和追加、旧版只读兼容性、新版再次读取。用合成的退回稿、关联地址异议和已交接记录核对拦截结果。旧版能读取数据不代表可以继续审核。
+3. 核准目标包，记录本次换版意图。核对服务单元、运行身份和进程归属后停止旧服务，确认 `MainPID=0`、`ActiveState=inactive`、`SubState=dead`。旧进程仍在运行时禁止换链。
+4. 原子更新后台链接，持久化目录，写入同代保护记录，再启动新服务。**如换链后、写保护记录前中断**，只要本代换版意图和新目录归属可核实，仍按新版恢复。仅在确定未换链、无保护记录、未启用新版时，才可继续使用原有服务。
+5. 核对新 PID 与实际工作目录、后台三项静态资源、公开配置、匿名请求隔离、数据库一致性和审核保护。验证新版后台能读取当前静态版本，再切换公开站，复核同一进程已读取新版本。
+6. 正常激活、中断恢复和上线复查使用同一批 HTTPS 路径及内容摘要。进程健康检查只代表服务可响应。登录、投稿、审查、退出失效、统计与清理等写入流程使用隔离数据验收。
 
-任一步失败停止后续命令，人工用记录的前像回滚。已有旧版时先输入其审核清单 SHA，再执行：
+### 失败时如何处理
 
-```bash
-test -n "$previous"
-read -r -p '回滚版本审核清单 SHA-256：' previous_manifest_sha
-python3 "$base/deploy/verify-release.py" "$base/$previous" --manifest-sha256 "$previous_manifest_sha"
-test ! -e "$base/.current-rollback" && test ! -L "$base/.current-rollback"
-ln -s "$previous" "$base/.current-rollback"
-mv -Tf "$base/.current-rollback" "$base/current"
-systemctl restart idol-console.service
-```
+- 公开站验收失败时，核准同代前像并恢复之前的完整静态版本，复核 HTTPS 及后台读取结果。已经签收的版本需按本次明确的回退决定执行。
+- 新版后台校验失败时，已核实归属的服务保持停用。记录触发原因、停服结果、实际 PID 和二次错误。服务归属不明或停服失败时由维护者处理，保留诊断记录。静态站的可恢复性单独复核。
+- 禁止覆盖数据库、密钥、用户投稿或未知工作树修改。Git 更新途中若有未完成的索引或局部写入，保留现场人工核对。修复后只恢复通过门禁的同代或向前兼容版本。
 
-恢复后重新检查本机和 HTTPS；不通过则撤去 API/admin 代理路由、`nginx -t` 后 reload，并停止服务，静态浏览与邮件入口保持可用。数据库、密钥与各 release 全部保留，不对私人数据执行删除或旧备份覆盖。未来若服务格式有迁移，升级前单独验证双向兼容，不能直接套用此回滚。
-
-静态发布或静态回滚不要求重启管理服务。上线前必须验证：服务保留公开 `current` 入口，每次读取时解析到固定发布根内的具体 release，重新执行私有路径隔离校验，并从这次解析出的具体目录读取。后台程序升级仍按上面的步骤重启服务。
+静态发布或静态回滚不要求重启管理服务。上线前必须验证：服务保留公开 `current` 入口，每次读取时解析到固定发布根内的具体 release，重新执行私有路径隔离校验，并从这次解析出的具体目录读取。后台程序升级仍按上面的步骤先停稳再切换。
 
 服务模板通过 `ReadOnlyPaths=/srv/china-underground-idol` 约束稳定父目录，不单独绑定会切换的 `current` 入口。生产验收须在真实 systemd 挂载命名空间中只读检查 `current` 的解析结果（可用 `nsenter -t <已核对的服务PID> -m -- readlink -f /srv/china-underground-idol/current`），并通过同一运行进程分别验证静态切换和回滚后的内容巡检；仅在宿主上观察链接变化不算通过。两次内容读取之间核对 PID 与启动时间未变，不能以人工重启掩盖链接不可见问题。发布根和 release 须由 root 持有，服务只读。
 
