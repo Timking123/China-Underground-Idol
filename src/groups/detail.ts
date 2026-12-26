@@ -1,7 +1,12 @@
 import { staleTripIds, watchStaleTrips } from "../favorites/trip";
 import { eventChange, changeText } from "../events/summary";
-import { keepReadingPlace } from "../site/reading";
-import { preferredEventSource, watchEventClock } from "../events/facts";
+import { keepReadingPlace, versionNotice } from "../site/reading";
+import {
+  eventStartNotice,
+  preferredEventSource,
+  watchEventClock,
+} from "../events/facts";
+import { discoveryEvents } from "../discover/model";
 import {
   normalizeRegionName,
   parseCatalogGroupLink,
@@ -53,10 +58,13 @@ function eventsList(
   groupId: string,
   past: boolean,
   verified: readonly EventRecord[],
+  now: Date,
 ): HTMLElement {
   const list = element("ul", "", "groups-event-list");
   for (const event of events) {
     const item = element("li");
+    item.dataset.eventId = event.id;
+    const notice = eventStartNotice(event, now);
     const date = element("time", event.date.slice(5).replace("-", "."));
     date.dateTime = event.date;
     date.append(element("span", event.date.slice(0, 4)));
@@ -70,7 +78,9 @@ function eventsList(
     body.append(
       element(
         "p",
-        `${eventStatusText(event)}${past ? " · 原定时段已过，不代表已举办" : ""}`,
+        notice
+          ? "入场待核"
+          : `${eventStatusText(event)}${past ? " · 原定时段已过，不代表已举办" : ""}`,
       ),
     );
     body.append(
@@ -85,6 +95,7 @@ function eventsList(
         `开演 ${presentedEventField(event, "startsAt", verified)}（UTC+8）`,
       ),
     );
+    if (notice) body.append(element("strong", notice));
     const change = eventChange(event.id);
     if(change)body.append(element("p",changeText(change)));
     body.append(link("静态场次", `events/${event.id}.html`));
@@ -115,31 +126,15 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
     // 先按出演 ID 统计本团收录数，再隐藏待核场次。较新的清单版本不能证明安排已改。
     const { events, updatedAt } = validation.data;
     const stale = staleTripIds(events, Date.parse(updatedAt));
-    const related = relatedEvents(
-      events,
-      groupId,
-      todayInChina(),
-      new Date(),
-    );
+    const now = new Date();
+    const related = relatedEvents(events, groupId, todayInChina(now), now);
     const total = related.upcoming.length + related.past.length;
     const visible = (event: EventRecord) => !stale.has(event.id);
     const upcoming = related.upcoming.filter(visible);
     const past = related.past.filter(visible);
     const hidden = total - upcoming.length - past.length;
     if (hidden) {
-      const pending = hidden === total ? "全部场次" : `其中 ${hidden} 场`;
-      const notice = element(
-        "p",
-        `本团已收录 ${total} 场活动。${pending}版本待核，已暂时隐藏。`,
-        "trip-warning",
-      );
-      notice.setAttribute("role", "status");
-      const refresh = element("button", "刷新核对");
-      refresh.id = "group-events-refresh";
-      refresh.type = "button";
-      refresh.addEventListener("click", () => window.location.reload());
-      notice.append(" ", refresh);
-      section.append(notice);
+      section.append(versionNotice(total, hidden, "本团", "group-events-refresh"));
     }
     section.append(
       element(
@@ -148,15 +143,19 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
       ),
     );
     if (upcoming.length || !hidden) section.append(element("h3", "近期活动"));
-    if (upcoming.length)
-      section.append(eventsList(upcoming.slice(0, 5), groupId, false, events));
-    else if (!hidden) section.append(element("p", "尚未收录这支团体的近期活动。"));
+    if (upcoming.length) {
+      const sorted = discoveryEvents(upcoming, now, upcoming.length);
+      section.append(eventsList(sorted.slice(0, 5), groupId, false, events, now));
+      const pending = sorted.slice(5).filter((event) => eventStartNotice(event, now));
+      if (pending.length)
+        section.append(element("p", `另有 ${pending.length} 场已到原定开演时间，入场待核。可查看全部相关日程。`));
+    } else if (!hidden) section.append(element("p", "尚未收录这支团体的近期活动。"));
     if (past.length) {
       const history = element("details");
       history.append(
         element("summary", `历史活动资料 · ${past.length} 条`),
       );
-      history.append(eventsList(past.slice(0, 3), groupId, true, events));
+      history.append(eventsList(past.slice(0, 3), groupId, true, events, now));
       section.append(history);
     }
   }
@@ -504,18 +503,21 @@ async function openGroup() {
   const root = required("group-main");
   const validated = validateEventDataset(eventData, ids);
   if (validated.valid) {
-  const redrawEvents = () => {
-    const section = document.getElementById("group-events");
-    if(!section) return;
-    const restore = keepReadingPlace(root, "group-events");
-    const replacement = activitySection(id, validated);
-    const history = replacement.querySelector("details");
-    if(history && section.querySelector("details")?.open) history.open = true;
-    section.replaceWith(replacement);
-    restore();
-  };
-  watchStaleTrips(validated.data.events,redrawEvents);
-  watchEventClock(validated.data.events,redrawEvents);
+    const redrawEvents = () => {
+      const section = document.getElementById("group-events");
+      if (!section) return;
+      const restore = keepReadingPlace(root, "group-events");
+      const replacement = activitySection(id, validated);
+      const history = replacement.querySelector("details");
+      if (history && section.querySelector("details")?.open) history.open = true;
+      section.replaceWith(replacement);
+      restore();
+    };
+    const related = validated.data.events.filter((event) =>
+      event.performers.some((p) => p.groupId === id),
+    );
+    watchStaleTrips(related, redrawEvents);
+    watchEventClock(related, redrawEvents);
   }
   const previous = window.history.state?.groupPosition;
   const savePosition = () => {
@@ -560,7 +562,7 @@ async function openGroup() {
   }, 350);
   const finish = (render: () => void) => {
     // 用户可能已在慢速预览中打开历史场次。换成完整档案后仍留在原阅读位置。
-    const restore = keepReadingPlace(root, "group-events");
+    const restore = keepReadingPlace(root, "group-events", false);
     const oldSection = document.getElementById("group-events");
     const oldTop = oldSection?.getBoundingClientRect().top;
     const opened = oldSection?.querySelector("details")?.open;

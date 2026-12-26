@@ -6,6 +6,7 @@ import {
   discoveryDate,
   calendarWindow,
   quickAgenda,
+  visibleSchedule,
   quickPeriod,
   readQuickCity,
   discoveryGroups,
@@ -287,4 +288,69 @@ test("同日按已知结束时间归档，未知时刻仍保留，城市和日�
     1,
   );
   assert.equal(discoveryCities([], events, after, normalize)[0].pastCount, 1);
+});
+
+test("六场开演点同时到达，晚场优先，待核场次保留到北京时间午夜", () => {
+  const day = "2026-12-26";
+  const early = Array.from({ length: 6 }, (_, n) =>
+    event("early-" + n, day, { city: "厦门", startsAt: "14:30", endsAt: null }),
+  );
+  const later = event("later", day, { city: "广州", startsAt: "21:00" });
+  const list = [...early, later];
+  const start = Date.parse(day + "T14:30:00+08:00");
+  const before = quickAgenda(list, new Date(start - 1), "today");
+  assert.deepEqual(before.dates, list);
+  assert.deepEqual(before.pending, []);
+  for (const time of [new Date(start), new Date(day + "T20:01:00+08:00")]) {
+    const after = quickAgenda(list, time, "today");
+    assert.deepEqual(after.dates, [later]);
+    assert.deepEqual(after.pending, early);
+    assert.deepEqual(discoveryEvents(list, time, 3), [
+      later,
+      ...early.slice(0, 2),
+    ]);
+    const cities = discoveryCities([], list, time, normalize);
+    const city = cities.find((c) => c.name === "厦门");
+    assert.equal(city.upcomingCount, 0);
+    assert.equal(city.reviewCount, 6);
+    assert.ok(!cityUrl(city).includes("period=past"));
+    assert.equal(cities.find((c) => c.name === "广州").upcomingCount, 1);
+  }
+  const midnight = new Date("2026-12-27T00:00:00+08:00");
+  assert.equal(quickAgenda(list, midnight, "upcoming").total, 0);
+  assert.equal(discoveryCities([], list, midnight, normalize)[0].pastCount, 6);
+});
+
+test("只有筛选范围内的版本冲突进入隐藏数，隐藏后不推荐旧城市，其他时段保留真实空态", () => {
+  const time = new Date("2026-12-26T20:01:00+08:00");
+  const due = event("due", "2026-12-26", { city: "厦门", startsAt: "19:00" });
+  const next = event("next", "2026-12-27", { city: "广州" });
+  const stopped = event("off", "2026-12-26", {
+    status: "cancelled",
+    startsAt: "19:00",
+  });
+  const stale = new Set(["due", "unknown"]);
+  const list = [due, next];
+  const all = quickAgenda(list, time, "today", stale);
+  assert.deepEqual(all, {
+    dates: [],
+    pending: [],
+    warnings: [],
+    total: 1,
+    hidden: 1,
+  });
+  const partial = quickAgenda([...list, stopped], time, "weekend", stale);
+  assert.deepEqual(partial, {
+    dates: [next],
+    pending: [],
+    warnings: [stopped],
+    total: 3,
+    hidden: 1,
+  });
+  assert.equal(quickAgenda([due], time, "tomorrow", stale).hidden, 0);
+  const { visible } = visibleSchedule(list, stale);
+  assert.deepEqual(
+    discoveryCities([], visible, time, normalize).map((c) => c.name),
+    ["广州"],
+  );
 });

@@ -1,4 +1,4 @@
-import { eventHasEnded } from "../events/facts.ts";
+import { eventHasEnded, eventStartNotice } from "../events/facts.ts";
 import { normalizeRegionName, type CatalogGroup } from "../catalog/model.ts";
 import type { EventRecord } from "../events/model";
 
@@ -12,6 +12,7 @@ export interface DiscoveryCity {
   groupCount: number;
   upcomingCount: number;
   pastCount: number;
+  reviewCount?: number;
 }
 
 /** UTC+8 日期只用于日程筛选，不改写活动状态或来源观察时间。 */
@@ -45,7 +46,20 @@ export function discoveryGroups(
   return groups.filter((group) => group.isActive).slice(0, Math.max(0, limit));
 }
 
-/** 取消、延期仍显示明确状态；日期经过不等于已经举办。 */
+/** 先匹配城市、团体和日期，再区分版本冲突。限额只作用于可见记录。 */
+export function visibleSchedule(
+  matches: readonly EventRecord[],
+  stale?: ReadonlySet<string>,
+) {
+  const visible = matches.filter((event) => !stale?.has(event.id));
+  return {
+    visible,
+    total: matches.length,
+    hidden: matches.length - visible.length,
+  };
+}
+
+/** 保留取消和延期提醒。开演已到而结束未知的记录不挤占其他场次的首屏位置。 */
 export function discoveryEvents(
   events: readonly EventRecord[],
   now: Date,
@@ -53,13 +67,16 @@ export function discoveryEvents(
 ): EventRecord[] {
   return events
     .filter((event) => !eventHasEnded(event, now))
+    .map((event) => ({ event, pending: eventStartNotice(event, now) ? 1 : 0 }))
     .sort(
-      (a, b) =>
+      ({ event: a, pending: left }, { event: b, pending: right }) =>
+        left - right ||
         a.date.localeCompare(b.date) ||
         (a.startsAt ?? "99:99").localeCompare(b.startsAt ?? "99:99") ||
         a.id.localeCompare(b.id),
     )
-    .slice(0, Math.max(0, limit));
+    .slice(0, Math.max(0, limit))
+    .map(({ event }) => event);
 }
 
 /** 城市仅来自正式主要活动地或活动字段，使用共享归一化，不推断归属。 */
@@ -90,12 +107,17 @@ export function discoveryCities(
   for (const event of events) {
     const city = getCity(event.city);
     if (city) {
-      if (!eventHasEnded(event, now)) city.upcomingCount += 1;
-      else city.pastCount += 1;
+      if (eventHasEnded(event, now)) city.pastCount += 1;
+      else if (eventStartNotice(event, now) || stopped(event))
+        city.reviewCount = (city.reviewCount ?? 0) + 1;
+      else city.upcomingCount += 1;
     }
   }
   const score = (city: DiscoveryCity) =>
-    city.groupCount + city.upcomingCount + city.pastCount;
+    city.groupCount +
+    city.upcomingCount +
+    city.pastCount +
+    (city.reviewCount ?? 0);
   return [...cities.values()].sort(
     (a, b) =>
       score(b) - score(a) ||
@@ -115,7 +137,12 @@ export function eventUrl(event: Pick<EventRecord, "id">): string {
 
 export function cityUrl(city: DiscoveryCity): string {
   const params = new URLSearchParams({ city: city.name });
-  if (!city.groupCount && !city.upcomingCount && city.pastCount)
+  if (
+    !city.groupCount &&
+    !city.upcomingCount &&
+    !city.reviewCount &&
+    city.pastCount
+  )
     params.set("period", "past");
   return `city.html?${params}`;
 }
@@ -146,21 +173,36 @@ export function calendarWindow(now: Date, period: QuickPeriod) {
   return { from: today, to: null };
 }
 
+function stopped(event: EventRecord) {
+  return event.status === "cancelled" || event.status === "postponed";
+}
+
 export function quickAgenda(
   events: readonly EventRecord[],
   now: Date,
   period: QuickPeriod,
+  stale?: ReadonlySet<string>,
 ) {
   const { from, to } = calendarWindow(now, period);
   // 取消、延期仍可查到，单列做行程提醒，不能当成可前往的场次。
   const inRange = discoveryEvents(events, now, events.length).filter(
     (event) => event.date >= from && (!to || event.date <= to),
   );
-  const stopped = (event: EventRecord) =>
-    event.status === "cancelled" || event.status === "postponed";
+  const { visible, total, hidden } = visibleSchedule(inRange, stale);
+  const dates: EventRecord[] = [],
+    pending: EventRecord[] = [],
+    warnings: EventRecord[] = [];
+  for (const event of visible) {
+    if (stopped(event)) warnings.push(event);
+    else if (eventStartNotice(event, now)) pending.push(event);
+    else dates.push(event);
+  }
   return {
-    dates: inRange.filter((event) => !stopped(event)),
-    warnings: inRange.filter(stopped),
+    dates,
+    pending,
+    warnings,
+    total,
+    hidden,
   };
 }
 

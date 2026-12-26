@@ -104,6 +104,77 @@ test("固定夹具的活动摘要按团体关联，零收录不声称没有活�
   assert.match(past.message, /不代表实际举办/);
 });
 
+test("图谱先列仍可选择的场次，隐藏唯一未来场次时保留历史计数且不误报未收录", () => {
+  const time = new Date("2026-12-26T14:30:00+08:00");
+  const show = (id, date, startsAt) => ({
+    id,
+    date,
+    startsAt,
+    endsAt: null,
+    status: "scheduled",
+    performers: [{ groupId: "g362" }],
+  });
+  const past = show("e-past", "2026-12-25", "12:00");
+  const pending = show("e-due", "2026-12-26", "14:30");
+  const later = show("e-next", "2026-12-27", "09:00");
+  const list = [past, pending, later];
+  assert.deepEqual(site.getGroupActivitySummary(list, "g362", time).upcoming, [
+    later,
+    pending,
+  ]);
+  const hidden = site.getGroupActivitySummary(
+    list,
+    "g362",
+    new Date("2026-12-27T00:00:00+08:00"),
+    new Set([later.id]),
+  );
+  assert.equal(hidden.hiddenCount, 1);
+  assert.equal(hidden.total, 2);
+  assert.equal(hidden.upcomingCount, 0);
+  assert.match(hidden.message, /可见 2 条历史活动/);
+  assert.doesNotMatch(hidden.message, /尚未收录/);
+  const all = site.getGroupActivitySummary(
+    [later],
+    "g362",
+    time,
+    new Set([later.id]),
+  );
+  assert.match(all.message, /全部暂时隐藏/);
+});
+
+test("图谱仅凭匹配的字段证据显示尚未公布，开演后单独提示入场待核", () => {
+  const time = new Date("2026-12-26T14:30:00+08:00");
+  const event = {
+    id: "e-test",
+    title: "合成场次",
+    date: "2026-12-26",
+    status: "scheduled",
+    startsAt: null,
+    endsAt: null,
+    venue: null,
+    opensAt: null,
+    address: null,
+    city: null,
+    province: null,
+  };
+  const { id: eventId, ...snapshot } = event;
+  const record = { eventId, snapshot, fields: { startsAt: "unannounced" } };
+  assert.match(site.mapEventStatus(event, undefined, time), /开演 尚未核实/);
+  assert.match(site.mapEventStatus(event, record, time), /开演 尚未公布/);
+  assert.match(
+    site.mapEventStatus({ ...event, title: "不同版本" }, record, time),
+    /开演 尚未核实/,
+  );
+  const due = { ...event, startsAt: "14:30" };
+  const notice = site.mapEventStatus(due, undefined, time);
+  assert.match(notice, /入场待核.*14:30.*已到原定开演时间/);
+  assert.doesNotMatch(notice, /计划举行/);
+  assert.match(
+    site.mapEventStatus({ ...due, status: "postponed" }, undefined, time),
+    /已延期.*原安排失效/,
+  );
+});
+
 test("四入口及更多导航、可展开资料状态与指南锚点保持可达", async () => {
   for (const page of ["index", "guide", "contribute", "about"]) {
     const html = await readFile(new URL(`${page}.html`, root), "utf8");

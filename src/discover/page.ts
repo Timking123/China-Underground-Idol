@@ -1,6 +1,10 @@
 import { eventChange, changeText } from "../events/summary";
-import { keepReadingPlace } from "../site/reading";
-import { preferredEventSource, watchEventClock } from "../events/facts";
+import { keepReadingPlace, versionNotice } from "../site/reading";
+import {
+  eventStartNotice,
+  preferredEventSource,
+  watchEventClock,
+} from "../events/facts";
 import { normalizeRegionName, type CatalogImage } from "../catalog/model";
 import { loadScriptCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
@@ -9,7 +13,6 @@ import { responsiveImage } from "../media/images";
 import {
   mountTripButtons,
   staleTripIds,
-  staleTripNotice,
   watchStaleTrips,
 } from "../favorites/trip";
 import {
@@ -28,6 +31,7 @@ import {
   discoveryDate,
   quickAgenda,
   quickPeriod,
+  visibleSchedule,
   readQuickCity,
   groupsForCity,
   type DiscoveryGroup,
@@ -227,7 +231,10 @@ function eventCard(
     const display = (value: string | null) =>
       latest.field === "status" && value && Object.hasOwn(STATUS_LABELS, value)
         ? STATUS_LABELS[value as EventRecord["status"]]
-        : value || "待公布";
+        : value ||
+          (record.fields[latest.field] === "unannounced"
+            ? "尚未公布"
+            : "尚未核实");
     body.append(
       element(
         "p",
@@ -374,6 +381,14 @@ export function renderDiscovery(
       catalog.data.groups.map((group) => group.id),
     );
   const events = checkedEvents.valid ? checkedEvents.data.events : [];
+  const stale = checkedEvents.valid
+    ? staleTripIds(events, Date.parse(checkedEvents.data.updatedAt))
+    : new Set<string>();
+  const local = activeCity
+    ? events.filter(
+        (event) => event.city && normalizeRegionName(event.city) === activeCity,
+      )
+    : events;
   if (!checkedEvents.valid) {
     setStatus(
       "discover-event-status",
@@ -381,19 +396,13 @@ export function renderDiscovery(
       true,
     );
   } else {
-    const local = activeCity
-      ? events.filter(
-          (event) =>
-            event.city && normalizeRegionName(event.city) === activeCity,
-        )
-      : events;
-    const stale = staleTripIds(local, Date.parse(checkedEvents.data.updatedAt));
-    if (stale.size) agenda.append(staleTripNotice());
-    const { dates, warnings } = quickAgenda(
-      stale.size ? local.filter((event) => !stale.has(event.id)) : local,
+    const { dates, warnings, pending, total, hidden } = quickAgenda(
+      local,
       now,
       period,
+      stale,
     );
+    if (hidden) agenda.append(versionNotice(total, hidden));
     const { from, to } = calendarWindow(now, period);
     const currentRange = to
       ? from === to
@@ -418,17 +427,24 @@ export function renderDiscovery(
       ? count > maxShown
         ? "共 " + count + " 场，先看前 " + maxShown + " 场"
         : count + " 场"
-      : warnings.length
-        ? "没有其他可前往的场次"
-        : period === "upcoming"
-          ? "本站尚未收录近期活动"
-          : "本站暂未收录这段时间的演出";
+      : hidden && hidden === total
+        ? "所选场次版本待核"
+        : pending.length || warnings.length
+          ? "暂无其他可选场次"
+          : period === "upcoming"
+            ? "本站尚未收录近期活动"
+            : "本站暂未收录这段时间的演出";
     setStatus(
       "discover-event-status",
       rangeLabel +
         " · " +
         dateHint +
-        (count ? "。出发前请核对原文。" : "。试试其他城市或日期。"),
+        (pending.length ? ` · ${pending.length} 场入场待核` : "") +
+        (count || pending.length
+          ? "。出发前请核对原文。"
+          : hidden
+            ? "。请刷新核对。"
+            : "。试试其他城市或日期。"),
     );
     const warnArea = document.getElementById("discover-warnings");
     if (warnArea) {
@@ -444,6 +460,28 @@ export function renderDiscovery(
     }
     for (const e of dates.slice(0, maxShown))
       agenda.append(eventCard(e, events));
+    if (pending.length) {
+      // 这些场次仍可核实原文，但不再作为“准备去”的推荐卡。
+      const review = element("section", "discover-pending");
+      review.append(
+        element("h3", "discover-event-title", "已到原定开演时间，入场待核"),
+        element("p", "discover-status", eventStartNotice(pending[0], now)),
+      );
+      for (const event of pending) {
+        const row = element("p", "discover-event-place");
+        row.dataset.eventId = event.id;
+        row.append(
+          link(
+            `${event.date} ${presentedEventField(event, "startsAt", events)} · ${event.title}`,
+            eventUrl(event),
+          ),
+        );
+        const source = preferredEventSource(event);
+        if (source) row.append(" ", sourceLink("核对原文 ↗", source.url));
+        review.append(row);
+      }
+      agenda.append(review);
+    }
     mountTripButtons(agenda, events);
     if (update)
       update.textContent =
@@ -454,11 +492,13 @@ export function renderDiscovery(
 
   const cities = discoveryCities(
     catalog.data.groups,
-    events,
+    visibleSchedule(events, stale).visible,
     now,
     normalizeRegionName,
   );
   const selectedCity = cities.find((city) => city.name === activeCity);
+  const pendingCity =
+    !selectedCity && local.some((event) => stale.has(event.id));
   const historical =
     activeCity &&
     !selectedCity &&
@@ -493,7 +533,7 @@ export function renderDiscovery(
       const missing = element(
         "option",
         "",
-        `${activeCity}（${historical ? "历史档案" : "资料暂不可用"}）`,
+        `${activeCity}（${pendingCity ? "场次版本待核" : historical ? "历史档案" : "资料暂不可用"}）`,
       );
       missing.value = activeCity;
       select.append(missing);
@@ -512,7 +552,11 @@ export function renderDiscovery(
     const suggested = cities
       .filter((c) => c.upcomingCount > 0)
       .sort((a, b) => b.upcomingCount - a.upcomingCount);
-    const top = (suggested.length ? suggested : cities)
+    const top = (
+      suggested.length
+        ? suggested
+        : cities.filter((city) => city.groupCount || city.pastCount)
+    )
       .slice(0, 4)
       .map((c) => c.name);
     if (activeCity && selectedCity && !top.includes(activeCity))
@@ -538,17 +582,19 @@ export function renderDiscovery(
   const preferences = getPreferences().read();
   if (context) {
     context.textContent =
-      activeCity && !selectedCity && !historical
-        ? activeCity + " · 本站暂未收录这个城市。"
-        : (activeCity || "全国") +
-          " · " +
-          (preferences.storage !== "persistent"
-            ? "浏览器无法记住选择"
-            : activeCity === preferences.activeCity
-              ? activeCity
-                ? "已记住常看城市"
-                : "不使用定位"
-              : "仅本次查看");
+      activeCity && pendingCity
+        ? activeCity + " · 演出资料版本待核。"
+        : activeCity && !selectedCity && !historical
+          ? activeCity + " · 本站暂未收录这个城市。"
+          : (activeCity || "全国") +
+            " · " +
+            (preferences.storage !== "persistent"
+              ? "浏览器无法记住选择"
+              : activeCity === preferences.activeCity
+                ? activeCity
+                  ? "已记住常看城市"
+                  : "不使用定位"
+                : "仅本次查看");
   }
   if (context && activeCity && !chosen.length && (selectedCity || historical))
     context.append(
@@ -578,7 +624,9 @@ export function renderDiscovery(
           ? "查团体"
           : city.upcomingCount > 0
             ? "看近期演出"
-            : "看历史活动",
+            : city.reviewCount
+              ? "核对演出安排"
+              : "看历史活动",
       ),
     );
     item.append(anchor);
@@ -723,13 +771,15 @@ function start(input: DiscoveryCatalog): void {
     explicit = undefined;
     render();
   });
-  if (checked?.valid) watchStaleTrips(checked.data.events, render);
-  if (checked?.valid)
-    watchEventClock(checked.data.events, () => {
+  if (checked?.valid) {
+    const refresh = () => {
       const restore = keepReadingPlace(document, "discover-agenda");
       render();
       restore();
-    });
+    };
+    watchStaleTrips(checked.data.events, refresh);
+    watchEventClock(checked.data.events, refresh);
+  }
   window.addEventListener("pageshow", (event) => {
     const y = history.state?.discoverY;
     if (!event.persisted && Number.isFinite(y) && y > 0 && !location.hash)

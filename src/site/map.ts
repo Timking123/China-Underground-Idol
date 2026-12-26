@@ -1,6 +1,15 @@
-import { eventHasEnded, watchEventClock } from "../events/facts.ts";
+import { eventStartNotice, watchEventClock } from "../events/facts.ts";
+import { discoveryEvents, visibleSchedule } from "../discover/model.ts";
+import { keepReadingPlace } from "./reading";
+import {
+  eventFieldLabel,
+  getEventVerification,
+  validateEventVerificationDataset,
+  type EventVerificationRecord,
+} from "../events/verification.ts";
 import { createTripGuard } from "../preferences/trips.ts";
 import rawDataset from "../../data/events.v1.json";
+import rawVerification from "../../data/event-verifications.v1.json";
 import followerDataset from "../../data/follower-observations.v1.json";
 import scopedFollowerDataset from "../../data/follower-observations.v2.json";
 import { overlayCombinedFollowerObservations } from "../catalog/scopedFollowerObservations";
@@ -37,6 +46,28 @@ export function groupEventsHref(groupId: string): string {
   return `events.html?group=${encodeURIComponent(groupId)}`;
 }
 
+const statuses: Record<EventRecord["status"], string> = {
+  scheduled: "计划举行",
+  cancelled: "已取消",
+  postponed: "已延期，请核对新安排",
+  unconfirmed: "待确认，请核对官宣",
+};
+
+export function mapEventStatus(
+  event: EventRecord,
+  record: EventVerificationRecord | undefined,
+  now: Date,
+): string {
+  if (event.status === "cancelled" || event.status === "postponed")
+    return statuses[event.status] + " · 原安排失效";
+  const start = eventFieldLabel(event, record, "startsAt");
+  const pending = eventStartNotice(event, now);
+  const timing = `开演 ${start}${event.startsAt ? "（UTC+8）" : ""}`;
+  return pending
+    ? `入场待核 · ${timing} · ${pending}`
+    : `${statuses[event.status]} · ${timing}`;
+}
+
 export function getGroupActivitySummary(
   events: readonly EventRecord[],
   groupId: string,
@@ -51,30 +82,29 @@ export function getGroupActivitySummary(
 } {
   const all = filterEvents(events, { group: groupId });
   // 先移除旧安排，再计算数量及前三项，避免空位和失效的深链。
-  const related = all.filter((event) => !stale?.has(event.id));
-  const hiddenCount = all.length - related.length;
-  const upcoming = related
-    .filter((event) => !eventHasEnded(event, now))
-    .sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        (a.startsAt || "99:99").localeCompare(b.startsAt || "99:99") ||
-        a.id.localeCompare(b.id),
-    );
+  const { visible: related, hidden: hiddenCount } = visibleSchedule(all, stale);
+  const upcoming = discoveryEvents(related, now, related.length);
+  const pending = upcoming
+    .slice(3)
+    .filter((event) => eventStartNotice(event, now));
   const message =
     related.length === 0
       ? hiddenCount
-        ? "当前没有可核对的活动资料。"
+        ? `已收录 ${all.length} 条活动资料，全部暂时隐藏。`
         : "尚未收录相关活动，不代表该团没有活动。"
       : upcoming.length === 0
-        ? `已收录 ${related.length} 条日期已过的活动资料，尚未收录近期安排；日期经过不代表实际举办。`
+        ? hiddenCount
+          ? `当前可见 ${related.length} 条历史活动资料。日期经过不代表实际举办。`
+          : `已收录 ${related.length} 条日期已过的活动资料，尚未收录近期安排。日期经过不代表实际举办。`
         : `近期收录 ${upcoming.length} 条活动资料，以下最多显示 3 条。资料为部分收录，出发前请核对官宣及变更。`;
   return {
     total: related.length,
     hiddenCount,
     upcomingCount: upcoming.length,
     upcoming: upcoming.slice(0, 3),
-    message,
+    message: pending.length
+      ? message + ` 另有 ${pending.length} 场已到原定开演时间，入场待核。`
+      : message,
   };
 }
 
@@ -255,6 +285,8 @@ function mapDetail(group: MapGroup): Promise<MapGroup> {
 // 源数据和团体数组在同一页内不变。切换档案时复用校验结果，日期仍实时计算。
 let lastGroups: { id: string }[] | undefined;
 let checked: ReturnType<typeof validateEventDataset> | undefined;
+let verification:
+  ReturnType<typeof validateEventVerificationDataset> | undefined;
 let stopDetailClock: (() => void) | undefined;
 let redrawDetail: ((stale?: ReadonlySet<string>) => void) | undefined;
 let guard: ReturnType<typeof createTripGuard> | undefined;
@@ -318,6 +350,10 @@ export function renderGroupEvents(groupId: string): void {
       ...(groups?.map((group) => group.id) ?? []),
       ...(typeof __DIRECTORY_ONLY__ === "undefined" ? [] : __DIRECTORY_ONLY__),
     ]);
+    // 图谱不加载团体目录。只对同版完整主档核验一次，缺失或错代均标为尚未核实。
+    verification = checked.valid
+      ? validateEventVerificationDataset(rawVerification, checked.data.events)
+      : undefined;
     lastGroups = groups;
   }
   const validation = checked;
@@ -330,27 +366,24 @@ export function renderGroupEvents(groupId: string): void {
   const trips = mapTripGuard(Date.parse(updatedAt));
   const related = filterEvents(events, { group: groupId });
   summary.setAttribute("role", "status");
-  const statuses: Record<EventRecord["status"], string> = {
-    scheduled: "计划举行",
-    cancelled: "已取消",
-    postponed: "已延期，请核对新安排",
-    unconfirmed: "待确认，请核对官宣",
-  };
   let hiddenCount = 0;
   const render = (stale?: ReadonlySet<string>) => {
     if (section.hidden) return;
+    const now = new Date();
     const result = getGroupActivitySummary(
       related,
       groupId,
-      new Date(),
+      now,
       stale ?? trips.conflicts(events),
     );
     // 同一页冲突只增不减，其他团体的通知不重建列表或打断键盘焦点。
     if (stale && result.hiddenCount === hiddenCount) return;
     hiddenCount = result.hiddenCount;
+    const restore = keepReadingPlace(section, "group-events-link");
     summary.textContent = result.message;
     if (result.hiddenCount) {
       const refresh = document.createElement("button");
+      refresh.id = "map-group-events-refresh";
       refresh.type = "button";
       refresh.textContent = "刷新核对";
       refresh.addEventListener("click", () => window.location.reload());
@@ -362,18 +395,20 @@ export function renderGroupEvents(groupId: string): void {
     list.replaceChildren();
     for (const event of result.upcoming) {
       const item = document.createElement("li");
+      item.setAttribute("data-event-id", event.id);
       const eventLink = document.createElement("a");
       eventLink.href = `${groupEventsHref(groupId)}&period=all#${encodeURIComponent(event.id)}`;
       eventLink.textContent = `${event.date} · ${event.title}`;
       const note = document.createElement("p");
-      note.textContent =
-        event.status === "cancelled" || event.status === "postponed"
-          ? statuses[event.status] + " · 原安排失效"
-          : `${statuses[event.status]} · ${event.startsAt ? `开演 ${event.startsAt}（UTC+8）` : "开演时间待公布"}`;
+      const record = verification?.valid
+        ? getEventVerification(verification.data, event.id)
+        : undefined;
+      note.textContent = mapEventStatus(event, record, now);
       item.append(eventLink, note);
       list.append(item);
     }
     list.hidden = result.upcoming.length === 0;
+    restore();
   };
   redrawDetail = render;
   render();

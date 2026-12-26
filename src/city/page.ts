@@ -1,4 +1,4 @@
-import { keepReadingPlace } from "../site/reading";
+import { keepReadingPlace, versionNotice } from "../site/reading";
 import { checkedEventRecord } from "./eventPresentation";
 import { buildVenueNavigationUrl } from "../events/verification";
 import { eventHasEnded, watchEventClock } from "../events/facts";
@@ -13,7 +13,7 @@ import {
   weekendDates,
 } from "../events/navigation";
 import eventInput from "../../data/events.v1.json";
-import { discoveryEvents, eventUrl } from "../discover/model";
+import { discoveryEvents, eventUrl, visibleSchedule } from "../discover/model";
 import { element, link, required } from "../groups/dom";
 import { bindFollowButtons, followButton } from "../preferences/browser";
 import {
@@ -26,7 +26,6 @@ import {
 import {
   mountTripButtons,
   staleTripIds,
-  staleTripNotice,
   watchStaleTrips,
 } from "../favorites/trip";
 import { appendEvents, groupRow, section } from "./views";
@@ -130,7 +129,6 @@ export function mountCityPage(): void {
           "city-note",
         ),
       );
-    if (stale.size) agenda.append(staleTripNotice());
     if (!checked.valid)
       agenda.append(
         element(
@@ -141,16 +139,12 @@ export function mountCityPage(): void {
       );
     else {
       const past = () =>
-        selectPageEvents(
-          localEvents,
-          { ...emptyFilters(), period: "past" },
-          now,
-        );
-      const entries =
+        selectPageEvents(allInCity, { ...emptyFilters(), period: "past" }, now);
+      const matches =
         selectedPeriod === "past"
-          ? past().slice(0, 20)
+          ? past()
           : selectedPeriod === "weekend"
-            ? localEvents
+            ? allInCity
                 .filter(
                   (event) =>
                     event.date >= range.from &&
@@ -158,24 +152,32 @@ export function mountCityPage(): void {
                     !eventHasEnded(event, now),
                 )
                 .sort((a, b) => a.date.localeCompare(b.date))
-            : discoveryEvents(localEvents, now, 20);
-      appendEvents(
-        agenda,
-        entries,
-        {
-          past: "尚未收录本城历史演出。",
-          weekend: "尚未收录本周末活动，继续留意官方公告。",
-          upcoming: "尚未收录本城近期演出，这不代表没有活动。",
-        }[selectedPeriod],
-        today,
-        events,
-      );
+            : discoveryEvents(allInCity, now, allInCity.length);
+      const { visible, total, hidden } = visibleSchedule(matches, stale);
+      const entries =
+        selectedPeriod === "weekend" ? visible : visible.slice(0, 20);
+      if (hidden) agenda.append(versionNotice(total, hidden));
+      if (entries.length || !total)
+        appendEvents(
+          agenda,
+          entries,
+          {
+            past: "尚未收录本城历史演出。",
+            weekend: "尚未收录本周末活动，继续留意官方公告。",
+            upcoming: "尚未收录本城近期演出，这不代表没有活动。",
+          }[selectedPeriod],
+          today,
+          events,
+        );
       if (
         selectedPeriod === "upcoming" &&
         !entries.length &&
         localEvents.length
       ) {
-        const recent = past().slice(0, ARCHIVE_PREVIEW_LIMIT);
+        const recent = visibleSchedule(past(), stale).visible.slice(
+          0,
+          ARCHIVE_PREVIEW_LIMIT,
+        );
         const archive = section(
           `最近归档 · ${recent.length} 场`,
           "city-archive",
@@ -183,8 +185,10 @@ export function mountCityPage(): void {
         archive.append(
           element("p", "原定日期已结束，不代表活动实际举办。", "city-note"),
         );
-        appendEvents(archive, recent, "", today, events);
-        main.append(archive);
+        if (recent.length) {
+          appendEvents(archive, recent, "", today, events);
+          main.append(archive);
+        }
       }
     }
     agenda.append(
@@ -229,11 +233,10 @@ export function mountCityPage(): void {
         "city-note",
       ),
     );
-    const records = cityVenues(
-      localEvents.filter((event) =>
-        buildVenueNavigationUrl(event, checkedEventRecord(event, events)),
-      ),
+    const candidates = allInCity.filter((event) =>
+      buildVenueNavigationUrl(event, checkedEventRecord(event, events)),
     );
+    const records = cityVenues(visibleSchedule(candidates, stale).visible);
     for (const venue of records) {
       const item = element("article", "", "city-venue");
       item.append(
@@ -255,9 +258,11 @@ export function mountCityPage(): void {
       venues.append(
         element(
           "p",
-          checked.valid
-            ? "尚未收录同时具备可靠来源和地址的场馆记录。"
-            : "演出资料不可用，暂不能展示场馆依据。",
+          candidates.length
+            ? "相关场次的资料版本待核，场馆记录暂时隐藏。"
+            : checked.valid
+              ? "尚未收录同时具备可靠来源和地址的场馆记录。"
+              : "演出资料不可用，暂不能展示场馆依据。",
         ),
       );
     const guide = section("出发之前", "city-guide");

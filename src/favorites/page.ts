@@ -3,6 +3,8 @@ import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset } from "../events/model";
 import { chinaToday } from "../events/navigation";
 import { watchEventClock } from "../events/facts";
+import { visibleSchedule } from "../discover/model";
+import { keepReadingPlace, versionNotice } from "../site/reading";
 import eventInput from "../../data/events.v1.json";
 import { element, link, required } from "../groups/dom";
 import {
@@ -17,7 +19,6 @@ import {
   getTripStore,
   mountTripButtons,
   staleTripIds,
-  staleTripNotice,
   watchStaleTrips,
 } from "./trip";
 import { mountTripReview } from "./tripView";
@@ -36,13 +37,7 @@ export function mountFavoritesPage(): void {
   mountTripReview(checked?.valid ? records : null, store);
   let unbind = () => {};
   const render = () => {
-    const focus =
-      document.activeElement instanceof HTMLButtonElement
-        ? {
-            type: document.activeElement.dataset.followType,
-            id: document.activeElement.dataset.followId,
-          }
-        : null;
+    const restore = keepReadingPlace(root, "favorites-title");
     unbind();
     root.replaceChildren();
     root.setAttribute("aria-busy", "false");
@@ -69,23 +64,23 @@ export function mountFavoritesPage(): void {
         link("查演出", "events.html"),
       );
       root.append(empty);
-      if (focus?.type)
-        required("favorites-title").focus({ preventScroll: true });
+      restore();
       return;
     }
     const upcoming = section("与你有关的近期演出", "favorites-upcoming");
     const stale = staleTripIds(records);
     if (checked?.valid) {
       const related = followedEvents(records, state, now, normalizeRegionName);
-      if (related.some((event) => stale.has(event.id)))
-        upcoming.append(staleTripNotice());
-      appendEvents(
-        upcoming,
-        related.filter((event) => !stale.has(event.id)),
-        "尚未收录与你关注对象相关的近期演出。这不表示他们没有活动。",
-        today,
-        records,
-      );
+      const { visible, total, hidden } = visibleSchedule(related, stale);
+      if (hidden) upcoming.append(versionNotice(total, hidden));
+      if (visible.length || !total)
+        appendEvents(
+          upcoming,
+          visible,
+          "尚未收录与你关注对象相关的近期演出。这不表示他们没有活动。",
+          today,
+          records,
+        );
     } else
       upcoming.append(element("p", "活动资料暂时无法读取，原有关注仍保留。"));
     root.append(upcoming);
@@ -127,9 +122,10 @@ export function mountFavoritesPage(): void {
       const event = records.find((item) => item.id === id);
       if (event && stale.has(id)) {
         const row = element("li", "", "favorite-city-row");
+        row.dataset.eventId = id;
         row.append(
           element("strong", event.title),
-          staleTripNotice(),
+          versionNotice(1, 1, "此处"),
           followButton("event", id, event.title),
         );
         eventList.append(row);
@@ -150,16 +146,7 @@ export function mountFavoritesPage(): void {
     // 收藏区和城市页共享 eventRow，按场次只保留一个行程按钮。
     mountTripButtons(root, records);
     unbind = bindFollowButtons();
-    if (focus?.type) {
-      const button = [
-        ...root.querySelectorAll<HTMLButtonElement>("button[data-follow-type]"),
-      ].find(
-        (item) =>
-          item.dataset.followType === focus.type &&
-          item.dataset.followId === focus.id,
-      );
-      (button ?? required("favorites-title")).focus({ preventScroll: true });
-    }
+    restore();
   };
   required("favorites-clear").addEventListener("click", () => {
     required("favorites-confirm").hidden = false;
@@ -177,8 +164,10 @@ export function mountFavoritesPage(): void {
   store.subscribe(render);
   watchStaleTrips(records, render);
   watchEventClock(records, () => {
+    const restore = keepReadingPlace(required("trip-board"), "trip-title");
     getTripStore().refresh();
     render();
+    restore();
   });
   render();
 }
