@@ -133,25 +133,72 @@ export function transferBetween(
   // 两端共用已知且一致的行政区，仅用于比较。地址中的明示省市有矛盾时不指路。
   const city = key(normalizeRegionName(start.city));
   const province = key(normalizeRegionName(a.province || b.province || ""));
-  const localAddress = (address: string) => {
-    let value = key(address);
+  const addressForms = (address: string) => {
+    // 省市之间的标点不区分地点。数字之间保留分隔，避免把 1-2 号当成 12 号。
+    let value = key(address).replace(
+      /[^\p{L}\p{N}]+/gu,
+      (separator, index, raw) =>
+        /\d/.test(raw[index - 1]) && /\d/.test(raw[index + separator.length])
+          ? "-"
+          : "",
+    );
+    const forms = new Set([value]);
+    let roadTail = "";
+    const strip = (prefix: string, abbreviated = false) => {
+      const rest = value.slice(prefix.length);
+      // 「合肥东路」可能是完整路名，也可能是「合肥」加「东路」。仅一端可采用后一种解释。
+      if (
+        abbreviated &&
+        /^[东西南北中]?(?:大街|大道|公路|胡同|路|街|巷|弄|道)/u.test(rest)
+      ) {
+        roadTail = rest;
+        return;
+      }
+      value = rest;
+      forms.add(value);
+    };
     const explicit = value.match(
       /^[\p{Script=Han}]{2,8}?(?:省|自治区|特别行政区)/u,
     )?.[0];
     if (explicit) {
       if (key(normalizeRegionName(explicit)) !== province) return;
-      value = value.slice(explicit.length);
-    } else if (province && province !== city && value.startsWith(province)) {
-      value = value.slice(province.length);
+      strip(explicit);
+    } else if (province && value.startsWith(province)) {
+      if (province !== city) strip(province, true);
+      // 直辖市可能在省、市两个字段各出现一次，单次出现则留给市级处理。
+      else if (value.startsWith(city + "市" + city + "市")) strip(city + "市");
+      else if (value.startsWith(city + city)) strip(city);
     }
-    if (value.startsWith(city + "市")) return value.slice(city.length + 1);
-    // 不把街道、区县或商场名称中间的「市」当成城市名。
-    if (/^[^省市区县路街道镇乡村巷号\d]{2,8}市/u.test(value)) return;
-    return value.startsWith(city) ? value.slice(city.length) : value;
+    if (value.startsWith(city + "市")) {
+      // 「合肥市府路」也可能是「合肥」加「市府路」，只用于排除疑似同址。
+      forms.add(value.slice(city.length));
+      strip(city + "市");
+    } else if (/^[^省市区县路街道镇乡村巷号\d]{2,8}市/u.test(value)) return;
+    else if (value.startsWith(city)) strip(city, true);
+    const region = normalizeRegionName(value);
+    if (
+      region === city ||
+      region === province ||
+      !/[\p{L}\p{N}].*[\p{L}\p{N}]/u.test(value) ||
+      /^(?:[0-9一二三四五六七八九十百零〇两-]+(?:号|号楼|栋|层|室)?|待定|未知|不详|尚未核实|尚未公布|tbd)$/u.test(
+        value,
+      )
+    )
+      return;
+    return { forms, roadTail };
   };
-  const from = localAddress(start.address),
-    to = localAddress(end.address);
-  if (key(start.name) === key(end.name) || !from || !to || from === to) return;
+  const from = addressForms(start.address),
+    to = addressForms(end.address);
+  // 只靠两段截短的路名相同，不能把「合肥路一号」和「安徽路一号」当成同址。
+  if (
+    key(start.name) === key(end.name) ||
+    !from ||
+    !to ||
+    [...from.forms].some((form) => to.forms.has(form)) ||
+    from.forms.has(to.roadTail) ||
+    to.forms.has(from.roadTail)
+  )
+    return;
   const params = new URLSearchParams({
     origin: start.city + " " + start.address + " " + start.name,
     destination: end.city + " " + end.address + " " + end.name,

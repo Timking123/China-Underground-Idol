@@ -153,38 +153,39 @@ test("已核实同日跨馆才生成两端明确的路线，地址和场馆用�
   );
 });
 
+function transfer(start, end) {
+  const shows = [
+    {
+      ...first,
+      city: "合肥市",
+      province: null,
+      venue: "甲馆",
+      address: "安徽省合肥市合成路一号",
+      ...start,
+    },
+    {
+      ...second,
+      city: "合肥",
+      province: "安徽省",
+      venue: "乙馆",
+      address: "合肥市合成路一号",
+      ...end,
+    },
+  ];
+  const checked = new Map(
+    shows.map((event) => [
+      event.id,
+      {
+        ...records.get(event.id),
+        snapshot: api.eventVerificationSnapshot(event),
+      },
+    ]),
+  );
+  const [a, b] = review(shows);
+  return api.transferBetween(a, b, checked, now);
+}
+
 test("跨馆比较共用两端的行政区，省市省略、同址异名与地域矛盾不指路", () => {
-  const transfer = (start, end) => {
-    const shows = [
-      {
-        ...first,
-        city: "合肥市",
-        province: null,
-        venue: "甲馆",
-        address: "安徽省合肥市合成路一号",
-        ...start,
-      },
-      {
-        ...second,
-        city: "合肥",
-        province: "安徽省",
-        venue: "乙馆",
-        address: "合肥市合成路一号",
-        ...end,
-      },
-    ];
-    const checked = new Map(
-      shows.map((event) => [
-        event.id,
-        {
-          ...records.get(event.id),
-          snapshot: api.eventVerificationSnapshot(event),
-        },
-      ]),
-    );
-    const [a, b] = review(shows);
-    return api.transferBetween(a, b, checked, now);
-  };
   for (const address of [
     "合肥市合成路一号",
     "安徽合肥市合成路一号",
@@ -218,6 +219,104 @@ test("跨馆比较共用两端的行政区，省市省略、同址异名与地�
     "市府路二号",
   ]) {
     assert.ok(transfer({}, { address }), address);
+  }
+});
+
+test("地址各级前缀与分隔符交叉组合，同址或只剩标点时两个方向都不指路", () => {
+  const errors = [];
+  const check = (left, right, expected = false) => {
+    for (const [a, b] of [
+      [left, right],
+      [right, left],
+    ])
+      if (Boolean(transfer({ address: a }, { address: b })) !== expected)
+        errors.push([a, b, expected]);
+  };
+  for (const sep of [
+    "",
+    "，",
+    " / ",
+    "、",
+    "：",
+    " · — ",
+    "\u200b|",
+    "。；（",
+  ]) {
+    for (const prefix of [
+      "合肥市",
+      "合肥",
+      "安徽省" + sep + "合肥市",
+      "安徽" + sep + "合肥",
+    ]) {
+      for (const street of [
+        "合成路一号",
+        "合肥路一号",
+        "安徽路一号",
+        "合肥东路１号",
+        "市府路二号",
+      ]) {
+        const full = prefix + sep + street;
+        check(full, street);
+        check(full, "合肥市" + street.normalize("NFKC"));
+        check(full, street.replace(/[一二１]号/u, "三号"), true);
+      }
+      check(prefix + sep, "合成路二号");
+    }
+  }
+  for (const short of [
+    "，。",
+    "合肥市，—…",
+    "安徽省：合肥市 /",
+    "安徽省合肥市📍",
+    "安徽省，合肥市，合肥市，",
+    "安徽省 / 芜湖市，合成路三号",
+    "合肥市，1",
+    "合肥市，1号",
+    "合肥市，一号",
+    "合肥市，待定",
+  ]) {
+    check(short, "合成路二号");
+  }
+  check("合肥，东路一号", "安徽省合肥市东路一号");
+  check("安徽省合肥市市府路二号", "合肥市府路二号");
+  assert.equal(errors.length, 0, JSON.stringify(errors.slice(0, 5)));
+});
+
+test("直辖市与自治区的层级写法不同，仍区分同名路和不同门牌", () => {
+  for (const [province, city] of [
+    ["上海市", "上海"],
+    ["广西壮族自治区", "南宁"],
+    ["内蒙古自治区", "呼和浩特"],
+  ]) {
+    for (const name of new Set([
+      city,
+      province.replace(/(?:壮族自治区|自治区|市)$/u, ""),
+    ])) {
+      const base = { province, city };
+      const start = {
+        ...base,
+        address: province + "，" + city + "市 / " + name + "路一号",
+      };
+      const end = { ...base, province: null, address: name + "路一号" };
+      assert.equal(transfer(start, end), undefined);
+      assert.ok(transfer(start, { ...end, address: name + "路二号" }));
+    }
+  }
+});
+
+test("与省市同名的道路和不同门牌仍能指路，传给地图的地址保留核实原文", () => {
+  for (const [from, to] of [
+    ["合肥路一号", "安徽路一号"],
+    ["安徽省，合肥市·合肥路１号", "合肥市，合肥路２号"],
+    ["合肥市，合肥东路１号", "合肥西路１号"],
+    ["安徽省 / 合肥市：市府路一号", "合肥市市府路二号"],
+    ["合成路１－２号", "合成路１２号"],
+  ]) {
+    const trip = transfer({ address: from }, { address: to });
+    assert.ok(trip, from + " → " + to);
+    const params = new URL(trip.route).searchParams;
+    assert.equal(params.get("origin"), "合肥市 " + from + " 甲馆");
+    assert.equal(params.get("destination"), "合肥 " + to + " 乙馆");
   }
 });
 
