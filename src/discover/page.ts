@@ -6,7 +6,7 @@ import {
   watchEventClock,
 } from "../events/facts";
 import { normalizeRegionName, type CatalogImage } from "../catalog/model";
-import { loadScriptCatalog } from "../catalog/runtime";
+import { loadScriptCatalog, readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import eventInput from "../../data/events.v1.json";
 import { responsiveImage } from "../media/images";
@@ -332,12 +332,19 @@ export function renderDiscovery(
   now: Date,
   params = new URLSearchParams(window.location.search),
   verified?: ReturnType<typeof validateEventDataset>,
-): void {
+): boolean {
   const feature = document.getElementById("discover-feature");
   const groupsList = document.getElementById("discover-group-list");
   const agenda = document.getElementById("discover-agenda");
   const cityList = document.getElementById("discover-city-list");
-  if (!feature || !groupsList || !agenda || !cityList) return;
+  if (!feature || !groupsList || !agenda || !cityList) {
+    setStatus(
+      "discover-event-status",
+      "页面内容不完整，请重试或查看静态档案。",
+      true,
+    );
+    return false;
+  }
   const previous = document.getElementById(
     "discover-pending",
   ) as HTMLDetailsElement | null;
@@ -365,7 +372,7 @@ export function renderDiscovery(
       "城市入口暂时无法读取，可前往团体列表查找。",
       true,
     );
-    return;
+    return false;
   }
   const activeCity = readQuickCity(
     params,
@@ -656,6 +663,7 @@ export function renderDiscovery(
     item.append(anchor);
     cityList.append(item);
   }
+  return checkedEvents.valid;
 }
 
 type DiscoveryCatalog =
@@ -684,8 +692,15 @@ function start(input: DiscoveryCatalog): void {
     : undefined;
   const render = () => {
     unbind();
-    renderDiscovery(input, eventInput, new Date(), explicit, checked);
+    const ready = renderDiscovery(
+      input,
+      eventInput,
+      new Date(),
+      explicit,
+      checked,
+    );
     unbind = bindFollowButtons();
+    return ready;
   };
   const select = document.getElementById(
     "discover-active-city",
@@ -822,12 +837,39 @@ function start(input: DiscoveryCatalog): void {
         window.scrollTo({ top: y, behavior: "instant" }),
       );
   });
-  render();
-  if (checked?.valid)
-    document.getElementById("discover-loading-help")?.remove();
+  if (render()) {
+    const help = document.getElementById("discover-loading-help");
+    if (help?.contains(document.activeElement))
+      document
+        .getElementById("discover-events-heading")
+        ?.focus({ preventScroll: true });
+    help?.remove();
+  }
 }
 
-if (typeof document !== "undefined") {
+// 旧网页只在 noscript 中保留档案链接；脚本已执行时也要能直接看原文。
+function ensureLoadingHelp(): void {
+  let help = document.getElementById("discover-loading-help");
+  if (!help) {
+    help = element("aside", "site-fallback");
+    help.id = "discover-loading-help";
+    help.append(
+      "列表未显示？可在演出档案选场次，查看已收录的公告原文。",
+      document.createElement("br"),
+      link("演出静态档案", "events/index.html"),
+      link("团体静态档案", "groups/index.html"),
+    );
+    const shell = document.querySelector(".discover-shell");
+    if (shell) shell.before(help);
+    else document.body.prepend(help);
+  }
+  // 空的相对地址保留当前查询参数，对离线打开的网页同样有效。
+  if (!help.querySelector('a[href=""]'))
+    help.append(" ", link("重试当前页", ""));
+}
+
+async function boot(): Promise<void> {
+  ensureLoadingHelp();
   if (typeof __INLINE_DIRECTORY__ !== "undefined" && __INLINE_DIRECTORY__) {
     const groups = __DIRECTORY_ROWS__.map(
       ([id, name, city, isActive, styleLabel, styleState, avatar, visual]) => ({
@@ -842,5 +884,33 @@ if (typeof document !== "undefined") {
       }),
     );
     start({ valid: true, data: { groups } });
-  } else void loadScriptCatalog().then(start);
+  } else {
+    // 独立开发脚本遇到旧网页自带的目录时，不要在加载失败后再次请求同一文件。
+    const included = document.querySelector(
+      'script[src="assets/groups-data.js"]',
+    );
+    if (
+      included &&
+      window.IDOL_GROUPS_DATA === undefined &&
+      document.readyState !== "complete"
+    )
+      await new Promise<void>((resolve) =>
+        window.addEventListener("load", () => resolve(), { once: true }),
+      );
+    start(included ? readCatalog() : await loadScriptCatalog());
+  }
+}
+
+if (typeof document !== "undefined") {
+  const run = () =>
+    void boot().catch(() => {
+      setStatus(
+        "discover-event-status",
+        "列表暂时无法打开，请重试或查看静态档案。",
+        true,
+      );
+    });
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", run, { once: true });
+  else run();
 }

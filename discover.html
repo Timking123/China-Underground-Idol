@@ -41,14 +41,18 @@
         </div>
       </details>
     </nav>
-    <noscript
-      ><div class="site-fallback">
-        当前可直接阅读档案和来源。<br /><a href="events/index.html"
-          >演出静态档案</a
-        ><a href="groups/index.html">团体静态档案</a
-        ><a href="guide.html">观演指南</a>
-      </div></noscript
+    <aside
+      id="discover-loading-help"
+      class="site-fallback"
+      aria-label="列表未显示时"
     >
+      列表未显示？可在演出档案选场次，查看已收录的公告原文。<br />
+      <a href="events/index.html">演出静态档案</a>
+      <a href="groups/index.html">团体静态档案</a>
+      <a href="guide.html">观演指南</a>
+      <a href="">重试当前页</a>
+      <noscript><br />按城市筛选和本机清单需要启用 JavaScript。</noscript>
+    </aside>
     <div class="discover-shell">
       <header class="discover-header">
         <div>
@@ -142,12 +146,7 @@
               >
             </div>
             <p id="discover-event-status" class="discover-status" role="status">
-              正在读取活动资料…
-            </p>
-            <p id="discover-loading-help" class="discover-status">
-              若列表没显示，可直接查看<a href="events/index.html"
-                >演出静态档案</a
-              >或<a href="groups/index.html">团体静态档案</a>。
+              <a href="events/index.html">按日期查阅演出静态档案</a>
             </p>
             <div
               id="discover-warnings"
@@ -203,7 +202,7 @@
               >
             </form>
             <p id="discover-group-status" class="discover-status" role="status">
-              正在读取团体档案…
+              <a href="groups/index.html">查阅团体静态档案</a>
             </p>
             <div id="discover-feature"></div>
             <ul
@@ -221,9 +220,11 @@
             <h2 id="discover-cities-heading">按城市找</h2>
             <a class="discover-link" href="groups.html">不限城市浏览</a>
           </div>
-          <p id="discover-city-status" class="discover-status" role="status">
-            正在读取已知城市…
-          </p>
+          <p
+            id="discover-city-status"
+            class="discover-status"
+            role="status"
+          ></p>
           <ul
             id="discover-city-list"
             class="discover-city-list"
@@ -239,11 +240,11 @@
         </aside>
         <noscript
           ><p class="discover-error">
-            可以通过页首的档案链接浏览场次与来源。按城市筛选和本机清单需要启用
-            JavaScript。也可阅读<a href="guide.html">观演指南</a>、<a
-              href="about.html"
-              >资料说明</a
-            >，或<a href="contribute.html">补充与纠错</a>。
+            可以通过页首的档案链接浏览场次与来源。也可阅读<a href="guide.html"
+              >观演指南</a
+            >、<a href="about.html">资料说明</a>，或<a href="contribute.html"
+              >补充与纠错</a
+            >。
           </p></noscript
         >
       </main>

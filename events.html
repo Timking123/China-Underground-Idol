@@ -41,14 +41,18 @@
         </div>
       </details>
     </nav>
-    <noscript
-      ><div class="site-fallback">
-        当前可直接阅读档案和来源。<br /><a href="events/index.html"
-          >演出静态档案</a
-        ><a href="groups/index.html">团体静态档案</a
-        ><a href="guide.html">观演指南</a>
-      </div></noscript
+    <aside
+      id="events-loading-help"
+      class="site-fallback"
+      aria-label="日历未显示时"
     >
+      日历未显示？可在演出档案选场次，查看已收录的公告原文。<br />
+      <a href="events/index.html">演出静态档案</a>
+      <a href="groups/index.html">团体静态档案</a>
+      <a href="guide.html">观演指南</a>
+      <a href="">重试当前页</a>
+      <noscript><br />筛选和下载日历需要启用 JavaScript。</noscript>
+    </aside>
     <div class="events-shell">
       <header class="events-header">
         <p class="events-code">CN-IDOL / EVENT ARCHIVE</p>
@@ -62,9 +66,7 @@
             <span class="events-verification-title">出发前核对安排　</span>
             <a href="favorites.html#trips">我的准备去 →</a>
           </p>
-          <p id="events-verification-summary" role="status">
-            正在读取核验记录…
-          </p>
+          <p id="events-verification-summary" role="status"></p>
           <p id="events-revision-warning" role="alert" hidden>
             修订记录暂不可用，已暂停下载。请查看各场官宣。
           </p>
@@ -188,12 +190,7 @@
                 aria-live="polite"
                 aria-atomic="true"
               >
-                正在读取活动资料…
-              </p>
-              <p class="events-help" id="events-loading-help">
-                日历未能打开？<a href="events/index.html"
-                  >直接查看演出静态档案</a
-                >
+                <a href="events/index.html">按日期查阅演出静态档案</a>
               </p>
             </div>
             <div class="events-result-actions">
@@ -279,12 +276,6 @@
             </p>
             <div id="events-archive-list"></div>
           </section>
-          <noscript
-            ><p>
-              活动筛选需要启用
-              JavaScript。仍可访问团体档案、观演指南或通过邮件补充资料。
-            </p></noscript
-          >
         </section>
       </main>
       <footer class="events-footer">
