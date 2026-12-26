@@ -63,6 +63,44 @@ test("演出包与同一版四源绑定，编译产物排除原始台账和完�
   );
 });
 
+test("图谱发行包不携带整份核验，逐场开演与独立完整校验一致", async () => {
+  const data = await read("events");
+  const v = await readVerification(root, data.events);
+  const plugin = await v.calendarPlugin(data, await read("updates"));
+  const loadMap = async (plugins) => {
+    const result = await build({
+      ...bundleOptions,
+      format: "esm",
+      absWorkingDir: root,
+      entryPoints: ["src/site/map.ts"],
+      plugins,
+    });
+    const inputs = Object.values(result.metafile.outputs)[0].inputs;
+    const api = await import(
+      "data:text/javascript;base64," +
+        Buffer.from(result.outputFiles[0].text).toString("base64")
+    );
+    return { inputs, api };
+  };
+  const packed = await loadMap([plugin]);
+  const full = await loadMap([]);
+  assert.ok(full.inputs["data/event-verifications.v1.json"]);
+  assert.ok(packed.inputs["data/events.v1.json"]);
+  assert.equal(packed.inputs["data/event-verifications.v1.json"], undefined);
+  for (const row of data.events) {
+    for (const now of [
+      new Date(row.date + "T00:01:00+08:00"),
+      new Date(row.date + "T23:59:00+08:00"),
+    ]) {
+      assert.equal(
+        packed.api.mapEventStatus(row, undefined, now),
+        full.api.mapEventStatus(row, v.record(row.id), now),
+        row.id,
+      );
+    }
+  }
+});
+
 test("相同 ID 的改场、撤下与补出处保留摘要、历史明细和下载版本，缺漏或串版阻断", async () => {
   const input = await read("events");
   const a = {
@@ -179,6 +217,18 @@ test("实际打包入口拒绝验算后换入同名四源、替换摘要和伪�
         name: "replace-calendar",
         setup(builder) {
           builder.initialOptions.define.__EVENT_CALENDAR__ = "{}";
+        },
+      },
+    ]),
+    /摘要在打包前被替换/u,
+  );
+  await assert.rejects(
+    run([
+      plugin,
+      {
+        name: "replace-map-labels",
+        setup(builder) {
+          builder.initialOptions.define.__MAP_START_LABELS__ = '"{}"';
         },
       },
     ]),

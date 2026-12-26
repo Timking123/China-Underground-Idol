@@ -42,17 +42,34 @@ export async function readVerification(root, events) {
         ["feed-state.v1.json", JSON.stringify(state)],
       ]);
       const packed = JSON.stringify(page);
+      // 图谱只显示开演字段。以校验过的同一主档生成标签，避免向图谱额外下发整份逐项核验。
+      const startLabels = JSON.stringify(
+        JSON.stringify(
+          Object.fromEntries(
+            dataset.events.map((event) => [
+              event.id,
+              model.eventFieldLabel(
+                event,
+                model.getEventVerification(validation.data, event.id),
+                "startsAt",
+              ),
+            ]),
+          ),
+        ),
+      );
       return {
         name: "verified-event-calendar",
         setup(builder) {
           const define = (builder.initialOptions.define ??= {});
           define.__PUBLISHED_EVENT_CALENDAR__ = "true";
           define.__EVENT_CALENDAR__ = packed;
+          define.__MAP_START_LABELS__ = startLabels;
           builder.onStart(() => {
             if (
               builder.initialOptions.define?.__PUBLISHED_EVENT_CALENDAR__ !==
                 "true" ||
-              builder.initialOptions.define.__EVENT_CALENDAR__ !== packed
+              builder.initialOptions.define.__EVENT_CALENDAR__ !== packed ||
+              builder.initialOptions.define.__MAP_START_LABELS__ !== startLabels
             )
               throw new Error("演出日历摘要在打包前被替换");
           });

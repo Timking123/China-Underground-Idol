@@ -53,6 +53,13 @@ const statuses: Record<EventRecord["status"], string> = {
   unconfirmed: "待确认，请核对官宣",
 };
 
+// 发行包和静态详情共用同一核验函数。独立调试保留完整原始核验路径。
+declare const __MAP_START_LABELS__: string;
+const mapStarts: Readonly<Record<string, string>> | undefined =
+  typeof __MAP_START_LABELS__ === "string"
+    ? JSON.parse(__MAP_START_LABELS__)
+    : undefined;
+
 export function mapEventStatus(
   event: EventRecord,
   record: EventVerificationRecord | undefined,
@@ -60,7 +67,8 @@ export function mapEventStatus(
 ): string {
   if (event.status === "cancelled" || event.status === "postponed")
     return statuses[event.status] + " · 原安排失效";
-  const start = eventFieldLabel(event, record, "startsAt");
+  const start =
+    mapStarts?.[event.id] ?? eventFieldLabel(event, record, "startsAt");
   const pending = eventStartNotice(event, now);
   const timing = `开演 ${start}${event.startsAt ? "（UTC+8）" : ""}`;
   return pending
@@ -351,9 +359,10 @@ export function renderGroupEvents(groupId: string): void {
       ...(typeof __DIRECTORY_ONLY__ === "undefined" ? [] : __DIRECTORY_ONLY__),
     ]);
     // 图谱不加载团体目录。只对同版完整主档核验一次，缺失或错代均标为尚未核实。
-    verification = checked.valid
-      ? validateEventVerificationDataset(rawVerification, checked.data.events)
-      : undefined;
+    if (typeof __MAP_START_LABELS__ === "undefined")
+      verification = checked.valid
+        ? validateEventVerificationDataset(rawVerification, checked.data.events)
+        : undefined;
     lastGroups = groups;
   }
   const validation = checked;
