@@ -622,6 +622,19 @@ test("当前模式只改粉丝字段，归档模式只附加观察且克隆保�
       )
       .sort(),
   );
+  const [isolated] = scopedFollowerBaselineSources(original);
+  isolated.fieldEvidence.profileIdentity.state = "changed";
+  assert.deepEqual(original, before);
+  const duplicate = {
+    ...original,
+    id: "g002",
+    isActive: false,
+    weiboUid: Number(row().uid),
+  };
+  assert.throws(
+    () => overlay([original, duplicate], [row()]),
+    /display_identity_mismatch/u,
+  );
   current.fieldEvidence.profileIdentity.state = "changed";
   assert.deepEqual(original, before);
 });

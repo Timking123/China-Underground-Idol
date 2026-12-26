@@ -243,10 +243,15 @@ function sameFollowerValue(left: Observation, right: Observation): boolean {
 
 /** 返回独立克隆的已采用粉丝来源，供公开覆盖与私有应用共用同一基线。 */
 export function scopedFollowerBaselineSources(group: unknown): unknown[] {
+  return structuredClone(collectBaselineSources(group));
+}
+
+// 内部两个检查只读，避免在最终复制档案之前，为每条参考记录再克隆一次含来源的整团。
+function collectBaselineSources(group: unknown): unknown[] {
   if (!object(group)) return [];
   const sources: unknown[] = [group];
   const uid = String(group.weiboUid ?? group.uid ?? "");
-  if (!/^\d{4,20}$/u.test(uid)) return structuredClone(sources);
+  if (!/^\d{4,20}$/u.test(uid)) return sources;
   const review = group.publicReview;
   const snapshot = group.strictSnapshot;
   const profile = object(snapshot) ? snapshot.profile : null;
@@ -294,7 +299,7 @@ export function scopedFollowerBaselineSources(group: unknown): unknown[] {
         },
       },
     });
-  return structuredClone(sources);
+  return sources;
 }
 
 function futureBaseline(source: unknown, now: Date): boolean {
@@ -337,6 +342,13 @@ export function overlayCombinedFollowerObservations<T extends { id: string }>(
   const byGroup = new Map(groups.map((group) => [group.id, group]));
   if (byGroup.size !== groups.length)
     throw new Error("duplicate_display_group_id");
+  // 身份唯一性按全档而非当前在演列表核对，保留停运及数字型旧 UID 的重复告警。
+  const counts = new Map<string, number>();
+  for (const group of groups) {
+    if (!object(group)) continue;
+    const uid = String((group as Record<string, unknown>).weiboUid ?? "");
+    if (uid) counts.set(uid, (counts.get(uid) ?? 0) + 1);
+  }
   const latest = new Map<string, Observation>();
   for (const record of [...legacy.data.records, ...scoped.data.records]) {
     const group = byGroup.get(record.groupId);
@@ -345,12 +357,7 @@ export function overlayCombinedFollowerObservations<T extends { id: string }>(
       !("slotId" in record
         ? scopedFollowerIdentity(group, record)
         : strictFollowerIdentity(group, record.uid)) ||
-      groups.filter(
-        (candidate) =>
-          object(candidate) &&
-          String((candidate as Record<string, unknown>).weiboUid ?? "") ===
-            record.uid,
-      ).length !== 1
+      counts.get(record.uid) !== 1
     )
       throw new Error(`display_identity_mismatch:${record.groupId}`);
     const previous = latest.get(record.groupId);
@@ -367,7 +374,7 @@ export function overlayCombinedFollowerObservations<T extends { id: string }>(
     latest.set(record.groupId, record);
   }
   for (const [id, record] of latest) {
-    const sources = scopedFollowerBaselineSources(byGroup.get(id));
+    const sources = collectBaselineSources(byGroup.get(id));
     if (sources.some((source) => futureBaseline(source, now)))
       throw new Error(`follower_future_baseline:${id}`);
     const baseline = latestFollowerBaseline(sources, now);
