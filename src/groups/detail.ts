@@ -298,7 +298,10 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
   return section;
 }
 
-export function mountGroupPage(result = readCatalog(), checked?: CheckedEvents): void {
+export function mountGroupPage(
+  result = readCatalog(),
+  checked?: CheckedEvents,
+): void {
   const root = required("group-main");
   root.setAttribute("aria-busy", "false");
   if (!result.valid) {
@@ -369,7 +372,16 @@ export function mountGroupPage(result = readCatalog(), checked?: CheckedEvents):
     if (visual.sourceUrl)
       caption.append(link("图像来源", visual.sourceUrl, true));
     caption.append(link("查看原图", visual.src));
-    figure.append(imageBlock(visual, group.name, true, true), caption);
+    figure.append(
+      imageBlock(
+        visual,
+        group.name,
+        true,
+        true,
+        recovery.imageIndexFor?.(group.id),
+      ),
+      caption,
+    );
     hero.append(figure);
   } else {
     hero.classList.add("groups-no-visual");
@@ -431,7 +443,11 @@ export function mountGroupPage(result = readCatalog(), checked?: CheckedEvents):
   sections.append(
     activitySection(
       group.id,
-      checked ?? validateEventDataset(eventData, publishedGroupIds() ?? result.data.groups.map((item) => item.id)),
+      checked ??
+        validateEventDataset(
+          eventData,
+          publishedGroupIds() ?? result.data.groups.map((item) => item.id),
+        ),
     ),
     sourcesSection(group),
   );
@@ -587,7 +603,14 @@ async function openGroup() {
   }
   const id = requestedGroupId(window.location.search);
   const ids = publishedGroupIds() ?? Object.keys(recovery.groups);
-  if (!id || !ids.includes(id) || !Object.hasOwn(recovery.groups, id)) {
+  const core =
+    id &&
+    (recovery.recoveryFor
+      ? recovery.recoveryFor(id)
+      : ids.includes(id) &&
+        Object.hasOwn(recovery.groups, id) &&
+        recovery.groups[id]);
+  if (!id || !core) {
     mountGroupPage({
       valid: true,
       errors: [],
@@ -599,9 +622,23 @@ async function openGroup() {
     });
     return;
   }
-  const core = recovery.groups[id];
   const root = required("group-main");
-  const validated = validateEventDataset(eventData, ids);
+  let checked: CheckedEvents | undefined;
+  const checkEvents = () => (checked ??= validateEventDataset(eventData, ids));
+  const request =
+    window.location.protocol === "file:"
+      ? undefined
+      : readGroupWithRetry(id, () => {
+          const events = checkEvents();
+          return events.valid
+            ? {
+                archiveDate: recovery.archiveDate,
+                sha256: core.sha256,
+                events: events.data,
+              }
+            : null;
+        });
+  const validated = checkEvents();
   let hasVisibleEvents = false;
   if (validated.valid) {
     const redrawEvents = () => {
@@ -618,7 +655,8 @@ async function openGroup() {
       const focus = document.activeElement;
       if (focus?.id && section.contains(focus)) {
         const detail = Array.from(replacement.querySelectorAll("a"))
-          .find((link) => link.id === focus.id)?.closest("details");
+          .find((link) => link.id === focus.id)
+          ?.closest("details");
         if (detail) detail.open = true;
       }
       section.replaceWith(replacement);
@@ -709,15 +747,13 @@ async function openGroup() {
     const restore = keepReadingPlace(root, "group-events", false);
     const oldSection = document.getElementById("group-events");
     const oldTop = oldSection?.getBoundingClientRect().top;
-    const opened = oldSection?.querySelector<HTMLDetailsElement>(
-      "#group-history",
-    )?.open;
-    const pending = oldSection?.querySelector<HTMLDetailsElement>(
-      "#group-pending",
-    )?.open;
+    const opened =
+      oldSection?.querySelector<HTMLDetailsElement>("#group-history")?.open;
+    const pending =
+      oldSection?.querySelector<HTMLDetailsElement>("#group-pending")?.open;
     // 最后一次滚动事件可能尚未派发。替换 DOM 之前先取坐标，避免短暂收缩造成误判。
     noteMovement();
-    const currentY = window.scrollY;
+    const currentY = oldSection || previous?.scroll === 0 ? window.scrollY : 0;
     const focus = oldSection?.contains(document.activeElement)
       ? document.activeElement
       : null;
@@ -776,12 +812,20 @@ async function openGroup() {
     else if (moved || focus || previewChoices?.size) {
       if (window.scrollY !== currentY)
         window.scrollTo({ top: currentY, behavior: "instant" });
-    } else if (Number.isFinite(previous?.scroll))
-      window.scrollTo({ top: previous.scroll, behavior: "instant" });
-    else if (window.location.hash === "#group-events") section.scrollIntoView();
+    } else if (Number.isFinite(previous?.scroll)) {
+      // 无预览、无锚点且已经在页顶时，重复滚到零会强制新档案立即布局。
+      if (
+        oldSection ||
+        window.location.hash ||
+        currentY !== 0 ||
+        previous.scroll !== 0
+      )
+        window.scrollTo({ top: previous.scroll, behavior: "instant" });
+    } else if (window.location.hash === "#group-events")
+      section.scrollIntoView();
   };
   try {
-    if (window.location.protocol === "file:") {
+    if (!request) {
       const result = await offlineGroup(id, core);
       if (typeof result === "string")
         finish(() => showCore(id, core, validated, [result]));
@@ -793,11 +837,6 @@ async function openGroup() {
       finish(() => showCore(id, core, validated, ["invalid"]));
       return;
     }
-    const request = readGroupWithRetry(id, {
-      archiveDate: recovery.archiveDate,
-      sha256: core.sha256,
-      events: events.data,
-    });
     // 等待单团响应时核验本页完整活动主档，预览和正文复用。无可见场次时仍按需读取。
     if (hasVisibleEvents) checkedVerificationIndex(events.data.events);
     const result = await request;

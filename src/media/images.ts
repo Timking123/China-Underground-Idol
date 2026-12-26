@@ -13,16 +13,18 @@ interface ImageEntry {
 // 普通开发环境保留可审阅的完整变体表。发布时每张图只存一次内容标识。
 declare const __IMAGE_INDEX__: Record<
   string,
-  [number, number, string, ...number[]]
+  [number, number, string, ...number[]] | null
 >;
 const compressed =
   typeof __IMAGE_INDEX__ === "undefined" ? null : __IMAGE_INDEX__;
 const images: Record<string, ImageEntry> =
   typeof __IMAGE_INDEX__ === "undefined" ? data : Object.create(null);
-function imageFor(src: string) {
+function imageFor(src: string, key: string | number) {
   if (Object.hasOwn(images, src)) return images[src];
-  if (!compressed || !Object.hasOwn(compressed, src)) return;
-  const [width, height, hash, ...sizes] = compressed[src];
+  if (!compressed || !Object.hasOwn(compressed, key)) return;
+  const entry = compressed[key];
+  if (!entry) return;
+  const [width, height, hash, ...sizes] = entry;
   return (images[src] = {
     width,
     height,
@@ -41,6 +43,8 @@ export function responsiveImage(
     kind: "avatar" | "card" | "detail";
     prefix?: string;
     groupPage?: boolean;
+    // 仅同版核验后的单团详情以目录位置取变体，其他页面与开发环境按路径取图。
+    imageIndex?: number;
   },
 ): {
   src: string;
@@ -51,7 +55,7 @@ export function responsiveImage(
 } {
   const prefix = options.prefix ?? "";
   const original = src.startsWith("assets/") ? `${prefix}${src}` : src;
-  const entry = imageFor(src);
+  const entry = imageFor(src, options.imageIndex ?? src);
   if (!entry?.variants.length) return { src: original };
   const variants =
     options.groupPage && options.kind === "avatar"

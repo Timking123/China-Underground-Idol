@@ -39,6 +39,7 @@ export function imageBlock(
   name: string,
   large = false,
   eager = false,
+  imageIndex?: number,
 ): HTMLElement {
   const frame = element("div", "", large ? "groups-visual" : "groups-avatar");
   const fallback = element(
@@ -68,6 +69,7 @@ export function imageBlock(
   const media = responsiveImage(image.src, {
     kind: large ? "detail" : "avatar",
     groupPage: true,
+    imageIndex,
   });
   // 先给出渲染尺寸，再挂候选与默认地址，避免浏览器先请求大图。
   if (!media.srcset) {

@@ -131,7 +131,8 @@ async function capture(options) {
     import {validateEventVerificationDataset} from "../events/verification";
     const prefs=__PREFERENCE_INDEX__;
     const verified=validateEventDataset(events,prefs.group).valid && validateEventVerificationDataset(verification,events.events).valid;
-    globalThis.result=JSON.stringify({events,verification,recovery,verified,prefs,images:__IMAGE_INDEX__,changes:__EVENT_CHANGE_SUMMARIES__});`,
+    const positions=prefs.group.map(id=>recovery.imageIndexFor?.(id));
+    globalThis.result=JSON.stringify({events,verification,recovery,verified,prefs,positions,images:__IMAGE_INDEX__,changes:__EVENT_CHANGE_SUMMARIES__});`,
     },
   });
   const sandbox = { URL, atob: globalThis.atob };
@@ -151,7 +152,9 @@ test("逐团比较完整目录、回退指纹、演出原序、核验依据和 v
   assert.ok(JSON.stringify(actual.recovery) === JSON.stringify(recovery));
   const used = new Set(),
     links = new Set();
-  for (const group of catalog.groups) {
+  assert.equal(actual.images.length, catalog.groups.length);
+  for (const [position, group] of catalog.groups.entries()) {
+    assert.equal(actual.positions[position], position);
     const row = actual.recovery.groups[group.id];
     assert.equal(row.sha256, sha256(JSON.stringify(group)), group.id);
     assert.notEqual(row.source?.url, group.officialUrl);
@@ -165,8 +168,8 @@ test("逐团比较完整目录、回退指纹、演出原序、核验依据和 v
     const image = group.visual ?? group.avatar;
     if (image) {
       used.add(image.src);
-      assert.deepEqual(actual.images[image.src], images[image.src], group.id);
-    }
+      assert.deepEqual(actual.images[position], images[image.src], group.id);
+    } else assert.equal(actual.images[position], null, group.id);
   }
   assert.ok(
     JSON.stringify(actual.events) ===
@@ -182,7 +185,6 @@ test("逐团比较完整目录、回退指纹、演出原序、核验依据和 v
         records: records.records.filter((r) => links.has(r.eventId)),
       }),
   );
-  assert.equal(Object.keys(actual.images).length, used.size);
   assert.equal(actual.recovery.groups.g410.activity.city, null);
   assert.match(
     actual.recovery.groups.g105.source.url,
@@ -202,6 +204,105 @@ test("逐团比较完整目录、回退指纹、演出原序、核验依据和 v
     used.size,
     Object.keys(images).length,
   );
+});
+
+test("按团号和按原路径得到相同的候选图、尺寸，原路径换图仍依内容指纹换址", async () => {
+  const sources = catalog.groups.map(
+    (group) => (group.visual ?? group.avatar)?.src ?? null,
+  );
+  const render = async (options) => {
+    const contents = await bundle({
+      ...options,
+      entryPoints: undefined,
+      stdin: {
+        resolveDir: path.join(root, "src/groups"),
+        contents: `import recovery from "../../.build/group-recovery.json";
+        import {responsiveImage} from "../media/images";
+        globalThis.result=JSON.stringify(__PREFERENCE_INDEX__.group.map((id,i)=>
+          responsiveImage(globalThis.sources[i]??"assets/missing.jpg",
+            {kind:"detail",groupPage:true,imageIndex:recovery.imageIndexFor?.(id)})));`,
+      },
+    });
+    const sandbox = { sources, atob: globalThis.atob };
+    runInNewContext(Buffer.from(contents).toString(), sandbox);
+    return JSON.parse(sandbox.result);
+  };
+  const current = await render(detail);
+  assert.deepEqual(current, await render(full));
+  const i = sources.findIndex(Boolean);
+  const src = sources[i];
+  const replacement = globalThis.structuredClone(images);
+  replacement[src][2] = sha256("模拟同名图片的新内容").slice(0, 20);
+  const changed = groupDetailOptions(
+    {
+      ...full,
+      define: { ...full.define, __IMAGE_INDEX__: JSON.stringify(replacement) },
+    },
+    catalog,
+    dataset,
+    calendar,
+  );
+  const next = await render(changed);
+  assert.notEqual(current[i].src, next[i].src);
+  assert.ok(next[i].srcset.includes(replacement[src][2]));
+  assert.ok(!next[i].srcset.includes(images[src][2]));
+  assert.ok(current[i].srcset.includes(images[src][2]));
+});
+
+test("直接查找不展开目录，仅解码目标团的完整指纹，缺号和伪造团号不命中", async () => {
+  const contents = await bundle({
+    ...detail,
+    entryPoints: undefined,
+    stdin: {
+      resolveDir: path.join(root, "src/groups"),
+      contents: `
+      import recovery from "../../.build/group-recovery.json";
+      globalThis.current=recovery;
+    `,
+    },
+  });
+  const decoded = [];
+  const sandbox = {
+    atob(value) {
+      decoded.push(value.length);
+      return globalThis.atob(value);
+    },
+  };
+  const source = Buffer.from(contents).toString();
+  const column = Buffer.from(
+    prefs.group.map((id) => recovery.groups[id].sha256).join(""),
+    "hex",
+  ).toString("base64");
+  assert.ok(source.includes(column));
+  for (const invalid of [column.slice(4), "AAAA" + column])
+    assert.throws(
+      () => runInNewContext(source.replace(column, invalid), sandbox),
+      /团档指纹长度不符/,
+    );
+  runInNewContext(source, sandbox);
+  const current = sandbox.current;
+  assert.deepEqual(decoded, []);
+  for (const id of [
+    "__proto__",
+    "constructor",
+    "g0001",
+    "../g001",
+    "g99999999",
+    "g001\n",
+  ]) {
+    assert.equal(current.recoveryFor(id), undefined);
+    assert.equal(current.imageIndexFor(id), undefined);
+  }
+  assert.deepEqual(decoded, []);
+  for (const [position, id] of prefs.group.entries()) {
+    const row = current.recoveryFor(id);
+    assert.equal(JSON.stringify(row), JSON.stringify(recovery.groups[id]), id);
+    assert.equal(current.imageIndexFor(id), position);
+    assert.equal(current.recoveryFor(id), row);
+    assert.equal(decoded.length, position + 1);
+    assert.ok(decoded.at(-1) <= 48);
+  }
+  assert.equal(current.groups.g001, current.recoveryFor("g001"));
 });
 
 test("列出团号不展开回退资料，读取单团只还原本团出处和完整指纹", async () => {
@@ -558,25 +659,27 @@ async function openPreview(
     atob: globalThis.atob,
     structuredClone: globalThis.structuredClone,
     crypto:
-      mode === "file-no-digest"
-        ? undefined
-        : mode === "file-denied"
-          ? {
-              subtle: {
-                async digest() {
-                  throw Error("浏览器不支持摘要");
-                },
-              },
-            }
-          : mode === "file-mismatch"
+      mode === "http-no-digest"
+        ? { subtle: {} }
+        : mode === "file-no-digest"
+          ? undefined
+          : mode === "file-denied"
             ? {
                 subtle: {
                   async digest() {
-                    return new Uint8Array(32).buffer;
+                    throw Error("浏览器不支持摘要");
                   },
                 },
               }
-            : webcrypto,
+            : mode === "file-mismatch"
+              ? {
+                  subtle: {
+                    async digest() {
+                      return new Uint8Array(32).buffer;
+                    },
+                  },
+                }
+              : webcrypto,
     URL,
     URLSearchParams,
     AbortController,
@@ -601,9 +704,12 @@ async function openPreview(
       });
   };
   if (mode === "early") win.pagehide();
-  preview();
-  assert.equal(main["aria-busy"], "true");
-  inspect?.("preview", main, notify, win);
+  if (mode === "fast") inspect?.("loading", main, notify, win);
+  else {
+    preview();
+    assert.equal(main["aria-busy"], "true");
+    inspect?.("preview", main, notify, win);
+  }
   for (const y of positions) {
     win.scrollY = y;
     if (mode !== "pending") listeners.get("scroll")();
@@ -612,11 +718,17 @@ async function openPreview(
   assert.equal(main["aria-busy"], "false");
   assert.equal(listeners.has("scroll"), false);
   const degraded =
-    ["missing", "network", "mismatch-network", "incomplete"].includes(mode) ||
+    [
+      "missing",
+      "network",
+      "mismatch-network",
+      "incomplete",
+      "http-no-digest",
+    ].includes(mode) ||
     (offline && mode !== "file");
   assert.deepEqual(
     requests,
-    Array(offline ? 0 : degraded ? 2 : 1).fill(
+    Array(offline || mode === "http-no-digest" ? 0 : degraded ? 2 : 1).fill(
       "assets/page-data/groups/" + id + ".json",
     ),
   );
@@ -691,6 +803,35 @@ test("异常来源不阻断团档，只有同源同路径的列表能恢复筛�
       undefined,
       referrer,
     );
+  }
+});
+
+test("直接返回页顶不触发多余滚动，离顶、锚点与非零历史仍按原记录恢复", async () => {
+  for (const [start, scroll, hash] of [
+    [0, 0, ""],
+    [60, 0, ""],
+    [0, 0, "#group-events"],
+    [0, 408, ""],
+  ]) {
+    const calls = [];
+    const top = await openPreview(
+      "fast",
+      [],
+      "g410",
+      (phase, main, notify, win) => {
+        if (phase !== "loading") return;
+        win.location.hash = hash;
+        win.scrollY = start;
+        win.scrollTo = ({ top }) => {
+          calls.push(top);
+          win.scrollY = top;
+        };
+      },
+      undefined,
+      { scroll },
+    );
+    assert.equal(top, scroll);
+    assert.deepEqual(calls, start || scroll || hash ? [scroll] : []);
   }
 });
 
@@ -976,8 +1117,13 @@ test("预览手动开合优先于旧位置，未操作的栏沿用旧记录，�
   }
 });
 
-test("离线无摘要能力、摘要接口被禁和错版均保留同版资料，原因可区分", async () => {
-  for (const mode of ["file-no-digest", "file-denied", "file-mismatch"]) {
+test("线上或离线无摘要能力、离线摘要接口被禁和错版均保留同版资料，原因可区分", async () => {
+  for (const mode of [
+    "http-no-digest",
+    "file-no-digest",
+    "file-denied",
+    "file-mismatch",
+  ]) {
     const position = await openPreview(mode, [70], "g410", (phase, main) => {
       if (phase !== "ready") return;
       const text = main.find(

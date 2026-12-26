@@ -105,6 +105,9 @@ export type RecoveryRecord = Pick<
 export interface GroupRecovery {
   archiveDate: string;
   groups: Record<string, RecoveryRecord>;
+  // 仅正式团页含索引方法。普通开发脚本仍可直接读取原始 JSON。
+  recoveryFor?: (id: string) => RecoveryRecord | undefined;
+  imageIndexFor?: (id: string) => number | undefined;
 }
 export interface GroupEdition {
   archiveDate: string;
@@ -143,14 +146,14 @@ export async function matchesGroup(group: CatalogGroup, sha256: string) {
 
 export async function readGroupWithRetry(
   id: string,
-  expected: GroupEdition,
+  expected: GroupEdition | (() => GroupEdition | null),
   fetcher: PageFetcher = (url, init) => window.fetch(url, init),
   timeoutMs = 3000,
 ): Promise<
   | { valid: true; data: GroupCatalog; errors: [] }
   | { valid: false; issues: GroupReadIssue[] }
 > {
-  if (!globalThis.crypto?.subtle)
+  if (typeof globalThis.crypto?.subtle?.digest !== "function")
     return { valid: false, issues: ["unsupported"] };
   const issues: GroupReadIssue[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -165,13 +168,14 @@ export async function readGroupWithRetry(
           reject(new Error("单团资料读取超时"));
         }, timeoutMs);
       });
-      const page = await Promise.race([
+      const pending = Promise.race([
         loadGroupPage(id, async (url) => {
           const response = await fetcher(url, {
             credentials: "omit",
             signal: control.signal,
             cache: attempt ? "reload" : "default",
           });
+          if (control.signal.aborted) throw new Error("已取消单团请求");
           if ("status" in response && response.status === 404)
             issue = "missing";
           if (response.ok) issue = "invalid";
@@ -179,6 +183,23 @@ export async function readGroupWithRetry(
         }),
         timeout,
       ]);
+      // 已确认团号后先发出无凭据请求，再同步校验内联演出。主档无效时取消，不重试、不消费响应。
+      if (typeof expected === "function") {
+        let edition;
+        try {
+          edition = expected();
+        } catch {
+          // 本地校验异常也应停止，不能把它误报为网络波动并重复请求。
+          edition = null;
+        }
+        if (!edition) {
+          control.abort();
+          void pending.catch(() => {});
+          return { valid: false, issues: ["invalid"] };
+        }
+        expected = edition;
+      }
+      const page = await pending;
       issue = "mismatch";
       if (await sameEdition(page, expected))
         return { valid: true, errors: [], data: page.catalog };

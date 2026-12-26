@@ -60,6 +60,46 @@ test("按精确团号读取，成功不重试，瞬时故障第二次成功后�
   }
 });
 
+test("已知团号的首读与内联校验重叠，重试复用校验结果，校验失败取消且不读正文", async () => {
+  for (const mode of ["ok", "invalid", "throw"]) {
+    const steps = [];
+    let first;
+    const result = await model.readGroupWithRetry(
+      "g410",
+      () => {
+        steps.push("validate");
+        if (mode === "throw") throw Error("主档损坏");
+        return mode === "invalid" ? null : expected;
+      },
+      async (url, options) => {
+        steps.push(options.cache);
+        assert.equal(options.credentials, "omit");
+        assert.equal(url, "assets/page-data/groups/g410.json");
+        first ??= options.signal;
+        if (mode === "ok" && options.cache === "default")
+          throw Error("初次断网");
+        return {
+          ok: true,
+          json() {
+            steps.push("body");
+            return Promise.resolve(page);
+          },
+        };
+      },
+    );
+    await Promise.resolve();
+    assert.equal(result.valid, mode === "ok");
+    assert.equal(first.aborted, mode !== "ok");
+    assert.deepEqual(
+      steps,
+      mode === "ok"
+        ? ["default", "validate", "reload", "body"]
+        : ["default", "validate"],
+    );
+    if (mode !== "ok") assert.deepEqual(result.issues, ["invalid"]);
+  }
+});
+
 test("同号内容变化、错代、坏数据、网络中断、超时都只重试单团一次", async () => {
   const changed = (mutate) => {
     const data = globalThis.structuredClone(page);

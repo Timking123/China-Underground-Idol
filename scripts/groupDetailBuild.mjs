@@ -38,42 +38,81 @@ export function groupRecoveryIndex(catalog) {
   };
 }
 
-// 构建端和团页共用同一还原函数。完整的 32 字节按目录顺序恢复成原十六进制指纹。
+// 构建端与团页用同一函数还原。按公开目录建立团号索引，稀疏编号、重新排序也不会串团。
 function restoreRecovery(ids, { archiveDate, columns, hashes, wiki }) {
-  const bytes = globalThis.atob(hashes);
-  if (bytes.length !== ids.length * 32) throw new Error("团档指纹长度不符");
-  // 用字典建立索引，避免首次逐团校验时反复重排数百个属性。交付前恢复普通对象原型。
-  const groups = Object.create(null);
-  // 详情只读取一团；保留可枚举的原团号和顺序，构建端仍逐团还原校验全部资料。
-  ids.forEach((id, i) => {
-    Object.defineProperty(groups, id, {
-      enumerable: true,
-      configurable: true,
-      get() {
-        const row = Object.fromEntries(
-          columns.map(([key, values]) => [key, values[i]]),
-        );
-        if (row.source?.url === null)
-          row.source = {
-            ...row.source,
-            url: wiki + encodeURIComponent(row.name),
-          };
-        row.sha256 = Array.from(bytes.slice(i * 32, (i + 1) * 32), (c) =>
-          c.charCodeAt(0).toString(16).padStart(2, "0"),
-        ).join("");
-        // 首次读取后恢复原来的普通属性，同一版内反复访问仍是同一条记录。
-        Object.defineProperty(groups, id, {
-          value: row,
-          writable: true,
+  // 保留整列长度检查，不必为此在首屏展开所有团的指纹。
+  const padding = hashes.endsWith("==") ? 2 : hashes.endsWith("=") ? 1 : 0;
+  if ((hashes.length / 4) * 3 - padding !== ids.length * 32)
+    throw new Error("团档指纹长度不符");
+  const positions = new Map();
+  ids.forEach((id, i) => positions.set(id, i));
+  const cache = new Map();
+  function recoveryFor(id) {
+    const i = positions.get(id);
+    if (i === undefined) return;
+    if (cache.has(id)) return cache.get(id);
+    const field = ({ values, indices }) => values[indices[i]];
+    const name = columns.name[i],
+      label = field(columns.label);
+    const row = {
+      name,
+      status: field(columns.status),
+      activity: {
+        province: field(columns.province),
+        city: field(columns.city),
+      },
+      source:
+        label === null
+          ? null
+          : {
+              label,
+              url: columns.url[i] ?? wiki + encodeURIComponent(name),
+              observedAt: field(columns.observedAt),
+            },
+    };
+    // 每三字节对应四个 Base64 字符。只解开覆盖该团 32 字节的完整编码块。
+    const start = i * 32;
+    const offset = start % 3;
+    const encoded = hashes.slice(
+      Math.floor(start / 3) * 4,
+      Math.ceil((start + 32) / 3) * 4,
+    );
+    const bytes = globalThis.atob(encoded).slice(offset, offset + 32);
+    if (bytes.length !== 32) throw new Error("团档指纹长度不符");
+    row.sha256 = Array.from(bytes, (c) =>
+      c.charCodeAt(0).toString(16).padStart(2, "0"),
+    ).join("");
+    cache.set(id, row);
+    return row;
+  }
+  // 保留原来的可枚举目录接口。正常打开单团时无需为整份目录创建数百个属性描述符。
+  let directory;
+  return {
+    archiveDate,
+    recoveryFor,
+    imageIndexFor: (id) => positions.get(id),
+    get groups() {
+      if (directory) return directory;
+      directory = Object.create(null);
+      for (const id of ids) {
+        Object.defineProperty(directory, id, {
           enumerable: true,
           configurable: true,
+          get() {
+            const value = recoveryFor(id);
+            Object.defineProperty(directory, id, {
+              value,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            });
+            return value;
+          },
         });
-        return row;
-      },
-    });
-  });
-  Object.setPrototypeOf(groups, Object.prototype);
-  return { archiveDate, groups };
+      }
+      return Object.setPrototypeOf(directory, Object.prototype);
+    },
+  };
 }
 
 // 同类字段放在一起供 gzip 压缩。仅在链接逐字等于已验证原文时复用团名；
@@ -82,21 +121,27 @@ function recoveryModule(catalog, ids) {
   const recovery = groupRecoveryIndex(catalog);
   const rows = ids.map((id) => recovery.groups[id]);
   const wiki = "https://chinaidols.fandom.com/zh/wiki/";
-  const columns = Object.keys(rows[0] ?? {})
-    .filter((key) => key !== "sha256")
-    .map((key) => [
-      key,
-      rows.map((row) => {
-        if (
-          key === "source" &&
-          row.source &&
-          row.name.isWellFormed() &&
-          row.source.url === wiki + encodeURIComponent(row.name)
-        )
-          return { ...row.source, url: null };
-        return row[key];
-      }),
-    ]);
+  // 城市、状态、来源标签和观察时间只需少量不同的标量。按列去重，读取时新建本团对象。
+  function dictionary(column) {
+    const values = [...new Set(column)];
+    const lookup = new Map(values.map((value, index) => [value, index]));
+    return { values, indices: column.map((value) => lookup.get(value)) };
+  }
+  const columns = {
+    name: rows.map((row) => row.name),
+    status: dictionary(rows.map((row) => row.status)),
+    province: dictionary(rows.map((row) => row.activity.province)),
+    city: dictionary(rows.map((row) => row.activity.city)),
+    label: dictionary(rows.map((row) => row.source?.label ?? null)),
+    url: rows.map(({ source, name }) =>
+      source &&
+      name.isWellFormed() &&
+      source.url === wiki + encodeURIComponent(name)
+        ? null
+        : (source?.url ?? null),
+    ),
+    observedAt: dictionary(rows.map((row) => row.source?.observedAt ?? null)),
+  };
   const hashes = Buffer.from(
     rows.map((row) => row.sha256).join(""),
     "hex",
@@ -142,14 +187,18 @@ export function groupDetailOptions(options, catalog, dataset, calendar) {
       .filter((event) => event.performers.some((p) => ids.has(p.groupId)))
       .map((event) => event.id),
   );
-  const sources = new Set(
-    catalog.groups
-      .map((group) => (group.visual ?? group.avatar)?.src)
-      .filter(Boolean),
-  );
-  const images = select(JSON.parse(options.define.__IMAGE_INDEX__), sources);
-  if (Object.keys(images).length !== sources.size)
-    throw new Error("团档资料图缺少已核验的变体");
+  // 图片与回退指纹共用完整目录顺序，不从文件名猜团号。保留全部尺寸与同名图的内容标识。
+  const sourceImages = JSON.parse(options.define.__IMAGE_INDEX__);
+  const images = catalog.groups.map((group) => {
+    const source = (group.visual ?? group.avatar)?.src;
+    if (!source) return null;
+    if (
+      !Object.hasOwn(sourceImages, source) ||
+      !Array.isArray(sourceImages[source])
+    )
+      throw new Error("团档资料图缺少已核验的变体");
+    return sourceImages[source];
+  });
   const define = {
     ...options.define,
     __IMAGE_INDEX__: JSON.stringify(images),
