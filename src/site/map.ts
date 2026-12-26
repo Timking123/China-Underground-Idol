@@ -1,4 +1,5 @@
 import { eventHasEnded, watchEventClock } from "../events/facts.ts";
+import { createTripGuard } from "../preferences/trips.ts";
 import rawDataset from "../../data/events.v1.json";
 import followerDataset from "../../data/follower-observations.v1.json";
 import scopedFollowerDataset from "../../data/follower-observations.v2.json";
@@ -40,13 +41,18 @@ export function getGroupActivitySummary(
   events: readonly EventRecord[],
   groupId: string,
   now: Date,
+  stale?: ReadonlySet<string>,
 ): {
   total: number;
+  hiddenCount: number;
   upcomingCount: number;
   upcoming: EventRecord[];
   message: string;
 } {
-  const related = filterEvents(events, { group: groupId });
+  const all = filterEvents(events, { group: groupId });
+  // 先移除旧安排，再计算数量及前三项，避免空位和失效的深链。
+  const related = all.filter((event) => !stale?.has(event.id));
+  const hiddenCount = all.length - related.length;
   const upcoming = related
     .filter((event) => !eventHasEnded(event, now))
     .sort(
@@ -57,12 +63,15 @@ export function getGroupActivitySummary(
     );
   const message =
     related.length === 0
-      ? "尚未收录相关活动，不代表该团没有活动。"
+      ? hiddenCount
+        ? "当前没有可核对的活动资料。"
+        : "尚未收录相关活动，不代表该团没有活动。"
       : upcoming.length === 0
         ? `已收录 ${related.length} 条日期已过的活动资料，尚未收录近期安排；日期经过不代表实际举办。`
         : `近期收录 ${upcoming.length} 条活动资料，以下最多显示 3 条。资料为部分收录，出发前请核对官宣及变更。`;
   return {
     total: related.length,
+    hiddenCount,
     upcomingCount: upcoming.length,
     upcoming: upcoming.slice(0, 3),
     message,
@@ -247,8 +256,42 @@ function mapDetail(group: MapGroup): Promise<MapGroup> {
 let lastGroups: { id: string }[] | undefined;
 let checked: ReturnType<typeof validateEventDataset> | undefined;
 let stopDetailClock: (() => void) | undefined;
-export function renderGroupEvents(groupId: string): void {
+let redrawDetail: ((stale?: ReadonlySet<string>) => void) | undefined;
+let guard: ReturnType<typeof createTripGuard> | undefined;
+
+// 版本证据属于整个图谱页，切团时不能丢失。详情的时钟和重绘回调只保留当前团体的。
+function mapTripGuard(dataTime: number) {
+  if (guard) return guard;
+  let storage: Storage | undefined;
+  try {
+    storage = window.localStorage;
+  } catch {
+    // 禁用站点存储时仍显示已校验的公开活动。
+  }
+  const current = createTripGuard(storage, dataTime);
+  guard = current;
+  if (storage && typeof window.addEventListener === "function") {
+    window.addEventListener("storage", (change) => {
+      if (!checked?.valid) return;
+      const events = checked.data.events;
+      if (!current.observe(change, events)) return;
+      redrawDetail?.(current.conflicts(events));
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) redrawDetail?.();
+    });
+  }
+  return current;
+}
+
+export function clearGroupEvents(): void {
   stopDetailClock?.();
+  stopDetailClock = undefined;
+  redrawDetail = undefined;
+}
+
+export function renderGroupEvents(groupId: string): void {
+  clearGroupEvents();
   const section = document.querySelector<HTMLElement>("#group-events");
   const link = document.querySelector<HTMLAnchorElement>("#group-events-link");
   const summary = document.querySelector<HTMLElement>("#group-events-summary");
@@ -283,37 +326,63 @@ export function renderGroupEvents(groupId: string): void {
       "活动资料校验失败，暂时不能显示摘要；请进入活动日历查看状态。";
     return;
   }
-  if (
-    typeof document.addEventListener === "function" &&
-    typeof window.addEventListener === "function"
-  ) {
-    stopDetailClock = watchEventClock(validation.data.events, () => {
-      if (!section.hidden) renderGroupEvents(groupId);
-    });
-  }
-  const result = getGroupActivitySummary(
-    validation.data.events,
-    groupId,
-    new Date(),
-  );
-  summary.textContent = result.message;
+  const { events, updatedAt } = validation.data;
+  const trips = mapTripGuard(Date.parse(updatedAt));
+  const related = filterEvents(events, { group: groupId });
+  summary.setAttribute("role", "status");
   const statuses: Record<EventRecord["status"], string> = {
     scheduled: "计划举行",
     cancelled: "已取消",
     postponed: "已延期，请核对新安排",
     unconfirmed: "待确认，请核对官宣",
   };
-  for (const event of result.upcoming) {
-    const item = document.createElement("li");
-    const eventLink = document.createElement("a");
-    eventLink.href = `${groupEventsHref(groupId)}&period=all#${encodeURIComponent(event.id)}`;
-    eventLink.textContent = `${event.date} · ${event.title}`;
-    const note = document.createElement("p");
-    note.textContent = `${statuses[event.status]} · ${event.startsAt ? `开演 ${event.startsAt}（UTC+8）` : "开演时间待公布"}`;
-    item.append(eventLink, note);
-    list.append(item);
+  let hiddenCount = 0;
+  const render = (stale?: ReadonlySet<string>) => {
+    if (section.hidden) return;
+    const result = getGroupActivitySummary(
+      related,
+      groupId,
+      new Date(),
+      stale ?? trips.conflicts(events),
+    );
+    // 同一页冲突只增不减，其他团体的通知不重建列表或打断键盘焦点。
+    if (stale && result.hiddenCount === hiddenCount) return;
+    hiddenCount = result.hiddenCount;
+    summary.textContent = result.message;
+    if (result.hiddenCount) {
+      const refresh = document.createElement("button");
+      refresh.type = "button";
+      refresh.textContent = "刷新核对";
+      refresh.addEventListener("click", () => window.location.reload());
+      summary.append(
+        ` 有 ${result.hiddenCount} 场安排已更新，已隐藏旧资料。 `,
+        refresh,
+      );
+    }
+    list.replaceChildren();
+    for (const event of result.upcoming) {
+      const item = document.createElement("li");
+      const eventLink = document.createElement("a");
+      eventLink.href = `${groupEventsHref(groupId)}&period=all#${encodeURIComponent(event.id)}`;
+      eventLink.textContent = `${event.date} · ${event.title}`;
+      const note = document.createElement("p");
+      note.textContent =
+        event.status === "cancelled" || event.status === "postponed"
+          ? statuses[event.status] + " · 原安排失效"
+          : `${statuses[event.status]} · ${event.startsAt ? `开演 ${event.startsAt}（UTC+8）` : "开演时间待公布"}`;
+      item.append(eventLink, note);
+      list.append(item);
+    }
+    list.hidden = result.upcoming.length === 0;
+  };
+  redrawDetail = render;
+  render();
+  if (
+    typeof document.addEventListener === "function" &&
+    typeof window.addEventListener === "function"
+  ) {
+    stopDetailClock = watchEventClock(related, render);
   }
-  list.hidden = result.upcoming.length === 0;
 }
 
 declare global {
@@ -327,6 +396,7 @@ declare global {
       parseGroupLink: typeof parseGroupLink;
       groupEventsHref: typeof groupEventsHref;
       renderGroupEvents: typeof renderGroupEvents;
+      clearGroupEvents: typeof clearGroupEvents;
     };
   }
 }
@@ -368,5 +438,6 @@ if (typeof window !== "undefined") {
     parseGroupLink,
     groupEventsHref,
     renderGroupEvents,
+    clearGroupEvents,
   };
 }

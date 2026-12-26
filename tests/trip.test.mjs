@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
+  createTripGuard,
   createTrips,
   MAX_TRIP_BYTES,
   parseTrips,
@@ -545,4 +546,124 @@ test("其他标签重新放回完全匹配旧页的快照，只能待核实，�
   assert.equal(view.add(first, now).ok, false);
   assert.equal(view.confirm(view.read().trips[0], first, now).ok, false);
   assert.equal(disk.getItem(TRIPS_KEY), raw);
+});
+
+test("休眠期间新版确认后立刻移除，排队通知任意一端均能阻止旧页恢复、加入和导出旧安排", () => {
+  for (const patch of [{ status: "cancelled" }, { venue: "改场后的馆" }]) {
+    const current = { ...first, ...patch };
+    const disk = memory();
+    const fresh = createTrips(disk, 2);
+    const starter = createTrips(disk, 1);
+    starter.add(first, now);
+    const before = starter.backup();
+    fresh.refresh();
+    assert.ok(fresh.confirm(fresh.read().trips[0], current, now).ok);
+    const after = fresh.backup();
+    fresh.remove(first.id);
+    const empty = fresh.backup();
+    const notices = [
+      { key: TRIPS_KEY, storageArea: disk, oldValue: before, newValue: after },
+      { key: TRIPS_KEY, storageArea: disk, oldValue: after, newValue: empty },
+    ];
+    for (const queue of [
+      [notices[0]],
+      [notices[1]],
+      notices,
+      notices.toReversed(),
+    ]) {
+      const tab = createTrips(disk, 1);
+      const guard = createTripGuard(disk, 1);
+      const newer = createTripGuard(disk, 3);
+      const unchanged = createTripGuard(disk, 2);
+      const entries = [first, second];
+      for (const event of queue) {
+        tab.receive(event, entries);
+        guard.observe(event, entries);
+        newer.observe(event, entries);
+        unchanged.observe(event, [current, second]);
+      }
+      assert.deepEqual([...tab.conflicts(entries)], [first.id]);
+      assert.deepEqual([...guard.conflicts(entries)], [first.id]);
+      assert.equal(guard.conflicts([second]).size, 0);
+      assert.equal(newer.conflicts(entries).size, 0);
+      assert.equal(unchanged.conflicts([current, second]).size, 0);
+      assert.equal(tab.restore(before, known).ok, false);
+      assert.equal(tab.add(first, now).ok, false);
+      assert.equal(tab.backup(), empty);
+      assert.equal(disk.getItem(TRIPS_KEY), empty);
+    }
+  }
+});
+
+test("非本机存储、无关键和畸形通知不污染，合法同代冲突和另一端有效证据可独立识别", () => {
+  const disk = memory();
+  const guard = createTripGuard(disk, 2);
+  const events = [first, second];
+  const raw = json(snapshot({ ...first, venue: "另一场馆" }, 2));
+  const change = {
+    storageArea: disk,
+    key: TRIPS_KEY,
+    newValue: raw,
+    oldValue: null,
+  };
+  for (const patch of [
+    { storageArea: memory() },
+    { storageArea: null },
+    { key: PREFERENCES_KEY },
+    { key: null },
+    { newValue: "坏数据" },
+    { newValue: " ".repeat(MAX_TRIP_BYTES + 1) },
+    { newValue: json(snapshot({ ...first, status: "cancelled" }, 1)) },
+    { newValue: json(snapshot({ ...first, id: "e-unrelated" }, 3)) },
+    { newValue: json(snapshot(first, 3), snapshot(first, 3)) },
+  ]) {
+    guard.observe({ ...change, ...patch }, events);
+    assert.equal(guard.conflicts(events).size, 0);
+  }
+  guard.observe({ ...change, newValue: "坏数据", oldValue: raw }, events);
+  assert.deepEqual([...guard.conflicts(events)], [first.id]);
+  guard.observe({ ...change, key: null, newValue: null }, events);
+  assert.deepEqual([...guard.conflicts(events)], [first.id]);
+});
+
+test("改期提前后仍提示到原结束毫秒，留在历史只读；原结束未知按北京时间跨日", () => {
+  const earlier = { ...first, date: "2026-12-26" };
+  for (const saved of [first, { ...first, endsAt: null }]) {
+    const end = Date.parse(
+      saved.endsAt ? "2026-12-27T06:00Z" : "2026-12-27T16:00Z",
+    );
+    const old = snapshot(saved, 1);
+    const at = (ms) => reviewTrips([old], [earlier], [], new Date(ms), 2);
+    const row = at(end - 1).priority[0];
+    assert.equal(row.group, "ended");
+    assert.equal(row.historical, true);
+    assert.equal(
+      row.scheduleWarning,
+      "时间已提前，新时段已过，请勿按原安排出发。",
+    );
+    assert.equal(at(end).priority.length, 0);
+    const disk = memory(json(old));
+    assert.equal(
+      createTrips(disk, 2).confirm(old, earlier, new Date(end - 1)).ok,
+      false,
+    );
+    assert.equal(disk.getItem(TRIPS_KEY), json(old));
+  }
+  const instant = new Date("2026-12-27T03:00Z");
+  const morning = {
+    ...first,
+    opensAt: null,
+    startsAt: "09:00",
+    endsAt: "11:00",
+  };
+  assert.ok(
+    reviewTrips([snapshot(first, 1)], [morning], [], instant, 2).priority[0]
+      .scheduleWarning,
+  );
+  const unknown = { ...morning, endsAt: null };
+  assert.equal(
+    reviewTrips([snapshot(unknown, 1)], [morning], [], instant, 2).priority
+      .length,
+    0,
+  );
 });

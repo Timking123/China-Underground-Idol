@@ -232,6 +232,79 @@ function encode(trips: Trip[]): string {
 }
 const fail = (message: string): Result => ({ ok: false, message });
 
+type TripChange = Pick<
+  StorageEvent,
+  "key" | "storageArea" | "oldValue" | "newValue"
+>;
+
+/** 行程、图谱和订阅共用的只读版本核对。仅保留本页已知冲突的场次 ID。 */
+export function createTripGuard(
+  storage: PreferenceStorage | undefined,
+  dataTime: number | null,
+  ids = new Set<string>(),
+) {
+  function remember(
+    entries: readonly Trip[],
+    events: readonly EventRecord[],
+    pageTime: number | null,
+  ) {
+    if (!entries.length) return;
+    const index = new Map(events.map((event) => [event.id, event]));
+    for (const saved of entries) {
+      const original = index.get(saved.id);
+      if (original && outdatedTrip(saved, original, pageTime))
+        ids.add(saved.id);
+    }
+  }
+
+  function observe(
+    change: TripChange,
+    events: readonly EventRecord[],
+  ): boolean {
+    if (!storage || change.storageArea !== storage) return false;
+    if (change.key === null)
+      return change.newValue === null && change.oldValue === null;
+    if (change.key !== TRIPS_KEY) return false;
+    // 休眠期间可能先确认、再移除，唤醒时磁盘已空。逐份校验通知两端，
+    // 只据有版本的历史副本判断先后，不能用旧通知回填清单或阻断更新的主档。
+    for (const raw of [change.newValue, change.oldValue]) {
+      if (typeof raw !== "string") continue;
+      const rows = parseTrips(raw);
+      if (rows)
+        remember(
+          rows.filter((row) => row.dataTime !== null),
+          events,
+          dataTime,
+        );
+    }
+    return true;
+  }
+
+  function conflicts(
+    events: readonly EventRecord[],
+    pageTime: number | null = dataTime,
+    local?: { trips: readonly Trip[]; lastRead: string | null; mode: Mode },
+  ): Set<string> {
+    if (local) remember(local.trips, events, pageTime);
+    // 导出时通知可能仍在排队，额外核对盘面；只读，不触发递归重绘。
+    if (storage && (!local || local.mode === "persistent")) {
+      try {
+        const raw = storage.getItem(TRIPS_KEY);
+        if (raw !== null && raw !== local?.lastRead)
+          remember(parseTrips(raw) ?? [], events, pageTime);
+      } catch {
+        // 无法读取时保留已经核实的风险。
+      }
+    }
+    return new Set(
+      ids.size
+        ? events.filter((event) => ids.has(event.id)).map((event) => event.id)
+        : [],
+    );
+  }
+  return { observe, conflicts };
+}
+
 /** 与关注独立保存。每次变更先读最新副本，添加、移除与确认均按明确意图执行。 */
 export function createTrips(
   storage?: PreferenceStorage,
@@ -241,6 +314,7 @@ export function createTrips(
   let mode: Mode = storage ? "persistent" : "memory";
   let lastRead: string | null = null;
   const conflicts = new Set<string>();
+  const guard = createTripGuard(storage, dataTime, conflicts);
   const listeners = new Set<() => void>();
   const notify = () => [...listeners].forEach((listener) => listener());
   function reload() {
@@ -299,27 +373,12 @@ export function createTrips(
       events: readonly EventRecord[],
       pageTime: number | null = dataTime,
     ): Set<string> {
-      // 下载日历时，其他标签页的写入可能早于 storage 事件到达。
-      // 只取新证据，常规界面同步仍走 refresh，避免读操作触发递归重绘。
-      let current = trips;
-      if (storage && mode === "persistent") {
-        try {
-          const raw = storage.getItem(TRIPS_KEY);
-          if (raw !== null && raw !== lastRead)
-            current = parseTrips(raw) ?? trips;
-        } catch {
-          // 存储暂不可用时保留已知的风险。
-        }
-      }
-      if (!current.length && !trips.length && !conflicts.size)
-        return new Set<string>();
-      const index = new Map(events.map((event) => [event.id, event]));
-      for (const saved of current === trips ? trips : [...trips, ...current]) {
-        const original = index.get(saved.id);
-        if (original && outdatedTrip(saved, original, pageTime))
-          conflicts.add(saved.id);
-      }
-      return new Set([...conflicts].filter((id) => index.has(id)));
+      return guard.conflicts(events, pageTime, { trips, lastRead, mode });
+    },
+    receive(change: TripChange, events: readonly EventRecord[]) {
+      if (!guard.observe(change, events)) return;
+      reload();
+      notify();
     },
     has: (id: string) => trips.some((item) => item.id === id),
     add(event: EventRecord, now = new Date()): Result {

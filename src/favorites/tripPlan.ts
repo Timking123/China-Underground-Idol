@@ -35,6 +35,7 @@ export interface TripReview {
   event: EventRecord | undefined;
   outdated: boolean;
   historical: boolean;
+  scheduleWarning: string | null;
   group: Group;
   changes: Change[];
   conflicts: string[];
@@ -196,11 +197,24 @@ export function reviewTrips(
       !!stale?.has(saved.id) ||
       (!!record && outdatedTrip(saved, record, dataTime));
     const event = outdated ? undefined : record;
+    const historical = !!event && eventHasEnded(event, now);
+    // 新时段已过并不代表用户记住的原时段也已过。只比较已知时间，
+    // 仅补录结束时间或更改说明时，不能推断演出提前。
+    const advanced =
+      event &&
+      historical &&
+      !eventHasEnded(saved, now) &&
+      (event.date < saved.date ||
+        (event.startsAt && saved.startsAt && event.startsAt < saved.startsAt) ||
+        (event.endsAt && saved.endsAt && event.endsAt < saved.endsAt));
     return {
       saved,
       event,
       outdated,
-      historical: !!event && eventHasEnded(event, now),
+      historical,
+      scheduleWarning: advanced
+        ? "时间已提前，新时段已过，请勿按原安排出发。"
+        : null,
       group:
         outdated && saved.status === "cancelled"
           ? "cancelled"
@@ -244,7 +258,12 @@ export function reviewTrips(
   }
   const risk = (row: TripReview) => row.changes[0]?.risk ?? 0;
   const priority = rows
-    .filter((row) => !row.event || (!row.historical && row.changes.length))
+    .filter(
+      (row) =>
+        !row.event ||
+        row.scheduleWarning ||
+        (!row.historical && row.changes.length),
+    )
     .sort((a, b) => risk(a) - risk(b) || compareRows(a, b));
   return { rows, priority };
 }

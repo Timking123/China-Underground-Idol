@@ -8,7 +8,7 @@ import { eventHasEnded, watchEventClock } from "../events/facts";
 import { isNearEvent } from "../events/navigation";
 import { readCatalog } from "../catalog/runtime";
 import { getPreferences, storageMessage } from "../preferences/browser";
-import { createTrips, TRIPS_KEY } from "../preferences/trips";
+import { createTripGuard } from "../preferences/trips";
 import {
   buildFeedManifest,
   buildSubscriptionIcs,
@@ -46,7 +46,7 @@ function start(): void {
       // 未允许站点存储时，仍可使用经过校验的公开订阅。
     }
     const dataTime = Date.parse(updatedAt);
-    const trips = createTrips(
+    const trips = createTripGuard(
       storage,
       Number.isFinite(dataTime) ? dataTime : null,
     );
@@ -258,7 +258,7 @@ function start(): void {
       return records.some((record) => conflicts.has(record.snapshot.event.id));
     };
     window.addEventListener("storage", (event) => {
-      if (event.key === TRIPS_KEY || event.key === null) checkConflicts();
+      if (trips.observe(event, events)) checkConflicts();
     });
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) checkConflicts();

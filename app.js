@@ -2528,6 +2528,7 @@
   }
 
   function clearFilteredSelection() {
+    window.IDOL_SITE?.clearGroupEvents?.();
     const groupEvents = document.querySelector("#group-events");
     if (groupEvents) groupEvents.hidden = true;
     const selected = nodeElements.get(state.selectedId);

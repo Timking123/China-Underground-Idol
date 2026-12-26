@@ -1,5 +1,6 @@
 import eventInput from "../../data/events.v1.json";
 import { readCatalog } from "../catalog/runtime";
+import { eventHasEnded, watchEventClock } from "../events/facts";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import { publishedGroupIds } from "../preferences/browser";
 import {
@@ -133,6 +134,38 @@ export function getTripStore(): TripStore {
   const store = createTrips(storage, Date.parse(eventInput.updatedAt));
   const bindings = new WeakMap<Button, Binding>();
   window.idolTripState = { store, bindings };
+  if (document.getElementById("trip-board")) {
+    // 页面时钟只认识当前主档。仅给已提前结束、原时段尚未过的行程补上原结束边界。
+    // 未知结束时间由原页面的北京时间跨日刷新处理。
+    let stop: (() => void) | undefined;
+    const watchOriginalEnds = () => {
+      stop?.();
+      stop = undefined;
+      const now = new Date();
+      const saved = new Map(
+        store
+          .read()
+          .trips.filter((trip) => trip.endsAt && !eventHasEnded(trip, now))
+          .map((trip) => [trip.id, trip]),
+      );
+      if (!saved.size) return;
+      const originals = checkedEvents().flatMap((event) => {
+        const previous = saved.get(event.id);
+        if (!previous || !eventHasEnded(event, now)) return [];
+        return [
+          {
+            ...event,
+            date: previous.date,
+            endsAt: previous.endsAt,
+            startsAt: null,
+          },
+        ];
+      });
+      if (originals.length) stop = watchEventClock(originals, store.refresh);
+    };
+    store.subscribe(watchOriginalEnds);
+    watchOriginalEnds();
+  }
   store.subscribe(() => {
     showTemporaryTrips(store);
     document.querySelectorAll<Button>(selector).forEach((button) => {
@@ -144,7 +177,8 @@ export function getTripStore(): TripStore {
     });
   });
   window.addEventListener("storage", (e) => {
-    if (e.key === TRIPS_KEY || e.key === null) store.refresh();
+    if (e.key === TRIPS_KEY || e.key === null)
+      store.receive(e, checkedEvents());
   });
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) store.refresh();
