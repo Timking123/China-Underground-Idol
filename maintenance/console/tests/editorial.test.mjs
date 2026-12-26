@@ -17,6 +17,7 @@ import {
   createCorrection,
   fieldReview,
   normalizeEvidenceUrl,
+  reviewFeedbackPage,
 } from "../corrections.ts";
 import { catalog, checked, proposal, ref } from "./correction-fixture.mjs";
 import { resolveField } from "../../../src/content/correction.ts";
@@ -151,6 +152,7 @@ async function localReview(t, event = editorialDataset.events[0]) {
     });
   return {
     ...f,
+    data,
     ordinary,
     suggest,
     review,
@@ -161,6 +163,137 @@ async function localReview(t, event = editorialDataset.events[0]) {
     take: (row) => getEditorialHandoff(store, row.id, bytes),
   };
 }
+
+test("本机治理：一页同字段只读一组关联建议，排序、异议和核对依据与逐项查询一致", async (t) => {
+  const f = await localReview(t);
+  const { store, data } = f;
+  const items = Array.from({ length: 32 }, (_, i) =>
+    f.suggest("venue", "合成馆" + (i % 3), "", "https://example.org/" + i),
+  );
+  const open = store.vault.open.bind(store.vault);
+  let reads = 0;
+  store.vault.open = (scope, payload) => {
+    if (scope.startsWith("feedback/")) reads++;
+    return open(scope, payload);
+  };
+  const first = reviewFeedbackPage(store, 1, "", editorialTime, data);
+  store.vault.open = open;
+  assert.equal(first.items.length, 25);
+  // 优先队列和关联核对各允许一轮，不能随页内条目重复读取整个字段。
+  assert.ok(reads <= 2 * items.length, String(reads));
+  for (const item of first.items) {
+    assert.equal(item.review.totalPeers, items.length - 1);
+    assert.equal(item.review.same + item.review.conflicts, items.length - 1);
+    assert.ok(!item.review.peers.some((peer) => peer.id === item.id));
+    assert.deepEqual(
+      item.review,
+      fieldReview(store, item, data, editorialTime),
+    );
+  }
+  f.review(items[0], "rejected");
+  f.review(items[1]);
+  f.suggest("address", "合成地址");
+  f.suggest("address", "另一地址");
+  const changed = { ...data, events: [{ ...data.events[0], venue: "当前馆" }] };
+  for (const [index, status, baseline] of [
+    [1, "", data],
+    [2, "", data],
+    [1, "pending", changed],
+    [1, "rejected", null],
+  ]) {
+    const expected = store.feedbackPage(index, status, editorialTime, baseline);
+    for (const item of expected.items)
+      if (item.correction)
+        item.review = fieldReview(store, item, baseline, editorialTime);
+    assert.deepEqual(
+      reviewFeedbackPage(store, index, status, editorialTime, baseline),
+      expected,
+    );
+  }
+});
+
+test("本机治理：分页与核对同读一个快照，下一请求和写入及时看到另一个连接的新异议", async (t) => {
+  const f = await localReview(t);
+  const { store, data } = f;
+  const first = f.suggest("venue", "合成甲馆");
+  f.suggest("venue", "合成乙馆");
+  const read = () => reviewFeedbackPage(store, 1, "", editorialTime, data);
+  const before = read();
+  const prior = before.items.find((row) => row.id === first.id).review;
+  const writer = new ConsoleStore(path.dirname(store.filename), f.key);
+  const page = store.feedbackPage.bind(store);
+  try {
+    store.feedbackPage = (...args) => {
+      const result = page(...args);
+      createCorrection(
+        writer,
+        feedbackInput(proposal(ref, "合成丙馆", "涉及身份争议")),
+        "192.0.2.54",
+        editorialTime,
+        data,
+      );
+      return result;
+    };
+    assert.deepEqual(read(), before);
+  } finally {
+    store.feedbackPage = page;
+    writer.close();
+  }
+  const latest = read().items.find((row) => row.id === first.id).review;
+  assert.equal(latest.conflicts, 2);
+  assert.ok(latest.peers.some((peer) => peer.manual));
+  assert.notEqual(latest.token, prior.token);
+  assert.throws(
+    () =>
+      checkCorrection(
+        store,
+        first,
+        data,
+        { reviewToken: prior.token },
+        "reviewing",
+        "合成审核",
+        editorialTime,
+      ),
+    /已变/u,
+  );
+  assert.doesNotThrow(() => f.review(first));
+});
+
+test("本机治理：同名不同场次的同字段意见隔离，缺失关联记录须报错并释放快照", async (t) => {
+  const f = await localReview(t);
+  const { store } = f;
+  const original = f.suggest("venue", "甲场馆");
+  const peer = f.suggest("venue", "另一甲场馆");
+  const second = { ...f.data.events[0], id: "e-synthetic-other", city: "广州" };
+  const data = { ...f.data, events: [...f.data.events, second] };
+  const raw = proposal(ref, "乙场馆");
+  raw.target = second.id;
+  raw.correction.id = second.id;
+  raw.correction.version = editorialSha256(
+    resolveField(raw.correction, data).material,
+  );
+  const other = createCorrection(
+    store,
+    feedbackInput(raw),
+    "192.0.2.55",
+    editorialTime,
+    data,
+  ).saved;
+  const read = () => reviewFeedbackPage(store, 1, "", editorialTime, data);
+  const rows = read().items;
+  assert.deepEqual(
+    rows
+      .find((item) => item.id === original.id)
+      .review.peers.map((item) => item.id),
+    [peer.id],
+  );
+  assert.equal(rows.find((item) => item.id === other.id).review.totalPeers, 0);
+  // 模拟队列保留编号但对应反馈密文缺失。不能把无法核对误判为没有冲突。
+  store.remove("feedback", peer.id);
+  assert.throws(read, (error) => error.status === 503);
+  store.transaction(() => store.put("feedback", peer.id, peer, editorialTime));
+  assert.deepEqual(read().items, rows);
+});
 
 test("本机治理：普通反馈按编号、活动页或名称绑定，退回或不相干的反馈不能交付", async (t) => {
   const f = await localReview(t);

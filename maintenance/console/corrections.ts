@@ -303,14 +303,20 @@ function related(store: ConsoleStore, item: Feedback): Feedback[] {
   return fieldSuggestions(store, item.correction!, item.id);
 }
 
-function fieldSuggestions(store: ConsoleStore, ref: FieldRef, exclude = "") {
+function fieldSuggestions(
+  store: ConsoleStore,
+  ref: FieldRef,
+  exclude = "",
+  onPage?: ReadonlyMap<string, Feedback>,
+) {
   return store.db
     .prepare(
       "SELECT feedback_id FROM correction_queue WHERE field_tag=? AND feedback_id<>? ORDER BY rowid DESC",
     )
     .all(fieldTag(store, ref), exclude)
     .map((row) => {
-      const peer = store.get<Feedback>("feedback", String(row.feedback_id));
+      const id = String(row.feedback_id);
+      const peer = onPage?.get(id) ?? store.get<Feedback>("feedback", id);
       if (!peer?.correction) throw new HttpError(503, "关联建议暂时无法核对");
       return peer;
     });
@@ -490,14 +496,44 @@ export function linkedLocationReview(
   };
 }
 
-/** 活跃建议按版本和处理状态筛选。历史意见可翻页查看，不占用本轮冲突数量。 */
-export function fieldReview(
+/** 同一页固定数据库快照。只保留本页分组，逐组读取，跨页和写入核对均重新计算。 */
+export function reviewFeedbackPage(
   store: ConsoleStore,
-  item: Feedback,
+  page: number,
+  status: string,
+  now: number | undefined,
   data: FieldData | null,
-  now: number,
-  page = 1,
-): FieldReview {
+) {
+  store.db.exec("SAVEPOINT feedback_review_page");
+  try {
+    const time = now ?? Date.now();
+    const result = store.feedbackPage(page, status, now, data);
+    const groups = new Map<string, Feedback[]>();
+    for (const item of result.items) {
+      if (!item.correction) continue;
+      const key = fieldTag(store, item.correction);
+      const group = groups.get(key);
+      if (group) group.push(item);
+      else groups.set(key, [item]);
+    }
+    for (const group of groups.values()) {
+      const field = prepareField(store, group, data);
+      for (const item of group)
+        item.review = reviewItem(store, item, time, 1, field);
+    }
+    return result;
+  } finally {
+    store.db.exec("RELEASE feedback_review_page");
+  }
+}
+
+/** 同一字段的公开版本、适用范围和建议值标签只计算一次，原队列顺序决定令牌顺序。 */
+function prepareField(
+  store: ConsoleStore,
+  group: Feedback[],
+  data: FieldData | null,
+) {
+  const item = group[0];
   const ref = item.correction!;
   const resolved = data && resolveField(ref, data);
   const current = resolved && {
@@ -508,22 +544,55 @@ export function fieldReview(
     title: resolved.snapshot.title,
   };
   const legacy = resolved && digest(resolved.legacyMaterial);
+  const peers =
+    group.length === 1
+      ? related(store, item)
+      : fieldSuggestions(
+          store,
+          ref,
+          "",
+          new Map(group.map((row) => [row.id, row])),
+        );
+  const candidates = peers.map((peer) => {
+    const version = applicableVersion(peer.correction!);
+    const active =
+      !!current &&
+      pending(peer) &&
+      (version === current.version || version === legacy);
+    return { peer, active, version, tag: valueTag(store, peer.details) };
+  });
+  return { current, window: resolved?.snapshot.window, candidates };
+}
+
+/** 独立详情与写入复核不能复用列表快照。 */
+export function fieldReview(
+  store: ConsoleStore,
+  item: Feedback,
+  data: FieldData | null,
+  now: number,
+  page = 1,
+): FieldReview {
+  return reviewItem(store, item, now, page, prepareField(store, [item], data));
+}
+
+/** 每项独立排除自身、区分同值和异议，再按原契约计算未分页的完整核对依据。 */
+function reviewItem(
+  store: ConsoleStore,
+  item: Feedback,
+  now: number,
+  page: number,
+  { current, window, candidates }: ReturnType<typeof prepareField>,
+): FieldReview {
+  const ref = item.correction!;
   const value = valueTag(store, item.details);
-  const rows = related(store, item)
-    .map((peer) => {
-      const other = peer.correction!;
-      const version = applicableVersion(other);
-      const active =
-        !!current &&
-        pending(peer) &&
-        (version === current.version || version === legacy);
-      return {
-        peer,
-        active,
-        version,
-        same: valueTag(store, peer.details) === value,
-      };
-    })
+  const rows = candidates
+    .filter(({ peer }) => peer.id !== item.id)
+    .map(({ peer, active, version, tag }) => ({
+      peer,
+      active,
+      version,
+      same: tag === value,
+    }))
     .sort(
       (a, b) =>
         Number(b.active) - Number(a.active) || Number(a.same) - Number(b.same),
@@ -565,7 +634,7 @@ export function fieldReview(
   );
   return {
     current,
-    urgent: urgent(item, now, resolved?.snapshot.window),
+    urgent: urgent(item, now, window),
     same,
     conflicts,
     peers,
