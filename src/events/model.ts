@@ -3,6 +3,8 @@ export type EventStatus =
 export type EventTemporalState = "past" | "today" | "upcoming";
 
 export interface EventSource {
+  /** 由维护端复核后标明改场主证据。首项之外的旧记录仅供追溯。 */
+  primaryFor?: "city" | "venue";
   url: string;
   label: string;
   publisher: string;
@@ -299,6 +301,9 @@ export function validateEventDataset(
             "publisher",
             "observedAt",
             "kind",
+            ...(isObject(source) && Object.hasOwn(source, "primaryFor")
+              ? ["primaryFor"]
+              : []),
           ])
         )
           return;
@@ -320,6 +325,12 @@ export function validateEventDataset(
           ].includes(source.kind)
         )
           fail(`${sp}.kind`, "来源种类无效");
+        if (
+          Object.hasOwn(source, "primaryFor") &&
+          ((source.primaryFor !== "city" && source.primaryFor !== "venue") ||
+            source.kind === "aggregator" || source.kind === "wiki")
+        )
+          fail(`${sp}.primaryFor`, "地点主证据必须为直接公告并注明城市或场馆");
       });
     }
     if (

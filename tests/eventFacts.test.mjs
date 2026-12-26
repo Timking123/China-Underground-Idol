@@ -43,3 +43,20 @@ test("改场一手依据在前，旧公告即使更晚采集也不覆盖；汇�
     );
   }
 });
+
+test("两份官方原文按核验过的改场依据排序，旧标记不会压过新公告", () => {
+  const detail = { kind: "organizer", observedAt: "2026-12-24T11:30:00Z" };
+  for (const primaryFor of ["city", "venue"]) {
+    const move = {
+      primaryFor,
+      kind: "official",
+      observedAt: "2026-12-24T10:30:00Z",
+    };
+    assert.equal(preferredEventSource({ sources: [move, detail] }), move);
+    assert.equal(preferredEventSource({ sources: [detail, move] }), detail);
+    assert.equal(
+      preferredEventSource({ sources: [{ ...move, kind: "wiki" }, detail] }),
+      detail,
+    );
+  }
+});

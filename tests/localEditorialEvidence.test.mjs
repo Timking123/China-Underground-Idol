@@ -301,6 +301,14 @@ for (const [label, field, patch, index, announcement, supplement] of [
     "本次合成验收演出的详细地址为合成新址。",
   ],
   [
+    "官号先发改场，主办随后仅补充详细地址",
+    "venue",
+    { venue: "合成场馆", address: "合成街九号" },
+    0,
+    "合成验收演出改到合成场馆。",
+    "本次合成验收演出的详细地址为合成街九号。",
+  ],
+  [
     "同省跨城，复核省份，清空旧馆和地址",
     "city",
     { city: "广州", province: "广东", venue: null, address: null },
@@ -393,7 +401,8 @@ for (const [label, field, patch, index, announcement, supplement] of [
       ...old,
       ...patch,
       sources: [
-        ...records.map(({ source }) => ({
+        ...records.map(({ source }, i) => ({
+          ...(i === 0 ? { primaryFor: field } : {}),
           url: source.sourceUrl,
           label: source.label,
           publisher: source.publisher,
@@ -438,6 +447,9 @@ for (const [label, field, patch, index, announcement, supplement] of [
       ],
     ]) {
       const unfolded = ics.replace(/\r\n /gu, "");
+      const url = evidence[index].url;
+      if (ics === manual) assert.ok(unfolded.includes("URL:" + url + "\r\n"));
+      else assert.ok(unfolded.includes("优先核对原文：" + url));
       assert.deepEqual(unfolded.match(/^LOCATION:[^\r\n]+/gmu), [
         "LOCATION:" + location,
       ]);
@@ -494,5 +506,19 @@ test("独立维护入口不能绕过地点联动、清空依据和实际改场�
   assert.throws(
     () => check({ ...event, sources: [...old.sources, event.sources[0]] }),
     /location_primary_source_mismatch/u,
+  );
+  assert.throws(
+    () =>
+      check(
+        {
+          ...event,
+          sources: [
+            { ...event.sources[0], primaryFor: "city" },
+            ...event.sources.slice(1),
+          ],
+        },
+        { ...proof, supports: ["venue", "address"] },
+      ),
+    /unverified_location_priority/u,
   );
 });

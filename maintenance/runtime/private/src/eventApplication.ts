@@ -246,6 +246,9 @@ export function prepareEventUpdate(
           change.evidence.some(
             (row, index) =>
               row.supports.includes(key) &&
+              ["official", "organizer", "venue", "ticketing"].includes(
+                cited[index].source.kind,
+              ) &&
               cited[index].source.completeness === "complete" &&
               matchesCaptureSource(cited[index], change.event.sources[0]),
           ),
@@ -260,6 +263,11 @@ export function prepareEventUpdate(
         )
       )
         continue;
+      // 维护稿不可自行给新出处加优先标记。旧记录只能原样继承。
+      requireState(
+        object(source) && !Object.hasOwn(source, "primaryFor"),
+        "unverified_location_priority",
+      );
       requireState(
         aggregationCreate ||
           cited.some((capture) => matchesCaptureSource(capture, source)),
@@ -272,10 +280,13 @@ export function prepareEventUpdate(
       ),
       "reviewed_evidence_not_cited",
     );
+    // 归档和支持字段核对通过后再标记首项，不修改原审核稿。
+    const approved = structuredClone(change.event);
+    if (attributed && (changedCity || changedVenue))
+      approved.sources[0].primaryFor = changedCity ? "city" : "venue";
     if (old)
-      next.events[next.events.findIndex((event) => event.id === id)] =
-        change.event;
-    else next.events.push(change.event);
+      next.events[next.events.findIndex((event) => event.id === id)] = approved;
+    else next.events.push(approved);
     changedIds.push(id);
   }
   next.updatedAt = draft.reviewedAt;
