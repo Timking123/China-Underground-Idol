@@ -7,6 +7,7 @@ import {
 } from "../../src/events/model.ts";
 import {
   editorialFields,
+  linkedLocationFields,
   type EditorialBaseline,
   type EditorialCandidate,
   type EditorialDetail,
@@ -145,7 +146,7 @@ export function editorialBaseline(bytes: Uint8Array): EditorialBaseline {
     ),
   };
 }
-/** 字段建议只可整理为同一场、同一项的候选。原有非结构化投稿仍走原修订契约。 */
+/** 只允许同场原字段与直接关联的地点字段。所有写入项仍需证据，不能用附带字段绕过人工复核。 */
 function checkFieldLink(
   store: ConsoleStore,
   input: EditorialInput,
@@ -159,13 +160,15 @@ function checkFieldLink(
     ref.manual ||
     ref.kind !== "event" ||
     ref.id !== input.target.id ||
-    Object.keys(input.patch).length !== 1 ||
+    Object.keys(input.patch).some(
+      (key) =>
+        key !== ref.field &&
+        !linkedLocationFields(ref.field).includes(key as EditorialField),
+    ) ||
     !Object.hasOwn(input.patch, ref.field) ||
     !["reviewing", "resolved"].includes(feedback.status) ||
-    manualReview(
-      ref,
-      input.patch[ref.field as EditorialField] ?? "",
-      input.rationale,
+    Object.values(input.patch).some((value) =>
+      manualReview(ref, value ?? "", input.rationale),
     )
   )
     throw new HttpError(409, "此投稿须人工复核或修订目标与原字段不符");
@@ -309,10 +312,38 @@ function applyInput(
   const data = baselineData(bytes);
   const old = data.events.find((item) => item.id === input.target.id);
   if (!old) throw new HttpError(404, "当前公开基线不存在该活动");
+  const cityChanged =
+    Object.hasOwn(input.patch, "city") && old.city !== input.patch.city;
+  const venueChanged =
+    Object.hasOwn(input.patch, "venue") && old.venue !== input.patch.venue;
+  const linked = linkedLocationFields(
+    cityChanged ? "city" : venueChanged ? "venue" : undefined,
+  );
+  for (const field of linked) {
+    if (old[field] !== null && !Object.hasOwn(input.patch, field))
+      throw new HttpError(
+        409,
+        "地点已变，须逐项核对关联省份、场馆和地址。未公布的信息请明确清空并勾选依据",
+      );
+  }
+  if (
+    cityChanged &&
+    input.patch.city === null &&
+    (input.patch.venue || input.patch.address)
+  )
+    throw new HttpError(400, "城市尚未公布时不能保留具体场馆或地址");
   const diff: EditorialDiff[] = [];
   for (const field of editorialFields)
     if (Object.hasOwn(input.patch, field)) {
       const after = input.patch[field]!;
+      // 同省跨城必须明确核对省份并绑定证据，省份本身没有变化时不产生无效差异。
+      if (
+        field === "province" &&
+        cityChanged &&
+        after !== null &&
+        after === old.province
+      )
+        continue;
       if (after === old[field])
         throw new HttpError(400, `字段 ${field} 没有变化`);
       diff.push({ field, before: old[field], after });
@@ -348,15 +379,24 @@ function applyInput(
     )
       observations.push(source);
   }
-  event.sources.unshift(...observations);
-  // 只在本次编辑的候选内排序。相同观察时间优先本次核对的公告，原档不回写。
-  const primary = (kind: string) =>
-    Number(kind === "official" || kind === "organizer");
-  event.sources.sort(
+  // 本次修订的直接依据排在旧公告之前。保留历史原文的相对次序，维护应用还要逐份核对归档。
+  const main = cityChanged ? "city" : venueChanged ? "venue" : undefined;
+  const supportsChange = (source: EventRecord["sources"][number]) =>
+    Number(
+      !main ||
+        input.evidence.some(
+          (row) =>
+            row.url === source.url &&
+            row.observedAt === source.observedAt &&
+            row.supports.includes(main),
+        ),
+    );
+  observations.sort(
     (a, b) =>
-      primary(b.kind) - primary(a.kind) ||
+      supportsChange(b) - supportsChange(a) ||
       Date.parse(b.observedAt) - Date.parse(a.observedAt),
   );
+  event.sources.unshift(...observations);
   const checked = validateEventDataset(
     {
       ...data,
@@ -463,7 +503,9 @@ export function editorialDetail(
   const revision = getEditorialRevision(store, id);
   const baselineConflict = revision.baselineSha256 !== editorialSha256(bytes);
   const diff = store.get<EditorialDiff[]>("editorial-diff", id) ?? [];
-  return { revision, diff, baselineConflict };
+  const correctionField = store.get<Feedback>("feedback", revision.feedbackId)
+    ?.correction?.field;
+  return { revision, diff, baselineConflict, correctionField };
 }
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;

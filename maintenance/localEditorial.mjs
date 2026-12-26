@@ -167,6 +167,95 @@ export async function verifySources(source, entries) {
       throw new Error(`封口快照已变化：${item.path}`);
 }
 
+/** 取件、逐条核验并生成四份相互对应的资料。与后续写入及发行构建分开，便于用合成档案走同一条维护路径。 */
+export async function prepareLocalEditorialData({
+  root = ROOT,
+  runtime,
+  store,
+  revisionId,
+  baseline,
+  evidence,
+  now,
+}) {
+  const handoff = runtime.getEditorialHandoff(
+    store,
+    revisionId,
+    baseline[INPUTS[0]],
+  );
+  const prepared = runtime.prepareEditorialCandidate(
+    handoff.candidate,
+    baseline[INPUTS[0]],
+    now.getTime(),
+  );
+  if (prepared.candidateSha256 !== handoff.candidateSha256)
+    throw new Error("候选哈希不一致");
+  const registry = runtime.validateSourceRegistry(evidence.registry);
+  const knownGroupIds = eventGroupIds(
+    baseline["data.js"].toString("utf8"),
+    parseReview(baseline["data/公开补充复核.json"].toString("utf8")),
+    JSON.parse(baseline["data/群体分布数据.json"]).groups.map((g) => g.id),
+  );
+  const update = runtime.prepareEventUpdate(
+    baseline[INPUTS[0]],
+    {
+      schemaVersion: "idol-reviewed-event-update-v1",
+      baselineSha256: prepared.candidate.baselineSha256,
+      reviewedAt: prepared.candidate.reviewedAt,
+      reviewedBy: prepared.candidate.reviewedBy,
+      changes: [
+        {
+          action: "update",
+          event: prepared.event,
+          evidence: prepared.candidate.evidence,
+          rationale: prepared.candidate.rationale,
+        },
+      ],
+    },
+    evidence.captures,
+    registry,
+    knownGroupIds,
+    now,
+  );
+  const oldEvents = JSON.parse(baseline[INPUTS[0]]);
+  const oldVerification = JSON.parse(baseline[INPUTS[1]]);
+  if (
+    !runtime.validateEventVerificationDataset(oldVerification, oldEvents.events)
+      .valid
+  )
+    throw new Error("旧核验层无效");
+  const verification = runtime.invalidateEventVerifications(
+    oldVerification,
+    oldEvents.events,
+    update.dataset.events,
+  );
+  if (
+    !runtime.validateEventVerificationDataset(
+      verification,
+      update.dataset.events,
+    ).valid
+  )
+    throw new Error("候选核验层无效");
+  const { createFeedRevision, validateFeedLedger } = await import(
+    pathToFileURL(path.join(root, "scripts/generateSubscriptions.mjs")).href
+  );
+  const feed = createFeedRevision({
+    events: update.dataset,
+    verification,
+    previousState: JSON.parse(baseline[INPUTS[2]]),
+    previousUpdates: JSON.parse(baseline[INPUTS[3]]),
+    recordedAt: now.toISOString(),
+    reason: prepared.candidate.rationale,
+  });
+  validateFeedLedger(feed.state, feed.history);
+  const next = {
+    [INPUTS[0]]: update.bytes,
+    [INPUTS[1]]: encode(verification),
+    [INPUTS[2]]: encode(feed.state),
+    [INPUTS[3]]: encode(feed.history),
+  };
+  return { handoff, update, next };
+}
+
 /** 独立候选快照只生成本地发行物；绝不写生产目录或当前资料源。 */
 export async function applyLocalEditorial({
   root = ROOT,
@@ -229,84 +318,15 @@ export async function applyLocalEditorial({
         INPUTS.map(async (name) => [name, await ordinary(root, name)]),
       ),
     );
-    const handoff = runtime.getEditorialHandoff(
+    const { handoff, update, next } = await prepareLocalEditorialData({
+      root,
+      runtime,
       store,
       revisionId,
-      baseline[INPUTS[0]],
-    );
-    const prepared = runtime.prepareEditorialCandidate(
-      handoff.candidate,
-      baseline[INPUTS[0]],
-      now.getTime(),
-    );
-    if (prepared.candidateSha256 !== handoff.candidateSha256)
-      throw new Error("候选哈希不一致");
-    const registry = runtime.validateSourceRegistry(evidence.registry);
-    const knownGroupIds = eventGroupIds(
-      baseline["data.js"].toString("utf8"),
-      parseReview(baseline["data/公开补充复核.json"].toString("utf8")),
-      JSON.parse(baseline["data/群体分布数据.json"]).groups.map((g) => g.id),
-    );
-    const update = runtime.prepareEventUpdate(
-      baseline[INPUTS[0]],
-      {
-        schemaVersion: "idol-reviewed-event-update-v1",
-        baselineSha256: prepared.candidate.baselineSha256,
-        reviewedAt: prepared.candidate.reviewedAt,
-        reviewedBy: prepared.candidate.reviewedBy,
-        changes: [
-          {
-            action: "update",
-            event: prepared.event,
-            evidence: prepared.candidate.evidence,
-            rationale: prepared.candidate.rationale,
-          },
-        ],
-      },
-      evidence.captures,
-      registry,
-      knownGroupIds,
+      baseline,
+      evidence,
       now,
-    );
-    const oldEvents = JSON.parse(baseline[INPUTS[0]]);
-    const oldVerification = JSON.parse(baseline[INPUTS[1]]);
-    if (
-      !runtime.validateEventVerificationDataset(
-        oldVerification,
-        oldEvents.events,
-      ).valid
-    )
-      throw new Error("旧核验层无效");
-    const verification = runtime.invalidateEventVerifications(
-      oldVerification,
-      oldEvents.events,
-      update.dataset.events,
-    );
-    if (
-      !runtime.validateEventVerificationDataset(
-        verification,
-        update.dataset.events,
-      ).valid
-    )
-      throw new Error("候选核验层无效");
-    const { createFeedRevision, validateFeedLedger } = await import(
-      pathToFileURL(path.join(root, "scripts/generateSubscriptions.mjs")).href
-    );
-    const feed = createFeedRevision({
-      events: update.dataset,
-      verification,
-      previousState: JSON.parse(baseline[INPUTS[2]]),
-      previousUpdates: JSON.parse(baseline[INPUTS[3]]),
-      recordedAt: now.toISOString(),
-      reason: prepared.candidate.rationale,
     });
-    validateFeedLedger(feed.state, feed.history);
-    const next = {
-      [INPUTS[0]]: update.bytes,
-      [INPUTS[1]]: encode(verification),
-      [INPUTS[2]]: encode(feed.state),
-      [INPUTS[3]]: encode(feed.history),
-    };
     // 已有未完成目录不接管；失败证据保留，维护者可以另选新的本地候选根。
     await mkdir(output);
     const source = path.join(output, "source");

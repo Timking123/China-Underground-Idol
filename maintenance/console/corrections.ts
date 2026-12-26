@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { feedbackPriority } from "../../src/admin/contracts.ts";
 import type {
   Feedback,
   FeedbackInput,
@@ -231,6 +232,8 @@ export function createCorrection(
 
 function remember(item: Feedback, at: number, by: string) {
   const ref = item.correction!;
+  // 旧记录没有独立的适用版本；清除核对之前保留其最近一次明确复核的版本。
+  if (ref.checked) ref.applicableVersion = ref.checked.version;
   (ref.history ??= []).push({
     at,
     by,
@@ -325,13 +328,32 @@ export function urgentIds(
       store.vault.tag("feedback-state", "pending"),
       store.vault.tag("feedback-state", "reviewing"),
     );
-  return rows.flatMap((row) => {
+  const ordered = rows.flatMap((row) => {
     const item = store.get<Feedback>("feedback", String(row.feedback_id));
-    return item?.correction &&
-      urgent(item, now, windows.get(item.correction.id))
-      ? [item.id]
-      : [];
+    if (!item?.correction) return [];
+    const risk = feedbackPriority(
+      item,
+      urgent(item, now, windows.get(item.correction.id)),
+    );
+    return risk === null ? [] : [{ id: item.id, risk, time: item.updatedAt }];
   });
+  return ordered
+    .sort(
+      (a, b) => a.risk - b.risk || b.time - a.time || b.id.localeCompare(a.id),
+    )
+    .map((row) => row.id);
+}
+
+function applicableVersion(ref: NonNullable<Feedback["correction"]>) {
+  if (ref.checked) return ref.checked.version;
+  if (ref.applicableVersion) return ref.applicableVersion;
+  // 旧版已经重开的投稿只能从留存的核对历史恢复适用版本，不能据此恢复批准。
+  const history = ref.history ?? [];
+  for (let i = history.length - 1; i >= 0; i--) {
+    const previous = history[i].checked;
+    if (previous) return previous.version;
+  }
+  return ref.version;
 }
 
 function evidence(item: Feedback) {
@@ -370,13 +392,17 @@ export function fieldReview(
   const rows = related(store, item)
     .map((peer) => {
       const other = peer.correction!;
+      const version = applicableVersion(other);
       const active =
         !!current &&
         pending(peer) &&
-        (other.version === current.version ||
-          other.version === legacy ||
-          other.checked?.version === current.version);
-      return { peer, active, same: valueTag(store, peer.details) === value };
+        (version === current.version || version === legacy);
+      return {
+        peer,
+        active,
+        version,
+        same: valueTag(store, peer.details) === value,
+      };
     })
     .sort(
       (a, b) =>
@@ -387,7 +413,7 @@ export function fieldReview(
   const conflicts = live.length - same;
   const peers = rows
     .slice((page - 1) * 8, page * 8)
-    .map(({ peer, active, same }) => {
+    .map(({ peer, active, version, same }) => {
       const other = peer.correction!;
       return {
         id: peer.id,
@@ -395,7 +421,7 @@ export function fieldReview(
         source: peer.source,
         submissions: other.submissions,
         status: peer.status,
-        version: other.version,
+        version,
         active,
         same,
         manual: other.manual,
@@ -467,6 +493,7 @@ export function checkCorrection(
     )
       throw new HttpError(400, "请填写真实且不晚于现在的来源观察时间");
     remember(item, now, actor);
+    ref.applicableVersion = current.version;
     ref.checked = {
       version: current.version,
       value: current.value,

@@ -51,7 +51,8 @@ export interface Feedback extends Omit<
   FeedbackInput,
   "website" | "consent" | "requestId" | "correction"
 > {
-  correction?: Correction;
+  // 适用版本与批准记录分开保存。证据变化要重审，已经纳入当前版本的异议仍参与冲突比较。
+  correction?: Correction & { applicableVersion?: string };
   // 仅管理员响应带回本次重读的核对信息，不能作为投稿入库。
   review?: FieldReview;
   id: string;
@@ -60,6 +61,30 @@ export interface Feedback extends Omit<
   status: FeedbackStatus;
   note: string;
   ip: string;
+}
+/** 前后端共用风险顺序。身份争议没有演出日期，不能因此排在普通文字建议之后。 */
+export const priorityLabels = [
+  "取消或延期",
+  "改场或改期",
+  "阵容变动",
+  "身份争议",
+  "近场纠错",
+] as const;
+export function feedbackPriority(item: Feedback, near: boolean): number | null {
+  const ref = item.correction;
+  if (!ref || !["pending", "reviewing"].includes(item.status)) return null;
+  if (near && ref.kind === "event") {
+    if (
+      ref.field === "status" &&
+      ["cancelled", "postponed"].includes(item.details)
+    )
+      return 0;
+    if (["venue", "address", "city", "province", "date"].includes(ref.field))
+      return 1;
+    if (ref.field === "performers") return 2;
+  }
+  if (ref.manual && ref.field !== "performers") return 3;
+  return near ? 4 : null;
 }
 export interface Region {
   country: string;

@@ -230,17 +230,22 @@ export class ConsoleStore {
         .prepare(`SELECT count(*) AS total FROM records WHERE ${where}`)
         .get(...parameters) as { total: number }
     ).total;
-    const priority = priorityIds?.length
-      ? "CASE WHEN id IN (SELECT value FROM json_each(?)) THEN 0 ELSE 1 END, "
+    // 先按风险与重新进入队列的时间确定全局顺序，之后再做状态筛选与分页。
+    const ranked = !!priorityIds?.length;
+    const prefix = ranked
+      ? "WITH priority(feedback,position) AS MATERIALIZED (SELECT CAST(value AS TEXT),key FROM json_each(?)) "
       : "";
-    const order = priority ? [JSON.stringify(priorityIds)] : [];
+    const join = ranked
+      ? " LEFT JOIN priority ON priority.feedback=records.id"
+      : "";
+    const order = ranked ? "position IS NULL,position," : "";
     const rows = this.db
       .prepare(
-        `SELECT id,payload FROM records WHERE ${where} ORDER BY ${priority}created_at DESC,id DESC LIMIT ? OFFSET ?`,
+        `${prefix}SELECT id,payload FROM records${join} WHERE ${where} ORDER BY ${order}created_at DESC,id DESC LIMIT ? OFFSET ?`,
       )
       .all(
+        ...(ranked ? [JSON.stringify(priorityIds)] : []),
         ...parameters,
-        ...order,
         pageSize,
         (page - 1) * pageSize,
       ) as unknown as RecordRow[];

@@ -104,6 +104,25 @@ export function prepareEventUpdate(
     );
     const cited: SourceCapture[] = [];
     const supported = new Set<string>();
+    const changedCity = !!old && old.city !== change.event.city;
+    const changedVenue = !!old && old.venue !== change.event.venue;
+    if (old && (changedCity || changedVenue)) {
+      requireState(
+        old.address === null || change.event.address !== old.address,
+        "location_inherited_address",
+      );
+      if (changedCity) {
+        requireState(
+          old.venue === null || change.event.venue !== old.venue,
+          "city_inherited_venue",
+        );
+        requireState(
+          change.event.city !== null ||
+            (!change.event.address && !change.event.venue),
+          "unknown_city_with_location",
+        );
+      }
+    }
     // 既有维护稿只携带编号、摘录和支持字段。编辑候选自带完整出处，必须逐项比对。
     const attributed = change.evidence.some(
       (row) =>
@@ -148,6 +167,9 @@ export function prepareEventUpdate(
               (field) =>
                 Object.hasOwn(change.event, field) &&
                 (!old ||
+                  (field === "province" &&
+                    changedCity &&
+                    change.event.province !== null) ||
                   JSON.stringify(change.event[field as keyof EventRecord]) !==
                     JSON.stringify(old[field as keyof EventRecord])),
             ),
@@ -198,6 +220,39 @@ export function prepareEventUpdate(
       Array.isArray(change.event.sources),
       "missing_reviewed_sources",
     );
+    if (old && (changedCity || changedVenue)) {
+      // 清空和同省跨城的明确复核也必须有出处，不能靠继承旧记录或另一份完整资料代替。
+      for (const field of ["city", "province", "venue", "address"] as const) {
+        if (
+          old[field] === change.event[field] &&
+          !(field === "province" && changedCity && old.province !== null)
+        )
+          continue;
+        requireState(
+          change.evidence.some(
+            (row, index) =>
+              row.supports.includes(field) &&
+              cited[index].source.completeness === "complete" &&
+              ["official", "organizer", "venue", "ticketing"].includes(
+                cited[index].source.kind,
+              ),
+          ),
+          "missing_location_evidence_" + field,
+        );
+      }
+      if (attributed) {
+        const key = changedCity ? "city" : "venue";
+        requireState(
+          change.evidence.some(
+            (row, index) =>
+              row.supports.includes(key) &&
+              cited[index].source.completeness === "complete" &&
+              matchesCaptureSource(cited[index], change.event.sources[0]),
+          ),
+          "location_primary_source_mismatch",
+        );
+      }
+    }
     for (const source of change.event.sources) {
       if (
         old?.sources.some(

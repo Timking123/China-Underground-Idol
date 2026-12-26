@@ -7,6 +7,7 @@ import {
 import type { Feedback, PageResult } from "./contracts";
 import {
   editorialFields,
+  linkedLocationFields,
   editorialFieldLabels,
   editorialStatusLabels,
   type EditorialBaseline,
@@ -389,7 +390,12 @@ export async function renderEditorial(
             void api<EditorialBaseline>("editorial/baseline")
               .then((fresh) => {
                 if (generation === detailGeneration)
-                  drawEditor(fresh, revision);
+                  drawEditor(
+                    fresh,
+                    revision,
+                    undefined,
+                    detail.correctionField,
+                  );
               })
               .catch((error: unknown) => {
                 feedbackStatus.textContent =
@@ -483,6 +489,7 @@ export async function renderEditorial(
     current: EditorialBaseline,
     revision?: EditorialRevision,
     origin?: Feedback,
+    correctionField = origin?.correction?.field,
   ): void {
     ++detailGeneration;
     if (list.querySelector(".empty-state")) list.hidden = true;
@@ -568,14 +575,17 @@ export async function renderEditorial(
         return;
       }
       for (const name of editorialFields) {
+        const linked = linkedLocationFields(correctionField).includes(name);
+        const needsCheck = linked && event[name] !== null;
         const group = element("fieldset", "", "editorial-patch-field");
         const enabled = input();
         enabled.type = "checkbox";
         enabled.checked = Boolean(
           (revision && Object.hasOwn(revision.patch, name)) ||
-          proposed?.field === name,
+          correctionField === name ||
+          needsCheck,
         );
-        if (proposed) enabled.disabled = true;
+        if (correctionField) enabled.disabled = !linked || needsCheck;
         const toggle = field(`修订${editorialFieldLabels[name]}`, enabled);
         toggle.classList.add("editorial-toggle");
         const raw =
@@ -586,7 +596,9 @@ export async function renderEditorial(
                 !sensitiveContact(origin.details) &&
                 !executable(origin.details)
               ? origin.details
-              : event[name];
+              : linked
+                ? null
+                : event[name];
         let value: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
         if (name === "status") {
           value = element("select");
@@ -765,6 +777,11 @@ export async function renderEditorial(
       element(
         "p",
         "只勾选需修改的字段。未知值明确标注，不依据来源缺席推断取消。",
+        "muted",
+      ),
+      element(
+        "p",
+        "改场须清空旧地址或填入已核实的新地址。跨城还须重核省份和场馆，同省也要明确填写。请为每项保留、替换或清空勾选原文依据。",
         "muted",
       ),
       patchHost,
