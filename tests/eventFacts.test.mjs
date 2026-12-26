@@ -68,6 +68,9 @@ test("后台越过原定开演点、缓存恢复越过午夜，各补算一次�
   document.dispatchEvent(new Event("visibilitychange"));
   assert.equal(timers.size, 0);
   time = start + 1;
+  window.dispatchEvent(new Event("focus"));
+  assert.deepEqual(updates, []);
+  assert.equal(timers.size, 0);
   document.visibilityState = "visible";
   document.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("pageshow"));
@@ -101,7 +104,14 @@ test("后台越过原定开演点、缓存恢复越过午夜，各补算一次�
   document.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("pageshow"));
   assert.deepEqual(changes, [time - 27000000, time]);
+  // 可见标签休眠到午夜时，首次焦点恢复应先于原定时器补算。
+  time += 4 * 3600000;
+  window.dispatchEvent(new Event("focus"));
+  assert.equal(changes.length, 3);
+  assert.equal(changes[2], time);
+  assert.deepEqual([...timers.keys()], [86400000]);
   quit();
+  window.dispatchEvent(new Event("focus"));
   window.dispatchEvent(new Event("pageshow"));
   assert.equal(timers.size, 0);
 });

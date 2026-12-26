@@ -105,18 +105,18 @@ export function watchEventClock(
   let disposed = false;
   let deadline = nextEventBoundary(events, Date.now());
   const check = () => {
+    if (disposed) return;
     window.clearTimeout(timer);
-    if (disposed || document.visibilityState === "hidden") return;
+    if (document.visibilityState === "hidden") return;
     const now = Date.now();
-    if (deadline <= now) {
-      deadline = nextEventBoundary(events, now);
-      refresh();
-    }
-    if (!disposed)
-      timer = window.setTimeout(check, Math.max(1, deadline - now));
+    const elapsed = deadline <= now;
+    if (elapsed) deadline = nextEventBoundary(events, now);
+    // 重绘可能恢复焦点或换掉整组监听，先登记下一次计时，供重入检查或释放时取消。
+    timer = window.setTimeout(check, Math.max(1, deadline - now));
+    if (elapsed) refresh();
   };
   const resumeVisible = () => {
-    // 休眠期间可能漏掉存储通知。已越过时间边界时 check 本身会重绘并重新读取盘面。
+    // 整机休眠时标签可能始终可见。到期重绘已会复核盘面，未到期才单独补查漏掉的通知。
     if (
       !disposed &&
       document.visibilityState !== "hidden" &&
@@ -128,6 +128,7 @@ export function watchEventClock(
   const pause = () => window.clearTimeout(timer);
   window.addEventListener("pagehide", pause);
   window.addEventListener("pageshow", check);
+  window.addEventListener("focus", resumeVisible);
   document.addEventListener("visibilitychange", resumeVisible);
   check();
   return () => {
@@ -135,6 +136,7 @@ export function watchEventClock(
     pause();
     window.removeEventListener("pagehide", pause);
     window.removeEventListener("pageshow", check);
+    window.removeEventListener("focus", resumeVisible);
     document.removeEventListener("visibilitychange", resumeVisible);
   };
 }

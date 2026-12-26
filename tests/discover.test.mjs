@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createTrips, snapshot, TRIPS_KEY } from "../src/preferences/trips.ts";
+import {
+  createTripGuard,
+  createTrips,
+  snapshot,
+  TRIPS_KEY,
+} from "../src/preferences/trips.ts";
 
 import {
   discoveryDate,
@@ -10,6 +16,7 @@ import {
   agendaVersions,
   eventWindowNotice,
   watchAgenda,
+  watchAgendaClock,
   admissionTitle,
   admissionSource,
   performerHint,
@@ -150,9 +157,7 @@ test("新版转入、新增、改期只阻止范围内的误报，不增加收�
   );
 });
 
-test("旧页无此 ID 时响应移入、再移出、盘面领先与版本回放，只保留一个归档时钟", (t) => {
-  let at = Date.parse("2026-12-26T19:59:59.999+08:00");
-  t.mock.method(Date, "now", () => at);
+function mockAgendaTimers(t) {
   const timers = new Map();
   globalThis.window = Object.assign(new globalThis.EventTarget(), {
     clearTimeout: (id) => timers.delete(id),
@@ -169,6 +174,65 @@ test("旧页无此 ID 时响应移入、再移出、盘面领先与版本回放�
     delete globalThis.window;
     delete globalThis.document;
   });
+  return timers;
+}
+
+test("图谱和关注页仅恢复焦点也会撤下到期待核提示，重复通知不重复重绘", (t) => {
+  const timers = mockAgendaTimers(t);
+  let at;
+  t.mock.method(Date, "now", () => at);
+  const focus = () => window.dispatchEvent(new Event("focus"));
+  const groupId = "g409";
+  const followed = { group: [groupId], city: [], event: [] };
+  for (const [endsAt, boundary] of [
+    ["20:00", "2026-12-26T20:00:00+08:00"],
+    [null, "2026-12-27T00:00:00+08:00"],
+  ]) {
+    for (const area of [{ groupId }, { followed }]) {
+      at = Date.parse(boundary) - 1;
+      const raw = encode({ ...transfer, endsAt });
+      const storage = { getItem: () => raw };
+      const store = area.groupId
+        ? createTripGuard(storage, version)
+        : createTrips(storage, version);
+      const read = () =>
+        agendaVersions(store, [], area, new Date(at), "upcoming").incoming;
+      const draws = [];
+      const render = () => {
+        draws.push(read());
+        // 模拟重绘时同步恢复焦点，不能遗留下第二个计时器。
+        if (draws.length === 1) focus();
+      };
+      const stop = area.groupId
+        ? watchAgendaClock(store, [], area, render).dispose
+        : watchAgenda(store, [], area, render);
+      assert.equal(read(), true);
+      assert.equal(getEventListeners(window, "focus").length, 1);
+      focus();
+      assert.deepEqual(draws, []);
+      const [pending] = timers.values();
+      assert.equal(pending.ms, 1);
+      at++;
+      focus();
+      assert.deepEqual(draws, [false]);
+      assert.equal(timers.size, 1);
+      focus();
+      pending.fn();
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("pageshow"));
+      assert.deepEqual(draws, [false]);
+      assert.equal(timers.size, 1);
+      stop();
+      assert.equal(timers.size, 0);
+      assert.equal(getEventListeners(window, "focus").length, 0);
+    }
+  }
+});
+
+test("旧页无此 ID 时响应移入、再移出、盘面领先与版本回放，只保留一个归档时钟", (t) => {
+  let at = Date.parse("2026-12-26T19:59:59.999+08:00");
+  t.mock.method(Date, "now", () => at);
+  const timers = mockAgendaTimers(t);
   let raw = null;
   const storage = { getItem: () => raw };
   const store = createTrips(storage, version);

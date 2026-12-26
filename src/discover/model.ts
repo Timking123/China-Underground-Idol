@@ -418,14 +418,7 @@ export function watchAgendaClock(
   };
   const check = () => sync(false);
   check();
-  window.addEventListener("focus", check);
-  return {
-    check,
-    dispose() {
-      window.removeEventListener("focus", check);
-      stop();
-    },
-  };
+  return { check, dispose: () => stop() };
 }
 
 export function watchAgenda(
