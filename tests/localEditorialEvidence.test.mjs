@@ -165,16 +165,16 @@ test("多份新公告导入后最新官宣在前，原有公告保留，同一�
   );
 });
 test("归档和摘录成对交换、发布者错位、来源或字段错配都无法通过维护校验", () => {
-  const altered = structuredClone(evidence);
+  const altered = globalThis.structuredClone(evidence);
   for (const key of ["captureId", "excerpt"])
     [altered[0][key], altered[1][key]] = [altered[1][key], altered[0][key]];
   assert.throws(() => apply(altered), /review_capture_source_mismatch/u);
   for (const key of ["url", "label", "publisher", "kind", "observedAt"]) {
-    const rows = structuredClone(evidence);
+    const rows = globalThis.structuredClone(evidence);
     rows[0][key] = rows[1][key];
     assert.throws(() => apply(rows), /review_capture_source_mismatch/u);
   }
-  const rows = structuredClone(evidence);
+  const rows = globalThis.structuredClone(evidence);
   rows[0].supports = ["address"];
   assert.throws(() => apply(rows), /review_capture_field_mismatch/u);
   rows[0].excerpt = "并未写在归档中的句子";

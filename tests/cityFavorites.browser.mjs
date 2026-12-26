@@ -69,7 +69,10 @@ export async function runBrowserChecks(
     );
     await page.locator("#city-actions button").click();
     await page.locator("#city-groups button").first().click();
-    await page.locator("#city-upcoming button[data-follow-type=event]").first().click();
+    await page
+      .locator("#city-upcoming button[data-follow-type=event]")
+      .first()
+      .click();
     check(
       (await page
         .locator("#city-actions button")
@@ -144,10 +147,18 @@ export async function runBrowserChecks(
       "空关注只保留一次引导，并可分别前往团体、城市和演出",
     );
     const archivedData = JSON.parse(
-      await readFile(new URL("../data/events.v1.json", import.meta.url), "utf8"),
+      await readFile(
+        new URL("../data/events.v1.json", import.meta.url),
+        "utf8",
+      ),
     );
-    const lastDay = archivedData.events.map((item) => item.date).sort().at(-1);
-    await page.clock.setFixedTime(new Date(Date.parse(lastDay + "T01:00:00Z") + 86400000));
+    const lastDay = archivedData.events
+      .map((item) => item.date)
+      .sort()
+      .at(-1);
+    await page.clock.setFixedTime(
+      new Date(Date.parse(lastDay + "T01:00:00Z") + 86400000),
+    );
     await page.locator('#favorites-empty a[href="city.html"]').click();
     await page.locator('#city-content[aria-busy="false"]').waitFor();
     check(

@@ -19,10 +19,11 @@ const built = await build({
   write: false,
 });
 function scenario(mode) {
+  const fetched = [];
   let requests = 0,
     sources = 0;
   const window = {
-    setTimeout: (fn, ms) => setTimeout(fn, ms === 5000 ? 10 : 1000),
+    setTimeout: (fn, ms) => setTimeout(fn, ms === 3000 ? 10 : 1000),
   };
   const document = {
     querySelector: () => ({
@@ -33,7 +34,7 @@ function scenario(mode) {
       append(script) {
         sources++;
         globalThis.queueMicrotask(() => {
-          if (mode === "retry" && sources === 1) {
+          if (mode === "offline-retry" && sources === 1) {
             script.onerror();
             return;
           }
@@ -51,9 +52,11 @@ function scenario(mode) {
     TextEncoder,
     structuredClone: globalThis.structuredClone,
     clearTimeout,
-    location: { protocol: mode === "offline" ? "file:" : "https:" },
-    fetch: async (_url, { signal }) => {
+    location: { protocol: mode.startsWith("offline") ? "file:" : "https:" },
+    fetch: async (url, { signal, cache }) => {
+      fetched.push([url, cache]);
       requests++;
+      if (mode === "network") throw new TypeError("offline");
       return {
         ok: true,
         json: async () => {
@@ -64,7 +67,9 @@ function scenario(mode) {
           return {
             schemaVersion: "idol-group-page-v1",
             mapDetail:
-              mode === "ok"
+              mode === "ok" ||
+              (mode === "retry" && requests === 2) ||
+              (mode === "later" && requests === 3)
                 ? group
                 : { ...group, secondaryTags: { broken: true } },
           };
@@ -74,26 +79,47 @@ function scenario(mode) {
   };
   vm.runInNewContext(built.outputFiles[0].text, context);
   return {
+    fetched,
     load: () => window.IDOL_SITE.mapDetail(summary),
     counts: () => [requests, sources],
   };
 }
-test("分包需匹配档案内容，损坏或正文超时后读取整档，成功复用、失败可重试", async () => {
-  for (const mode of ["ok", "broken", "timeout", "offline", "retry"]) {
+const shard = "assets/page-data/groups/" + summary.id + ".json";
+test("在线分包：损坏、断网或正文超时只重试同一团，禁止悄悄下载整份档案", async () => {
+  for (const mode of ["broken", "timeout", "network"]) {
     const s = scenario(mode);
-    if (mode === "retry") await assert.rejects(s.load(), /档案读取失败/);
+    await assert.rejects(
+      Promise.all([s.load(), s.load()]),
+      /分包未读到或资料已换版/,
+      mode,
+    );
+    assert.deepEqual(s.counts(), [2, 0], mode);
+    assert.deepEqual(s.fetched, [
+      [shard, "default"],
+      [shard, "reload"],
+    ]);
+  }
+});
+test("在线重试、重新选择与离线整档都核对内容，失败可恢复，成功复用", async () => {
+  for (const mode of ["ok", "retry", "later", "offline", "offline-retry"]) {
+    const s = scenario(mode);
+    if (mode === "offline-retry")
+      await assert.rejects(s.load(), /档案读取失败/);
+    if (mode === "later")
+      await assert.rejects(s.load(), /分包未读到或资料已换版/);
     const [a, b] = await Promise.all([s.load(), s.load()]);
     assert.equal(JSON.stringify(a), JSON.stringify(group), mode);
     assert.equal(a, b);
+    assert.equal(a, await s.load());
     assert.deepEqual(
       s.counts(),
-      mode === "ok"
-        ? [1, 0]
-        : mode === "offline"
-          ? [0, 1]
-          : mode === "retry"
-            ? [2, 2]
-            : [1, 1],
+      {
+        ok: [1, 0],
+        retry: [2, 0],
+        later: [3, 0],
+        offline: [0, 1],
+        "offline-retry": [0, 2],
+      }[mode],
       mode,
     );
   }

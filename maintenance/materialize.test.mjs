@@ -188,6 +188,7 @@ test("静态构建保留反馈契约和统计入口，后台源码与构建器�
     "src/admin/charts.ts",
     "maintenance/console/server.ts",
     "maintenance/console/public/admin.js",
+    "tests/localEditorialEvidence.test.mjs",
     "scripts/buildConsole.mjs",
     "scripts/checkConsole.mjs",
     "scripts/testConsole.mjs",
