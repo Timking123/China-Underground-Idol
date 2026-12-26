@@ -204,6 +204,48 @@ test("逐团比较完整目录、回退指纹、演出原序、核验依据和 v
   );
 });
 
+test("列出团号不展开回退资料，读取单团只还原本团出处和完整指纹", async () => {
+  const contents = await bundle({
+    ...detail,
+    entryPoints: undefined,
+    stdin: {
+      resolveDir: path.join(root, "src/groups"),
+      contents: `import recovery from "../../.build/group-recovery.json";
+        globalThis.groups = recovery.groups;`,
+    },
+  });
+  const names = [];
+  const sandbox = {
+    atob: globalThis.atob,
+    encodeURIComponent(name) {
+      names.push(name);
+      return encodeURIComponent(name);
+    },
+  };
+  runInNewContext(Buffer.from(contents).toString(), sandbox);
+  assert.deepEqual(Object.keys(sandbox.groups), prefs.group);
+  assert.equal(typeof sandbox.groups.hasOwnProperty, "function");
+  assert.equal(names.length, 0);
+  const wiki = catalog.groups.find(
+    (g) =>
+      recovery.groups[g.id].source?.url ===
+      "https://chinaidols.fandom.com/zh/wiki/" + encodeURIComponent(g.name),
+  );
+  assert.ok(wiki && Object.hasOwn(sandbox.groups, wiki.id));
+  const row = sandbox.groups[wiki.id];
+  assert.equal(sandbox.groups[wiki.id], row);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(sandbox.groups, wiki.id), {
+    value: row,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+  assert.deepEqual(names, [wiki.name]);
+  assert.equal(row.source.url, recovery.groups[wiki.id].source.url);
+  assert.equal(row.sha256, sha256(JSON.stringify(wiki)));
+  assert.ok(JSON.stringify(sandbox.groups) === JSON.stringify(recovery.groups));
+});
+
 test("其他入口和关注范围不裁剪，团页仅保留已关联场次的改场摘要", async () => {
   const original = await capture(full);
   assert.ok(JSON.stringify(original.events) === JSON.stringify(dataset));

@@ -40,24 +40,39 @@ export function groupRecoveryIndex(catalog) {
 
 // 构建端和团页共用同一还原函数。完整的 32 字节按目录顺序恢复成原十六进制指纹。
 function restoreRecovery(ids, { archiveDate, columns, hashes, wiki }) {
-  const hex = Array.from(globalThis.atob(hashes), (c) =>
-    c.charCodeAt(0).toString(16).padStart(2, "0"),
-  ).join("");
-  if (hex.length !== ids.length * 64) throw new Error("团档指纹长度不符");
-  const groups = Object.fromEntries(
-    ids.map((id, i) => {
-      const row = Object.fromEntries(
-        columns.map(([key, values]) => [key, values[i]]),
-      );
-      if (row.source?.url === null)
-        row.source = {
-          ...row.source,
-          url: wiki + encodeURIComponent(row.name),
-        };
-      row.sha256 = hex.slice(i * 64, (i + 1) * 64);
-      return [id, row];
-    }),
-  );
+  const bytes = globalThis.atob(hashes);
+  if (bytes.length !== ids.length * 32) throw new Error("团档指纹长度不符");
+  // 用字典建立索引，避免首次逐团校验时反复重排数百个属性。交付前恢复普通对象原型。
+  const groups = Object.create(null);
+  // 详情只读取一团；保留可枚举的原团号和顺序，构建端仍逐团还原校验全部资料。
+  ids.forEach((id, i) => {
+    Object.defineProperty(groups, id, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        const row = Object.fromEntries(
+          columns.map(([key, values]) => [key, values[i]]),
+        );
+        if (row.source?.url === null)
+          row.source = {
+            ...row.source,
+            url: wiki + encodeURIComponent(row.name),
+          };
+        row.sha256 = Array.from(bytes.slice(i * 32, (i + 1) * 32), (c) =>
+          c.charCodeAt(0).toString(16).padStart(2, "0"),
+        ).join("");
+        // 首次读取后恢复原来的普通属性，同一版内反复访问仍是同一条记录。
+        Object.defineProperty(groups, id, {
+          value: row,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+        return row;
+      },
+    });
+  });
+  Object.setPrototypeOf(groups, Object.prototype);
   return { archiveDate, groups };
 }
 

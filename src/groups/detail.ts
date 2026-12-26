@@ -18,7 +18,10 @@ import {
   type CatalogGroup,
 } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
-import { presentedEventField } from "../city/eventPresentation";
+import {
+  checkedVerificationIndex,
+  presentedEventField,
+} from "../city/eventPresentation";
 import {
   matchesGroup,
   readGroupWithRetry,
@@ -573,6 +576,7 @@ async function openGroup() {
   const core = recovery.groups[id];
   const root = required("group-main");
   const validated = validateEventDataset(eventData, ids);
+  let hasVisibleEvents = false;
   if (validated.valid) {
     const redrawEvents = () => {
       const section = document.getElementById("group-events");
@@ -597,7 +601,9 @@ async function openGroup() {
     const related = validated.data.events.filter((event) =>
       event.performers.some((p) => p.groupId === id),
     );
-    watchAgenda(getTripStore(), related, { groupId: id }, redrawEvents);
+    const trips = getTripStore();
+    watchAgenda(trips, related, { groupId: id }, redrawEvents);
+    hasVisibleEvents = related.some((event) => !trips.isStale(event.id));
   }
   const previous = window.history.state?.groupPosition;
   const savePosition = () => {
@@ -702,11 +708,14 @@ async function openGroup() {
       finish(() => showCore(id, core, validated, ["invalid"]));
       return;
     }
-    const result = await readGroupWithRetry(id, {
+    const request = readGroupWithRetry(id, {
       archiveDate: recovery.archiveDate,
       sha256: core.sha256,
       events: events.data,
     });
+    // 等待单团响应时核验本页完整活动主档，预览和正文复用。无可见场次时仍按需读取。
+    if (hasVisibleEvents) checkedVerificationIndex(events.data.events);
+    const result = await request;
     if (result.valid) finish(() => mountGroupPage(result, validated));
     else finish(() => showCore(id, core, validated, result.issues));
   } finally {
