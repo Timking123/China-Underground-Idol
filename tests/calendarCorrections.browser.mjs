@@ -324,7 +324,7 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
         const assertDates = async (from, to, shortcut) => {
           // goBack 先报告历史地址。等页面执行 popstate，在同一浏览器任务内读地址、表单和快捷按钮，避免混用两帧。
           const state = await page.evaluate(() => ({
-            href: location.href,
+            href: document.location.href,
             from: document.querySelector("#events-from").value,
             to: document.querySelector("#events-to").value,
             today: document
