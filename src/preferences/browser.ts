@@ -127,7 +127,11 @@ export function bindFollowButtons(root: ParentNode = document): () => void {
         if (button.dataset.followBound) return;
         button.dataset.followBound = "true";
         button.addEventListener("click", () => {
-          const result = store.toggle(type, button.dataset.followId ?? "");
+          const result = store.toggle(
+            type,
+            button.dataset.followId ?? "",
+            button.getAttribute("aria-pressed") !== "true",
+          );
           if (status)
             status.textContent = `${result.message} ${storageMessage()}`;
           const parent = button.parentElement;

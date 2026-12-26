@@ -103,3 +103,58 @@ test("多标签页写入前回读及存储事件刷新", () => {
   assert.deepEqual(a.read().city, ["深圳"]);
   assert.deepEqual(a.read().group, ["g-a"]);
 });
+
+test("跨标签页同一关注动作幂等，未收到存储通知也不反转、不重写", () => {
+  for (const [type, id] of [
+    ["city", "深圳"],
+    ["event", "e-a"],
+    ["group", "g-a"],
+  ]) {
+    const disk = storage();
+    let writes = 0;
+    const write = disk.setItem.bind(disk);
+    disk.setItem = (k, v) => {
+      writes++;
+      write(k, v);
+    };
+    const first = createPreferences(catalog, disk);
+    const delayed = createPreferences(catalog, disk);
+    let updates = 0;
+    delayed.subscribe(() => updates++);
+    assert.ok(first.toggle(type, id).ok);
+    assert.equal(delayed.has(type, id), false);
+    assert.ok(delayed.toggle(type, id).ok);
+    assert.equal(delayed.has(type, id), true);
+    assert.equal(writes, 1);
+    assert.ok(first.toggle(type, id, false).ok);
+    assert.ok(delayed.toggle(type, id, false).ok);
+    assert.equal(delayed.has(type, id), false);
+    assert.equal(writes, 2);
+    assert.equal(updates, 2);
+    assert.deepEqual(first.read(), delayed.read());
+  }
+});
+test("满额与失效团档也依据按钮的明确增删意图，同步其他关注", () => {
+  const disk = storage();
+  const a = createPreferences(catalog, disk);
+  const prev = createPreferences(catalog, disk);
+  const others = Array.from(
+    { length: FOLLOW_LIMIT - 1 },
+    (_, i) => "legacy-" + i,
+  );
+  disk.raw = JSON.stringify({
+    version: 1,
+    group: [...others, "g-a"],
+    city: [],
+    event: [],
+    activeCity: "深圳",
+  });
+  const original = disk.raw;
+  assert.equal(a.toggle("group", "g-a", true).ok, true);
+  assert.equal(disk.raw, original);
+  assert.equal(a.read().activeCity, "深圳");
+  assert.ok(a.toggle("group", others[0], false).ok);
+  assert.ok(prev.toggle("group", others[0], false).ok);
+  assert.equal(prev.toggle("group", others[0], true).ok, false);
+  assert.deepEqual(prev.read().group, [...others.slice(1), "g-a"]);
+});

@@ -322,6 +322,27 @@ export async function runBrowserChecks(
       (await first.getAttribute("aria-pressed")) === "true",
       "团体卡关注操作",
     );
+    // 先写入另一页的决定，延迟本页收到 storage。当前按钮只应执行用户看到的动作。
+    for (const target of [false, true]) {
+      const expected = await first.evaluate((button, active) => {
+        const key = "idol.preferences.v1";
+        const value = JSON.parse(window.localStorage.getItem(key));
+        const id = button.dataset.followId;
+        value.group = active
+          ? [...value.group, id]
+          : value.group.filter((item) => item !== id);
+        window.localStorage.setItem(key, JSON.stringify(value));
+        return window.localStorage.getItem(key);
+      }, target);
+      await first.click();
+      check(
+        (await first.getAttribute("aria-pressed")) === String(target) &&
+          (await page.evaluate(() =>
+            window.localStorage.getItem("idol.preferences.v1"),
+          )) === expected,
+        target ? "相同新增关注不反转" : "相同移除关注不反转",
+      );
+    }
     await screenshot("groups-1440.png");
     await page.locator("#groups-next").click();
     const next = page

@@ -114,12 +114,21 @@ export function createPreferences(
   return {
     read,
     has: (type: FollowType, id: string): boolean => state[type].includes(id),
-    toggle(type: FollowType, id: string): { ok: boolean; message: string } {
+    toggle(
+      type: FollowType,
+      id: string,
+      requested?: boolean,
+    ): { ok: boolean; message: string } {
       if (!types.includes(type) || !safeId(id))
         return { ok: false, message: "关注对象无效。" };
-      // 每次写入前吸收其他标签页的变化，失效档案仍允许用户主动移除。
+      // 先固定按钮上看到的动作。另一个标签页已完成同一动作时只同步，不能再反转一次。
+      const target = requested ?? !state[type].includes(id);
       if (mode === "persistent") reload();
       const found = state[type].includes(id);
+      if (found === target) {
+        notify();
+        return { ok: true, message: found ? "已关注。" : "已移除关注。" };
+      }
       if (!found && !known[type].has(id))
         return { ok: false, message: "未找到可关注的已收录资料。" };
       if (
