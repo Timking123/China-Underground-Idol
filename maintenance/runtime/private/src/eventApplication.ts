@@ -38,6 +38,19 @@ export interface EventUpdateDraft {
   changes: ReviewedEventChange[];
 }
 
+/** 只换算同一观察时刻的合法写法。链接、发布者、类别和标题仍按真实归档逐项比对。 */
+function matchesObservation(capture: SourceCapture, source: unknown): boolean {
+  return (
+    object(source) &&
+    isTimestamp(source.observedAt) &&
+    Date.parse(source.observedAt) === Date.parse(capture.source.observedAt) &&
+    matchesCaptureSource(capture, {
+      ...source,
+      observedAt: capture.source.observedAt,
+    })
+  );
+}
+
 /** 明确复核稿只应用指定记录；hash锁定基线，拒绝删除、重复身份或缺少原文证据。 */
 export function prepareEventUpdate(
   baselineBytes: Uint8Array,
@@ -152,13 +165,23 @@ export function prepareEventUpdate(
       );
       if (attributed) {
         requireState(
-          matchesCaptureSource(capture, evidence) &&
+          matchesObservation(capture, evidence) &&
             !cited.includes(capture) &&
             Array.isArray(change.event.sources) &&
             change.event.sources.some((source) =>
-              matchesCaptureSource(capture, source),
+              matchesObservation(capture, source),
             ),
           "review_capture_source_mismatch",
+        );
+        requireState(
+          !old?.sources.some(
+            (source) =>
+              new URL(source.url).href ===
+                new URL(capture.source.sourceUrl).href &&
+              Date.parse(source.observedAt) >
+                Date.parse(capture.source.observedAt),
+          ),
+          "review_capture_observation_regression",
         );
         requireState(
           evidence.supports.length > 0 &&
@@ -250,7 +273,7 @@ export function prepareEventUpdate(
                 cited[index].source.kind,
               ) &&
               cited[index].source.completeness === "complete" &&
-              matchesCaptureSource(cited[index], change.event.sources[0]),
+              matchesObservation(cited[index], change.event.sources[0]),
           ),
           "location_primary_source_mismatch",
         );
@@ -270,7 +293,7 @@ export function prepareEventUpdate(
       );
       requireState(
         aggregationCreate ||
-          cited.some((capture) => matchesCaptureSource(capture, source)),
+          cited.some((capture) => matchesObservation(capture, source)),
         "public_source_provenance_mismatch",
       );
     }
@@ -282,8 +305,45 @@ export function prepareEventUpdate(
     );
     // 归档和支持字段核对通过后再标记首项，不修改原审核稿。
     const approved = structuredClone(change.event);
-    if (attributed && (changedCity || changedVenue))
-      approved.sources[0].primaryFor = changedCity ? "city" : "venue";
+    if (attributed) {
+      const first = approved.sources[0];
+      const current =
+        approved.status !== "cancelled" && approved.status !== "postponed";
+      if (first.primaryFor) {
+        // 带标记的历史原文不能绕过正常编辑器重排成主证据。
+        requireState(
+          current &&
+            old &&
+            JSON.stringify(first) === JSON.stringify(old.sources[0]) &&
+            !!approved[first.primaryFor] &&
+            !!approved.address &&
+            supported.size === 1 &&
+            supported.has("address") &&
+            Object.keys(old).every(
+              (key) =>
+                key === "address" ||
+                key === "sources" ||
+                JSON.stringify(old[key as keyof EventRecord]) ===
+                  JSON.stringify(approved[key as keyof EventRecord]),
+            ),
+          "stale_location_priority",
+        );
+      }
+      for (const source of approved.sources) {
+        if (
+          old?.sources.some(
+            (previous) => JSON.stringify(source) === JSON.stringify(previous),
+          )
+        )
+          continue;
+        const original =
+          cited.find((capture) => matchesCaptureSource(capture, source)) ??
+          cited.find((capture) => matchesObservation(capture, source));
+        if (original) source.observedAt = original.source.observedAt;
+      }
+      const move = changedCity ? "city" : changedVenue ? "venue" : undefined;
+      if (move && current && approved[move]) first.primaryFor = move;
+    }
     if (old)
       next.events[next.events.findIndex((event) => event.id === id)] = approved;
     else next.events.push(approved);

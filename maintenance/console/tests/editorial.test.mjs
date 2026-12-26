@@ -311,6 +311,39 @@ test("同请求幂等重放、不同内容冲突、并发版本只有一个成�
   );
   assert.deepEqual(edits.map((item) => item.status).sort(), [200, 409]);
 });
+test("不同请求键的相同修订只交付一次，原键可重试，撤回确认后方可重新交付", async (t) => {
+  const f = await fixture(t);
+  const a = await f.approved(),
+    b = await f.approved();
+  assert.notEqual(a.id, b.id);
+  const keys = [randomUUID(), randomUUID()];
+  const send = (row, index) =>
+    f.action(row, "handoff", { requestId: keys[index] });
+  const results = await Promise.all([send(a, 0), send(b, 1)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const index = results.findIndex((r) => r.status === 200);
+  const sent = results[index].data;
+  assert.equal(
+    (await send([a, b][index], index)).data.candidateSha256,
+    sent.candidateSha256,
+  );
+  const retry = () => send([a, b][1 - index], 1 - index);
+  assert.match(results[1 - index].message, /已有交付记录/u);
+  assert.equal(
+    (await f.action(sent, "withdraw", { note: "合成演出原候选申请撤回" }))
+      .status,
+    200,
+  );
+  assert.equal((await retry()).status, 409);
+  recordEditorialReceipt(
+    f.store,
+    sent.id,
+    receipt(sent, "withdrawn"),
+    "合成维护",
+    editorialTime,
+  );
+  assert.equal((await retry()).status, 200);
+});
 test("编辑使审批失效；不能改变关联投稿/目标或修改已交付版本", async (t) => {
   const f = await fixture(t);
   const approved = await f.approved();

@@ -297,10 +297,14 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
     );
     assert.equal(
       await page
-        .getByLabel("真实观察时间（UTC）", { exact: true })
+        .getByLabel("归档观察时间（含时区）", { exact: true })
         .inputValue(),
-      "2026-09-19T01:00:00.000Z",
+      "",
     );
+    assert.ok(await page.getByLabel("目标活动", { exact: true }).isDisabled());
+    await page
+      .getByLabel("归档观察时间（含时区）", { exact: true })
+      .fill("2026-09-19T08:32:00.12+08:00");
     assert.equal(await page.getByLabel("来源类型").inputValue(), "");
     const address = page.getByLabel("修订地址", { exact: true });
     assert.ok(await address.isChecked());
@@ -420,7 +424,7 @@ test("真实浏览器完成字段深链、投稿回执、冲突并列、复核�
       "关联投稿编号",
       "目标活动",
       "公开来源链接",
-      "真实观察时间（UTC）",
+      "归档观察时间（含时区）",
     ]) {
       const input = page.getByLabel(name, { exact: true });
       assert.equal(await input.inputValue(), "");

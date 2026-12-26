@@ -44,6 +44,19 @@ const time = (value: number | string): string =>
     timeZone: "Asia/Shanghai",
     hour12: false,
   });
+type SessionEvent = EditorialBaseline["events"][number];
+/** 同日同城的同名场次也必须能直接区分，缺少时间或场馆时仍保留稳定编号。 */
+function sessionLabel(event: SessionEvent): string {
+  return [
+    event.date,
+    event.startsAt ? "开演 " + event.startsAt : "开演待公布",
+    ...(event.opensAt ? ["入场 " + event.opensAt] : []),
+    event.city ?? "城市待公布",
+    event.venue ?? "场馆待公布",
+    event.title,
+    "ID " + event.id,
+  ].join(" · ");
+}
 function field(
   label: string,
   control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
@@ -113,10 +126,15 @@ export async function renderEditorial(
       "muted",
     ),
   );
-  const [baseline, page] = await Promise.all([
+  const [initial, page] = await Promise.all([
     api<EditorialBaseline>("editorial/baseline"),
     api<PageResult<EditorialRevision>>("editorial?page=1"),
   ]);
+  let baseline = initial;
+  function targetLabel(id: string) {
+    const event = baseline.events.find((item) => item.id === id);
+    return event ? sessionLabel(event) : "当前主档无此场次 · ID " + id;
+  }
   const actions = element("div", "", "toolbar");
   const workspace = element("div", "", "editorial-detail");
   const list = element("div", "", "editorial-list");
@@ -146,9 +164,7 @@ export async function renderEditorial(
         ),
       );
     for (const revision of result.items) {
-      const eventTitle =
-        baseline.events.find((event) => event.id === revision.target.id)
-          ?.title ?? revision.target.id;
+      const eventTitle = targetLabel(revision.target.id);
       const row = button(
         `${editorialStatusLabels[revision.status]} · ${eventTitle} · ${time(revision.updatedAt)}`,
         () =>
@@ -215,12 +231,7 @@ export async function renderEditorial(
     title.tabIndex = -1;
     workspace.append(
       title,
-      element(
-        "p",
-        baseline.events.find((event) => event.id === revision.target.id)
-          ?.title ?? revision.target.id,
-        "muted",
-      ),
+      element("p", targetLabel(revision.target.id), "muted"),
     );
     if (
       detail.baselineConflict &&
@@ -254,7 +265,7 @@ export async function renderEditorial(
         element("p", evidence.url),
         element(
           "p",
-          `${sourceKinds[evidence.kind]} · ${evidence.publisher} · 观察于 ${time(evidence.observedAt)}`,
+          `${sourceKinds[evidence.kind]} · ${evidence.publisher} · 归档观察时间 ${evidence.observedAt}`,
           "muted",
         ),
         element("p", "以下摘录与归档编号仅供编辑核实"),
@@ -568,8 +579,11 @@ export async function renderEditorial(
     revision?: EditorialRevision,
     origin?: Feedback,
     correctionField = origin?.correction?.field,
+    selectedId?: string,
+    drafts = new Map<string, () => void>(),
   ): void {
     ++detailGeneration;
+    baseline = current;
     if (list.querySelector(".empty-state")) list.hidden = true;
     workspace.replaceChildren();
     const title = element(
@@ -592,18 +606,27 @@ export async function renderEditorial(
     placeholder.value = "";
     eventSelect.append(placeholder);
     for (const event of current.events) {
-      const option = element(
-        "option",
-        `${event.date} · ${event.title} · ${event.city ?? "城市待公布"}`,
-      );
+      const option = element("option", sessionLabel(event));
       option.value = event.id;
       eventSelect.append(option);
     }
-    eventSelect.value =
+    let boundId =
       revision?.target.id ??
+      selectedId ??
       current.events.find((event) => event.id === origin?.target)?.id ??
       "";
-    eventSelect.disabled = Boolean(revision || proposed);
+    eventSelect.value = boundId;
+    const locked = Boolean(revision || proposed);
+    eventSelect.disabled = locked;
+    const selected = element("p", "", "muted");
+    const switching = element("div", "", "editorial-warning");
+    switching.hidden = true;
+    let edited = !!origin;
+    const markEdited = (event: Event) => {
+      if (event.target !== eventSelect) edited = true;
+    };
+    form.addEventListener("input", markEdited);
+    form.addEventListener("change", markEdited);
     const patchHost = element("div", "", "editorial-patch-fields");
     const preview = element("div");
     const controls = new Map<
@@ -624,9 +647,7 @@ export async function renderEditorial(
       return result;
     }
     function updatePreview(): void {
-      const event = current.events.find(
-        (item) => item.id === eventSelect.value,
-      );
+      const event = current.events.find((item) => item.id === boundId);
       const changes = patch();
       preview.replaceChildren(element("h4", "差异预览"));
       if (event)
@@ -645,9 +666,8 @@ export async function renderEditorial(
     function drawFields(): void {
       controls.clear();
       patchHost.replaceChildren();
-      const event = current.events.find(
-        (item) => item.id === eventSelect.value,
-      );
+      const event = current.events.find((item) => item.id === boundId);
+      selected.textContent = event ? sessionLabel(event) : "";
       if (!event) {
         preview.replaceChildren();
         return;
@@ -731,7 +751,6 @@ export async function renderEditorial(
       }
       updatePreview();
     }
-    eventSelect.addEventListener("change", drawFields);
     drawFields();
     const evidenceHost = element("div", "", "editorial-evidence-fields");
     const evidenceReaders: (() => EditorialEvidence)[] = [];
@@ -765,15 +784,9 @@ export async function renderEditorial(
         kind.append(option);
       }
       kind.value = initial?.kind ?? "";
-      const observed = input(
-        initial?.observedAt ??
-          (evidenceReaders.length === 0
-            ? proposed?.checked?.observedAt
-            : undefined) ??
-          "",
-        32,
-      );
-      observed.placeholder = "实际观察时间，如 2026-09-19T01:00:00Z";
+      // 收件箱里的人工核对时间与原文归档的抓取时间属于两次不同的操作。
+      const observed = input(initial?.observedAt ?? "", 32);
+      observed.placeholder = "如 2026-09-19T09:00:00+08:00";
       observed.required = true;
       const excerpt = element("textarea");
       excerpt.value = initial?.excerpt ?? "";
@@ -808,7 +821,11 @@ export async function renderEditorial(
         field("公开来源链接", url),
         field("发布者", publisher),
         field("来源类型", kind),
-        field("真实观察时间（UTC）", observed),
+        field("归档观察时间（含时区）", observed),
+        element(
+          "small",
+          "照录原文归档的 capturedAt，保留时区和小数位。请勿填入收件箱核对时间。",
+        ),
         field("支持修订的原文摘录", excerpt),
         element("p", "这段证据支持哪些修订字段："),
         supports,
@@ -852,6 +869,8 @@ export async function renderEditorial(
     form.append(
       field("关联投稿编号", feedbackId),
       field("目标活动", eventSelect),
+      selected,
+      switching,
       element(
         "p",
         "只勾选需修改的字段。未知值明确标注，不依据来源缺席推断取消。",
@@ -876,12 +895,70 @@ export async function renderEditorial(
       save,
       result,
     );
+    eventSelect.addEventListener("change", () => {
+      const next = eventSelect.value;
+      eventSelect.value = boundId;
+      if (locked || pending || !switching.hidden || !next || next === boundId)
+        return;
+      // 首次选定前没有其他场次。其后每份草稿保留整张原表单，连未填完的证据也不会跨场复用。
+      if (!boundId || (!edited && !drafts.has(next))) {
+        eventSelect.value = boundId = next;
+        drawFields();
+        return;
+      }
+      const resume = drafts.get(next);
+      const cancel = () => {
+        switching.hidden = true;
+        switching.replaceChildren();
+        eventSelect.disabled = false;
+        save.disabled = false;
+        eventSelect.focus();
+      };
+      const change = () => {
+        cancel();
+        if (edited)
+          drafts.set(boundId, () => {
+            ++detailGeneration;
+            workspace.replaceChildren(title, form);
+            title.focus();
+          });
+        if (resume) {
+          drafts.delete(next);
+          resume();
+        } else
+          drawEditor(current, undefined, undefined, undefined, next, drafts);
+      };
+      if (!edited) {
+        change();
+        return;
+      }
+      switching.hidden = false;
+      eventSelect.disabled = true;
+      save.disabled = true;
+      const stay = button("继续编辑原场次", cancel);
+      switching.replaceChildren(
+        element("p", "将切换到 " + targetLabel(next)),
+        element(
+          "p",
+          "原场次输入仅暂存于本次编辑中，切回即可继续。保存或离开编辑页后暂存内容会清除。",
+        ),
+        stay,
+        button(resume ? "暂存并恢复目标场次" : "暂存并切换到空白表单", change),
+      );
+      stay.focus();
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (pending) return;
+      if (
+        pending ||
+        !switching.hidden ||
+        !boundId ||
+        boundId !== eventSelect.value
+      )
+        return;
       const data: EditorialInput = {
         feedbackId: feedbackId.value.trim(),
-        target: { kind: "event", id: eventSelect.value },
+        target: { kind: "event", id: boundId },
         baselineSha256: current.baselineSha256,
         patch: patch(),
         evidence: evidenceReaders.map((read) => read()),

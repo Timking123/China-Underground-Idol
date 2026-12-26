@@ -8,6 +8,7 @@ import { createServer } from "node:net";
 import { createConsoleServer } from "../server.ts";
 import {
   createEditorialFixture,
+  editorialDataset,
   editorialTime,
 } from "../tests/editorial-fixture.mjs";
 import { recordEditorialReceipt } from "../editorial.ts";
@@ -21,6 +22,21 @@ await mkdir(output, { recursive: true });
 const directory = await mkdtemp(path.join(output, "synthetic-"));
 const password = randomBytes(32).toString("base64url");
 const fixture = await createEditorialFixture(directory, password);
+const first = {
+  ...editorialDataset.events[0],
+  startsAt: "14:00",
+  venue: "合成午场馆",
+};
+const second = {
+  ...first,
+  id: "e-evening-synthetic-20260920",
+  startsAt: "19:00",
+  venue: "合成晚场馆",
+};
+await writeFile(
+  path.join(fixture.site, "data/events.v1.json"),
+  JSON.stringify({ ...editorialDataset, events: [first, second] }),
+);
 const admin = path.join(directory, "admin");
 await build({
   absWorkingDir: root,
@@ -101,7 +117,7 @@ async function fillSource() {
   await page.getByLabel("发布者", { exact: true }).fill("合成主办方");
   await page.getByLabel("来源类型", { exact: true }).selectOption("organizer");
   await page
-    .getByLabel("真实观察时间（UTC）", { exact: true })
+    .getByLabel("归档观察时间（含时区）", { exact: true })
     .fill("2026-09-19T01:00:00.000Z");
   await page
     .getByLabel("支持修订的原文摘录", { exact: true })
@@ -151,7 +167,7 @@ try {
       .locator(".editorial-diff")
       .innerText()
       .then(
-        (text) => text.includes("尚未公布") && text.includes("合成星光现场"),
+        (text) => text.includes(first.venue) && text.includes("合成星光现场"),
       ),
   );
   check(
@@ -167,11 +183,60 @@ try {
     ),
   );
   await screenshot("mobile-editor");
+  const target = page.getByLabel("目标活动", { exact: true });
+  const eventIdentity = (row, text) =>
+    [row.id, row.venue, row.startsAt].every((value) => text.includes(value));
+  for (const row of [first, second])
+    check(
+      "下拉区分同日同名场次 " + row.id,
+      eventIdentity(
+        row,
+        await target.locator('option[value="' + row.id + '"]').innerText(),
+      ),
+    );
+  const source = page.getByLabel("公开来源链接", { exact: true });
+  const proof = await source.inputValue();
+  await target.selectOption(second.id);
+  await page.getByRole("button", { name: "继续编辑原场次" }).click();
+  check(
+    "取消切换保留场次与原文",
+    (await target.inputValue()) === first.id &&
+      (await source.inputValue()) === proof,
+  );
+  await target.selectOption(second.id);
+  await page.getByRole("button", { name: "暂存并切换到空白表单" }).click();
+  check(
+    "新场次不继承原投稿、原文或修改",
+    (await target.inputValue()) === second.id &&
+      !(await source.inputValue()) &&
+      !(await page.getByLabel("关联投稿编号").inputValue()) &&
+      !(await page.getByLabel("修订场馆", { exact: true }).isChecked()),
+  );
+  await source.fill("https://example.org/evening");
+  await target.selectOption(first.id);
+  await page.getByRole("button", { name: "暂存并恢复目标场次" }).click();
+  check(
+    "切回完整恢复原始草稿",
+    (await source.inputValue()) === proof &&
+      (await venue.getByLabel("场馆", { exact: true }).inputValue()) ===
+        "合成星光现场" &&
+      (await page.getByLabel("支持修订的原文摘录").inputValue()).includes(
+        "举办",
+      ),
+  );
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.getByRole("button", { name: "保存修订并待审核" }).click();
   await page
     .getByRole("heading", { name: "待审核 · 第 1 版", exact: true })
     .waitFor();
+  check(
+    "审批卡及列表常显场次身份",
+    eventIdentity(first, await page.locator(".editorial-detail").innerText()) &&
+      eventIdentity(
+        first,
+        await page.locator(".editorial-list-item").innerText(),
+      ),
+  );
   check(
     "未归档证据显示待核验且不能审核",
     await page

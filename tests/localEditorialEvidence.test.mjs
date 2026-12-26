@@ -8,6 +8,7 @@ import {
 } from "../maintenance/localEditorial.mjs";
 import { createFeedRevision } from "../scripts/generateSubscriptions.mjs";
 import { buildCalendarIcs } from "../src/events/model.ts";
+import { preferredEventSource } from "../src/events/facts.ts";
 import {
   calendarRevisions,
   indexEventRevisions,
@@ -64,12 +65,13 @@ const registry = runtime.validateSourceRegistry({
     note: "仅供合成归档对应测试",
   })),
 });
-function capture(source, minutesAgo, excerpt) {
+function capture(source, minutesAgo, excerpt, observedAt) {
   const text = "正文开始\n" + excerpt + "\n正文结束";
   const proof = {
     schemaVersion: "public-browser-source-v1",
     sourceUrl: source.pinnedUrls[0],
-    capturedAt: new Date(editorialTime - minutesAgo * 60000).toISOString(),
+    capturedAt:
+      observedAt ?? new Date(editorialTime - minutesAgo * 60000).toISOString(),
     captureMethod: "public-browser-visible-article",
     text,
     textSha256: hash(text),
@@ -188,6 +190,101 @@ test("多份新公告导入后最新官宣在前，原有公告保留，同一�
       }),
     /较新/u,
   );
+});
+test("同一原文先核对原档再合并，两种输入顺序均不能引入较早的改场观察", () => {
+  const common = {
+    ...evidence[0],
+    url: editorialDataset.events[0].sources[0].url,
+  };
+  const address = {
+    ...common,
+    captureId: "later",
+    observedAt: "2026-09-18T09:00:01+08:00",
+    supports: ["address"],
+  };
+  const venue = {
+    ...common,
+    captureId: "earlier",
+    observedAt: "2026-09-18T08:59:59.9+08:00",
+    supports: ["venue"],
+  };
+  for (const rows of [
+    [address, venue],
+    [venue, address],
+  ]) {
+    assert.throws(
+      () =>
+        prepare({
+          ...candidate,
+          patch: { venue: "合成新馆", address: "合成新址" },
+          evidence: rows,
+        }),
+      /较新的观察/u,
+    );
+  }
+});
+
+test("归档观察保留原时区和小数位，同一瞬间可换算，错时、未来与虚构日期均拒绝", () => {
+  for (const stamp of [
+    "2026-09-19T03:59:00Z",
+    "2026-09-19T11:59:00+08:00",
+    "2026-09-19T03:59:00.1Z",
+    "2026-09-19T03:59:00.12Z",
+    "2026-09-19T11:59:00.123+08:00",
+  ]) {
+    const record = capture(registry.sources[2], 1, "合成场馆独立归档", stamp);
+    const item = citation(record);
+    const canonicalTime = new Date(stamp).toISOString();
+    const applyAt = (observedAt) => {
+      const reviewed = prepare({
+        ...candidate,
+        evidence: [{ ...item, observedAt }],
+      });
+      assert.equal(reviewed.candidate.evidence[0].observedAt, observedAt);
+      return runtime.prepareEventUpdate(
+        editorialBytes,
+        {
+          schemaVersion: "idol-reviewed-event-update-v1",
+          baselineSha256: hash(editorialBytes),
+          reviewedAt: candidate.reviewedAt,
+          reviewedBy: candidate.reviewedBy,
+          changes: [
+            {
+              action: "update",
+              event: reviewed.event,
+              evidence: reviewed.candidate.evidence,
+              rationale: candidate.rationale,
+            },
+          ],
+        },
+        [record],
+        registry,
+        [],
+        now,
+      ).dataset.events[0];
+    };
+    assert.equal(applyAt(stamp).sources[0].observedAt, stamp);
+    assert.equal(applyAt(canonicalTime).sources[0].observedAt, stamp);
+    assert.throws(
+      () => applyAt(new Date(Date.parse(stamp) + 1).toISOString()),
+      /review_capture_source_mismatch/u,
+    );
+  }
+  for (const observedAt of [
+    "2026-02-30T10:00:00Z",
+    "2026-04-31T10:00:00.1+08:00",
+    "2026-09-19T12:00:00.001+08:00",
+    "2026-09-19T02:00:00.1111Z",
+    "2026-09-19T01:00:00+14:01",
+    "2026-09-19T01:00:00",
+    "2026-09-18T24:00:00Z",
+  ]) {
+    assert.throws(
+      () =>
+        prepare({ ...candidate, evidence: [{ ...evidence[2], observedAt }] }),
+      /观察时间/u,
+    );
+  }
 });
 test("归档和摘录成对交换、发布者错位、来源或字段错配都无法通过维护校验", () => {
   const altered = globalThis.structuredClone(evidence);
@@ -460,6 +557,119 @@ for (const [label, field, patch, index, announcement, supplement] of [
     }
   });
 }
+
+test("连续核准改场和补址后仍首选改场原文，下一次换馆、取消、清空、通知或改期不复用旧主次", async (t) => {
+  const f = await setup(t);
+  async function round(baseline, step, patch, sourceIndex, text) {
+    const record = capture(registry.sources[sourceIndex], 10 - step, text);
+    const when = new Date(editorialTime + step * 1000);
+    const bytes = baseline["data/events.v1.json"];
+    const input = {
+      ...f.input,
+      patch,
+      baselineSha256: hash(bytes),
+      rationale: "逐条复核本轮合成原文与变更字段，保留历史公告。",
+      evidence: [{ ...citation(record), supports: Object.keys(patch) }],
+    };
+    const act = (action, id, expectedVersion, body) =>
+      runtime.mutateEditorial(
+        f.store,
+        action,
+        id,
+        { requestId: randomUUID(), expectedVersion, ...body },
+        bytes,
+        "synthetic-editor",
+        when.getTime(),
+        () => {},
+      );
+    const revision = act("create", null, 0, { input });
+    act("review", revision.id, 1, {
+      decision: "approve",
+      note: "按本次合成归档核对",
+    });
+    act("handoff", revision.id, 2, {});
+    const { next } = await prepareLocalEditorialData({
+      runtime,
+      store: f.store,
+      revisionId: revision.id,
+      baseline,
+      evidence: { registry, captures: [record] },
+      now: when,
+    });
+    const row = JSON.parse(next["data/events.v1.json"]).events[0];
+    const history = JSON.parse(next["data/updates.v1.json"]);
+    const state = JSON.parse(next["data/feed-state.v1.json"]);
+    return { row, history, state, baseline: { ...baseline, ...next } };
+  }
+  const a = await round(
+    locationBaseline(),
+    1,
+    { venue: "合成新馆", address: null },
+    0,
+    "场馆改为合成新馆，原地址失效。",
+  );
+  assert.equal(a.row.sources[0].primaryFor, "venue");
+  const b = await round(
+    a.baseline,
+    2,
+    { address: "合成新址" },
+    1,
+    "合成新馆地址为合成新址。",
+  );
+  const move = a.row.sources[0];
+  assert.deepEqual(b.row.sources[0], move);
+  assert.equal(b.row.sources[1].url, evidence[1].url);
+  assert.equal(preferredEventSource(b.row).url, move.url);
+  assert.equal(b.history.entries.at(-1).sources[0].url, move.url);
+  assert.equal(b.state.records[0].sequence, 2);
+  const manual = buildCalendarIcs(
+    [b.row],
+    now,
+    calendarRevisions([b.row], b.history, b.state),
+  ).replace(/\r\n /gu, "");
+  const subscription = buildSubscriptionIcs(
+    group,
+    b.state,
+    indexEventRevisions(b.history),
+  ).replace(/\r\n /gu, "");
+  assert.ok(manual.includes("URL:" + move.url + "\r\n"));
+  assert.ok(subscription.includes("优先核对原文：" + move.url));
+  for (const ics of [manual, subscription])
+    assert.match(ics, /^LOCATION:.*合成新馆.*合成新址/mu);
+  for (const [patch, announcement] of [
+    [
+      { venue: "第二合成馆", address: null },
+      "再次改场到第二合成馆，地址未知。",
+    ],
+    [{ venue: null, address: null }, "原场馆不再使用，新馆待公告。"],
+    [{ address: null }, "新地址取消公布。"],
+    [{ status: "cancelled" }, "演出已取消。"],
+    [{ status: "postponed" }, "演出已延期。"],
+    [{ notes: "变更通知" }, "变更通知"],
+    [
+      { date: "2026-09-21", address: "另一地址" },
+      "改期至九月二十一日，地址变更。",
+    ],
+  ]) {
+    const next = await round(b.baseline, 3, patch, 2, announcement);
+    assert.equal(preferredEventSource(next.row).url, evidence[2].url);
+    assert.equal(
+      next.row.sources[0].primaryFor,
+      patch.venue ? "venue" : undefined,
+    );
+    assert.equal(next.history.entries.at(-1).sources[0].url, evidence[2].url);
+    if (patch.status === "cancelled") {
+      const after = await round(
+        next.baseline,
+        4,
+        { address: "后补地址" },
+        1,
+        "取消后补记地址。",
+      );
+      assert.notEqual(after.row.sources[0].url, move.url);
+    }
+  }
+});
 
 test("独立维护入口不能绕过地点联动、清空依据和实际改场公告", () => {
   const event = {

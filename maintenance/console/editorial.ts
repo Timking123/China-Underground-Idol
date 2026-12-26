@@ -51,6 +51,24 @@ function digest(value: unknown): string {
     throw new HttpError(400, "基线或候选哈希不正确");
   return hash;
 }
+/** 归档原文允许明确的时区和一至三位小数。保留原始写法，不能把核对时刻当作观察时刻。 */
+function observationTime(value: unknown, now: number): string {
+  const text = textField(value, 32, true);
+  const day = text.slice(0, 10);
+  const instant = Date.parse(text);
+  if (
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/u.test(
+      text,
+    ) ||
+    /[+-]14:(?!00$)/u.test(text) ||
+    day.startsWith("0000-") ||
+    !Number.isFinite(instant) ||
+    new Date(day + "T00:00:00Z").toISOString().slice(0, 10) !== day ||
+    instant > now
+  )
+    throw new HttpError(400, "归档观察时间须为真实且非未来的含时区时间");
+  return text;
+}
 function timestamp(value: unknown, now: number): string {
   const text = textField(value, 32, true);
   if (
@@ -272,7 +290,7 @@ function parseInput(value: unknown, now: number): EditorialInput {
       label: publicText(source.label, 160),
       publisher: publicText(source.publisher, 160),
       kind: source.kind as EditorialEvidence["kind"],
-      observedAt: timestamp(source.observedAt, now),
+      observedAt: observationTime(source.observedAt, now),
       excerpt: publicText(source.excerpt, 3000),
       supports: source.supports as EditorialField[],
     };
@@ -357,6 +375,7 @@ function applyInput(
   const event = { ...structuredClone(old), ...input.patch } as EventRecord;
   // 公开来源只从已验证格式的证据映射，不接受任意 sources 对象。
   const observations: EventRecord["sources"] = [];
+  const replaced = new Set<string>();
   for (const item of input.evidence) {
     const source = {
       url: item.url,
@@ -365,17 +384,17 @@ function applyInput(
       kind: item.kind,
       observedAt: item.observedAt,
     };
-    const matches = (existing: (typeof event.sources)[number]) =>
-      new URL(existing.url).href === new URL(source.url).href;
+    const url = new URL(source.url).href;
+    // 所有观察都对照不变的原档。先合并后比较会使同 URL 的第二条证据漏检。
     if (
-      event.sources.some(
+      old.sources.some(
         (existing) =>
-          matches(existing) &&
+          new URL(existing.url).href === url &&
           Date.parse(existing.observedAt) > Date.parse(source.observedAt),
       )
     )
       throw new HttpError(409, "同一原文已有较新的观察记录，请重新核对");
-    event.sources = event.sources.filter((existing) => !matches(existing));
+    replaced.add(url);
     // 同一网页可能有多次观察或不同摘录，只合并元数据完全一致的出处。
     if (
       !observations.some(
@@ -385,7 +404,10 @@ function applyInput(
     )
       observations.push(source);
   }
-  // 本次修订的直接依据排在旧公告之前。保留历史原文的相对次序，维护应用还要逐份核对归档。
+  event.sources = event.sources.filter(
+    (source) => !replaced.has(new URL(source.url).href),
+  );
+  // 本次改场原文优先于同时补充的地址等信息。
   const main = cityChanged ? "city" : venueChanged ? "venue" : undefined;
   const supportsChange = (source: EventRecord["sources"][number]) =>
     Number(
@@ -402,7 +424,17 @@ function applyInput(
       supportsChange(b) - supportsChange(a) ||
       Date.parse(b.observedAt) - Date.parse(a.observedAt),
   );
-  event.sources.unshift(...observations);
+  // 只有单独补入地址时延续仍在首位的改场公告。历史标记、被替换的原文和已失效的安排不回升。
+  const first = old.sources[0];
+  const keepMove =
+    Object.keys(input.patch).length === 1 &&
+    !!input.patch.address &&
+    !!first?.primaryFor &&
+    !!old[first.primaryFor] &&
+    old.status !== "cancelled" &&
+    old.status !== "postponed" &&
+    !replaced.has(new URL(first.url).href);
+  event.sources.splice(keepMove ? 1 : 0, 0, ...observations);
   const checked = validateEventDataset(
     {
       ...data,
@@ -549,6 +581,33 @@ function canonical(value: unknown): string {
       )
       .join(",")}}`;
   return JSON.stringify(value);
+}
+/** 不同请求键可以形成独立草稿，但不能将相同修订交付两次。逐条读取加密修订，兼容旧库。 */
+function preventDuplicateHandoff(
+  store: ConsoleStore,
+  revision: EditorialRevision,
+) {
+  const rows = store.db
+    .prepare("SELECT id FROM records WHERE bucket=?")
+    .iterate(BUCKET);
+  for (const row of rows) {
+    if (row.id === revision.id) continue;
+    const other = getEditorialRevision(store, String(row.id));
+    if (
+      ["handed_off", "withdrawal_requested", "applied"].includes(
+        other.status,
+      ) &&
+      other.feedbackId === revision.feedbackId &&
+      other.baselineSha256 === revision.baselineSha256 &&
+      other.target.id === revision.target.id &&
+      canonical(other.patch) === canonical(revision.patch) &&
+      canonical(other.evidence) === canonical(revision.evidence)
+    )
+      throw new HttpError(
+        409,
+        "相同投稿、基线、修改和证据已有交付记录，请查看修订 " + other.id,
+      );
+  }
 }
 /** 幂等记录与业务修改同事务；失败不消耗请求键，重放不重复审计。 */
 export function mutateEditorial(
@@ -711,6 +770,7 @@ export function mutateEditorial(
           throw new HttpError(409, "仅已审核修订可交付");
         if (!bytes) throw new HttpError(503, "公开基线不可用");
         verifyFieldBasis(store, revision, bytes);
+        preventDuplicateHandoff(store, revision);
         const candidate: EditorialCandidate = {
           schemaVersion: "idol-editorial-candidate-v1",
           candidateId: randomUUID(),
