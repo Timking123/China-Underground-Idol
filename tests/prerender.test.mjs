@@ -100,6 +100,7 @@ test("团体静态正文、独立标题、规范链接和旧 URL 不依赖 JS", 
 
 test("活动静态页保留取消、未知时刻、完整说明和来源", () => {
   const html = renderEvent(event, dataset, manifest, "https://chikaidol.cn/");
+  assert.doesNotMatch(html, /准备去/);
   assert.match(html, /已取消/);
   assert.match(html, /<dt>开演<\/dt><dd>尚未核实<\/dd>/);
   assert.match(html, /原始说明\n完整正文/);
@@ -107,6 +108,29 @@ test("活动静态页保留取消、未知时刻、完整说明和来源", () =>
   assert.match(html, /href="..\/groups\/g001.html"/);
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /日期已过不代表活动已举办/);
+});
+
+test("静态场次仅链接到原场核对，失效安排不提示加入，不加载额外脚本", () => {
+  const render = (fields) =>
+    renderEvent(
+      { ...event, status: "scheduled", ...fields },
+      dataset,
+      manifest,
+      "https://chikaidol.cn/",
+    );
+  const html = render({});
+  assert.match(
+    html,
+    /href="\.\.\/events\.html\?period=all#e-real-123">查看本场，核对能否加入「准备去」/,
+  );
+  assert.equal(html.match(/<script/g)?.length, 1);
+  assert.doesNotMatch(render({ status: "postponed" }), /准备去/);
+  assert.doesNotMatch(render({ date: "2026-08-23" }), /准备去/);
+  assert.doesNotMatch(
+    render({ date: "2026-09-01", startsAt: "08:00" }),
+    /准备去/,
+  );
+  assert.match(render({ date: "2026-09-01", startsAt: "08:01" }), /准备去/);
 });
 
 test("HTML 文本及属性统一转义", () => {

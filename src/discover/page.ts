@@ -12,6 +12,7 @@ import { validateEventDataset, type EventRecord } from "../events/model";
 import eventInput from "../../data/events.v1.json";
 import { responsiveImage } from "../media/images";
 import { mountTripButtons, getTripStore } from "../favorites/trip";
+import { createRadar, radarBadge, type Radar } from "./radar";
 import {
   checkedEventRecord,
   presentedEventField,
@@ -176,6 +177,7 @@ function eventCard(
   event: EventRecord,
   checkedEvents: readonly EventRecord[],
   now: Date,
+  followed = false,
 ): HTMLElement {
   const article = element("article", "discover-event");
   article.dataset.eventId = event.id;
@@ -214,6 +216,7 @@ function eventCard(
   if (record?.fields.date !== "verified") status.append(" · 日期待核");
   if (record?.fields.status !== "verified" && event.status === "scheduled")
     status.append(" · 状态待核");
+  if (followed) status.append(" ", radarBadge());
   body.append(status, heading);
   const change = eventChange(event.id);
   if (change)
@@ -333,6 +336,8 @@ export function renderDiscovery(
   now: Date,
   params = new URLSearchParams(window.location.search),
   verified?: ReturnType<typeof validateEventDataset>,
+  radar?: Radar,
+  agendaOnly = false,
 ): boolean {
   const feature = document.getElementById("discover-feature");
   const groupsList = document.getElementById("discover-group-list");
@@ -352,7 +357,9 @@ export function renderDiscovery(
   const readingId =
     document.activeElement?.closest<HTMLElement>("[data-event-id]")?.dataset
       .eventId;
-  for (const node of [feature, groupsList, agenda, cityList])
+  for (const node of agendaOnly
+    ? [agenda]
+    : [feature, groupsList, agenda, cityList])
     node.replaceChildren();
   document.getElementById("discover-warnings")?.replaceChildren();
   const update = document.getElementById("discover-events-updated");
@@ -382,14 +389,16 @@ export function renderDiscovery(
   );
   const period = quickPeriod(params.get("when"));
   const chosen = groupsForCity(catalog.data.groups, activeCity);
-  setStatus(
-    "discover-group-status",
-    chosen.length
-      ? `${activeCity ? activeCity + " · " : ""}按档案顺序展示部分存续团体。`
-      : "尚未收录可展示的存续团体，可在完整档案查看历史资料。",
-  );
-  if (chosen[0]) feature.append(leadGroup(chosen[0]));
-  for (const group of chosen.slice(1)) groupsList.append(compactGroup(group));
+  if (!agendaOnly) {
+    setStatus(
+      "discover-group-status",
+      chosen.length
+        ? `${activeCity ? activeCity + " · " : ""}按档案顺序展示部分存续团体。`
+        : "尚未收录可展示的存续团体，可在完整档案查看历史资料。",
+    );
+    if (chosen[0]) feature.append(leadGroup(chosen[0]));
+    for (const group of chosen.slice(1)) groupsList.append(compactGroup(group));
+  }
 
   const checkedEvents =
     verified ??
@@ -407,7 +416,7 @@ export function renderDiscovery(
     ? agendaVersions(
         getTripStore(),
         events,
-        { city: activeCity },
+        { city: activeCity, lineup: radar?.only ? radar.matches : undefined },
         now,
         period,
         Date.parse(checkedEvents.data.updatedAt),
@@ -420,12 +429,17 @@ export function renderDiscovery(
       true,
     );
   } else {
-    const { dates, warnings, pending, total, hidden } = quickAgenda(
-      local,
-      now,
-      period,
-      stale,
-    );
+    const control = radar?.controls();
+    if (control && !control.isConnected)
+      document.getElementById("discover-event-status")?.before(control);
+    const {
+      dates: ordered,
+      warnings,
+      pending,
+      total,
+      hidden,
+    } = quickAgenda(radar?.filter(local) ?? local, now, period, stale);
+    const dates = radar?.order(ordered, now) ?? ordered;
     appendAgendaNotice(
       agenda,
       total,
@@ -464,9 +478,11 @@ export function renderDiscovery(
           ? "所选场次版本待核"
           : pending.length || warnings.length
             ? "暂无其他可选场次"
-            : period === "upcoming"
-              ? "本站尚未收录近期活动"
-              : "本站暂未收录这段时间的演出";
+            : radar?.only
+              ? "当前范围暂无关注团体演出"
+              : period === "upcoming"
+                ? "本站尚未收录近期活动"
+                : "本站暂未收录这段时间的演出";
     setStatus(
       "discover-event-status",
       rangeLabel +
@@ -492,7 +508,7 @@ export function renderDiscovery(
         );
     }
     for (const e of dates.slice(0, maxShown))
-      agenda.append(eventCard(e, events, now));
+      agenda.append(eventCard(e, events, now, radar?.matches(e)));
     const reviewRow = (event: EventRecord, windowNote?: string) => {
       const row = element("p", "discover-event-place");
       row.dataset.eventId = event.id;
@@ -551,6 +567,7 @@ export function renderDiscovery(
         "。";
   }
 
+  if (agendaOnly) return checkedEvents.valid;
   const cities = discoveryCities(
     catalog.data.groups,
     visibleSchedule(events, stale).visible,
@@ -736,6 +753,11 @@ function start(input: DiscoveryCatalog): void {
   let unbind = () => {};
   let explicit: URLSearchParams | undefined;
   const preferences = getPreferences();
+  const radar = createRadar(() => {
+    const restore = keepReadingPlace(document, "discover-agenda");
+    render(true);
+    restore();
+  });
 
   const checked = input.valid
     ? validateEventDataset(
@@ -743,15 +765,24 @@ function start(input: DiscoveryCatalog): void {
         input.data.groups.map((group) => group.id),
       )
     : undefined;
-  const render = () => {
+  let renderedScope: string | undefined;
+  const render = (radarChange = false) => {
     unbind();
+    // 仅切换本机关注时保留团体图与城市入口，避免重复请求和打断正在操作的关注按钮。
+    const scope = JSON.stringify([
+      explicit?.toString() ?? location.search,
+      preferences.read().activeCity,
+    ]);
     const ready = renderDiscovery(
       input,
       eventInput,
       new Date(),
       explicit,
       checked,
+      radar,
+      radarChange && renderedScope === scope,
     );
+    renderedScope = scope;
     unbind = bindFollowButtons();
     return ready;
   };
@@ -861,7 +892,8 @@ function start(input: DiscoveryCatalog): void {
   );
   window.addEventListener("popstate", () => {
     explicit = undefined;
-    render();
+    radar.restore();
+    render(true);
   });
   if (checked?.valid) {
     const refresh = () => {

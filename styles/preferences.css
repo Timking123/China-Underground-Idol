@@ -307,6 +307,126 @@
   padding: 10px 12px;
   cursor: pointer;
 }
+.follow-radar,
+.trip-output {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-block: 10px;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.follow-radar button {
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.follow-radar button[aria-pressed="true"] {
+  color: var(--accent-hot);
+  border-color: currentColor;
+}
+.follow-radar button[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+.radar-badge {
+  display: inline-block;
+  margin-block: 2px;
+  color: var(--accent-hot);
+  font: 600 14px/1.6 var(--font-body, sans-serif);
+}
+.trip-output .trip-note {
+  flex: 1 1 180px;
+}
+.trip-share-preview {
+  flex-basis: 100%;
+  min-width: 0;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+.trip-share-preview textarea {
+  display: block;
+  width: 100%;
+  min-height: 9rem;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-1);
+  color: var(--text);
+  font: 16px/1.65 var(--font-body, sans-serif);
+}
+.trip-share-preview button,
+.trip-transfer a {
+  margin-right: 12px;
+}
+.trip-transfer {
+  margin-block: 12px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.trip-transfer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.follow-radar button:focus-visible,
+.trip-share-preview textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.trip-paper {
+  display: none;
+}
+@media print {
+  body.trip-page {
+    color-scheme: light;
+    background: #fff;
+    color: #111;
+  }
+  body.trip-page > :not(.city-shell),
+  .trip-page .city-shell > :not(#my-content),
+  #my-content > :not(#trips),
+  #trips > :not(#trip-board),
+  #trip-board > :not(.trip-output):not(.trip-empty),
+  .trip-output > :not(.trip-paper) {
+    display: none !important;
+  }
+  .trip-page .city-shell,
+  #my-content,
+  #trips,
+  #trip-board,
+  .trip-output,
+  .trip-paper {
+    display: block;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #111;
+  }
+  #trips .trip-paper h2 {
+    font-size: 15pt;
+    break-after: avoid;
+  }
+  #trips .trip-paper p {
+    padding: 10pt 0;
+    border-top: 1px solid #777;
+    font-size: 12pt;
+    line-height: 1.6;
+    color: #111;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+  }
+}
 @media (max-width: 760px) {
   .trip-header nav,
   .trip-actions {

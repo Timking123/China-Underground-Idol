@@ -170,7 +170,16 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
 
 export function renderEvent(event, dataset, manifest, baseUrl, verification) {
   const description = `${event.title}，${event.date}，${event.city || "城市尚未核实"}，${event.venue || "场地尚未核实"}。${statusLabels[event.status]}。`;
-  const body = `<header><p class="prerender-kicker">演出档案 · ${escapeHtml(event.date)}</p><h1>${escapeHtml(event.title)}</h1><p>${escapeHtml(statusLabels[event.status])}</p>${eventSummary(event, verification)}<p>${anchor("返回演出列表", `../events.html?period=all#${event.id}`)} · ${correction("event", event.id, "startsAt", "更正时间")} · ${correction("event", event.id, "venue", "更正场馆")}</p></header><div class="prerender-lead">${media(event.poster, manifest)}<section><h2>演出安排</h2>${facts(
+  // 静态页不写本机清单。跳至准确场次后由交互页按当前时刻和版本决定能否加入。
+  const time = event.startsAt ?? event.endsAt;
+  const cutoff = time
+    ? Date.parse(event.date + "T" + time + ":00+08:00")
+    : Date.parse(event.date + "T00:00:00+08:00") + 86400000;
+  const action =
+    event.status === "scheduled" && cutoff > Date.parse(dataset.updatedAt)
+      ? "查看本场，核对能否加入「准备去」"
+      : "返回演出列表";
+  const body = `<header><p class="prerender-kicker">演出档案 · ${escapeHtml(event.date)}</p><h1>${escapeHtml(event.title)}</h1><p>${escapeHtml(statusLabels[event.status])}</p>${eventSummary(event, verification)}<p>${anchor(action, `../events.html?period=all#${event.id}`)} · ${correction("event", event.id, "startsAt", "更正时间")} · ${correction("event", event.id, "venue", "更正场馆")}</p></header><div class="prerender-lead">${media(event.poster, manifest)}<section><h2>演出安排</h2>${facts(
     [
       [
         "日期",

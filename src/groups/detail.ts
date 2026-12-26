@@ -1,4 +1,4 @@
-import { getTripStore } from "../favorites/trip";
+import { getTripStore, mountTripButtons } from "../favorites/trip";
 import { eventChange, changeText } from "../events/summary";
 import { keepReadingPlace } from "../site/reading";
 import { eventStartNotice, preferredEventSource } from "../events/facts";
@@ -114,9 +114,23 @@ function eventsList(
       proof.id = "group-source-" + event.id;
       body.append(proof);
     }
+    if (
+      !past &&
+      event.status !== "cancelled" &&
+      event.status !== "postponed" &&
+      !notice &&
+      !windowNote
+    ) {
+      const trip = element("button", "准备去", "trip-button");
+      trip.type = "button";
+      trip.id = "group-trip-" + event.id;
+      trip.dataset.tripId = event.id;
+      body.append(trip);
+    }
     item.append(date, body);
     list.append(item);
   }
+  mountTripButtons(list, verified);
   return list;
 }
 

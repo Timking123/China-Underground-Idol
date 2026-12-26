@@ -299,7 +299,11 @@ export function archiveNotice(archived: readonly EventRecord[], now: Date) {
 }
 
 type AgendaArea =
-  | { city?: string | null; groupId?: string }
+  | {
+      city?: string | null;
+      groupId?: string;
+      lineup?: (row: Pick<EventRecord, "performers">) => boolean;
+    }
   | { followed: Pick<Preferences, "group" | "city" | "event"> };
 type AgendaGuard = Pick<TripStore, "conflicts" | "newerSnapshots">;
 
@@ -319,6 +323,7 @@ function inArea(
     );
   }
   return (
+    (!area.lineup || area.lineup(row)) &&
     (!area.city ||
       (!!row.city && normalizeRegionName(row.city) === area.city)) &&
     (!area.groupId || row.performers.some((p) => p.groupId === area.groupId))

@@ -543,6 +543,7 @@ async function openPreview(
     document: doc,
     Element: Node,
     HTMLElement: Node,
+    HTMLButtonElement: class extends Node {},
     Date:
       now === undefined
         ? Date
@@ -883,6 +884,24 @@ test("提前重载保留未恢复的位置，滚动晚于离页通知时仍保�
     now,
     previous,
   );
+});
+
+test("团档慢网预览与完整、断网档案仅给未过开演点的可选场次提供准备去", async () => {
+  for (const mode of ["ok", "network"])
+    await openPreview(
+      mode,
+      [],
+      "g032",
+      (phase, main) => {
+        const buttons = main
+          .querySelectorAll("[id],a[href],button,summary")
+          .filter((node) => node.dataset.tripId);
+        assert.equal(buttons.length, 1, phase);
+        assert.equal(buttons[0].tag, "button");
+        assert.equal(buttons[0].dataset.tripId, "e-weibo-5379725775340668");
+      },
+      Date.parse("2026-12-27T04:00:00Z"),
+    );
 });
 
 test("预览键盘焦点留在一栏时，另一栏独立恢复同团开合记录", async () => {

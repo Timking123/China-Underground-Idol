@@ -13,6 +13,7 @@ import {
   watchEventClock,
 } from "./facts";
 import { bindFollowButtons, followButton } from "../preferences/browser";
+import { createRadar, radarBadge } from "../discover/radar";
 import type { Trip } from "../preferences/trips";
 import {
   getTripStore,
@@ -853,12 +854,20 @@ export function mountEventsPage(
   let invalidScope = false;
   let matches: EventRecord[] = [];
   const tripStore = getTripStore();
+  const radar = createRadar(
+    () => {
+      syncActiveFilters();
+      refreshClock(readNow(), true);
+      remember();
+    },
+    () => remember(),
+  );
   const dataTime = Date.parse(dataset.updatedAt);
   let stale = staleTripIds(dataset.events, dataTime);
   const readNewer = () => (revisions ? tripStore.newerSnapshots() : []);
   let newer = readNewer();
   const newerScope = (at: Date) =>
-    calendarSnapshotScope(invalidScope ? [] : newer, filters, at);
+    calendarSnapshotScope(invalidScope ? [] : radar.filter(newer), filters, at);
   let scoped: ReturnType<typeof calendarSnapshotScope>;
   const currentEvent = (event: EventRecord) => !stale.has(event.id);
   let exportPaused = false;
@@ -903,9 +912,6 @@ export function mountEventsPage(
         ? "__multiple__"
         : filters.city[0] || "";
     const customDates = Boolean(filters.from || filters.to);
-    const isDefault = !invalidScope && !serializeFilters(filters);
-    resetButton.hidden = isDefault;
-    required("events-empty-reset").hidden = isDefault;
     for (const button of form.querySelectorAll<HTMLButtonElement>(
       "[data-period]",
     ))
@@ -932,7 +938,11 @@ export function mountEventsPage(
     syncActiveFilters();
   };
   const syncActiveFilters = () => {
+    const isDefault = !invalidScope && !radar.only && !serializeFilters(filters);
+    resetButton.hidden = isDefault && !query.value && !from.value && !to.value;
+    required("events-empty-reset").hidden = isDefault;
     required("events-active-filters").textContent = [
+      radar.only ? "只看关注团体" : "",
       filters.q ? `关键词：${filters.q}` : "",
       filters.from === filters.to
         ? filters.from
@@ -1038,9 +1048,12 @@ export function mountEventsPage(
     at: Date = readNow(),
     resetMonth = false,
     reading?: Map<string, HTMLElement>,
+    radarChange = false,
   ): void => {
     const samePeriod =
-      !reading && today === chinaToday(at) && at.getTime() < boundary;
+      (!reading || radarChange) &&
+      today === chinaToday(at) &&
+      at.getTime() < boundary;
     today = chinaToday(at);
     if (!samePeriod) boundary = nextEventBoundary(dataset.events, at.getTime());
     updateShortcut(at);
@@ -1053,9 +1066,11 @@ export function mountEventsPage(
       String(shortcut === "weekend"),
     );
     // 领域筛选是唯一事实来源；页面仅对月历当前可见日期做展示切片。
+    const controls = radar.controls();
+    if (controls && !controls.isConnected) status.before(controls);
     const selected = invalidScope
       ? []
-      : selectPageEvents(dataset.events, filters, at);
+      : radar.filter(selectPageEvents(dataset.events, filters, at));
     // 保留本次筛选命中的冲突场次作明确提示。月历、核验统计和归档不再按旧安排分组。
     const conflicts = stale.size
       ? selected.filter((event) => stale.has(event.id))
@@ -1095,7 +1110,10 @@ export function mountEventsPage(
             dataset.events,
             { ...filters, period: "past", from: "", to: "" },
             at,
-          ).filter(currentEvent)
+          ).filter(
+            (event) =>
+              currentEvent(event) && (!radar.only || radar.matches(event)),
+          )
         : [];
     const preview =
       view === "list" &&
@@ -1108,8 +1126,11 @@ export function mountEventsPage(
       filters.from || filters.to
         ? "所选日期"
         : { upcoming: "近期", past: "历史", all: "全部日期" }[filters.period];
+    const ordered = radar.order(visible, at);
     status.textContent = preview.length
-      ? "近期暂无收录"
+      ? radar.only
+        ? "近期暂无关注团体演出"
+        : "近期暂无收录"
       : `${rangeLabel} · 共 ${matches.length} 场已收录活动${view === "month" ? `，当前${selectedDate ? "日期" : "月份"} ${visible.length} 场` : ""}`;
     if (exportPaused)
       status.textContent += ` · 另有 ${conflictCount} 场版本冲突，当前筛选的整份 ICS 已暂停下载。`;
@@ -1158,15 +1179,20 @@ export function mountEventsPage(
           ? selectedDate || `${month} 整月`
           : filters.period === "past"
             ? "最近日期优先 · 原定时段已过不代表实际举办"
-            : "按日期排列 · 出发前请核对最新公告";
+            : ordered !== visible
+              ? "关注场次优先，其余按日期排列 · 出发前请核对最新公告"
+              : "按日期排列 · 出发前请核对最新公告";
     }
     if (view === "month") renderCalendar();
     unbindFollowButtons?.();
     const entry = (event: EventRecord) => {
+      const radarKey = radar.matches(event) ? "followed" : "";
       // 仅复用当前列表仍在屏幕文档里的同场节点。时间越界或展开过的卡片按原规则重绘。
       const current = samePeriod && document.getElementById(event.id);
       if (
         current &&
+        !reading?.has(event.id) &&
+        current.dataset.radarKey === radarKey &&
         list.contains(current) &&
         !current.querySelector(
           "details[open], .events-detail-body, .events-correct, .trip-feedback",
@@ -1179,8 +1205,11 @@ export function mountEventsPage(
         verificationById.get(event.id),
         index.get(event.id),
       );
+      fresh.dataset.radarKey = radarKey;
+      if (radarKey) fresh.querySelector(".events-badges")!.append(radarBadge());
       const kept = reading?.get(event.id);
       if (!kept) return fresh;
+      kept.dataset.radarKey = radarKey;
       // 自动刷新只替换时效标记，保留已展开的来源、纠错菜单及正在操作的节点。
       kept
         .querySelector(".events-badges")!
@@ -1217,8 +1246,12 @@ export function mountEventsPage(
         entry(anchor),
       );
     }
-    list.replaceChildren(...visible.map(entry));
+    // 置顶只改变卡片展示。月历计数、跳转目标和 ICS 仍取同一份按日期筛选的结果。
+    list.replaceChildren(...ordered.map(entry));
     archiveList.replaceChildren(...preview.map(entry));
+    if (reading && radar.only)
+      for (const event of dataset.events)
+        if (!radar.matches(event)) reading.delete(event.id);
     if (reading?.size) {
       linked.append(
         element(
@@ -1266,7 +1299,9 @@ export function mountEventsPage(
       ? `最晚记录 ${preview[0].date}，不代表此后没有活动。`
       : matches.length && view === "month"
         ? "当前日期或月份暂无结果。可切换月份、显示整月，或切回日程查看全部筛选结果。"
-        : "本站暂未收录符合条件的演出。尚未收录不代表没有活动。试试其他日期或城市，也可补充可靠官宣。";
+        : radar.only
+          ? "当前范围暂无关注团体演出。可关闭「只看关注团体」。"
+          : "本站暂未收录符合条件的演出。尚未收录不代表没有活动。试试其他日期或城市，也可补充可靠官宣。";
     required("events-empty-history").hidden = !history.length;
   };
   // 原场次跨过结束点后可能转入链接区或归档预览。同 ID 的撤下、冲突提示不能充当场次卡片。
@@ -1319,7 +1354,11 @@ export function mountEventsPage(
     if (location.href !== activeUrl) return;
     try {
       window.history.replaceState(
-        { ...window.history.state, eventsView: currentState(y, position) },
+        {
+          ...window.history.state,
+          ...(radar.only ? { followedOnly: true } : {}),
+          eventsView: currentState(y, position),
+        },
         "",
       );
     } catch {
@@ -1352,6 +1391,7 @@ export function mountEventsPage(
       remember();
       return;
     }
+    radar.restore();
     const parsed = resolveEventLocation(
       window.location.search,
       window.location.hash,
@@ -1456,7 +1496,11 @@ export function mountEventsPage(
       if (anchor) remember();
     }
   };
-  const save = (returnToList = false, nextShortcut = shortcut): void => {
+  const save = (
+    returnToList = false,
+    nextShortcut = shortcut,
+    clearRadar = false,
+  ): void => {
     visit++;
     // 在改写列表之前读取一次位置。若新列表变短，浏览器的滚动事件会补记实际位置。
     const y = window.scrollY;
@@ -1465,12 +1509,14 @@ export function mountEventsPage(
     if (
       search !== window.location.search ||
       window.location.hash ||
-      shortcut !== nextShortcut
+      shortcut !== nextShortcut ||
+      (clearRadar && radar.only)
     ) {
       recordView(y, readingPosition(y));
+      if (clearRadar) radar.clear();
       try {
         window.history.pushState(
-          null,
+          radar.only ? { followedOnly: true } : null,
           "",
           `${window.location.pathname}${search}`,
         );
@@ -1521,6 +1567,7 @@ export function mountEventsPage(
     if (event.target === from || event.target === to) periodInput.value = "all";
     to.setCustomValidity("");
     resetButton.hidden = !(
+      radar.only ||
       serializeFilters(filters) ||
       query.value ||
       from.value ||
@@ -1596,7 +1643,7 @@ export function mountEventsPage(
   const reset = (): void => {
     filters = emptyFilters();
     notice.textContent = "";
-    save(true, null);
+    save(true, null, true);
   };
   form.addEventListener("reset", (event) => {
     event.preventDefault();
@@ -1672,7 +1719,7 @@ export function mountEventsPage(
       scrollFrame = window.requestAnimationFrame(remember);
     });
   });
-  const refreshClock = (at = readNow()) => {
+  const refreshClock = (at = readNow(), radarChange = false) => {
     const focus = document.activeElement;
     const focusedId = focus?.closest(".events-entry")?.id;
     const date =
@@ -1689,7 +1736,7 @@ export function mountEventsPage(
       focus instanceof HTMLElement && focus.closest(".events-entry")
         ? focus.getBoundingClientRect().top
         : undefined;
-    render(at, false, reading);
+    render(at, false, reading, radarChange);
     if (date) {
       // 月历重建后优先回到同一天。快捷范围跨月时，原日期已不在新范围内，跟随新起点。
       const target =
@@ -1769,6 +1816,10 @@ export function mountEventsPage(
     card.scrollIntoView({ block: "start", behavior: "instant" });
   });
   exportButton.addEventListener("click", () => {
+    if (radar.changedBeforeExport()) {
+      status.textContent += " · 关注团体已变化，请核对后重新下载。";
+      return;
+    }
     // 另一标签刚写入时，storage 通知可能还未到达。先同步复核，再决定整批能否导出。
     // 同一次时刻用于成员、日期标签和 ICS，刷新结果不能回填未提交的表单草稿。
     const at = readNow();

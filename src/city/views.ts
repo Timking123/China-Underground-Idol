@@ -181,14 +181,20 @@ export function appendEvents(
   today?: string,
   checkedEvents?: readonly EventRecord[],
   now = new Date(),
+  followed?: (event: EventRecord) => boolean,
 ): void {
   if (!events.length) {
     root.append(element("p", empty, "city-note"));
     return;
   }
   const list = element("ul", "", "city-list");
-  events.forEach((event) =>
-    list.append(eventRow(event, today, checkedEvents, now)),
-  );
+  events.forEach((event) => {
+    const row = eventRow(event, today, checkedEvents, now);
+    if (followed?.(event))
+      row
+        .querySelector("time")
+        ?.append(" ", element("span", "关注团体出演", "radar-badge"));
+    list.append(row);
+  });
   root.append(list);
 }

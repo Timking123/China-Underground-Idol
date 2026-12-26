@@ -1,4 +1,10 @@
 import { checkedVerificationIndex } from "../city/eventPresentation";
+import {
+  transferBetween,
+  transferLinks,
+  tripCard,
+  tripOutput,
+} from "./tripShare";
 import { appendEventNotes, eventTiming } from "../city/views";
 import type { EventRecord } from "../events/model";
 import {
@@ -457,6 +463,8 @@ export function mountTripReview(
 ): void {
   const store = getTripStore();
   const board = required("trip-board");
+  // 打印时连同父级的导航和关注栏一起排除，兼容没有 :has() 的浏览器。
+  board.ownerDocument?.body.classList.add("trip-page");
   const backup = required<HTMLButtonElement>("trip-export");
   const restore = required<HTMLInputElement>("trip-import");
   const feedback = required("trip-backup-status");
@@ -556,7 +564,31 @@ export function mountTripReview(
     } else {
       const verification = events
         ? checkedVerificationIndex(events)
-        : undefined;
+        : new Map<string, EventVerificationRecord>();
+      // 跨页通知和时钟可能尚未送达。列表在点击时发生变化，就先让用户重新确认内容。
+      const current = () => {
+        store.sync();
+        render();
+        if (lastView === view) return true;
+        const status = required("trip-status");
+        status.textContent = "行程已变化，请核对后重新操作。";
+        status.scrollIntoView({ block: "nearest" });
+        return false;
+      };
+      const transfers = new Map<
+        string,
+        NonNullable<ReturnType<typeof transferBetween>>
+      >();
+      for (let i = 1; i < rows.length; i++) {
+        const transfer = transferBetween(
+          rows[i - 1],
+          rows[i],
+          verification,
+          now,
+        );
+        if (transfer) transfers.set(rows[i - 1].saved.id, transfer);
+      }
+      board.append(tripOutput(tripCard(rows, verification, now), current));
       board.append(
         element(
           "p",
@@ -575,15 +607,20 @@ export function mountTripReview(
             element("p", "按日期或已知结束时间归档，不代表实际举办。"),
           );
         const list = element("ul");
-        for (const row of group === "ended" ? items.reverse() : items)
-          list.append(
-            renderTrip(
-              row,
-              now,
-              verification?.get(row.saved.id),
-              rescheduled.get(row.saved.id),
-            ),
+        for (const row of group === "ended" ? items.reverse() : items) {
+          const card = renderTrip(
+            row,
+            now,
+            verification.get(row.saved.id),
+            rescheduled.get(row.saved.id),
           );
+          const transfer = transfers.get(row.saved.id);
+          if (transfer)
+            card
+              .querySelector(".trip-body")
+              ?.append(transferLinks(transfer, current));
+          list.append(card);
+        }
         section.append(list);
         board.append(section);
       }
@@ -756,5 +793,9 @@ export function mountTripReview(
   });
   store.subscribe(render);
   preferences.subscribe(render);
+  window.addEventListener("beforeprint", () => {
+    store.sync();
+    render();
+  });
   render();
 }

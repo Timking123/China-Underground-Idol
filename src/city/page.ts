@@ -39,6 +39,7 @@ import {
   knownCityNames,
 } from "./model";
 import { mountTripButtons, getTripStore } from "../favorites/trip";
+import { createRadar } from "../discover/radar";
 import { appendEvents, groupRow, section } from "./views";
 
 /** 导航地址已核验，场馆清单仍要求官方、主办或场馆来源。先隔离旧版本再按场馆去重。 */
@@ -150,9 +151,10 @@ export function mountCityPage(): void {
   const allInCity = events.filter(
     (event) => event.city && normalizeRegionName(event.city) === city,
   );
-  const selectedPeriod = cityPeriod(location.search);
+  let selectedPeriod = cityPeriod(location.search);
+  const radar = createRadar(() => draw(true));
   let unbind = () => {};
-  const draw = () => {
+  const draw = (agendaOnly = false) => {
     const now = new Date();
     const today = chinaToday(now);
     unbind();
@@ -166,9 +168,18 @@ export function mountCityPage(): void {
     const readingSource =
       document.activeElement?.getAttribute("target") === "_blank";
     const restore = keepReadingPlace(root, "city-upcoming");
-    root.replaceChildren();
+    const previousAgenda = agendaOnly
+      ? root.querySelector(".city-primary")
+      : null;
+    if (!previousAgenda) root.replaceChildren();
     const { stale, incoming } = checked.valid
-      ? agendaVersions(getTripStore(), allInCity, { city }, now, selectedPeriod)
+      ? agendaVersions(
+          getTripStore(),
+          allInCity,
+          { city, lineup: radar.only ? radar.matches : undefined },
+          now,
+          selectedPeriod,
+        )
       : { stale: new Set<string>(), incoming: false };
     const main = element("div", "", "city-primary");
     const agenda = section(
@@ -190,9 +201,33 @@ export function mountCityPage(): void {
         `city.html?${new URLSearchParams({ city, period })}#city-upcoming`,
       );
       if (period === selectedPeriod) tab.setAttribute("aria-current", "page");
+      tab.addEventListener("click", (event) => {
+        if (
+          !radar.only ||
+          event.button ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        try {
+          window.history.pushState({ followedOnly: true }, "", tab.href);
+        } catch {
+          return;
+        }
+        event.preventDefault();
+        selectedPeriod = cityPeriod(location.search);
+        draw(true);
+        document
+          .querySelector<HTMLElement>('.city-agenda-tabs [aria-current="page"]')
+          ?.focus({ preventScroll: true });
+      });
       tabs.append(tab);
     }
     agenda.append(tabs);
+    const controls = radar.controls();
+    if (controls) agenda.append(controls);
     if (selectedPeriod === "weekend") {
       const range = calendarWindow(now, "weekend");
       agenda.append(
@@ -212,9 +247,10 @@ export function mountCityPage(): void {
         ),
       );
     else {
+      const scope = radar.filter(allInCity);
       const past = () => {
         const archived = selectPageEvents(
-          allInCity,
+          scope,
           { ...emptyFilters(), period: "past" },
           now,
         );
@@ -224,8 +260,10 @@ export function mountCityPage(): void {
       const { dates, pending, warnings, total, hidden } =
         selectedPeriod === "past"
           ? past()
-          : quickAgenda(allInCity, now, selectedPeriod, stale);
-      const entries = selectedPeriod === "weekend" ? dates : dates.slice(0, 20);
+          : quickAgenda(scope, now, selectedPeriod, stale);
+      const ordered = radar.order(dates, now);
+      const entries =
+        selectedPeriod === "weekend" ? ordered : ordered.slice(0, 20);
       appendAgendaNotice(
         agenda,
         total,
@@ -238,14 +276,17 @@ export function mountCityPage(): void {
         appendEvents(
           agenda,
           entries,
-          {
-            past: "尚未收录本城历史演出。",
-            weekend: "尚未收录本周末活动，继续留意官方公告。",
-            upcoming: "尚未收录本城近期演出，这不代表没有活动。",
-          }[selectedPeriod],
+          radar.only
+            ? "当前范围暂无关注团体演出。可关闭「只看关注团体」。"
+            : {
+                past: "尚未收录本城历史演出。",
+                weekend: "尚未收录本周末活动，继续留意官方公告。",
+                upcoming: "尚未收录本城近期演出，这不代表没有活动。",
+              }[selectedPeriod],
           today,
           events,
           now,
+          radar.matches,
         );
       if (pending.length) {
         const review = element("details", "", "site-evidence-details");
@@ -315,6 +356,14 @@ export function mountCityPage(): void {
         `events.html?${new URLSearchParams({ city, period: "all" })}`,
       ),
     );
+    // 本机筛选只影响日程，不重新下载侧栏头像、替换团体按钮或重置侧栏阅读位置。
+    if (previousAgenda) {
+      previousAgenda.replaceWith(main);
+      unbind = bindFollowButtons();
+      mountTripButtons(main, events);
+      restore();
+      return;
+    }
     const groups = section("在这座城活动的团体", "city-groups");
     const localGroups = cityGroups(
       catalog.data.groups,
@@ -401,6 +450,11 @@ export function mountCityPage(): void {
         ?.focus({ preventScroll: true });
   };
   draw();
+  window.addEventListener("popstate", () => {
+    selectedPeriod = cityPeriod(location.search);
+    radar.restore();
+    draw(true);
+  });
   watchAgenda(getTripStore(), allInCity, { city }, draw);
 }
 if (typeof document !== "undefined" && document.getElementById("city-content"))
