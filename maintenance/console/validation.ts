@@ -43,7 +43,10 @@ export function feedbackInput(value: unknown): FeedbackInput {
     throw new HttpError(400, "请选择有效的反馈类型");
   const source = textField(input.source, 800);
   if (source && !publicSource(source))
-    throw new HttpError(400, "来源须为不含登录信息或私人联系方式的公开 HTTP 或 HTTPS 链接");
+    throw new HttpError(
+      400,
+      "来源须为不含登录信息或私人联系方式的公开 HTTP 或 HTTPS 链接",
+    );
   const requestId = textField(input.requestId, 36, true);
   if (
     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu.test(

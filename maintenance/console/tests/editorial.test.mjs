@@ -418,8 +418,14 @@ test("本机治理：历史场馆缺城市可更正其他事实、清空旧馆�
   const fix = f.handoff(f.approve(f.draft({ title: "合成更正演出名称" })));
   assert.equal(fix.candidate.patch.title, "合成更正演出名称");
   assert.throws(() => f.draft({ venue: "无城市的新馆" }), /城市尚未公布/u);
-  assert.throws(() => f.draft({ address: "未经核实的新门牌" }), /城市尚未公布/u);
-  assert.equal(f.handoff(f.approve(f.draft({ venue: null }))).candidate.patch.venue, null);
+  assert.throws(
+    () => f.draft({ address: "未经核实的新门牌" }),
+    /城市尚未公布/u,
+  );
+  assert.equal(
+    f.handoff(f.approve(f.draft({ venue: null }))).candidate.patch.venue,
+    null,
+  );
 });
 test("本机治理：跟踪参数不拆分受理或交付，跨反馈仍逐项比较归档、实质查询和锚点", async (t) => {
   const f = await localReview(t);
