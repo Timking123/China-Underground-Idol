@@ -60,8 +60,10 @@ export function chinaToday(now = new Date()): string {
 export function isNearEvent(event: EventRecord, now: Date): boolean {
   if (event.status !== "scheduled" || !event.startsAt) return false;
   const start = Date.parse(event.date + "T" + event.startsAt + ":00+08:00");
-  return start <= now.getTime() + 48 * 3600000 &&
-    (event.endsAt ? !eventHasEnded(event, now) : start > now.getTime());
+  return (
+    start <= now.getTime() + 48 * 3600000 &&
+    (event.endsAt ? !eventHasEnded(event, now) : start > now.getTime())
+  );
 }
 
 /** 按中国当地周末剩余日期速查。历史周六仍可通过明确日期访问。 */
@@ -240,6 +242,7 @@ export function resolveEventLocation(
   options: FilterOptions,
   events: readonly EventRecord[],
   now = new Date(),
+  savedPeriod?: EventPeriod,
 ): ReturnType<typeof parseFilters> & {
   anchor: EventRecord | null;
   requestedId: string;
@@ -273,11 +276,16 @@ export function resolveEventLocation(
       (event) => event.id === anchor.id,
     ),
   );
+  // 标题替换了旧场次锚点。仅同一历史条目可沿用自动展开的全部日期，不重新定位场次。
+  const keepAll =
+    hash === "#events-heading" &&
+    savedPeriod === "all" &&
+    (!parsed.ignored || !invalidFilterScope(search, parsed.filters));
   return {
     ...parsed,
     // 只放宽没有显式条件的默认近期。冲突深链在列表外单独定位，不改变导出范围。
     filters:
-      adjusted &&
+      (adjusted || keepAll) &&
       !serializeFilters(parsed.filters) &&
       !new URLSearchParams(search).has("period")
         ? { ...emptyFilters(), period: "all" }

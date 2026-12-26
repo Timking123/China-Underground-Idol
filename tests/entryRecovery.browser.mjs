@@ -113,6 +113,71 @@ async function checkHeading(page) {
   assert.equal(new URL(page.url()).hash, "#events-heading");
 }
 
+async function checkPastScope(page) {
+  // 复用已验证的场次，固定在原定日期之后。用显式“全部”建立对照，逐份核对实际下载。
+  await page.clock.setFixedTime(new Date("2028-03-02T04:00:00Z"));
+  const base = origin + "/events.html";
+  const { hash } = new URL(urls[0]);
+  const list = () =>
+    page
+      .locator("#events-list > .events-entry")
+      .evaluateAll((nodes) => nodes.map((node) => node.id));
+  await page.goto(base + "?period=all");
+  const expected = await list();
+  assert.ok(expected.includes(hash.slice(1)));
+  const check = async (href) => {
+    assert.equal(page.url(), href);
+    assert.equal(
+      await page
+        .locator('button[data-period="all"]')
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.deepEqual(await list(), expected);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#events-export").click(),
+    ]);
+    const chunks = [];
+    try {
+      const stream = await download.createReadStream();
+      for await (const chunk of stream) chunks.push(chunk);
+    } finally {
+      await download.delete();
+    }
+    const ics = Buffer.concat(chunks).toString("utf8").replace(/\r\n /gu, "");
+    assert.deepEqual(
+      ics.match(/^UID:.+$/gmu),
+      expected.map((id) => "UID:" + id + "@idol-events.local"),
+    );
+  };
+  for (const link of [base + hash, base + "?event=" + hash.slice(1)]) {
+    await page.goto(link);
+    await page.locator(hash + " .events-detail[open]").waitFor();
+    await check(link);
+    const heading = link.split("#")[0] + "#events-heading";
+    await page.locator('a.skip-link[href="#events-heading"]').focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(heading);
+    await check(heading);
+    await page.goBack();
+    await check(link);
+    await page.goForward();
+    await check(heading);
+    await page.reload();
+    await check(heading);
+    await page.locator('button[data-period="upcoming"]').click();
+    assert.equal(
+      await page
+        .locator('button[data-period="upcoming"]')
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await page.goBack();
+    await check(heading);
+  }
+}
+
 export async function runEntryRecovery(browser) {
   const files = new Map();
   for (const name of [
@@ -224,7 +289,10 @@ export async function runEntryRecovery(browser) {
           await checkCalendar(page);
         }
       }
-      if (mode === "retry") await checkHeading(page);
+      if (mode === "retry") {
+        await checkHeading(page);
+        await checkPastScope(page);
+      }
     } finally {
       await context.close();
     }
@@ -248,7 +316,7 @@ if (
   try {
     await runEntryRecovery(browser);
     console.log(
-      "静态与独立入口重试、日程标题历史、跨月快选、320–375px 月历控件与搜索复验通过",
+      "静态与独立入口重试、日程标题历史与 ICS 成员、跨月快选、320–375px 月历控件与搜索复验通过",
     );
   } finally {
     await browser.close();

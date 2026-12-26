@@ -275,6 +275,80 @@ test("旧日历 event 查询定位历史记录，保留其他有效条件，显�
   }
 });
 
+test("从历史场次跳到日程标题，恢复原范围但不重新定位或改变新链接的含义", () => {
+  for (const [search, hash] of [
+    ["", "#e-fixture-past"],
+    ["?event=e-fixture-past", ""],
+    ["?event=e-fixture-future", "#e-fixture-past"],
+  ]) {
+    const original = nav.resolveEventLocation(
+      search,
+      hash,
+      options,
+      events,
+      now,
+    );
+    const restore = (period) =>
+      nav.resolveEventLocation(
+        search,
+        "#events-heading",
+        options,
+        events,
+        now,
+        period,
+      );
+    const heading = restore(original.filters.period);
+    assert.equal(original.filters.period, "all");
+    assert.deepEqual(ids(heading.filters), ids(original.filters));
+    assert.equal(heading.anchor, null);
+    assert.equal(heading.requestedId, "");
+    assert.equal(heading.adjusted, false);
+    assert.equal(heading.invalidAnchor, false);
+    // 首次从外部打开标题、旧历史无此字段、意外值，仍按链接本身解析。
+    for (const value of [undefined, "past", "upcoming", "ALL", true])
+      assert.deepEqual(restore(value).filters, nav.emptyFilters());
+  }
+});
+
+test("恢复标题的全部日期不能覆盖显式范围、其他锚点或无效链接保护", () => {
+  for (const search of [
+    "?period=upcoming",
+    "?period=past",
+    "?period=all",
+    "?period=unknown",
+    "?period=past&period=all",
+    "?city=未收录市",
+    "?province=广东&group=g001",
+    "?q=%E6%B5%8B%E8%AF%95",
+    "?from=2026-09-08&to=2026-09-09&period=upcoming",
+    "?city=" + "超".repeat(65),
+    "?" + "x".repeat(8192),
+  ]) {
+    const parsed = nav.resolveEventLocation(
+      search,
+      "#events-heading",
+      options,
+      events,
+      now,
+      "all",
+    );
+    const plain = nav.parseFilters(search, options);
+    assert.equal(parsed.ignored, plain.ignored);
+    assert.deepEqual(parsed.filters, plain.filters);
+  }
+  for (const hash of [
+    "",
+    "#e-fixture-today",
+    "#e-missing",
+    "#events-heading-old",
+    "#%E0%A4%A",
+  ])
+    assert.deepEqual(
+      nav.resolveEventLocation("", hash, options, events, now, "all"),
+      nav.resolveEventLocation("", hash, options, events, now),
+    );
+});
+
 test("旧日历中的空、重复、未知及恶意标识无法覆盖城市与日期筛选", () => {
   for (const value of [
     "",

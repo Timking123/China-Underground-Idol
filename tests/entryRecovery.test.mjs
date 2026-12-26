@@ -54,7 +54,7 @@ test("完全禁用脚本时，静态目录和浏览器刷新指引可用，不�
 });
 
 // 在内存中执行实际发现页入口。数据、脚本请求和时钟均隔离，不载入真实资料。
-async function bundle(inline, entry = "src/discover/page.ts") {
+async function bundle(inline, entry = "src/discover/page.ts", calendar) {
   const { outputFiles } = await build({
     absWorkingDir: fileURLToPath(root),
     entryPoints: [entry],
@@ -65,6 +65,10 @@ async function bundle(inline, entry = "src/discover/page.ts") {
       ? {
           __INLINE_DIRECTORY__: "true",
           __DIRECTORY_ROWS__: "[]",
+          ...(calendar && {
+            __PUBLISHED_EVENT_CALENDAR__: "true",
+            __EVENT_CALENDAR__: JSON.stringify(calendar),
+          }),
           __PUBLISHED_PREFERENCES__: "true",
           __PREFERENCE_INDEX__: JSON.stringify({
             group: [],
@@ -107,6 +111,8 @@ function openPage(
   const ids = new Map();
   const requests = [];
   const reloads = [];
+  const downloads = [];
+  const blobs = new Map();
   class Node extends globalThis.EventTarget {
     children = [];
     dataset = {};
@@ -116,6 +122,10 @@ function openPage(
     open = false;
     classList = { toggle() {} };
     setCustomValidity() {}
+    click() {
+      if (this.download) downloads.push(blobs.get(this.href));
+      this.dispatchEvent(new Event("click"));
+    }
     get childElementCount() {
       return this.children.length;
     }
@@ -141,7 +151,9 @@ function openPage(
           (node) => node !== this,
         );
     }
-    querySelectorAll() {
+    querySelectorAll(selector) {
+      if (calendar && selector === "[data-period]")
+        return [get("all"), get("upcoming"), get("past")];
       return [];
     }
     closest() {
@@ -216,6 +228,7 @@ function openPage(
         if (url) location.href = new URL(url, location).href;
       },
       pushState(state, _, url) {
+        this.previous = { href: location.href, state: this.state };
         this.replaceState(state, _, url);
       },
     },
@@ -227,7 +240,7 @@ function openPage(
           schemaVersion: "idol-events-v1",
           coverage: "partial",
           updatedAt: "2026-12-26T04:00:00Z",
-          events: [],
+          events: calendar?.records ?? [],
         },
   });
   const run = () =>
@@ -236,7 +249,15 @@ function openPage(
       document,
       location,
       structuredClone: globalThis.structuredClone,
-      URL,
+      Blob,
+      TextEncoder,
+      URL: class extends URL {
+        static createObjectURL(blob) {
+          const url = "blob:fixture-" + blobs.size;
+          blobs.set(url, blob);
+          return url;
+        }
+      },
       URLSearchParams,
       Event,
       Element: Node,
@@ -281,6 +302,11 @@ function openPage(
       if (!ids.has(id)) ids.set(id, Object.assign(new Node(), { id }));
     ids.set("events-regions", new Node());
     ids.set("events-reset", new Node());
+    for (const [, period] of calendar.html.matchAll(/data-period="(\w+)"/gu))
+      ids.set(
+        "events-" + period,
+        Object.assign(new Node(), { dataset: { period } }),
+      );
   }
   if (legacy) get("loading-help").remove();
   else if (oldLink)
@@ -299,7 +325,7 @@ function openPage(
     document.readyState = "interactive";
     document.dispatchEvent(new Event("DOMContentLoaded"));
   } else run();
-  return { get, window, document, requests, reloads, original };
+  return { get, window, document, requests, reloads, original, downloads };
 }
 
 const navigation = await bundle(false, "src/site/nav.ts");
@@ -443,6 +469,115 @@ test("日程标题只定位，不重置月历、已选日、未提交草稿及�
     location.hash = "e-missing";
     window.dispatchEvent(new Event("hashchange"));
     assert.match(get("filter-notice").textContent, /活动标识无效/u);
+  }
+});
+
+test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成员保持一致", async () => {
+  const updatedAt = "2026-12-26T04:00:00Z";
+  const past = "e-fixture-past";
+  const future = "e-fixture-future";
+  const records = [past, future].map((id) => ({
+    id,
+    title: "合成活动 " + id,
+    status: "scheduled",
+    date: id === past ? "2028-02-28" : "2028-03-01",
+    startsAt: "15:00",
+    endsAt: "19:00",
+    opensAt: null,
+    province: "广东省",
+    city: "深圳",
+    venue: null,
+    address: null,
+    performers: [],
+    notes: "",
+    poster: null,
+    sources: [
+      {
+        url: "https://example.org/fixture",
+        kind: "official",
+        label: "合成公告",
+        publisher: "测试",
+        observedAt: updatedAt,
+      },
+    ],
+  }));
+  const code = await bundle(true, "src/events/page.ts", {
+    initializedAt: updatedAt,
+    history: [],
+    active: records.map(({ id }) => [id, 0, updatedAt, updatedAt]),
+  });
+  const calendar = {
+    html: await html("events"),
+    now: Date.parse("2028-02-29T04:00:00Z"),
+    records,
+  };
+  const mount = (href, state) =>
+    openPage(code, { name: "events", calendar: { ...calendar, href, state } });
+  const check = async (page, ids) => {
+    assert.equal(
+      page.get("loading-help"),
+      undefined,
+      page.get("result-status").textContent,
+    );
+    assert.deepEqual(
+      page.get("list").children.map((item) => item.id),
+      ids,
+    );
+    assert.equal(page.get("export").disabled, false);
+    page.get("export").click();
+    assert.equal(
+      page.downloads.length,
+      1,
+      page.get("result-status").textContent,
+    );
+    const ics = await page.downloads.pop().text();
+    assert.deepEqual(
+      ics.match(/^UID:.+$/gmu),
+      ids.map((id) => "UID:" + id + "@idol-events.local"),
+    );
+  };
+  for (const [suffix, ids] of [
+    ["#" + past, [past, future]],
+    ["?event=" + past, [past, future]],
+    ["?event=" + future + "#" + past, [past, future]],
+    ["?period=upcoming#" + past, [future]],
+    ["?period=past#" + past, [past]],
+    ["?city=深圳#" + past, [future]],
+  ]) {
+    const page = mount("https://example.invalid/events.html" + suffix);
+    const { window } = page;
+    const { location, history } = window;
+    await check(page, ids);
+    window.dispatchEvent(new Event("pagehide"));
+    const before = { href: location.href, state: history.state };
+    history.state = null;
+    location.hash = "events-heading";
+    window.dispatchEvent(new Event("popstate"));
+    window.dispatchEvent(new Event("hashchange"));
+    const after = { href: location.href, state: history.state };
+    assert.equal(after.href, before.href.split("#")[0] + "#events-heading");
+    await check(page, ids);
+    await check(mount(after.href, after.state), ids);
+    for (const step of [before, after]) {
+      location.href = step.href;
+      history.state = step.state;
+      window.dispatchEvent(new Event("popstate"));
+      window.dispatchEvent(new Event("hashchange"));
+      await check(page, ids);
+    }
+    // 没有匹配快照的新链接仍按默认近期展示，不从其他历史条目继承全部日期。
+    if (ids.length === 2) {
+      await check(mount(after.href), [future]);
+      await check(mount(after.href, before.state), [future]);
+      // 点击近期时先保存离开的“全部”。反向切换也不能扩大原来仅有近期的标题条目。
+      page.get("upcoming").click();
+      await check(page, [future]);
+      await check(mount(history.previous.href, history.previous.state), ids);
+      const fresh = mount(after.href);
+      fresh.get("all").click();
+      const { previous } = fresh.window.history;
+      await check(mount(previous.href, previous.state), [future]);
+    }
   }
 });
 

@@ -856,6 +856,8 @@ export function mountEventsPage(
   required("events-updated").textContent =
     `主档编辑于 ${formatVerificationTime(dataset.updatedAt)}（UTC+8），各场核验、检查与来源观察时间见详情。仅部分收录。`;
   let filters = emptyFilters();
+  // 保存离开的历史条目时，filters 已经可能换成下一次选择。只记录上一轮实际展示的范围。
+  let displayedPeriod = filters.period;
   // 只有实际点击快捷按钮的历史条目才跟随日历。旧链接和手写日期即使正好是今天也保持绝对日期。
   let shortcut: DateShortcut | null = null;
   let activeUrl = location.href;
@@ -881,6 +883,7 @@ export function mountEventsPage(
   regionRoot.prepend(extraRegions);
   const fixedCheckboxes = checkboxes.length;
   const syncForm = (): void => {
+    displayedPeriod = filters.period;
     checkboxes.length = fixedCheckboxes;
     extraRegions.replaceChildren(element("legend", "本站暂未收录"));
     for (const node of form.querySelectorAll("[data-unknown]")) node.remove();
@@ -1290,6 +1293,7 @@ export function mountEventsPage(
     position?: ReturnType<typeof readingPosition>,
   ) => ({
     url: location.href,
+    period: displayedPeriod,
     shortcut,
     view,
     month,
@@ -1352,6 +1356,7 @@ export function mountEventsPage(
       options,
       dataset.events,
       at,
+      previous?.period,
     );
     filters = parsed.filters;
     shortcut =
