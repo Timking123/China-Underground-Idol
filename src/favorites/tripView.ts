@@ -688,6 +688,8 @@ export function mountTripReview(
   feedback.before(preview);
   // 只有清单变更确实完成，才允许把它作为新的快照导出或继续恢复。
   const saving = "正在保存行程，请稍候。";
+  let waiting = false;
+  let suspendedPaper: { paper: HTMLElement; lines: Element[] } | undefined;
   function busy(value: boolean, error?: string) {
     backup.disabled = value || !store.read().trips.length;
     restore.disabled = value || !events;
@@ -698,11 +700,27 @@ export function mountTripReview(
     if (text) text.disabled = value;
     for (const button of preview.querySelectorAll("button"))
       button.disabled = value;
-    for (const status of [required("trip-status"), feedback]) {
-      if (error) status.textContent = error;
-      else if (value) status.textContent = saving;
-      else if (status.textContent === saving) status.textContent = "";
+    // 系统打印不经过页面按钮。换下旧正文，重绘后只恢复最后一份有效内容。
+    const paper = board.querySelector<HTMLElement>(".trip-paper");
+    if (value && paper && paper !== suspendedPaper?.paper) {
+      suspendedPaper = { paper, lines: Array.from(paper.children) };
+      paper.textContent = "行程正在保存，请稍后重新打印。";
+    } else if (!value && suspendedPaper) {
+      if (paper === suspendedPaper.paper)
+        paper.replaceChildren(...suspendedPaper.lines);
+      suspendedPaper = undefined;
     }
+    // 备份回执只随下一次选文件更新。后续行程操作不能抹掉恢复失败及分享内容变化提醒。
+    const status = required("trip-status");
+    if (error) status.textContent = error;
+    else if (value && (!waiting || !status.textContent))
+      status.textContent = saving;
+    else if (!value && status.textContent === saving) status.textContent = "";
+    if (error && (!feedback.textContent || feedback.textContent === saving))
+      feedback.textContent = error;
+    else if (!value && feedback.textContent === saving)
+      feedback.textContent = "";
+    waiting = value;
   }
   window.idolTripState!.busy = busy;
   let pendingRead = 0;
@@ -826,6 +844,7 @@ export function mountTripReview(
             ? "已取消恢复，清单未更改。"
             : "版本冲突，清单未更改。请保留原备份，刷新后核对。";
         else {
+          feedback.textContent = saving;
           editTrip(() => {
             const result = store.restore(
               raw,

@@ -62,6 +62,10 @@ export function tripPending(): boolean {
 export function editTrip(action: () => void): void {
   getTripStore();
   const state = window.idolTripState!;
+  if (state.store.mode() === "memory") {
+    action();
+    return;
+  }
   state.pending = (state.pending ?? 0) + 1;
   if (state.pending === 1) state.busy?.(true);
   editLocal(action, TRIPS_KEY, (error) => {
@@ -295,6 +299,18 @@ export function mountTripButtons(
           if (!remove && !result.ok) paint(button, current, store);
           const status = document.getElementById("trip-status");
           if (status && inReview) {
+            // 已开演按钮被同步禁用时，浏览器可能先把焦点退回正文。
+            if (
+              focused &&
+              remove &&
+              result.ok &&
+              (!document.activeElement ||
+                document.activeElement === document.body)
+            ) {
+              document
+                .getElementById("trip-title")
+                ?.focus({ preventScroll: true });
+            }
             status.textContent =
               result.message +
               (store.mode() === "persistent"

@@ -116,6 +116,14 @@ export function editLocal(
     }
     finish("暂时无法安全保存，本次操作未写入。请关闭其他页面后重试。");
   };
+  // 内存模式不再访问持久化存储，浏览器同时关闭两种能力时仍可当页使用。
+  if (
+    key === PREFERENCES_KEY &&
+    window.idolPreferences?.read().storage === "memory"
+  ) {
+    run();
+    return;
+  }
   try {
     const locks = window.navigator?.locks;
     if (locks?.request) {

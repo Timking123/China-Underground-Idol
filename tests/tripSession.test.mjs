@@ -736,6 +736,7 @@ async function reviewPage(options = {}) {
       return this.all().filter((item) =>
         selector.split(",").some((token) => {
           if (token.startsWith("#")) return item.id === token.slice(1);
+          if (token.startsWith(".")) return item.className === token.slice(1);
           if (token === "details > summary")
             return (
               item.tagName === "SUMMARY" &&
@@ -1809,11 +1810,19 @@ test("恢复排队期间不导出旧清单、不误报取消，成功后才可�
   const cancel = buttons.find((b) => b.dataset.tripRestore === "cancel");
   const share = board.querySelector("#trip-output-preview");
   assert.ok(share);
+  const original = board.querySelector(".trip-paper").textContent;
+  assert.ok(original.includes(shenzhen.title));
+  board.querySelector("#trip-output-text").parentElement.hidden = false;
   accept.click();
   assert.equal(pending.length, 1);
   assert.equal(backup.disabled, true);
   assert.equal(input.disabled, true);
   assert.equal(share.disabled, true);
+  window.dispatchEvent(new Event("beforeprint"));
+  assert.equal(
+    board.querySelector(".trip-paper").textContent,
+    "行程正在保存，请稍后重新打印。",
+  );
   backup.click();
   share.click();
   cancel.click();
@@ -1828,6 +1837,10 @@ test("恢复排队期间不导出旧清单、不误报取消，成功后才可�
   assert.equal(board.querySelector("#trip-output-preview").disabled, false);
   assert.doesNotMatch(feedback.textContent, /取消|保存中|正在保存/);
   assert.ok(feedback.textContent);
+  assert.ok(
+    board.querySelector(".trip-paper").textContent.includes(target.title),
+  );
+  assert.match(node("trip-status").textContent, /重新核对/);
   backup.click();
   assert.equal(downloads.length, 1);
   assert.equal(JSON.parse(await downloads[0].text()).trips.length, 2);
@@ -1865,4 +1878,59 @@ test("多笔排队全部结束才可输出，申请失败或异步回调失败�
   assert.equal(actions, 1);
   assert.equal(backup.disabled, false);
   assert.match(node("trip-status").textContent, /刷新核对/);
+});
+
+test("同一队列的第二笔写入保留上一笔备份回执，原生打印只恢复最新内容", async () => {
+  const { api, window, board, node, preferences } = await reviewPage();
+  window.localStorage.setItem(
+    TRIPS_KEY,
+    encode(snapshot(target, version), snapshot(shenzhen, version)),
+  );
+  api.mountTripReview([target, shenzhen], preferences);
+  const pending = holdLocalWrites(window);
+  const result = node("trip-backup-status");
+  api.editTrip(() => {
+    result.textContent = "准备去最多保存 500 场，清单未更改。";
+  });
+  api.editTrip(() => {
+    api.getTripStore().remove(target.id, target);
+  });
+  pending[0].run();
+  assert.match(result.textContent, /最多保存/);
+  window.dispatchEvent(new Event("beforeprint"));
+  assert.match(board.querySelector(".trip-paper").textContent, /重新打印/);
+  pending[1].run();
+  assert.match(result.textContent, /最多保存/);
+  const text = board.querySelector(".trip-paper").textContent;
+  assert.ok(!text.includes(target.title));
+  assert.ok(text.includes(shenzhen.title));
+  api.editTrip(() => {});
+  pending[2].run();
+  assert.equal(board.querySelector(".trip-paper").textContent, text);
+});
+
+test("存储与跨页写入权同时不可用时，只在已确认的内存仓库保留当前页操作", async () => {
+  const { api, window, document } = await reviewPage();
+  let requests = 0;
+  window.navigator = {
+    locks: {
+      request: async () => {
+        requests++;
+        throw Error("受限");
+      },
+    },
+  };
+  window.localStorage = undefined;
+  document.querySelector = () => null;
+  document.body.prepend = () => {};
+  const prefs = createPreferences({ group: ["g001"], city: [], event: [] });
+  window.idolPreferences = prefs;
+  const store = api.getTripStore();
+  assert.equal(store.mode(), "memory");
+  api.editLocal(() => prefs.toggle("group", "g001", true));
+  api.editTrip(() => store.add(target, new Date("2026-12-25T00:00Z")));
+  await nextTask();
+  assert.equal(requests, 0);
+  assert.equal(prefs.has("group", "g001"), true);
+  assert.equal(store.has(target.id), true);
 });
