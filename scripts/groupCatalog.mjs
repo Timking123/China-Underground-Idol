@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { readFollowerObservations } from "./followerObservations.mjs";
 import { readCurrentReview, reviewedDirectory } from "./reviewedGroups.mjs";
 import { safePath } from "./mediaFiles.mjs";
-import { sha256 } from "./validateMedia.mjs";
+import { groupRecoveryIndex } from "./groupDetailBuild.mjs";
+export { groupRecoveryIndex };
 
 /** @typedef {import('../src/catalog/model').GroupCatalog} GroupCatalog */
 
@@ -316,43 +317,6 @@ async function validateGroups(root, source) {
     await ordinaryPath(root, src);
   }
   return result.data;
-}
-
-// 只带单团核验指纹和断网仍能展示的字段。账号可能易主，回退只给复核帖或历史资料。
-export function groupRecoveryIndex(catalog) {
-  return {
-    archiveDate: catalog.archiveDate,
-    groups: Object.fromEntries(
-      catalog.groups.map((group) => {
-        const evidence = group.sources.find(
-          ({ label, url }) =>
-            url !== group.officialUrl &&
-            (label === "近况复核" ||
-              label === "收录依据" ||
-              url === group.wikiUrl ||
-              label === "原始清单资料来源") &&
-            (!/(^|\.)weibo\.(com|cn)$/iu.test(new URL(url).hostname) ||
-              /^\/(?:2\/)?detail\/\d+$/u.test(new URL(url).pathname)),
-        );
-        return [
-          group.id,
-          {
-            name: group.name,
-            status: group.status,
-            activity: group.activity,
-            source: evidence
-              ? {
-                  label: evidence.label,
-                  url: evidence.url,
-                  observedAt: evidence.observedAt,
-                }
-              : null,
-            sha256: sha256(JSON.stringify(group)),
-          },
-        ];
-      }),
-    ),
-  };
 }
 
 // 构建中间文件只供详情脚本内联，既不新增公开路径，也不改写正式目录数据。

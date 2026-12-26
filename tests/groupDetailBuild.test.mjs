@@ -1,0 +1,460 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+import { runInNewContext } from "node:vm";
+import { webcrypto } from "node:crypto";
+import { build } from "esbuild";
+import {
+  buildGroupCatalog,
+  groupRecoveryIndex,
+  readDisplayMap,
+} from "../scripts/groupCatalog.mjs";
+import { groupDetailOptions } from "../scripts/groupDetailBuild.mjs";
+import { readEventAssets } from "../scripts/eventAssets.mjs";
+import { readVerification } from "../scripts/prerenderVerification.mjs";
+import { sha256 } from "../scripts/validateMedia.mjs";
+import { entryPoints } from "../scripts/siteManifest.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const json = async (file) =>
+  JSON.parse(await readFile(path.join(root, file), "utf8"));
+const catalog = await buildGroupCatalog(root);
+const recovery = groupRecoveryIndex(catalog);
+const { dataset } = await readEventAssets(root);
+const records = await json("data/event-verifications.v1.json");
+const verification = await readVerification(root, dataset.events);
+const updates = await json("data/updates.v1.json");
+const calendar = await verification.calendarPlugin(dataset, updates);
+const media = (await json("assets/media-optimized/manifest.v1.json")).images;
+const images = Object.fromEntries(
+  Object.entries(media).map(([key, image]) => [
+    key,
+    [
+      image.width,
+      image.height,
+      image.sha256.slice(0, 20),
+      ...image.variants.map((v) => v.width),
+    ],
+  ]),
+);
+const prefs = {
+  group: catalog.groups.map((g) => g.id),
+  event: dataset.events.map((e) => e.id),
+  city: [
+    ...new Set(
+      [
+        ...catalog.groups.map((g) => g.activity.city),
+        ...dataset.events.map((e) => e.city),
+      ].filter(Boolean),
+    ),
+  ],
+};
+const mapIds = new Set(
+  (await readDisplayMap(root, "archive")).groups.map((g) => g.id),
+);
+const full = {
+  absWorkingDir: root,
+  entryPoints: { group: entryPoints.group },
+  outdir: "assets",
+  write: false,
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  platform: "browser",
+  charset: "utf8",
+  minify: true,
+  legalComments: "none",
+  logLevel: "silent",
+  define: {
+    __PUBLISHED_PREFERENCES__: "true",
+    __PREFERENCE_INDEX__: JSON.stringify(prefs),
+    __DIRECTORY_ONLY__: JSON.stringify(
+      prefs.group.filter((id) => !mapIds.has(id)),
+    ),
+    __IMAGE_INDEX__: JSON.stringify(images),
+    __EVENT_CHANGE_SUMMARIES__: JSON.stringify(
+      Object.fromEntries(
+        [...verification.summaries(updates)].filter(
+          ([, item]) => !item.withdrawn,
+        ),
+      ),
+    ),
+  },
+  plugins: [
+    calendar,
+    {
+      name: "original-group-input",
+      setup(builder) {
+        builder.onLoad({ filter: /variants\.json$/ }, () => ({
+          loader: "json",
+          contents: "{}",
+        }));
+        // 原版用同一份目录构造临时索引，独立运行无需事先写入 .build。
+        builder.onResolve({ filter: /group-recovery\.json$/ }, () => ({
+          path: "index",
+          namespace: "original",
+        }));
+        builder.onLoad({ filter: /.*/, namespace: "original" }, () => ({
+          loader: "json",
+          contents: JSON.stringify(recovery),
+        }));
+      },
+    },
+  ],
+};
+const detail = groupDetailOptions(full, catalog, dataset, calendar);
+const bundle = async (options) =>
+  (await build(options)).outputFiles[0].contents;
+const script = await bundle(detail);
+const perGroup = (data, id) => ({
+  ...data,
+  events: data.events.filter((event) =>
+    event.performers.some((p) => p.groupId === id),
+  ),
+});
+
+// 通过真实打包器读取最终内联对象，断言字段顺序、时间、全部证据和关联均无损。
+async function capture(options) {
+  const contents = await bundle({
+    ...options,
+    entryPoints: undefined,
+    stdin: {
+      resolveDir: path.join(root, "src/groups"),
+      contents: `import events from "../../data/events.v1.json";
+    import verification from "../../data/event-verifications.v1.json";
+    import recovery from "../../.build/group-recovery.json";
+    import {validateEventDataset} from "../events/model";
+    import {validateEventVerificationDataset} from "../events/verification";
+    const prefs=__PREFERENCE_INDEX__;
+    const verified=validateEventDataset(events,prefs.group).valid && validateEventVerificationDataset(verification,events.events).valid;
+    globalThis.result=JSON.stringify({events,verification,recovery,verified,prefs,images:__IMAGE_INDEX__,changes:__EVENT_CHANGE_SUMMARIES__});`,
+    },
+  });
+  const sandbox = { URL, atob: globalThis.atob };
+  runInNewContext(Buffer.from(contents).toString(), sandbox);
+  return JSON.parse(sandbox.result);
+}
+
+test("逐团比较完整目录、回退指纹、演出原序、核验依据和 visual 优先的图片索引", async () => {
+  const actual = await capture(detail);
+  assert.ok(actual.verified);
+  assert.deepEqual(actual.prefs, prefs);
+  assert.ok(catalog.groups.length >= 485);
+  assert.equal(
+    Object.keys(actual.recovery.groups).length,
+    catalog.groups.length,
+  );
+  assert.ok(JSON.stringify(actual.recovery) === JSON.stringify(recovery));
+  const used = new Set(),
+    links = new Set();
+  for (const group of catalog.groups) {
+    const row = actual.recovery.groups[group.id];
+    assert.equal(row.sha256, sha256(JSON.stringify(group)), group.id);
+    assert.notEqual(row.source?.url, group.officialUrl);
+    const expected = perGroup(dataset, group.id);
+    assert.ok(
+      JSON.stringify(perGroup(actual.events, group.id)) ===
+        JSON.stringify(expected),
+      group.id,
+    );
+    for (const e of expected.events) links.add(e.id);
+    const image = group.visual ?? group.avatar;
+    if (image) {
+      used.add(image.src);
+      assert.deepEqual(actual.images[image.src], images[image.src], group.id);
+    }
+  }
+  assert.ok(
+    JSON.stringify(actual.events) ===
+      JSON.stringify({
+        ...dataset,
+        events: dataset.events.filter((e) => links.has(e.id)),
+      }),
+  );
+  assert.ok(
+    JSON.stringify(actual.verification) ===
+      JSON.stringify({
+        ...records,
+        records: records.records.filter((r) => links.has(r.eventId)),
+      }),
+  );
+  assert.equal(Object.keys(actual.images).length, used.size);
+  assert.equal(actual.recovery.groups.g410.activity.city, null);
+  assert.match(
+    actual.recovery.groups.g105.source.url,
+    /^https:\/\/weibo\.com\/detail\/\d+$/u,
+  );
+  assert.ok(perGroup(actual.events, "g410").events.length);
+  console.log(
+    "团档覆盖",
+    catalog.groups.length,
+    "演出",
+    links.size,
+    dataset.events.length,
+    "核验",
+    actual.verification.records.length,
+    records.records.length,
+    "图片",
+    used.size,
+    Object.keys(images).length,
+  );
+});
+
+test("其他入口和关注范围不裁剪，团页仅保留已关联场次的改场摘要", async () => {
+  const original = await capture(full);
+  assert.ok(JSON.stringify(original.events) === JSON.stringify(dataset));
+  assert.ok(JSON.stringify(original.verification) === JSON.stringify(records));
+  assert.deepEqual(original.images, images);
+  const included = dataset.events.find((e) =>
+    e.performers.some((p) => p.groupId !== null),
+  );
+  const excluded = dataset.events.find((e) =>
+    e.performers.every((p) => p.groupId === null),
+  );
+  const summary = { sequence: 2, messages: ["场馆变更"] };
+  const changed = {
+    ...full,
+    entryPoints,
+    define: {
+      ...full.define,
+      __EVENT_CHANGE_SUMMARIES__: JSON.stringify({
+        [included.id]: summary,
+        [excluded.id]: summary,
+      }),
+    },
+  };
+  const options = groupDetailOptions(changed, catalog, dataset, calendar);
+  assert.deepEqual(options.entryPoints, { group: entryPoints.group });
+  assert.deepEqual((await capture(options)).changes, {
+    [included.id]: summary,
+  });
+  assert.equal(
+    options.define.__PREFERENCE_INDEX__,
+    full.define.__PREFERENCE_INDEX__,
+  );
+  assert.equal(
+    Object.keys(JSON.parse(changed.define.__EVENT_CHANGE_SUMMARIES__)).length,
+    2,
+  );
+});
+
+test("缺日历、目录顺序错代、变体缺失、校验后改写主档或构建索引都拒绝", async () => {
+  assert.throws(
+    () => groupDetailOptions(full, catalog, dataset, null),
+    /已核验的日历/,
+  );
+  assert.throws(
+    () =>
+      groupDetailOptions(
+        full,
+        { ...catalog, groups: catalog.groups.slice().reverse() },
+        dataset,
+        calendar,
+      ),
+    /关注目录不一致/,
+  );
+  assert.throws(
+    () =>
+      groupDetailOptions(
+        { ...full, define: { ...full.define, __IMAGE_INDEX__: "{}" } },
+        catalog,
+        dataset,
+        calendar,
+      ),
+    /缺少已核验的变体/,
+  );
+  const edited = globalThis.structuredClone(dataset);
+  edited.events.find((e) =>
+    e.performers.every((p) => p.groupId === null),
+  ).title += "已改";
+  await assert.rejects(
+    capture(groupDetailOptions(full, catalog, edited, calendar)),
+    /与完整主档不一致/,
+  );
+  for (const key of [
+    "__PREFERENCE_INDEX__",
+    "__IMAGE_INDEX__",
+    "__EVENT_CALENDAR__",
+  ]) {
+    await assert.rejects(
+      capture({
+        ...detail,
+        define: { ...detail.define },
+        plugins: [
+          ...detail.plugins,
+          {
+            name: "substitute",
+            setup(builder) {
+              builder.initialOptions.define[key] = "{}";
+            },
+          },
+        ],
+      }),
+      /在打包前被替换/,
+    );
+  }
+});
+
+test("同源码与压缩配置下比较团档脚本，重复构建保持字节稳定", async () => {
+  const gzip = (bytes) => gzipSync(bytes, { level: 9 }).length;
+  const before = gzip(await bundle(full)),
+    after = gzip(script);
+  assert.equal(sha256(script), sha256(await bundle(detail)));
+  assert.ok(after < before);
+  console.log("团档 gzip9", before, "→", after, "节省", before - after);
+});
+
+// 不启动浏览器。用可控的预览计时器、滚动位置和读取结果驱动真实详情脚本。
+async function openPreview(mode, positions) {
+  const id = "g410";
+  const requests = [],
+    listeners = new Map();
+  const ready = Promise.withResolvers();
+  let preview,
+    renders = 0;
+  class Node {
+    dataset = {};
+    classList = { add() {} };
+    children = [];
+    constructor(tag) {
+      this.tag = tag;
+    }
+    append(...nodes) {
+      this.children.push(...nodes);
+    }
+    replaceChildren(...nodes) {
+      this.children = nodes;
+      renders++;
+    }
+    addEventListener() {}
+    setAttribute(key, value) {
+      this[key] = value;
+    }
+    find(predicate) {
+      if (predicate(this)) return this;
+      for (const node of this.children) {
+        const found = node.find?.(predicate);
+        if (found) return found;
+      }
+    }
+    querySelector(selector) {
+      return this.find((node) => node.tag === selector);
+    }
+    querySelectorAll() {
+      return [];
+    }
+    contains() {
+      return false;
+    }
+    getBoundingClientRect() {
+      return { top: (renders === 1 ? 400 : 780) - win.scrollY };
+    }
+    scrollIntoView() {
+      win.scrollY = 780;
+    }
+  }
+  const main = new Node("main");
+  main.id = "group-main";
+  const doc = {
+    visibilityState: "hidden",
+    addEventListener() {},
+    createElement: (tag) => new Node(tag),
+    querySelector: (selector) => main.querySelector(selector),
+    getElementById: (key) => main.find((node) => node.id === key),
+  };
+  const group = catalog.groups.find((g) => g.id === id);
+  const page = {
+    schemaVersion: "idol-group-page-v1",
+    catalog: { ...catalog, groups: [group] },
+    events: perGroup(dataset, id),
+  };
+  const win = {
+    location: {
+      protocol: mode === "file" ? "file:" : "https:",
+      search: "?group=" + id,
+      hash: "#group-events",
+    },
+    IDOL_GROUPS_DATA: mode === "file" ? catalog : undefined,
+    history: { state: { groupPosition: { id, scroll: 705, past: true } } },
+    scrollY: 0,
+    scrollTo({ top }) {
+      this.scrollY = top;
+    },
+    scrollBy({ top }) {
+      this.scrollY += top;
+    },
+    setTimeout(fn, delay) {
+      if (delay === 350) preview = fn;
+      return fn;
+    },
+    clearTimeout(fn) {
+      if (fn === preview && preview) ready.resolve();
+    },
+    addEventListener(name, fn) {
+      listeners.set(name, fn);
+    },
+    removeEventListener(name, fn) {
+      if (listeners.get(name) === fn) listeners.delete(name);
+    },
+    async fetch(url) {
+      requests.push(url);
+      if (mode === "network") throw Error("模拟离线");
+      if (mode === "missing") return { ok: false, status: 404 };
+      return { ok: true, json: async () => page };
+    },
+  };
+  runInNewContext(Buffer.from(script).toString(), {
+    window: win,
+    document: doc,
+    HTMLElement: Node,
+    atob: globalThis.atob,
+    crypto: webcrypto,
+    URL,
+    URLSearchParams,
+    AbortController,
+    TextEncoder,
+    setTimeout,
+    clearTimeout,
+  });
+  preview();
+  assert.equal(main["aria-busy"], "true");
+  for (const y of positions) {
+    win.scrollY = y;
+    if (mode !== "pending") listeners.get("scroll")();
+  }
+  await ready.promise;
+  assert.equal(main["aria-busy"], "false");
+  assert.equal(listeners.has("scroll"), false);
+  const degraded = ["missing", "network"].includes(mode);
+  assert.deepEqual(
+    requests,
+    Array(mode === "file" ? 0 : degraded ? 2 : 1).fill(
+      "assets/page-data/groups/g410.json",
+    ),
+  );
+  assert.equal(
+    Boolean(main.find((node) => node.className === "groups-detail-hero")),
+    !degraded,
+  );
+  assert.ok(main.find((node) => node.href === "groups/g410.html"));
+  assert.ok(
+    page.events.events.some((event) =>
+      main.find((node) => node.href === "events/" + event.id + ".html"),
+    ),
+  );
+  assert.ok(main.find((node) => node.href === recovery.groups[id].source.url));
+  return win.scrollY;
+}
+
+test("预览滚动覆盖旧位置，读到活动时按原锚点对齐，未操作仍可恢复历史", async () => {
+  assert.equal(await openPreview("ok", []), 705);
+  assert.equal(await openPreview("ok", [75]), 75);
+  assert.equal(await openPreview("pending", [55]), 55);
+  assert.equal(await openPreview("ok", [300]), 680);
+  assert.equal(await openPreview("missing", [90, 0]), 0);
+  assert.equal(await openPreview("network", [80]), 80);
+  assert.equal(await openPreview("file", [70]), 70);
+});

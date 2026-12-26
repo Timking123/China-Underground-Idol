@@ -538,13 +538,29 @@ async function openGroup() {
     true,
   );
   window.addEventListener("pagehide", savePosition);
-  const preview = window.setTimeout(() => showCore(id, core, validated), 350);
+  // 只在预览实际呈现后记录阅读动作。滚动后回到顶部也优先于上一次浏览的位置。
+  let previewStart: number | undefined;
+  let moved = false;
+  const noteMovement = () => {
+    if (previewStart !== undefined && window.scrollY !== previewStart)
+      moved = true;
+  };
+  const preview = window.setTimeout(() => {
+    showCore(id, core, validated);
+    previewStart = window.scrollY;
+    window.addEventListener("scroll", noteMovement, { passive: true });
+  }, 350);
   const finish = (render: () => void) => {
     // 用户可能已在慢速预览中打开历史场次。换成完整档案后仍留在原阅读位置。
     const restore = keepReadingPlace(root, "group-events");
     const oldSection = document.getElementById("group-events");
     const oldTop = oldSection?.getBoundingClientRect().top;
     const opened = oldSection?.querySelector("details")?.open;
+    // 最后一次滚动事件可能尚未派发。替换 DOM 之前先取坐标，避免短暂收缩造成误判。
+    noteMovement();
+    const currentY = window.scrollY;
+    const readingPreview =
+      moved || opened || oldSection?.contains(document.activeElement);
     render();
     const section = required("group-events");
     const past = section.querySelector("details");
@@ -552,16 +568,21 @@ async function openGroup() {
       '[aria-label="资料依据与身份说明"] details',
     );
     if (past)
-      past.open = opened || (previous?.id === id && previous.past === true);
+      past.open = readingPreview
+        ? opened === true
+        : previous?.id === id && previous.past === true;
     if (evidence)
       evidence.open = previous?.id === id && previous.evidence === true;
     restore();
-    if (oldTop !== undefined && oldTop < 130 && window.scrollY > 0)
+    if (oldTop !== undefined && oldTop < 130 && currentY > 0)
       window.scrollBy({
         top: section.getBoundingClientRect().top - oldTop,
         behavior: "instant",
       });
-    else if (previous?.id === id && Number.isFinite(previous.scroll))
+    else if (readingPreview) {
+      if (window.scrollY !== currentY)
+        window.scrollTo({ top: currentY, behavior: "instant" });
+    } else if (previous?.id === id && Number.isFinite(previous.scroll))
       window.scrollTo({ top: previous.scroll, behavior: "instant" });
     else if (window.location.hash === "#group-events") section.scrollIntoView();
   };
@@ -594,6 +615,7 @@ async function openGroup() {
     else finish(() => showCore(id, core, validated, result.issues.at(-1)));
   } finally {
     window.clearTimeout(preview);
+    window.removeEventListener("scroll", noteMovement);
   }
 }
 

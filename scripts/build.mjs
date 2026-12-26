@@ -11,6 +11,7 @@ import { writeGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { entryPoints as candidates, publicFiles } from "./siteManifest.mjs";
 import { writePublicArtifactManifest } from "./publicArtifacts.mjs";
 import { runSiteBuild } from "./siteBuildProof.mjs";
+import { groupDetailOptions } from "./groupDetailBuild.mjs";
 
 export async function buildSite(
   root = fileURLToPath(new URL("../", import.meta.url)),
@@ -30,10 +31,10 @@ export async function buildSite(
       `站点模块尚未齐全：${missing.join("、")}。${missingScopedFollowers ? "粉丝 v2 观察层不可通过 --partial 跳过。" : "仅开发中可显式使用 --partial；发布验证不能跳过模块。"}`,
     );
   }
-  return runSiteBuild(root, partial, () => generateSite(root));
+  return runSiteBuild(root, partial, () => generateSite(root, partial));
 }
 
-async function generateSite(root) {
+async function generateSite(root, partial) {
   const entryPoints = Object.fromEntries(
     Object.entries(candidates).filter(([, file]) =>
       existsSync(path.join(root, file)),
@@ -92,7 +93,7 @@ async function generateSite(root) {
     includeEventCalendar: true,
   });
   const feeds = await generateFeeds(root, { outputRoot: root });
-  await build({
+  const options = {
     absWorkingDir: root,
     entryPoints,
     outdir: "assets",
@@ -143,7 +144,20 @@ async function generateSite(root) {
       },
     ],
     logLevel: "info",
-  });
+  };
+  // 预渲染和订阅已核对完整四源。专用投影只进入团档详情，地图和其余入口保留全量数据。
+  if (!partial && pages.eventCalendar && entryPoints.group) {
+    const detail = groupDetailOptions(
+      options,
+      catalog,
+      dataset,
+      pages.eventCalendar,
+    );
+    const full = { ...entryPoints };
+    delete full.group;
+    await build({ ...options, entryPoints: full });
+    await build(detail);
+  } else await build(options);
   await writePublicArtifactManifest(root, [
     ...media.files,
     ...(atlas ? [atlas.file] : []),
