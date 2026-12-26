@@ -268,7 +268,10 @@ test("HTML 保留原生键盘语义、数据缺失说明和普通脚本离线入
   const html = await readFile(path.join(root, "events.html"), "utf8");
   assert.match(html, /<html lang="zh-CN">/u);
   assert.match(html, /id="events-heading" tabindex="-1"/u);
-  assert.match(html, /<script src="assets\/events\.js" defer><\/script>/u);
+  assert.match(
+    html,
+    /<script src="assets\/events\.js\?dir=2" defer><\/script>/u,
+  );
   assert.match(html, /<noscript\s*>/u);
   assert.match(html, /id="events-export"[^>]*disabled/u);
   assert.match(html, /<details class="events-regions">/u);
