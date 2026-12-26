@@ -65,6 +65,20 @@ async function checkCalendar(page) {
   assert.equal(new URL(page.url()).searchParams.get("q"), "深圳");
 }
 
+// Chromium 的同文档回退有时先完成 goBack，再通知 Playwright 地址变化。
+// 先监听精确目标，再核对同一帧中的文档和历史条目，不能只凭原地址或某个现成控件判定。
+async function traverse(page, direction, href) {
+  await Promise.all([
+    page.waitForURL((url) => url.href === href),
+    page[direction](),
+  ]);
+  const entry = await page.evaluate(() => [
+    document.location.href,
+    window.history.state?.eventsView?.url,
+  ]);
+  assert.deepEqual(entry, [href, href]);
+}
+
 async function checkHeading(page) {
   // 跨闰日和月末，不依赖当天是否有演出。只通过键盘激活页首跳转链接。
   await page.clock.setFixedTime(new Date("2028-02-29T15:59:59Z"));
@@ -73,7 +87,7 @@ async function checkHeading(page) {
   await page.locator("#events-month-view").click();
   await page.locator("#events-advanced > summary").click();
   await page.locator(".events-regions > summary").click();
-  const before = page.url();
+  const before = await page.evaluate(() => document.location.href);
   const skip = page.locator('a.skip-link[href="#events-heading"]');
   await skip.focus();
   await page.keyboard.press("Enter");
@@ -99,10 +113,10 @@ async function checkHeading(page) {
     );
   };
   await check("2028-02-29");
-  await page.goBack();
+  await traverse(page, "goBack", before);
   assert.equal(page.url(), before);
   await check("2028-02-29");
-  await page.goForward();
+  await traverse(page, "goForward", before + "#events-heading");
   assert.equal(page.url(), before + "#events-heading");
   await check("2028-02-29");
   await page.reload();
@@ -125,15 +139,15 @@ async function checkPastScope(page) {
   await page.goto(base + "?period=all");
   const expected = await list();
   assert.ok(expected.includes(hash.slice(1)));
-  const check = async (href) => {
+  const check = async (href, period = "all", ids = expected) => {
     assert.equal(page.url(), href);
     assert.equal(
       await page
-        .locator('button[data-period="all"]')
+        .locator('button[data-period="' + period + '"]')
         .getAttribute("aria-pressed"),
       "true",
     );
-    assert.deepEqual(await list(), expected);
+    assert.deepEqual(await list(), ids);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.locator("#events-export").click(),
@@ -148,7 +162,7 @@ async function checkPastScope(page) {
     const ics = Buffer.concat(chunks).toString("utf8").replace(/\r\n /gu, "");
     assert.deepEqual(
       ics.match(/^UID:.+$/gmu),
-      expected.map((id) => "UID:" + id + "@idol-events.local"),
+      ids.map((id) => "UID:" + id + "@idol-events.local"),
     );
   };
   for (const link of [base + hash, base + "?event=" + hash.slice(1)]) {
@@ -160,9 +174,9 @@ async function checkPastScope(page) {
     await page.keyboard.press("Enter");
     await page.waitForURL(heading);
     await check(heading);
-    await page.goBack();
+    await traverse(page, "goBack", link);
     await check(link);
-    await page.goForward();
+    await traverse(page, "goForward", heading);
     await check(heading);
     await page.reload();
     await check(heading);
@@ -173,8 +187,51 @@ async function checkPastScope(page) {
         .getAttribute("aria-pressed"),
       "true",
     );
-    await page.goBack();
+    await traverse(page, "goBack", heading);
     await check(heading);
+  }
+
+  // 从当前构建选一个有明确结束点且后续仍有演出的样本。以同一时刻显式近期作下载对照。
+  const sample = await page
+    .locator("#events-list > .events-entry")
+    .evaluateAll((nodes) => {
+      const last = nodes.at(-1).querySelector("time").dateTime;
+      for (const node of nodes) {
+        const date = node.querySelector("time").dateTime;
+        const term = [...node.querySelectorAll(".events-facts dt")].find(
+          (dt) => dt.textContent === "结束",
+        );
+        const time =
+          term?.nextElementSibling?.textContent.match(/^\d\d:\d\d/u)?.[0];
+        if (time && date < last)
+          return {
+            id: node.id,
+            end: Date.parse(date + "T" + time + ":00+08:00"),
+          };
+      }
+    });
+  assert.ok(sample && Number.isFinite(sample.end));
+  await page.clock.setFixedTime(new Date(sample.end));
+  await page.goto(base + "?period=upcoming");
+  const remaining = await list();
+  assert.ok(remaining.length && !remaining.includes(sample.id));
+  for (const link of [base + "#" + sample.id, base + "?event=" + sample.id]) {
+    await page.clock.setFixedTime(new Date(sample.end - 1000));
+    await page.goto(link);
+    assert.ok((await list()).includes(sample.id));
+    const heading = link.split("#")[0] + "#events-heading";
+    await page.locator('a.skip-link[href="#events-heading"]').focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(heading);
+    await page.clock.setFixedTime(new Date(sample.end));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await traverse(page, "goBack", link);
+    await check(link, "upcoming", remaining);
+    await page.locator("#events-linked #" + sample.id).waitFor();
+    await page.reload();
+    await check(link, "upcoming", remaining);
+    await traverse(page, "goForward", heading);
+    await check(heading, "upcoming", remaining);
   }
 }
 

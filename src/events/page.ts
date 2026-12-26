@@ -1439,6 +1439,8 @@ export function mountEventsPage(
         ?.setAttribute("open", "");
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: "start" });
+      // 即使用户尚未滚动或点击就刷新，也要能区分首次打开历史场次和恢复原来的近期范围。
+      if (anchor) remember();
     }
   };
   const save = (returnToList = false, nextShortcut = shortcut): void => {

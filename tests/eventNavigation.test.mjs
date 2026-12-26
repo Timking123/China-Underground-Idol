@@ -310,6 +310,40 @@ test("从历史场次跳到日程标题，恢复原范围但不重新定位或�
   }
 });
 
+test("结束点只将原近期场次移出下载范围，首次访问历史场次仍能展开全部日期", () => {
+  const sameDay = [
+    fixture("ending", "2026-09-08", { startsAt: "18:00", endsAt: "19:00" }),
+    fixture("next", "2026-09-09"),
+  ];
+  const before = new Date("2026-09-08T10:59:59.999Z");
+  const after = new Date(before.getTime() + 1);
+  for (const [search, hash] of [
+    ["", "#e-fixture-ending"],
+    ["?event=e-fixture-ending", ""],
+  ]) {
+    const resolve = (time, period) =>
+      nav.resolveEventLocation(search, hash, options, sameDay, time, period);
+    const original = resolve(before);
+    assert.equal(original.filters.period, "upcoming");
+    assert.equal(original.adjusted, false);
+    const restored = resolve(after, original.filters.period);
+    assert.equal(restored.anchor, sameDay[0]);
+    assert.equal(restored.adjusted, true);
+    assert.equal(restored.filters.period, "upcoming");
+    assert.deepEqual(nav.selectPageEvents(sameDay, restored.filters, after), [
+      sameDay[1],
+    ]);
+    for (const saved of [undefined, "all"]) {
+      const history = resolve(after, saved);
+      assert.equal(history.filters.period, "all");
+      assert.deepEqual(
+        nav.selectPageEvents(sameDay, history.filters, after),
+        sameDay,
+      );
+    }
+  }
+});
+
 test("恢复标题的全部日期不能覆盖显式范围、其他锚点或无效链接保护", () => {
   for (const search of [
     "?period=upcoming",

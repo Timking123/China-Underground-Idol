@@ -283,9 +283,9 @@ export function resolveEventLocation(
     (!parsed.ignored || !invalidFilterScope(search, parsed.filters));
   return {
     ...parsed,
-    // 只放宽没有显式条件的默认近期。冲突深链在列表外单独定位，不改变导出范围。
+    // 初次打开历史深链才自动放宽。上次查看时尚未结束的场次仍可单独定位，不能扩大原近期导出。
     filters:
-      (adjusted || keepAll) &&
+      ((adjusted && savedPeriod !== "upcoming") || keepAll) &&
       !serializeFilters(parsed.filters) &&
       !new URLSearchParams(search).has("period")
         ? { ...emptyFilters(), period: "all" }

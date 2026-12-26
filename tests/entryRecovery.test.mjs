@@ -512,7 +512,18 @@ test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成
     records,
   };
   const mount = (href, state) =>
-    openPage(code, { name: "events", calendar: { ...calendar, href, state } });
+    openPage(code, {
+      name: "events",
+      calendar: {
+        html: calendar.html,
+        records,
+        href,
+        state,
+        get now() {
+          return calendar.now;
+        },
+      },
+    });
   const check = async (page, ids) => {
     assert.equal(
       page.get("loading-help"),
@@ -578,6 +589,46 @@ test("历史场次跳至标题后，刷新、后退和前进的列表和 ICS 成
       const { previous } = fresh.window.history;
       await check(mount(previous.href, previous.state), [future]);
     }
+  }
+  // 进入时尚未结束。标题页停留到结束点后再返回，历史条目不能按首次访问重新放宽。
+  for (const [suffix, period] of [
+    ["#" + past, "upcoming"],
+    ["?event=" + past, "upcoming"],
+    ["?period=upcoming#" + past, "upcoming"],
+    ["?event=" + past + "&period=all", "all"],
+  ]) {
+    calendar.now = Date.parse("2028-02-28T10:59:59.999Z");
+    const page = mount("https://example.invalid/events.html" + suffix);
+    const { window } = page;
+    const { location, history } = window;
+    await check(page, [past, future]);
+    const link = { href: location.href, state: history.state };
+    assert.equal(link.state.eventsView.period, period);
+    history.state = null;
+    location.hash = "events-heading";
+    window.dispatchEvent(new Event("popstate"));
+    window.dispatchEvent(new Event("hashchange"));
+    const heading = { href: location.href, state: history.state };
+    calendar.now++;
+    window.dispatchEvent(new Event("focus"));
+    const ids = period === "all" ? [past, future] : [future];
+    await check(page, ids);
+    for (const step of [link, heading]) {
+      location.href = step.href;
+      history.state = step.state;
+      window.dispatchEvent(new Event("popstate"));
+      window.dispatchEvent(new Event("hashchange"));
+      await check(page, ids);
+      assert.equal(page.get("period").value, period);
+      if (step === link && period === "upcoming")
+        assert.ok(page.get("linked").children.some((node) => node.id === past));
+      await check(mount(step.href, step.state), ids);
+    }
+    const direct = suffix.includes("period=upcoming")
+      ? [future]
+      : [past, future];
+    await check(mount(link.href), direct);
+    await check(mount(link.href, heading.state), direct);
   }
 });
 
