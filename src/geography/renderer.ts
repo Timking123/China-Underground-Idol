@@ -160,6 +160,7 @@ export class GeographyMap {
     x: number;
     y: number;
     visible: boolean;
+    focusCity?: string;
   }[] = [];
   private frame: number | undefined;
   private provinceId = "";
@@ -452,6 +453,12 @@ export class GeographyMap {
   }
 
   private layout(k: number): void {
+    // 缩放或旋转屏幕会改变聚合成员。焦点跟随原点位的城市，失去该城市时退回地图。
+    const active = document.activeElement;
+    const focusedCity = this.placed.find(
+      (item) => item.node === active,
+    )?.focusCity;
+    let focusTarget: SVGGraphicsElement = this.svg;
     this.placed.length = 0;
     // 地理补充点恒为 6px，不能随镜头放大成虚构岛形或团体点。
     this.basemap.features.forEach((feature, index) => {
@@ -468,7 +475,6 @@ export class GeographyMap {
     }));
     const distance = clusterDistance(this.projection.scale(), k);
     const clusters = clusterScreenCities(points, distance);
-    const focused = document.activeElement?.getAttribute("data-cluster");
     this.markers.replaceChildren();
     for (const cluster of clusters) {
       const single = cluster.cities.length === 1;
@@ -523,14 +529,33 @@ export class GeographyMap {
         }
       });
       this.markers.append(marker);
-      this.placed.push({
+      const point = {
         node: marker,
         x: cluster.x,
         y: cluster.y,
         visible: true,
-      });
-      if (key === focused) marker.focus({ preventScroll: true });
+        focusCity: city.id,
+      };
+      this.placed.push(point);
+      if (
+        focusedCity &&
+        cluster.cities.some((entry) => entry.city.id === focusedCity)
+      ) {
+        focusTarget = marker;
+        if (focusedCity !== city.id) {
+          // 临时并入其他城市时保留原点，离开后再聚焦则从当前点位开始。
+          point.focusCity = focusedCity;
+          marker.addEventListener(
+            "blur",
+            () => {
+              point.focusCity = city.id;
+            },
+            { once: true },
+          );
+        }
+      }
     }
+    if (focusedCity) focusTarget.focus({ preventScroll: true });
     this.labels.replaceChildren();
     if (k > 1.8 || this.provinceId) {
       const named = new Set<string>();

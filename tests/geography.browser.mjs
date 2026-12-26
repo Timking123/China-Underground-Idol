@@ -144,6 +144,29 @@ try {
 
   await page.locator("#geography-reset").click();
   const viewport = page.locator("#geography-map svg");
+  const focusedMarker = page.locator(".geography-marker:focus-visible");
+  const resizeMap = async (width) => {
+    const previous = await viewport.getAttribute("viewBox");
+    await page.setViewportSize({ width, height: 1050 });
+    await page.waitForFunction(
+      (old) =>
+        document.querySelector("#geography-map svg").getAttribute("viewBox") !==
+        old,
+      previous,
+    );
+  };
+  // 桌面独立的武汉点在窄屏并入另一组，恢复桌面应回到原点。
+  await viewport.press("Tab");
+  await page.getByRole("button", { name: /^武汉市等/u }).focus();
+  const original = await focusedMarker.getAttribute("data-cluster");
+  await resizeMap(375);
+  const merged = await focusedMarker.getAttribute("data-cluster");
+  assert.notEqual(merged, original);
+  assert.ok(merged.split("|").includes("geonames-1791247"));
+  await resizeMap(1440);
+  assert.equal(await focusedMarker.getAttribute("data-cluster"), original);
+  results.push("键盘焦点跟随原城市跨聚合合并与拆分");
+
   await viewport.focus();
   await viewport.press("+");
   await page.waitForFunction(
