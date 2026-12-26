@@ -161,6 +161,34 @@ interface MapGroup {
   sourceOrder?: number;
 }
 type MapData = { groups: MapGroup[] };
+
+// 地域下的成立地、活动地等也能被单独修改，展开后各团不能共享可变引用。
+const { isArray } = Array;
+function copyPlacement(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (isArray(value)) return value.map(copyPlacement);
+  const copy: Record<string, unknown> = { ...value };
+  for (const key in copy)
+    if (typeof copy[key] === "object") copy[key] = copyPlacement(copy[key]);
+  return copy;
+}
+
+function readMapPreview(text: string): MapData {
+  const { placements, ...preview } = JSON.parse(text) as {
+    placements?: Record<string, unknown[]>;
+    groups: (MapGroup & Record<string, unknown>)[];
+  };
+  if (!placements) return preview;
+  for (const [field, values] of Object.entries(placements)) {
+    for (const group of preview.groups) {
+      const index = group[field];
+      if (group.mapSummary && typeof index === "number")
+        group[field] = copyPlacement(values[index]);
+    }
+  }
+  return preview;
+}
+
 const detailCache = new Map<string, Promise<MapGroup>>();
 let offlineArchive: Promise<Map<string, MapGroup>> | undefined;
 function fullArchive() {
@@ -469,7 +497,7 @@ if (typeof window !== "undefined") {
       holder.IDOL_FOLLOWER_LAYER_ERROR = true;
     }
   } else if (typeof __MAP_PREVIEW__ !== "undefined") {
-    holder.IDOL_MAP_DATA = JSON.parse(__MAP_PREVIEW__);
+    holder.IDOL_MAP_DATA = readMapPreview(__MAP_PREVIEW__);
   }
   window.IDOL_SITE = {
     atlas,

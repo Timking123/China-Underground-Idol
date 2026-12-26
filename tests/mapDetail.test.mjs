@@ -4,13 +4,11 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-import { projectMap, dossier } from "../scripts/mapProjection.mjs";
+import { projectMap, mapPreview, dossier } from "../scripts/mapProjection.mjs";
 import { readDisplayMap } from "../scripts/groupCatalog.mjs";
 const root = new URL("../", import.meta.url);
 const original = await readFile(new URL("data.js", root), "utf8");
 const archive = await readDisplayMap(fileURLToPath(root), "archive");
-const summary = projectMap(archive).groups.find((g) => g.mapSummary);
-const group = dossier(archive.groups.find((g) => g.id === summary.id));
 const built = await build({
   entryPoints: [fileURLToPath(new URL("src/site/map.ts", root))],
   bundle: true,
@@ -18,6 +16,82 @@ const built = await build({
   platform: "browser",
   write: false,
 });
+
+// 从浏览器入口取得实际首屏结果，避免测试另写一套解码器。
+function display(preview) {
+  const window = {};
+  vm.runInNewContext(built.outputFiles[0].text, {
+    window,
+    __MAP_PREVIEW__: JSON.stringify(preview),
+  });
+  return window.IDOL_MAP_DATA;
+}
+
+const packed = projectMap(archive);
+const preview = display(packed);
+const summary = preview.groups.find((g) => g.mapSummary);
+const group = dossier(archive.groups.find((g) => g.id === summary.id));
+
+test("首屏逐团还原到未压缩投影，保留字段顺序、首选整档及详情指纹", () => {
+  const raw = mapPreview(archive);
+  const expected = JSON.stringify(raw);
+  assert.ok(
+    Buffer.byteLength(JSON.stringify(packed)) < Buffer.byteLength(expected),
+  );
+  assert.ok(JSON.stringify(preview) === expected);
+  assert.ok(JSON.stringify(display(raw)) === expected);
+  const seen = new WeakSet();
+  function check(value) {
+    if (value === null || typeof value !== "object") return;
+    assert.ok(!seen.has(value), "解码后的对象不能跨团或跨字段共用");
+    seen.add(value);
+    for (const child of Object.values(value)) check(child);
+  }
+  check(preview);
+});
+
+test("重复定位保留独立嵌套引用，缺项、空值、未知字段与原始资料不变", () => {
+  const shared = {
+    stylePlacement: { comparable: false, notes: [{ items: [null, 0] }] },
+    regionPlacement: {
+      province: "甲",
+      founding: { city: "乙" },
+      activity: { city: "丙" },
+    },
+    editorialStyle: { displayLabel: "", evidenceSummary: ["线索"] },
+  };
+  const source = {
+    meta: {},
+    groups: [
+      { id: "g001", isActive: true, ...shared },
+      { id: "g002", ...shared },
+      { id: "g003", ...shared },
+      { id: "g004", stylePlacement: null },
+      { id: "g005" },
+    ],
+  };
+  const original = JSON.stringify(source);
+  const result = projectMap(source);
+  for (const values of Object.values(result.placements))
+    assert.equal(values.filter((v) => v !== null).length, 1);
+  const actual = display(result);
+  const expected = mapPreview(source);
+  assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+  actual.groups[1].stylePlacement.notes[0].items.push(1);
+  actual.groups[1].regionPlacement.founding.city = "丁";
+  actual.groups[1].editorialStyle.evidenceSummary.pop();
+  assert.equal(
+    JSON.stringify(actual.groups[2]),
+    JSON.stringify(expected.groups[2]),
+  );
+  assert.equal(JSON.stringify(source), original);
+  const empty = { meta: {}, groups: [] };
+  assert.equal(
+    JSON.stringify(display(projectMap(empty))),
+    JSON.stringify(mapPreview(empty)),
+  );
+});
+
 function scenario(mode) {
   const fetched = [];
   let requests = 0,

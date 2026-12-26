@@ -15,7 +15,7 @@ function regionSlot(slot) {
 }
 
 // 搜索、定位、筛选均同步可用。仅展开特定团体时才载入证据正文。
-export function projectMap(source, manifest) {
+export function mapPreview(source, manifest) {
   const { world, bands, followerDomain, meta, groups } = source;
   const preferred =
     groups.find((g) => g.name === "惑星VORTEX") ||
@@ -43,11 +43,9 @@ export function projectMap(source, manifest) {
     groups: groups.map((group) => {
       if (group === preferred) return dossier(group);
       const { editorialStyle: style, candidateEvidence: evidence } = group;
-      const summary = Object.fromEntries(
-        keys
-          .filter((key) => Object.hasOwn(group, key))
-          .map((key) => [key, group[key]]),
-      );
+      const summary = {};
+      for (const key of keys)
+        if (Object.hasOwn(group, key)) summary[key] = group[key];
       if (group.shortName !== group.name) summary.shortName = group.shortName;
       const placement = group.regionPlacement;
       if (placement) {
@@ -116,6 +114,33 @@ export function projectMap(source, manifest) {
       return summary;
     }),
   };
+}
+
+// 只压缩新生成的摘要。首次选中的整档与逐团摘要指纹仍取自原资料。
+export function projectMap(source, manifest) {
+  const preview = mapPreview(source, manifest);
+  const placements = {
+    stylePlacement: [],
+    regionPlacement: [],
+    editorialStyle: [],
+  };
+  for (const [field, values] of Object.entries(placements)) {
+    const indices = new Map();
+    for (const group of preview.groups) {
+      if (!group.mapSummary || group[field] === undefined) continue;
+      const value = group[field];
+      // 与最终内联的 JSON 使用同一口径，保留缺项、空值与字段顺序的区别。
+      const key = JSON.stringify(value);
+      let index = indices.get(key);
+      if (index === undefined) {
+        index = values.length;
+        indices.set(key, index);
+        values.push(value);
+      }
+      group[field] = index;
+    }
+  }
+  return { ...preview, placements };
 }
 
 // 已公开的完整源文件保留离线可用。历史快照仅供构建期核验，不重复装入每份详情。

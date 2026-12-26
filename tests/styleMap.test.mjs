@@ -210,9 +210,9 @@ test("手机默认滚页，启用后可双指缩放、续拖、取消和退出",
 });
 
 test("首屏投影与完整档案的地域、搜索、候选筛选逐项一致", async () => {
-  const { projectMap, dossier } = await import("../scripts/mapProjection.mjs");
+  const { mapPreview, dossier } = await import("../scripts/mapProjection.mjs");
   const original = source.window.IDOL_MAP_DATA;
-  const projected = JSON.parse(JSON.stringify(projectMap(original)));
+  const projected = JSON.parse(JSON.stringify(mapPreview(original)));
   assert.equal(projected.groups.filter((g) => !g.mapSummary).length, 1);
   const normal = setup(),
     fast = setup(projected.groups);
