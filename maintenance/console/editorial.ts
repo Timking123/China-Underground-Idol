@@ -185,6 +185,9 @@ function checkFieldLink(
   const data = bytes
     ? { ...baselineData(bytes), groups: [], archiveDate: "" }
     : undefined;
+  // 字段投稿已锁定场次。换成其他编号始终是关联冲突，只有原场次缺失才返回 404。
+  if (ref && (ref.kind !== "event" || ref.id !== input.target.id))
+    throw new HttpError(409, "修订目标与原字段投稿不符");
   const event = data?.events.find((item) => item.id === input.target.id);
   if (data && !event) throw new HttpError(404, "当前公开基线不存在该活动");
   if (
@@ -216,8 +219,6 @@ function checkFieldLink(
   if (
     ref &&
     (ref.manual ||
-      ref.kind !== "event" ||
-      ref.id !== input.target.id ||
       Object.keys(input.patch).some(
         (key) =>
           key !== ref.field &&

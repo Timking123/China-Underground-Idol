@@ -65,6 +65,21 @@ async function handoff(f, id) {
   return result.data;
 }
 
+test("字段投稿换成其他场次一律冲突，原场次在当前基线确已缺失才返回 404", async (t) => {
+  const f = await setup(t);
+  const id = await submit(f, proposal());
+  await review(f, id);
+  const target = { kind: "event", id: "e-other" };
+  assert.equal((await f.edit(id, { target })).status, 409);
+  f.replace({ id: target.id });
+  assert.equal((await f.edit(id)).status, 409);
+  const baseline = await f.request("admin/editorial/baseline");
+  assert.equal(baseline.status, 200);
+  const { baselineSha256 } = baseline.data;
+  assert.equal((await f.edit(id, { target, baselineSha256 })).status, 409);
+  assert.equal((await f.edit(id, { baselineSha256 })).status, 404);
+});
+
 test("同源新增理由重新排队，保留所有补充及上次核对，纯重试不重开", async (t) => {
   const f = await setup(t);
   const body = proposal();
