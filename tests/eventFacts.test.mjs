@@ -2,9 +2,87 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   eventHasEnded,
+  eventStartNotice,
   nextEventBoundary,
   preferredEventSource,
+  watchEventClock,
 } from "../src/events/facts.ts";
+
+const late = {
+  status: "scheduled",
+  date: "2028-02-29",
+  startsAt: "23:59",
+  endsAt: null,
+};
+const start = Date.parse("2028-02-29T15:59:00Z");
+
+test("无结束时间按原定开演点提示，跨日归档，不从入场时间推算", () => {
+  assert.equal(nextEventBoundary([late], start - 1), start);
+  assert.equal(eventStartNotice(late, new Date(start - 1)), "");
+  for (const time of [start, start + 59999]) {
+    assert.match(
+      eventStartNotice(late, new Date(time)),
+      /已到原定开演时间，结束时间未知.*入场.*核实/u,
+    );
+    assert.equal(eventHasEnded(late, new Date(time)), false);
+    assert.equal(nextEventBoundary([late], time), start + 60000);
+  }
+  assert.equal(eventStartNotice(late, new Date(start + 60000)), "");
+  assert.equal(eventHasEnded(late, new Date(start + 60000)), true);
+  for (const change of [
+    { startsAt: null, opensAt: "18:00" },
+    { startsAt: "18:00", endsAt: "20:00" },
+    { status: "cancelled" },
+    { status: "postponed" },
+  ]) {
+    const event = { ...late, ...change };
+    assert.equal(nextEventBoundary([event], start - 1), start + 60000);
+    assert.equal(eventStartNotice(event, new Date(start)), "");
+  }
+});
+
+test("后台越过原定开演点、缓存恢复越过午夜，各补算一次并解除定时器", (t) => {
+  let time = start - 1;
+  t.mock.method(Date, "now", () => time);
+  const timers = new Map();
+  const updates = [];
+  globalThis.window = Object.assign(new globalThis.EventTarget(), {
+    clearTimeout: (id) => timers.delete(id),
+    setTimeout(fn, ms) {
+      timers.set(ms, fn);
+      return ms;
+    },
+  });
+  globalThis.document = Object.assign(new globalThis.EventTarget(), {
+    visibilityState: "visible",
+  });
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  const stop = watchEventClock([late], () =>
+    updates.push(eventStartNotice(late, new Date(time))),
+  );
+  assert.deepEqual([...timers.keys()], [1]);
+  document.visibilityState = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(timers.size, 0);
+  time = start + 1;
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("pageshow"));
+  assert.equal(updates.length, 1);
+  assert.match(updates[0], /结束时间未知/u);
+  assert.deepEqual([...timers.keys()], [59999]);
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(timers.size, 0);
+  time += 60000;
+  window.dispatchEvent(new Event("pageshow"));
+  assert.deepEqual(updates, [updates[0], ""]);
+  stop();
+  window.dispatchEvent(new Event("pageshow"));
+  assert.equal(timers.size, 0);
+});
 
 test("北京时间跨日、已知结束、缺失时刻与临界刷新", () => {
   const show = { date: "2026-12-31", startsAt: "13:00", endsAt: "14:00" };

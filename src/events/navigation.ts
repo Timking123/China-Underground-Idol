@@ -56,15 +56,12 @@ export function chinaToday(now = new Date()): string {
     .slice(0, 10);
 }
 
-/** 只给确知开演时间且尚未过结束边界的计划场次标记临近。 */
+/** 原定开演点已到而结束时间未知时，只提示核实，不再列为临近。 */
 export function isNearEvent(event: EventRecord, now: Date): boolean {
-  return (
-    event.status === "scheduled" &&
-    !!event.startsAt &&
-    !eventHasEnded(event, now) &&
-    Date.parse(event.date + "T" + event.startsAt + ":00+08:00") <=
-      now.getTime() + 48 * 3600000
-  );
+  if (event.status !== "scheduled" || !event.startsAt) return false;
+  const start = Date.parse(event.date + "T" + event.startsAt + ":00+08:00");
+  return start <= now.getTime() + 48 * 3600000 &&
+    (event.endsAt ? !eventHasEnded(event, now) : start > now.getTime());
 }
 
 /** 按中国当地周末剩余日期速查。历史周六仍可通过明确日期访问。 */

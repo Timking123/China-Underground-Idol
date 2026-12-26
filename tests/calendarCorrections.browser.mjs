@@ -202,6 +202,7 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
     events: [
       fixture("ending", { startsAt: "18:00", endsAt: "19:00" }),
       fixture("unknown", {}),
+      fixture("late", { startsAt: "19:02", endsAt: null }),
       fixture("future", { date: "2026-12-27", startsAt: "19:01" }),
       fixture("cancel", { status: "cancelled" }),
     ],
@@ -247,10 +248,10 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
         await at(card + " .events-corrections > summary").click();
         const field = at(card + ' .events-correct[href*="field=venue"]');
         await field.focus();
-        assert.equal(await count(), 4);
+        assert.equal(await count(), 5);
         await page.clock.fastForward(1000);
         check(
-          (await count()) === 3 &&
+          (await count()) === 4 &&
             (await near()) === 0 &&
             (await at(
               "#events-linked " + card + " .events-detail-body",
@@ -265,7 +266,18 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
             page.url() === selected,
           "进入 48 小时自动标记，保留未提交草稿和城市筛选",
         );
-        await page.clock.fastForward((5 * 60 - 1) * 60000);
+        const late = at("#e-clock-late");
+        assert.doesNotMatch(await late.innerText(), /已到原定开演时间/u);
+        await page.clock.fastForward(60000);
+        check(
+          (await count()) === 4 &&
+            /已到原定开演时间，结束时间未知.*入场.*核实/u.test(
+              await late.innerText(),
+            ) &&
+            (await field.evaluate((node) => document.activeElement === node)),
+          "跨原定开演点后提示核实，未推断已经开演或结束",
+        );
+        await page.clock.fastForward((5 * 60 - 2) * 60000);
         check(
           (await count()) === 1 &&
             (await field.evaluate((node) => document.activeElement === node)) &&
@@ -296,15 +308,17 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
             text,
           );
         };
-        await count(3, 1);
+        await count(4, 2);
         await at("#feed-corrections summary").click();
         const link = at("#feed-correction-list a").first();
         await link.focus();
         await page.clock.fastForward(1000);
-        await count(2, 0);
+        await count(3, 1);
         await page.clock.fastForward(60000);
-        await count(2, 1);
-        await page.clock.fastForward((5 * 60 - 1) * 60000);
+        await count(3, 2);
+        await page.clock.fastForward(60000);
+        await count(3, 1);
+        await page.clock.fastForward((5 * 60 - 2) * 60000);
         await count(1, 1);
         check(
           page.url() === selected &&
@@ -734,7 +748,7 @@ export async function runCalendarChecks(
       (await corrections.locator("summary").isVisible()) &&
         (await card.getByText("纠错", { exact: true }).count()) === 1 &&
         (await corrections.locator("a").count()) === 0,
-      "场内只有一个纠错入口，未展开时不预建八个链接",
+      "场内只有一个纠错入口，未展开时不预建字段链接",
     );
     await capture("detail-320");
     await corrections.locator("summary").focus();
@@ -752,7 +766,7 @@ export async function runCalendarChecks(
             );
           }),
         )),
-      "320px 键盘激活纠错，八项链接触控范围至少 44px",
+      "320px 键盘激活纠错，十二项链接触控范围至少 44px",
     );
     const fields = await card
       .locator("a.events-correct")
@@ -763,17 +777,21 @@ export async function runCalendarChecks(
       );
     assert.deepEqual(fields.map((row) => row[2]).sort(), [
       "address",
+      "city",
       "date",
       "endsAt",
+      "notes",
       "opensAt",
       "performers",
+      "province",
       "startsAt",
       "status",
+      "title",
       "venue",
     ]);
     check(
       fields.every(([kind, id]) => kind === "event" && id === eventId),
-      "八个纠错链接带场次和字段",
+      "十二个纠错链接带场次和字段",
     );
     await capture("corrections-320");
     await corrections.locator("summary").click();

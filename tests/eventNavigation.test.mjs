@@ -143,6 +143,15 @@ test("已知结束时刻当秒归档，未知结束跨日归档，明示全部�
     false,
   );
   assert.equal(nav.isNearEvent(timed, new Date("2028-02-27T04:00:00Z")), true);
+  assert.equal(
+    nav.isNearEvent(unknown, new Date("2028-02-29T03:59:59.999Z")),
+    true,
+  );
+  assert.equal(
+    nav.isNearEvent(unknown, new Date("2028-02-29T04:00:00Z")),
+    false,
+  );
+  assert.equal(nav.isNearEvent(timed, new Date("2028-02-29T04:00:00Z")), true);
   assert.equal(nav.isNearEvent(timed, new Date("2028-02-29T06:00:00Z")), false);
 });
 

@@ -150,7 +150,7 @@ async function measure(i, round) {
       assert.ok(await card.locator(".events-primary-source a").isVisible());
       await card.locator(".events-corrections summary").click();
       await card.locator(".events-correct").first().waitFor();
-      assert.equal(await card.locator(".events-correct").count(), 8);
+      assert.equal(await card.locator(".events-correct").count(), 12);
     }
     assert.deepEqual(errors, []);
     samples[i].push(times);

@@ -1,6 +1,11 @@
 import verificationInput from "../../data/event-verifications.v1.json";
+import { appendEventNotes } from "../city/views";
 import type { EventRecord } from "../events/model";
-import { preferredEventSource } from "../events/facts";
+import {
+  eventNotePreview,
+  eventStartNotice,
+  preferredEventSource,
+} from "../events/facts";
 import {
   eventFieldLabel,
   SOURCE_ROLE_LABELS,
@@ -144,7 +149,11 @@ function showTimes(
     body.append(element("p", "安排待确认，暂不参与时段比较。"));
 }
 
-function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
+export function renderTrip(
+  row: TripReview,
+  now: Date,
+  verification?: EventVerificationRecord,
+) {
   const { event, saved, changes, conflicts } = row;
   const item = element("li", "", "trip-item");
   item.id = "trip-" + saved.id;
@@ -160,7 +169,12 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
   if (event) {
     const inactive =
       event.status === "cancelled" || event.status === "postponed";
-    meta.append(element("span", statusText[event.status]));
+    const notice = row.historical ? "" : eventStartNotice(event, now);
+    const status =
+      (row.historical || notice) && event.status === "scheduled"
+        ? "原计划举行"
+        : statusText[event.status];
+    meta.append(element("span", status));
     title.append(link(event.title, eventUrl(event)));
     if (inactive) {
       meta.prepend(element("span", "原定日期"));
@@ -169,9 +183,12 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
       );
     } else {
       showTimes(body, event, verification);
-      if (row.group === "pending")
+      if (notice) body.append(element("p", notice, "trip-warning"));
+      else if (row.group === "pending" && !event.startsAt)
         body.append(element("p", "开演时间未知，无法确定是否在 48 小时内。"));
     }
+    // 说明变动时由下方对照给出全文，确认后继续显示当前版本。
+    if (saved.notes === event.notes) appendEventNotes(body, event);
     if (conflicts.length) {
       body.append(element("p", conflicts[0], "trip-warning"));
       if (conflicts.length > 1) {
@@ -198,7 +215,20 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
           " → ",
           element("strong", change.after),
         );
-        diff.append(line);
+        if (
+          change.label.startsWith("公开说明") &&
+          (eventNotePreview(change.before) !== null ||
+            eventNotePreview(change.after) !== null)
+        ) {
+          const more = element("details", "", "event-notes-detail");
+          line.style.whiteSpace = "pre-wrap";
+          line.style.overflowWrap = "anywhere";
+          more.append(
+            element("summary", change.label + " · 查看变更前后全文"),
+            line,
+          );
+          diff.append(more);
+        } else diff.append(line);
       }
       if (!row.historical) {
         const confirm = element("button", "已查看，确认变化");
@@ -291,6 +321,12 @@ export function mountTripReview(
   let verification: Map<string, EventVerificationRecord> | undefined;
   const known = new Set(events?.map((event) => event.id));
   function render() {
+    const reading = new Set(
+      Array.from(
+        board.querySelectorAll(".event-notes-detail[open]"),
+        (node) => node.closest(".trip-item")?.id,
+      ),
+    );
     const focused = board.contains(document.activeElement)
       ? document.activeElement?.closest<HTMLElement>(".trip-item")?.id
       : undefined;
@@ -356,8 +392,16 @@ export function mountTripReview(
             element("p", "按日期或已知结束时间归档，不代表实际举办。"),
           );
         const list = element("ul");
-        for (const row of group === "ended" ? items.reverse() : items)
-          list.append(renderTrip(row, verification.get(row.saved.id)));
+        for (const row of group === "ended" ? items.reverse() : items) {
+          const item = renderTrip(row, now, verification.get(row.saved.id));
+          if (reading.has(item.id)) {
+            const notes = item.querySelector<HTMLDetailsElement>(
+              ".event-notes-detail",
+            );
+            if (notes) notes.open = true;
+          }
+          list.append(item);
+        }
         section.append(list);
         board.append(section);
       }

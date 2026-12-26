@@ -1,5 +1,10 @@
 import { eventChange, changeText } from "../events/summary";
-import { preferredEventSource, eventHasEnded } from "../events/facts";
+import {
+  preferredEventSource,
+  eventHasEnded,
+  eventNotePreview,
+  eventStartNotice,
+} from "../events/facts";
 import type { CatalogGroup } from "../catalog/model";
 import type { EventRecord } from "../events/model";
 import { element, imageBlock, link } from "../groups/dom";
@@ -7,6 +12,34 @@ import { eventStatusText } from "../groups/model";
 import { eventUrl, groupUrl } from "../discover/model";
 import { followButton } from "../preferences/browser";
 import { checkedEventRecord, presentedEventField } from "./eventPresentation";
+
+/** 城市、关注和行程共用。只接收当前主档的说明，不用上次保存的内容补空。 */
+export function appendEventNotes(root: HTMLElement, event: EventRecord) {
+  const text = event.notes.trim();
+  if (!text) return;
+  const inactive = event.status === "cancelled" || event.status === "postponed";
+  const label = inactive ? "公开说明（原安排已失效）" : "公开说明";
+  const line = element("p", "", "event-public-notes");
+  line.style.whiteSpace = "pre-wrap";
+  line.style.overflowWrap = "anywhere";
+  const preview = eventNotePreview(text);
+  if (!inactive && preview === null) {
+    line.append(element("strong", label + " · "), text);
+    root.append(line);
+    return;
+  }
+  const more = element("details", "", "event-notes-detail");
+  const summary = element(
+    "summary",
+    label + " · 查看全文" + (inactive ? "" : " · " + preview),
+  );
+  summary.style.minHeight = "44px";
+  summary.style.cursor = "pointer";
+  summary.style.overflowWrap = "anywhere";
+  line.textContent = text;
+  more.append(summary, line);
+  root.append(more);
+}
 
 export function eventRow(
   event: EventRecord,
@@ -19,9 +52,15 @@ export function eventRow(
   const copy = element("div");
   const title = element("h3");
   title.append(link(event.title, eventUrl(event)));
+  const now = new Date();
   const past =
     today &&
-    (event.date < today || (event.date === today && eventHasEnded(event)));
+    (event.date < today || (event.date === today && eventHasEnded(event, now)));
+  const notice = past ? "" : eventStartNotice(event, now);
+  const status =
+    (past || notice) && event.status === "scheduled"
+      ? "原计划举行"
+      : eventStatusText(event);
   if (past)
     copy.append(
       element(
@@ -36,13 +75,15 @@ export function eventRow(
     title,
     element(
       "p",
-      `${eventStatusText(event)} · 开门 ${presentedEventField(event, "opensAt", checkedEvents)} · 开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
+      `${status} · 开门 ${presentedEventField(event, "opensAt", checkedEvents)} · 开演 ${presentedEventField(event, "startsAt", checkedEvents)}`,
     ),
     element(
       "p",
       `${event.city ?? "城市待核实"} · 场地 ${presentedEventField(event, "venue", checkedEvents)}`,
     ),
   );
+  if (notice) copy.append(element("strong", notice));
+  appendEventNotes(copy, event);
   const change = eventChange(event.id);
   if (change) copy.append(link(changeText(change), eventUrl(event)));
   const actions = element("div", "", "city-event-actions");

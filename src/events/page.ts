@@ -2,8 +2,11 @@ import rawDataset from "../../data/events.v1.json";
 import rawVerificationDataset from "../../data/event-verifications.v1.json";
 import rawUpdates from "../../data/updates.v1.json";
 import rawState from "../../data/feed-state.v1.json";
+import { fieldLabels } from "../content/correction";
 import {
   eventHasEnded,
+  eventNotePreview,
+  eventStartNotice,
   nextEventBoundary,
   preferredEventSource,
   watchEventClock,
@@ -187,26 +190,17 @@ export function formatVerificationTime(timestamp: string): string {
   return verificationTimeFormatter.format(new Date(timestamp));
 }
 
-function correctionFields(event: EventRecord): HTMLDetailsElement {
+export function correctionFields(event: EventRecord): HTMLDetailsElement {
   const menu = element("details", "", "events-corrections");
   const summary = element("summary", "纠错");
   summary.setAttribute("aria-label", "纠错，选择字段 · " + event.title);
   menu.append(summary);
-  // 每场保留原生折叠入口，只有打开的场次才需要构造八个字段链接。
+  // 展开后再按投稿页的字段清单生成链接，避免两个入口支持的字段漂移。
   menu.addEventListener("toggle", function fill() {
     if (!menu.open) return;
     menu.removeEventListener("toggle", fill);
     const fields = element("div");
-    for (const [field, label] of [
-      ["date", "日期"],
-      ["status", "整场状态"],
-      ["opensAt", "入场时间"],
-      ["startsAt", "整场开演"],
-      ["endsAt", "结束时间"],
-      ["venue", "场馆"],
-      ["address", "地址"],
-      ["performers", "阵容或档案关联"],
-    ] satisfies [keyof EventRecord, string][]) {
+    for (const [field, label] of Object.entries(fieldLabels.event)) {
       const link = element("a", label, "events-correct");
       link.href =
         "contribute.html?" +
@@ -247,8 +241,16 @@ function changeSummary(
       ),
     );
     for (const message of summary.messages) panel.append(element("p", message));
-    if (event.notes && changeEntry?.fields.includes("notes"))
-      panel.append(element("p", event.notes, "events-notes"));
+    if (event.notes && changeEntry?.fields.includes("notes")) {
+      const preview = eventNotePreview(event.notes);
+      const note = element("p", event.notes, "events-notes");
+      if (preview === null) panel.append(note);
+      else {
+        const more = element("details");
+        more.append(element("summary", "公开说明 · 查看全文 · " + preview), note);
+        panel.append(more);
+      }
+    }
   }
   for (const change of verification?.changes ?? []) {
     if (changeEntry?.fields.includes(change.field)) continue;
@@ -330,6 +332,7 @@ function eventEntry(
   const badges = element("div", "", "events-badges");
   const temporal = getEventTemporalState(event, now);
   const ended = eventHasEnded(event, now);
+  const notice = ended ? "" : eventStartNotice(event, now);
   if (event.status === "cancelled" || event.status === "postponed")
     badges.append(element("span", "原定日期", "events-badge"));
   else if (temporal === "past")
@@ -342,7 +345,7 @@ function eventEntry(
     badges.append(element("span", "近 48 小时", "events-badge"));
   const status = element(
     "span",
-    ended && event.status === "scheduled"
+    (ended || notice) && event.status === "scheduled"
       ? "原计划举行"
       : STATUS_LABELS[event.status],
     "events-badge",
@@ -359,6 +362,7 @@ function eventEntry(
   verificationBadge.dataset.verification =
     verification?.outcome || "unverified";
   badges.append(verificationBadge);
+  if (notice) badges.append(element("strong", notice, "events-meta"));
   const title = element("h3", event.title);
   const summary = changeSummary(event, verification, revision);
   if (summary.childElementCount) body.append(summary);

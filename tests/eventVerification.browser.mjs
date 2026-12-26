@@ -320,7 +320,7 @@ try {
   await distant.locator(".events-corrections summary").focus();
   await page.keyboard.press("Enter");
   await distant.locator(".events-correct").first().waitFor();
-  assert.equal(await distant.locator(".events-correct").count(), 8);
+  assert.equal(await distant.locator(".events-correct").count(), 12);
   findings.push(
     "全列表保留全部场次和纠错入口，逐屏浏览后重载、远端深链及键盘展开通过。",
   );

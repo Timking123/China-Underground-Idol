@@ -9,6 +9,27 @@ export function eventHasEnded(event: Pick<EventRecord, "date" | "endsAt">, now =
   return now.getTime() >= (event.endsAt ? inChina(event.date, event.endsAt) : inChina(event.date, "00:00") + day);
 }
 
+/** 到原定开演点只说明时刻已到。结束时间缺失的场次仍按北京时间跨日归档。 */
+export function eventStartNotice(
+  event: Pick<EventRecord, "status" | "date" | "startsAt" | "endsAt">,
+  now: Date,
+): string {
+  if (
+    !event.startsAt || event.endsAt ||
+    event.status === "cancelled" || event.status === "postponed"
+  ) return "";
+  return now.getTime() >= inChina(event.date, event.startsAt) && !eventHasEnded(event, now)
+    ? "已到原定开演时间，结束时间未知。是否已开演、已结束或仍可入场，请向主办方核实。"
+    : "";
+}
+
+/** 长说明给出可辨认的开头，全文保留原始换行，避免在代理对中间截断。 */
+export function eventNotePreview(text: string): string | null {
+  const chars = Array.from(text);
+  if (chars.length <= 80 && text.split(/\r\n?|\n/u, 3).length <= 2) return null;
+  return chars.slice(0, 32).join("").replace(/\s+/gu, " ").trim() + (chars.length > 32 ? "…" : "");
+}
+
 /** 新的主办方核验与团体原文优先于聚合页。观察时间相同则保持原顺序。 */
 export function preferredEventSource(event: Pick<EventRecord, "sources">): EventSource | undefined {
   // 核过的改场原文优先于较晚补充地址的公告，即使二者都是官方来源。
@@ -31,13 +52,18 @@ export function preferredEventSource(event: Pick<EventRecord, "sources">): Event
   return best;
 }
 
-/** 只在跨日、实际结束或进入 48 小时范围时重新计算，页面隐藏时不做后台轮询。 */
+/** 跨日、已知结束、原定开演后待核及进入 48 小时范围时重新计算。 */
 export function nextEventBoundary(events: readonly EventRecord[], now: number) {
   let next = (Math.floor((now + offset) / day) + 1) * day - offset;
   for (const e of events) {
     const end = e.endsAt ? inChina(e.date, e.endsAt) : NaN;
-    const soon = e.startsAt ? inChina(e.date, e.startsAt) - 2 * day : NaN;
+    const start = e.startsAt ? inChina(e.date, e.startsAt) : NaN;
+    const soon = start - 2 * day;
     if (end > now && end < next) next = end;
+    if (
+      !e.endsAt && start > now && start < next &&
+      e.status !== "cancelled" && e.status !== "postponed"
+    ) next = start;
     if (soon > now && soon < next) next = soon;
   }
   return next;
