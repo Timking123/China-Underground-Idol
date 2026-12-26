@@ -294,14 +294,14 @@ export async function runRadarChecks(browser, read = asset) {
           );
           const download = p.locator("#events-export");
           const confirm = p.locator("#events-confirm-scope");
-          const checkPaused = async () => {
+          const checkPaused = async (expected = count) => {
             assert.equal(await download.isDisabled(), true);
             await download.evaluate((button) => {
               button.click();
               button.click();
             });
             assert.deepEqual(await p.evaluate(() => window.downloads), []);
-            assert.ok((await confirm.innerText()).includes(count + " 场"));
+            assert.ok((await confirm.innerText()).includes(expected + " 场"));
             await use(confirm);
             assert.deepEqual(await p.evaluate(() => window.downloads), []);
             assert.equal(await download.isEnabled(), true);
@@ -317,6 +317,45 @@ export async function runRadarChecks(browser, read = asset) {
           assert.equal(await list.locator(".radar-badge").count(), 0);
           await checkPaused();
           await go("events.html");
+          if (width === 1440) {
+            // A 和 B 各有两场。关闭筛选时收到换团通知，再后退不能沿用旧范围的许可。
+            const ids = () =>
+              list.evaluateAll((rows) => rows.map((row) => row.id));
+            await use(only);
+            const a = await ids();
+            await use(only);
+            await setGroups(["g362"]);
+            await p.waitForFunction(
+              () => window.idolPreferences.read().group[0] === "g362",
+            );
+            await p.goBack();
+            assert.equal(p.url(), url);
+            assert.equal(await only.getAttribute("aria-pressed"), "true");
+            assert.equal(await list.count(), a.length);
+            assert.notDeepEqual(await ids(), a);
+            await checkPaused(a.length);
+            await p.goForward();
+            assert.equal(await only.getAttribute("aria-pressed"), "false");
+            await p.goBack();
+            assert.equal(await only.getAttribute("aria-pressed"), "true");
+            assert.equal(await download.isEnabled(), true);
+            await p.reload();
+            assert.equal(await download.isEnabled(), true);
+            // 浏览器不保证命中页面缓存，显式投递恢复事件，检查通知仍在排队的情形。
+            await p.evaluate((key) => {
+              const value = JSON.parse(window.localStorage.getItem(key));
+              value.group = ["g032", "g362"];
+              window.localStorage.setItem(key, JSON.stringify(value));
+              window.dispatchEvent(
+                new window.PageTransitionEvent("pageshow", { persisted: true }),
+              );
+            }, PREFERENCES_KEY);
+            assert.equal(await list.count(), 4);
+            assert.equal(p.url(), url);
+            await checkPaused(4);
+            await setGroups(["g032"]);
+            await go("events.html");
+          }
           // 清空通知先于下载到达，筛选按钮被移除也不能让下载自动解锁。
           await use(only);
           await only.focus();

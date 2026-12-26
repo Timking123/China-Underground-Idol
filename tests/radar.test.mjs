@@ -78,12 +78,24 @@ test("只按稳定团号匹配，首四场与剩余各自保序，不改变原�
   }
 });
 
-test("关注清空或换团无论先通知还是先下载，反复导出和恢复历史均不能跳过核对", (t) => {
+function restoreWindowAfter(t) {
   const old = Object.getOwnPropertyDescriptor(globalThis, "window");
   t.after(() => {
     if (old) Object.defineProperty(globalThis, "window", old);
     else delete globalThis.window;
   });
+}
+
+function calendarRadar(history, preferences, refresh = () => {}) {
+  globalThis.window = Object.assign(new globalThis.EventTarget(), {
+    history,
+    idolPreferences: preferences,
+  });
+  return api.createRadar(refresh, () => {});
+}
+
+test("关注清空或换团无论先通知还是先下载，反复导出和恢复历史均不能跳过核对", (t) => {
+  restoreWindowAfter(t);
   const choices = { group: ["g032", "g362"], city: [], event: [] };
   const raw = (group) =>
     JSON.stringify({ ...choices, group, version: 1, activeCity: null });
@@ -95,17 +107,12 @@ test("关注清空或换团无论先通知还是先下载，反复导出和恢�
       });
       let renders = 0;
       const history = {
-        state: { followedOnly: true },
+        state: { followedOnly: true, followedScope: ["g032"] },
         replaceState(state) {
           this.state = state;
         },
       };
-      globalThis.window = {
-        history,
-        idolPreferences: preferences,
-        addEventListener() {},
-      };
-      const radar = api.createRadar(() => renders++);
+      const radar = calendarRadar(history, preferences, () => renders++);
       assert.equal(radar.changedBeforeExport(), false);
       disk = group.length ? raw(group) : null;
       if (notify) preferences.refresh();
@@ -119,6 +126,7 @@ test("关注清空或换团无论先通知还是先下载，反复导出和恢�
       assert.deepEqual(history.state, {
         followedOnly: Boolean(group.length),
         followedReview: true,
+        followedScope: null,
       });
       // 确认点击与第二次盘面变化相撞，必须先展示新的范围。
       disk = raw(["g032"]);
@@ -137,6 +145,77 @@ test("关注清空或换团无论先通知还是先下载，反复导出和恢�
       assert.equal(radar.only, false);
       assert.equal(radar.changedBeforeExport(), true);
     }
+});
+
+test("缺少范围的旧历史条目和重复团号不能当成已核对的多团筛选", (t) => {
+  restoreWindowAfter(t);
+  const current = { group: ["g032", "g362"], event: [], city: [] };
+  for (const followedScope of [undefined, null, ["g032", "g032"]]) {
+    const history = { state: { followedOnly: true, followedScope } };
+    const radar = calendarRadar(
+      history,
+      api.createPreferences(current, {
+        getItem: () =>
+          JSON.stringify({ ...current, version: 1, activeCity: null }),
+      }),
+    );
+    assert.equal(radar.only, true);
+    assert.equal(radar.changedBeforeExport(), true);
+  }
+});
+
+test("后退、前进和页面缓存恢复按团号集合核对，恢复前是否收到通知不影响结果", (t) => {
+  restoreWindowAfter(t);
+  const catalog = { group: ["g032", "g362", "g409"], city: [], event: [] };
+  const raw = (group) =>
+    JSON.stringify({ ...catalog, version: 1, activeCity: null, group });
+  for (const [before, after, blocked] of [
+    [["g032"], ["g362"], true],
+    [["g032", "g362"], ["g032", "g409"], true],
+    [["g032"], ["g032", "g362"], true],
+    [["g032", "g362"], ["g362"], true],
+    [["g032"], [], true],
+    [["g032"], ["g032"], false],
+    [["g032", "g362"], ["g362", "g032"], false],
+    [[], ["g032"], false],
+  ])
+    for (const cached of [true, false])
+      for (const notify of [true, false]) {
+        let disk = raw(before);
+        const store = api.createPreferences(catalog, { getItem: () => disk });
+        const history = {
+          state: { followedOnly: before.length > 0, followedScope: before },
+          replaceState(next) {
+            this.state = next;
+          },
+        };
+        const radar = calendarRadar(history, store);
+        const selected = radar.historyFlags();
+        radar.clear();
+        const all = radar.historyFlags();
+        history.state = all;
+        disk = raw(after);
+        if (notify) store.refresh();
+        history.state = selected;
+        if (cached)
+          globalThis.window.dispatchEvent(
+            Object.assign(new Event("pageshow"), { persisted: true }),
+          );
+        else radar.restore();
+        assert.equal(radar.reviewRequired, blocked);
+        assert.equal(radar.only, !!before.length && !!after.length);
+        assert.equal(radar.changedBeforeExport(), blocked);
+        assert.equal(radar.changedBeforeExport(), blocked);
+        assert.deepEqual(store.read().group, after);
+        if (blocked) assert.equal(radar.confirmScope(), true);
+        const approved = history.state;
+        history.state = all;
+        radar.restore();
+        assert.equal(radar.only, false);
+        history.state = approved;
+        radar.restore();
+        assert.equal(radar.changedBeforeExport(), false);
+      }
 });
 
 test("已核实同日跨馆才生成两端明确的路线，地址和场馆用参数传递", () => {

@@ -46,27 +46,52 @@ export function radarOrder(
 export type Radar = ReturnType<typeof createRadar>;
 
 /** 本页开关只跟随历史条目。读写历史受限时仍可在当前页面切换。 */
-export function createRadar(refresh: () => void, remember?: () => void) {
+export function createRadar(
+  refresh: () => void,
+  rememberCalendarView?: () => void,
+) {
   const preferences = getPreferences();
   let groups = new Set(preferences.read().group);
   let only = false;
   let reviewRequired = false;
+  let restoring = false;
   let panel: HTMLElement | undefined;
-  const restore = () => {
+  const sameGroups = (group: readonly string[]) =>
+    group.length === groups.size && group.every((id) => groups.has(id));
+  const restore = (resume = false) => {
     try {
       const state = window.history.state;
-      const selected = state?.followedOnly === true;
+      const saved = state?.followedOnly;
+      // 历史写入受限时，缓存中的页面可能只有内存里的开关。
+      const selected =
+        resume && typeof saved !== "boolean" ? only : saved === true;
+      // storage 可能尚未派送。等读完目标条目再重绘，避免刷新回调覆盖将要恢复的范围。
+      if (resume || typeof saved === "boolean") {
+        restoring = true;
+        preferences.refresh?.();
+      }
       only = groups.size > 0 && selected;
-      // 返回旧条目时，已经无法还原的关注筛选也不能直接扩大导出范围。
+      // 只比较原范围，不用历史团号还原用户的关注。旧条目缺少依据时也先核对。
+      const scope = state?.followedScope;
+      if (selected && rememberCalendarView)
+        reviewRequired ||=
+          !Array.isArray(scope) ||
+          !sameGroups(scope) ||
+          new Set(scope).size !== groups.size;
       reviewRequired ||= state?.followedReview === true || (selected && !only);
     } catch {
-      only = false;
+      // 无法读取历史状态时保留画面上的开关，禁止静默切回全部场次。
+      if (only) reviewRequired = true;
+    } finally {
+      restoring = false;
     }
   };
-  restore();
   const historyFlags = () => ({
     followedOnly: only,
     followedReview: reviewRequired,
+    // 仅日历页在本机历史条目保留核对依据，不写进地址、偏好副本或导出文件。
+    followedScope:
+      rememberCalendarView && only && !reviewRequired ? [...groups] : null,
   });
   const save = (push: boolean) => {
     try {
@@ -91,7 +116,7 @@ export function createRadar(refresh: () => void, remember?: () => void) {
       button.id = "radar-only";
       button.textContent = "只看关注团体";
       button.addEventListener("click", () => {
-        remember?.();
+        rememberCalendarView?.();
         only = !only;
         save(true);
         refresh();
@@ -106,9 +131,9 @@ export function createRadar(refresh: () => void, remember?: () => void) {
     return panel;
   };
   preferences.subscribe(({ group }) => {
-    if (group.length === groups.size && group.every((id) => groups.has(id)))
-      return;
+    if (sameGroups(group)) return;
     groups = new Set(group);
+    if (restoring) return;
     if (only) {
       reviewRequired = true;
       if (!groups.size) only = false;
@@ -116,8 +141,15 @@ export function createRadar(refresh: () => void, remember?: () => void) {
     }
     refresh();
   });
+  restore();
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) preferences.refresh();
+    if (!event.persisted) return;
+    const before = groups;
+    const selected = only;
+    const pending = reviewRequired;
+    restore(true);
+    if (before !== groups || selected !== only || pending !== reviewRequired)
+      refresh();
   });
   return {
     get only() {
