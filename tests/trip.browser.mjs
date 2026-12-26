@@ -290,6 +290,28 @@ export async function runTripChecks(
     await upload(data);
     await confirmImport("cancel");
     check((await state()) === afterRemoval, "取消恢复预览不写清单");
+    // 建立预览后另一标签移除原有场次，确认不能把它偷偷恢复。
+    await upload(data);
+    await page.locator(".trip-preview").waitFor();
+    const other = await context.newPage();
+    await other.goto(base + "favorites.html");
+    await other.locator("#trip-" + guangzhou + " button[data-trip-id]").click();
+    await page.locator("#trip-" + guangzhou).waitFor({ state: "detached" });
+    await confirmImport("all");
+    check(
+      !JSON.parse(await state()).trips.length &&
+        (await page.locator("#trip-backup-status").innerText()).includes(
+          "重新选择备份",
+        ) &&
+        !(await page.locator(".trip-preview").isVisible()),
+      "恢复预览后其他标签移除一场，要求重新预览并保留移除结果",
+    );
+    await other.evaluate(
+      ([k, raw]) => window.localStorage.setItem(k, raw),
+      [key, afterRemoval],
+    );
+    await item(guangzhou).waitFor();
+    await other.close();
     const legacy = JSON.parse(before).trips.find((e) => e.id === shenzhen);
     delete legacy.notes;
     delete legacy.dataTime;
@@ -381,10 +403,22 @@ export async function runTripChecks(
       ([k, raw]) => window.localStorage.setItem(k, raw),
       [key, before],
     );
+    await page.evaluate(
+      (data) =>
+        window.localStorage.setItem(
+          "idol.preferences.v1",
+          JSON.stringify(data),
+        ),
+      preferences,
+    );
     const stale = await context.newPage();
+    await stale.clock.install({ time: new Date("2026-12-25T06:00:00Z") });
     stale.setDefaultTimeout(4000);
     await stale.goto(base + "favorites.html");
     await stale.locator("#trip-" + shenzhen).waitFor();
+    const relatedButton =
+      '#favorites-upcoming [data-trip-id="' + shenzhen + '"]';
+    await stale.locator(relatedButton).waitFor();
     // 公开说明、来源与状态只在本次内存编译中变更，沿普通主档校验和页面入口读取。
     const original = assets.get("assets/favorites.js");
     const revised = JSON.parse((await read("data/events.v1.json")).toString());
@@ -471,6 +505,21 @@ export async function runTripChecks(
           "已取消",
         ),
       "真实双标签旧页面收到新取消后禁止反向确认和旧时段",
+    );
+    const savedRow = stale
+      .locator("#favorites-events li")
+      .filter({ has: stale.locator('[data-follow-id="' + shenzhen + '"]') });
+    check(
+      !(await stale.locator(relatedButton).count()) &&
+        (await stale
+          .locator("#favorites-upcoming .trip-warning button")
+          .isVisible()) &&
+        (await savedRow.locator(".trip-warning button").isVisible()) &&
+        !(await savedRow.locator("a,time,[data-trip-id]").count()) &&
+        (await stale
+          .locator('#favorites-events [data-trip-id="' + guangzhou + '"]')
+          .isVisible()),
+      "双标签已知取消同样使关注与近期卡片移除旧日程、场馆和链接，另场不受影响",
     );
     const staleWrite = await stale.evaluate((id) => {
       const store = window.idolTripState.store;

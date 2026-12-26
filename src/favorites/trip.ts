@@ -151,6 +151,45 @@ export function getTripStore(): TripStore {
   return store;
 }
 
+/** 同一标签页已确认资料过时后，移除行程也不能让旧安排重新出现。 */
+export function staleTripIds(
+  events: readonly EventRecord[],
+  dataTime: number = Date.parse(eventInput.updatedAt),
+): Set<string> {
+  return getTripStore().conflicts(events, dataTime);
+}
+
+/** 仅当本页首次出现新的冲突时重绘，普通的关注、加入和移除不会重建列表。 */
+export function watchStaleTrips(
+  events: readonly EventRecord[],
+  render: () => void,
+): () => void {
+  let conflicts = staleTripIds(events);
+  return getTripStore().subscribe(() => {
+    const next = staleTripIds(events);
+    if (
+      next.size === conflicts.size &&
+      [...next].every((id) => conflicts.has(id))
+    )
+      return;
+    conflicts = next;
+    render();
+  });
+}
+
+export function staleTripNotice(): HTMLElement {
+  const notice = document.createElement("p");
+  notice.className = "trip-warning";
+  notice.setAttribute("role", "status");
+  notice.textContent = "有场次的安排已更新，已隐藏本页的旧信息。";
+  const refresh = document.createElement("button");
+  refresh.type = "button";
+  refresh.textContent = "刷新核对";
+  refresh.addEventListener("click", () => location.reload());
+  notice.append(" ", refresh);
+  return notice;
+}
+
 /** 可重复挂载。传入页面已校验的 events 时直接复用事件对象。 */
 export function mountTripButtons(
   root: ParentNode,

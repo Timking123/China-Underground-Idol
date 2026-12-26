@@ -378,7 +378,9 @@ export function mountTripReview(
       feedback.textContent = "备份格式、版本或内容无效，清单未更改。";
       return;
     }
+    store.refresh();
     const missing = entries.filter((entry) => !store.has(entry.id));
+    const previewIds = new Set(missing.map((entry) => entry.id));
     const unknown = missing.filter((entry) => !known.has(entry.id));
     const available = missing.length - unknown.length;
     if (!missing.length) {
@@ -420,10 +422,14 @@ export function mountTripReview(
         if (selection === "cancel")
           feedback.textContent = "已取消恢复，清单未更改。";
         else {
-          const result = store.restore(raw, known, selection);
+          const result = store.restore(raw, known, selection, previewIds);
           feedback.textContent =
             result.message + " " + tripStorageMessage(store);
-          if (!result.ok) return;
+          if (!result.ok) {
+            dismiss();
+            restore.focus({ preventScroll: true });
+            return;
+          }
         }
         dismiss();
         restore.focus({ preventScroll: true });

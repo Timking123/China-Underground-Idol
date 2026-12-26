@@ -10,7 +10,12 @@ import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import eventInput from "../../data/events.v1.json";
 import { responsiveImage } from "../media/images";
-import { mountTripButtons } from "../favorites/trip";
+import {
+  mountTripButtons,
+  staleTripIds,
+  staleTripNotice,
+  watchStaleTrips,
+} from "../favorites/trip";
 import {
   checkedEventRecord,
   presentedEventField,
@@ -393,7 +398,13 @@ export function renderDiscovery(
             event.city && normalizeRegionName(event.city) === activeCity,
         )
       : events;
-    const { dates, warnings } = quickAgenda(local, now, period);
+    const stale = staleTripIds(local, Date.parse(checkedEvents.data.updatedAt));
+    if (stale.size) agenda.append(staleTripNotice());
+    const { dates, warnings } = quickAgenda(
+      stale.size ? local.filter((event) => !stale.has(event.id)) : local,
+      now,
+      period,
+    );
     const { from, to } = calendarWindow(now, period);
     const currentRange = to
       ? from === to
@@ -711,6 +722,7 @@ if (typeof document !== "undefined") {
     explicit = undefined;
     render();
   });
+  if (checked?.valid) watchStaleTrips(checked.data.events, render);
   if (checked?.valid)
     watchEventClock(checked.data.events, () => {
       const restore = keepReadingPlace(document, "discover-agenda");

@@ -13,7 +13,13 @@ import {
 } from "../preferences/browser";
 import { appendEvents, eventRow, groupRow, section } from "../city/views";
 import { followedEvents } from "./model";
-import { getTripStore, mountTripButtons } from "./trip";
+import {
+  getTripStore,
+  mountTripButtons,
+  staleTripIds,
+  staleTripNotice,
+  watchStaleTrips,
+} from "./trip";
 import { mountTripReview } from "./tripView";
 
 export function mountFavoritesPage(): void {
@@ -68,15 +74,19 @@ export function mountFavoritesPage(): void {
       return;
     }
     const upcoming = section("与你有关的近期演出", "favorites-upcoming");
-    if (checked?.valid)
+    const stale = staleTripIds(records);
+    if (checked?.valid) {
+      const related = followedEvents(records, state, now, normalizeRegionName);
+      if (related.some((event) => stale.has(event.id)))
+        upcoming.append(staleTripNotice());
       appendEvents(
         upcoming,
-        followedEvents(records, state, now, normalizeRegionName),
+        related.filter((event) => !stale.has(event.id)),
         "尚未收录与你关注对象相关的近期演出。这不表示他们没有活动。",
         today,
         records,
       );
-    else
+    } else
       upcoming.append(element("p", "活动资料暂时无法读取，原有关注仍保留。"));
     root.append(upcoming);
     const cities = section("关注的城市", "favorites-cities");
@@ -115,7 +125,15 @@ export function mountFavoritesPage(): void {
     const eventList = element("ul", "", "city-list");
     for (const id of state.event) {
       const event = records.find((item) => item.id === id);
-      if (event) eventList.append(eventRow(event, today, records));
+      if (event && stale.has(id)) {
+        const row = element("li", "", "favorite-city-row");
+        row.append(
+          element("strong", event.title),
+          staleTripNotice(),
+          followButton("event", id, event.title),
+        );
+        eventList.append(row);
+      } else if (event) eventList.append(eventRow(event, today, records));
       else {
         const item = element("li", "", "favorite-city-row");
         item.append(
@@ -157,6 +175,7 @@ export function mountFavoritesPage(): void {
     required("favorites-title").focus();
   });
   store.subscribe(render);
+  watchStaleTrips(records, render);
   watchEventClock(records, () => {
     getTripStore().refresh();
     render();

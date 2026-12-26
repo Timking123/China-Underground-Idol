@@ -23,7 +23,12 @@ import {
   cityPeriod,
   knownCityNames,
 } from "./model";
-import { mountTripButtons } from "../favorites/trip";
+import {
+  mountTripButtons,
+  staleTripIds,
+  staleTripNotice,
+  watchStaleTrips,
+} from "../favorites/trip";
 import { appendEvents, groupRow, section } from "./views";
 
 export function mountCityPage(): void {
@@ -78,7 +83,7 @@ export function mountCityPage(): void {
       `subscriptions.html?${new URLSearchParams({ type: "city", id: city })}`,
     ),
   );
-  const localEvents = events.filter(
+  const allInCity = events.filter(
     (event) => event.city && normalizeRegionName(event.city) === city,
   );
   const selectedPeriod = cityPeriod(location.search);
@@ -89,6 +94,10 @@ export function mountCityPage(): void {
     unbind();
     const restore = keepReadingPlace(root, "city-upcoming");
     root.replaceChildren();
+    const stale = staleTripIds(allInCity);
+    const localEvents = stale.size
+      ? allInCity.filter((event) => !stale.has(event.id))
+      : allInCity;
     const main = element("div", "", "city-primary");
     const agenda = section(
       { upcoming: "近期演出", weekend: "本周末演出", past: "历史演出" }[
@@ -121,6 +130,7 @@ export function mountCityPage(): void {
           "city-note",
         ),
       );
+    if (stale.size) agenda.append(staleTripNotice());
     if (!checked.valid)
       agenda.append(
         element(
@@ -269,7 +279,8 @@ export function mountCityPage(): void {
     restore();
   };
   draw();
-  watchEventClock(localEvents, draw);
+  watchStaleTrips(allInCity, draw);
+  watchEventClock(allInCity, draw);
 }
 if (typeof document !== "undefined" && document.getElementById("city-content"))
   mountCityPage();

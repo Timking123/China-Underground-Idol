@@ -402,3 +402,40 @@ test("只改说明也置顶，售罄与取消分开；先配稳定 ID 再处理�
     [["g001", "未绑定"]],
   );
 });
+
+test("恢复以预览为准，其他标签刚移除、刚添加或等量换场均要求重新预览", () => {
+  const raw = json(snapshot(first, 1), snapshot(second, 1));
+  for (const mode of ["all", "known"]) {
+    const disk = memory(json(snapshot(first, 1)));
+    const view = createTrips(disk, 1);
+    const peer = createTrips(disk, 1);
+    const expected = new Set([second.id]);
+    peer.remove(first.id);
+    assert.equal(view.restore(raw, known, mode, expected).ok, false);
+    assert.deepEqual(view.read().trips, []);
+    peer.add(second, now);
+    assert.equal(
+      view.restore(raw, new Set([second.id]), mode, expected).ok,
+      false,
+    );
+    assert.deepEqual(
+      view.read().trips.map((e) => e.id),
+      [second.id],
+    );
+    assert.equal(view.restore(raw, known, mode, new Set([first.id])).ok, true);
+  }
+});
+test("旧页面先于 storage 通知读到取消或改场时停用旧版，手动移除也不复活旧安排", () => {
+  const disk = memory(json(snapshot(first, 1)));
+  const view = createTrips(disk, 1);
+  assert.equal(view.conflicts([first, second]).size, 0);
+  disk.setItem(TRIPS_KEY, json(snapshot({ ...first, status: "cancelled" }, 2)));
+  assert.deepEqual([...view.conflicts([first, second])], [first.id]);
+  assert.equal(view.conflicts([second]).size, 0);
+  view.refresh();
+  view.remove(first.id);
+  assert.equal(view.conflicts([first, second]).has(first.id), true);
+  assert.equal(view.add(first, now).ok, false);
+  assert.equal(view.add(second, now).ok, true);
+  assert.equal(createTrips(disk, 2).conflicts([first, second]).size, 0);
+});

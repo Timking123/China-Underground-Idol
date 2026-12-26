@@ -239,6 +239,8 @@ export function createTrips(
 ) {
   let trips: Trip[] = [];
   let mode: Mode = storage ? "persistent" : "memory";
+  let lastRead: string | null = null;
+  const conflicts = new Set<string>();
   const listeners = new Set<() => void>();
   const notify = () => [...listeners].forEach((listener) => listener());
   function reload() {
@@ -246,8 +248,10 @@ export function createTrips(
     try {
       const raw = storage.getItem(TRIPS_KEY);
       const parsed = raw === null ? [] : parseTrips(raw);
-      if (parsed) trips = parsed;
-      else mode = "protected";
+      if (parsed) {
+        trips = parsed;
+        lastRead = raw;
+      } else mode = "protected";
     } catch {
       mode = "memory";
     }
@@ -262,6 +266,7 @@ export function createTrips(
     if (storage && mode === "persistent") {
       try {
         storage.setItem(TRIPS_KEY, raw);
+        lastRead = raw;
       } catch {
         mode = "memory";
       }
@@ -275,6 +280,32 @@ export function createTrips(
     dataTime,
     read: () => ({ trips: structuredClone(trips), mode }),
     mode: () => mode,
+    conflicts(
+      events: readonly EventRecord[],
+      pageTime: number | null = dataTime,
+    ): Set<string> {
+      // 下载日历时，其他标签页的写入可能早于 storage 事件到达。
+      // 只取新证据，常规界面同步仍走 refresh，避免读操作触发递归重绘。
+      let current = trips;
+      if (storage && mode === "persistent") {
+        try {
+          const raw = storage.getItem(TRIPS_KEY);
+          if (raw !== null && raw !== lastRead)
+            current = parseTrips(raw) ?? trips;
+        } catch {
+          // 存储暂不可用时保留已知的风险。
+        }
+      }
+      if (!current.length && !trips.length && !conflicts.size)
+        return new Set<string>();
+      const index = new Map(events.map((event) => [event.id, event]));
+      for (const saved of current === trips ? trips : [...trips, ...current]) {
+        const original = index.get(saved.id);
+        if (original && outdatedTrip(saved, original, pageTime))
+          conflicts.add(saved.id);
+      }
+      return new Set([...conflicts].filter((id) => index.has(id)));
+    },
     has: (id: string) => trips.some((item) => item.id === id),
     add(event: EventRecord, now = new Date()): Result {
       reload();
@@ -282,6 +313,7 @@ export function createTrips(
         notify();
         return { ok: true, message: "此场已在准备去清单中。" };
       }
+      if (conflicts.has(event.id)) return fail("本场安排有更新，请刷新核对。");
       const entry = snapshot(event, dataTime);
       if (!validTrip(entry) || !canAddTrip(event, now))
         return fail("此场安排暂不可加入，请查看演出详情。");
@@ -319,6 +351,7 @@ export function createTrips(
       raw: string,
       known: ReadonlySet<string>,
       selection: "all" | "known" = "all",
+      preview?: ReadonlySet<string>,
     ): Result {
       const entries = parseTrips(raw);
       if (!entries || !entries.length)
@@ -326,6 +359,16 @@ export function createTrips(
       reload();
       const existing = new Set(trips.map((item) => item.id));
       const missing = entries.filter((item) => !existing.has(item.id));
+      if (
+        preview &&
+        (preview.size !== missing.length ||
+          missing.some((entry) => !preview.has(entry.id)))
+      ) {
+        notify();
+        return fail(
+          "本机清单已变化，未恢复任何场次。请重新选择备份并核对预览。",
+        );
+      }
       const unknown = missing.filter((item) => !known.has(item.id)).length;
       const added =
         selection === "known"

@@ -1,3 +1,4 @@
+import { staleTripIds, staleTripNotice, watchStaleTrips } from "../favorites/trip";
 import { eventChange, changeText } from "../events/summary";
 import { keepReadingPlace } from "../site/reading";
 import { preferredEventSource, watchEventClock } from "../events/facts";
@@ -111,8 +112,10 @@ function activitySection(groupId: string, validation: CheckedEvents): HTMLElemen
     error.setAttribute("role", "status");
     section.append(error);
   } else {
+    const stale = staleTripIds(validation.data.events,Date.parse(validation.data.updatedAt));
+    if (stale.size && validation.data.events.some(event=>stale.has(event.id) && event.performers.some(p=>p.groupId===groupId))) section.append(staleTripNotice());
     const related = relatedEvents(
-      validation.data.events,
+      stale.size ? validation.data.events.filter(event => !stale.has(event.id)) : validation.data.events,
       groupId,
       todayInChina(), new Date(),
     );
@@ -492,7 +495,8 @@ async function openGroup() {
   const core = recovery.groups[id];
   const root = required("group-main");
   const validated = validateEventDataset(eventData, ids);
-  if (validated.valid) watchEventClock(validated.data.events, () => {
+  if (validated.valid) {
+  const redrawEvents = () => {
     const section = document.getElementById("group-events");
     if(!section) return;
     const restore = keepReadingPlace(root, "group-events");
@@ -501,7 +505,10 @@ async function openGroup() {
     if(history && section.querySelector("details")?.open) history.open = true;
     section.replaceWith(replacement);
     restore();
-  });
+  };
+  watchStaleTrips(validated.data.events,redrawEvents);
+  watchEventClock(validated.data.events,redrawEvents);
+  }
   const previous = window.history.state?.groupPosition;
   const savePosition = () => {
     const groupPosition = {
