@@ -124,7 +124,14 @@ async function page(entry, { calendar, favorites } = {}) {
   const window = Object.assign(new globalThis.EventTarget(), {
     location,
     localStorage,
-    history: { pushState() {}, replaceState() {} },
+    scrollY: 0,
+    history: {
+      state: null,
+      pushState() {},
+      replaceState(state) {
+        this.state = state;
+      },
+    },
     setTimeout(fn, ms) {
       timer.set(fn, ms);
       return fn;
@@ -854,6 +861,11 @@ test("无 structuredClone 时首屏可核对；旧页先移除再下载，未派
   window.location.href =
     "https://example.invalid/events.html?group=g173#" + shows[0].id;
   api.mountEventsPage({ events: shows, updatedAt: stamp }, groups, at);
+  // 旧深链首开尚未触发滚动时，也要保留当前筛选和位置。
+  const view = window.history.state.eventsView;
+  assert.equal(view.url, window.location.href);
+  assert.equal(view.y, 0);
+  assert.equal(view.period, "upcoming");
   const button = field("export");
   assert.equal(button.disabled, false);
   assert.equal(field("linked").hidden, false);
