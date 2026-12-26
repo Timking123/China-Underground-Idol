@@ -63,13 +63,31 @@ const server = createServer(async (request, response) => {
     const data = JSON.parse(Buffer.concat(chunks).toString());
     submissions.push({ data, referer: request.headers.referer });
     if (!receivedIds.has(data.requestId))
-      receivedIds.set(data.requestId, `test-feedback-${receivedIds.size + 1}`);
+      receivedIds.set(
+        data.requestId,
+        (receivedIds.size + 1).toString(16).padStart(24, "0"),
+      );
     if (responseMode === "lost") {
       request.socket.destroy();
       return;
     }
     if (responseMode === "fail") {
       reply(null, 503);
+      return;
+    }
+    if (responseMode === "mismatch") {
+      reply(
+        { id: receivedIds.get(data.requestId), requestId: "unrelated" },
+        201,
+      );
+      return;
+    }
+    if (responseMode === "bad-id") {
+      reply({ id: "abc / not-a-receipt" }, 201);
+      return;
+    }
+    if (typeof responseMode === "number") {
+      reply(null, responseMode);
       return;
     }
     if (responseMode === "malformed") {
@@ -166,7 +184,25 @@ try {
     assert.equal(submissions.at(-1).referer, undefined);
   }
   checks.push("七类反馈可提交；请求不携带页面 Referer");
-  for (const mode of ["fail", "malformed"]) {
+  for (const [code, hint] of [
+    [400, "反馈未通过"],
+    [404, "投稿入口"],
+    [409, "提交编号"],
+    [429, "过于频繁"],
+    [503, "网页投稿"],
+  ]) {
+    responseMode = code;
+    await page.locator("#draft-details").fill("已知拒绝测试" + code);
+    await page.locator("#online-submit").click();
+    await page.locator("#draft-status").filter({ hasText: hint }).waitFor();
+    assert.equal(
+      await page.locator("#draft-details").inputValue(),
+      "已知拒绝测试" + code,
+    );
+    assert.equal(await page.locator("#online-submit").isEnabled(), true);
+  }
+  checks.push("明确拒绝分流，普通反馈可修改，保留邮件退路");
+  for (const mode of ["mismatch", "bad-id", "fail", "malformed"]) {
     responseMode = mode;
     await page.locator("#draft-details").fill(`失败保留测试：${mode}`);
     await page.locator("#online-submit").click();
@@ -180,6 +216,75 @@ try {
       `失败保留测试：${mode}`,
     );
   }
+  // 故意让替身请求忽略 AbortSignal，验证请求超时和正文超时都能独立解除等待。
+  await page.evaluate(() => {
+    const w = globalThis;
+    const old = w.fetch.bind(w);
+    const schedule = w.setTimeout.bind(w);
+    w.setTimeout = (fn, ms, ...args) =>
+      schedule(fn, ms === 15000 ? 64 : ms, ...args);
+    w.fetch = (path, options) => {
+      if (path !== "/api/v1/feedback") return old(path, options);
+      const payload = JSON.parse(options.body);
+      w.receiptCalls ??= [];
+      w.receiptCalls.push(payload.requestId);
+      if (w.receiptCalls.length === 1)
+        return new Promise((resolve) => {
+          w.releaseHeaders = () =>
+            resolve(
+              new w.Response(
+                JSON.stringify({ code: 0, data: { id: "a".repeat(24) } }),
+                { status: 201 },
+              ),
+            );
+        });
+      if (w.receiptCalls.length === 2)
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: () =>
+            new Promise((resolve) => {
+              w.releaseBody = () =>
+                resolve({ code: 0, data: { id: "b".repeat(24) } });
+            }),
+        });
+      return Promise.resolve(
+        new w.Response(
+          JSON.stringify({ code: 0, data: { id: "c".repeat(24) } }),
+          { status: 201 },
+        ),
+      );
+    };
+  });
+  await page.locator("#draft-details").fill("失败保留测试：独立超时");
+  for (let i = 0; i < 2; i++) {
+    await page.locator("#online-submit").click();
+    await page
+      .locator("#draft-status")
+      .filter({ hasText: "暂未确认" })
+      .waitFor();
+    assert.equal(await page.locator("#online-submit").isEnabled(), true);
+    assert.equal(
+      await page.evaluate(() => globalThis.receiptCalls.length),
+      i + 1,
+    );
+  }
+  await page.locator("#online-submit").click();
+  await page
+    .locator("#draft-status")
+    .filter({ hasText: "c".repeat(24) })
+    .waitFor();
+  await page.evaluate(async () => {
+    globalThis.releaseHeaders();
+    globalThis.releaseBody();
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  });
+  assert.equal(
+    new Set(await page.evaluate(() => globalThis.receiptCalls)).size,
+    1,
+  );
+  assert.match(await page.locator("#draft-status").textContent(), /c{24}/u);
+  checks.push("无响应、正文挂起及迟到回复不重发也不覆盖有效回执");
   await page.getByRole("button", { name: "生成邮件草稿", exact: true }).click();
   assert.equal(await page.locator("#draft-result").isVisible(), true);
   assert.match(

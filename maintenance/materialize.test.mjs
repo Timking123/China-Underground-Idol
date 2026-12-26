@@ -16,7 +16,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
-import { SOURCE_PROVENANCE, STAGE, ARCHIVE, materialize } from "./materialize.mjs";
+import {
+  SOURCE_PROVENANCE,
+  STAGE,
+  ARCHIVE,
+  materialize,
+} from "./materialize.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const productionCode = await readFile(
@@ -125,7 +130,7 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
     Object.entries({
       "maintenance/runtime/private/src/eventApplication.ts": [
         "e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d",
-        "3d6b8f49dd3b868f530cfd021e393d7941398e3fda65a146225cdafc8620536b",
+        "b908f45568aa0e94fde9e1e990e5f970dcd6a9a17dad45fe806c537c0df24278",
       ],
       "maintenance/runtime/private/src/sourceCapture.ts": [
         "85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc",

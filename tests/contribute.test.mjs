@@ -99,6 +99,24 @@ test("来源只接受公开 HTTP(S) URL，允许未提供", () => {
     buildMailDraft({ ...valid, source: "http://example.com" }),
   );
 });
+test("秀动活动编号可使用大小写域名、默认端口和中文参数，仅豁免原路径末尾的编号", () => {
+  for (const source of [
+    "https://SHOWSTART.COM:443/event/13800000000",
+    "https://www.showstart.com/app/event/13800000000/?from=%E5%BE%AE%E5%8D%9A",
+    "http://m.showstart.com:80/event/13800000000#详情",
+  ])
+    assert.doesNotThrow(() => buildMailDraft({ ...valid, source }));
+  for (const source of [
+    "https://showstart.com.not-ticket.invalid/event/13800000000",
+    "https://showstart.com:8080/event/13800000000",
+    "https://showstart.com/path/../event/13800000000",
+    "https://showstart.com/event/13800000000#%31%33%3900000000",
+    "https://showstart.com/event/13800000000?from=author%40example.com",
+    "https://showstart.com/event/13800000000?%74oken=abc",
+    "https://example.com/event/13800000000",
+  ])
+    assert.throws(() => buildMailDraft({ ...valid, source }), /来源/);
+});
 test("控制字符清理与无效 Unicode 拒绝", () => {
   assert.ok(
     !buildMailDraft({ ...valid, details: "正文\u0000\u0001" }).body.includes(

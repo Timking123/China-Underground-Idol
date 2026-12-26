@@ -436,15 +436,19 @@ export function publicSource(value: string): boolean {
   const decoded = decodeURIComponent(value);
   // 票务详情的纯数字编号可能恰好符合手机号格式。例外仅限确定的主机和路径，
   // 查询串、片段、投稿正文及其他来源仍逐一检查，原文链接保持原样。
+  const original = /^https?:\/\/([^/?#]+)(\/[^?#]*)/iu.exec(value);
   const eventPath =
+    original &&
+    /^(?:[a-z0-9-]+\.)*showstart\.com\.?(?::\d+)?$/iu.test(original[1]) &&
     /^(?:[a-z0-9-]+\.)*showstart\.com$/u.test(host) &&
-    /^\/(?:[a-z]+\/)?event\/\d+\/?$/iu.test(url.pathname) &&
     !url.port &&
-    value.includes(url.pathname);
-  const checked =
-    eventPath && decoded === url.href
-      ? url.origin + "/event/" + url.search + url.hash
-      : decoded;
+    original[2] === url.pathname &&
+    /^\/(?:[a-z]+\/)?event\/\d+\/?$/iu.test(url.pathname);
+  const checked = eventPath
+    ? decodeURIComponent(
+        original[0].replace(/\d+\/?$/u, "") + value.slice(original[0].length),
+      )
+    : decoded;
   return (
     host.includes(".") &&
     host

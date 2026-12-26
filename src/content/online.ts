@@ -19,6 +19,29 @@ export function mountOnlineContribution(
   const status = root.querySelector<HTMLElement>("#draft-status");
   const view = root.defaultView;
   if (!form || !fields || !status || !view) return;
+  // 同时限时等响应头和正文。即使内嵌浏览器忽略中止，迟到的回执也不会覆盖重试结果。
+  const request = async <T>(path: string, ms: number, init: RequestInit) => {
+    const controller = new AbortController();
+    let timer = 0;
+    const expiry = new Promise<never>((_, reject) => {
+      timer = view.setTimeout(() => {
+        reject(new Error("等待回执超时"));
+        controller.abort();
+      }, ms);
+    });
+    try {
+      const read = async () => {
+        const response = await view.fetch(path, {
+          ...init,
+          signal: controller.signal,
+        });
+        return { response, result: (await response.json()) as ApiResult<T> };
+      };
+      return await Promise.race([read(), expiry]);
+    } finally {
+      view.clearTimeout(timer);
+    }
+  };
   const draftButton = fields.querySelector<HTMLButtonElement>(
     "button[type=submit]",
   );
@@ -172,26 +195,21 @@ export function mountOnlineContribution(
     fields.disabled = true;
     form.setAttribute("aria-busy", "true");
     status.textContent = "正在提交，请稍候…";
-    const controller = new AbortController();
-    const timeout = view.setTimeout(() => controller.abort(), 15000);
-    void view
-      .fetch("/api/v1/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "omit",
-        cache: "no-store",
-        referrerPolicy: "no-referrer",
-        signal: controller.signal,
-        body: JSON.stringify(payload),
-      })
-      .then(async (response) => {
-        const result = (await response.json()) as ApiResult<{
-          id: string;
-          status: FeedbackStatus;
-          duplicate: boolean;
-        }>;
+    void request<{
+      id: string;
+      status: FeedbackStatus;
+      duplicate: boolean;
+      requestId?: string;
+    }>("/api/v1/feedback", 15000, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      body: JSON.stringify(payload),
+    })
+      .then(({ response, result }) => {
         if (
-          correction &&
           !response.ok &&
           result?.code === response.status &&
           [400, 404, 409, 429, 503].includes(response.status)
@@ -199,21 +217,31 @@ export function mountOnlineContribution(
           status.textContent =
             (
               {
-                400: "建议或出处未通过校验，请检查输入。",
-                404: "该条目已不在当前资料中，请返回原页核对。",
-                409: "资料或提交编号已变化，请先复制建议，再刷新核对现值。",
+                400: correction
+                  ? "建议或出处未通过校验，请检查输入。"
+                  : "反馈未通过校验，请检查内容和来源。",
+                404: correction
+                  ? "该条目已不在当前资料中，请返回原页核对。"
+                  : "投稿入口暂不可用，可生成邮件草稿。",
+                409: correction
+                  ? "资料或提交编号已变化，请先复制建议，再刷新核对现值。"
+                  : "提交编号已用于其他内容，请核对原反馈或改用邮件。",
                 429: "提交过于频繁，请稍后再试。",
-                503: "暂时无法核对资料，可生成邮件草稿。",
+                503: correction
+                  ? "暂时无法核对资料，可生成邮件草稿。"
+                  : "网页投稿暂不可用，可生成邮件草稿。",
               } as Record<number, string>
-            )[response.status] + " 输入已保留。";
+            )[response.status] +
+            (correction ? " 输入已保留。" : " 内容已保留。");
           return;
         }
         if (
           !response.ok ||
           result?.code !== 0 ||
           typeof result.data?.id !== "string" ||
-          !result.data.id ||
-          result.data.id.length > 100 ||
+          !/^[a-f0-9]{24}$/u.test(result.data.id) ||
+          (result.data.requestId !== undefined &&
+            result.data.requestId !== current.requestId) ||
           (correction &&
             (!Object.hasOwn(statusLabels, result.data.status) ||
               typeof result.data.duplicate !== "boolean"))
@@ -229,7 +257,7 @@ export function mountOnlineContribution(
             "。反馈编号：" +
             result.data.id +
             "。编辑核对后处理，不会自动公开。";
-        if (correction) current.receipt = status.textContent;
+        current.receipt = status.textContent;
         const resultPanel = root.querySelector<HTMLElement>("#draft-result");
         if (resultPanel) resultPanel.hidden = true;
       })
@@ -238,7 +266,6 @@ export function mountOnlineContribution(
           "提交结果暂未确认。内容已保留；可重试本次提交，或生成邮件草稿自行发送。";
       })
       .finally(() => {
-        view.clearTimeout(timeout);
         busy = false;
         fields.disabled = false;
         form.removeAttribute("aria-busy");
@@ -252,19 +279,16 @@ export function mountOnlineContribution(
     status.textContent = "离线访问可生成邮件草稿；直接提交请打开在线网站。";
     return;
   }
-  const controller = new AbortController();
-  const timeout = view.setTimeout(() => controller.abort(), 10000);
-  void view
-    .fetch("/api/v1/public-config", {
+  void request<ConsoleSettings & { fieldCorrections?: boolean }>(
+    "/api/v1/public-config",
+    10000,
+    {
       credentials: "omit",
       cache: "no-store",
       referrerPolicy: "no-referrer",
-      signal: controller.signal,
-    })
-    .then(async (response) => {
-      const result = (await response.json()) as ApiResult<
-        ConsoleSettings & { fieldCorrections?: boolean }
-      >;
+    },
+  )
+    .then(({ response, result }) => {
       if (
         !response.ok ||
         result?.code !== 0 ||
@@ -295,6 +319,5 @@ export function mountOnlineContribution(
       if (!interacted)
         status.textContent =
           "网页提交暂不可用。输入仍可用于生成邮件草稿，请自行发送。";
-    })
-    .finally(() => view.clearTimeout(timeout));
+    });
 }

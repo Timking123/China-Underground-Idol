@@ -62,7 +62,7 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/eventApplication.ts",
     sha256: "e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d",
     packagedSha256:
-      "3d6b8f49dd3b868f530cfd021e393d7941398e3fda65a146225cdafc8620536b",
+      "b908f45568aa0e94fde9e1e990e5f970dcd6a9a17dad45fe806c537c0df24278",
     bytes: 7310,
   },
   {
