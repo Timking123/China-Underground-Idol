@@ -93,6 +93,15 @@ export async function runRadarChecks(browser, read = asset) {
             window.localStorage.setItem(key, JSON.stringify(trips));
           }
           window.actions = [];
+          window.downloads = [];
+          const click = window.HTMLAnchorElement.prototype.click;
+          window.HTMLAnchorElement.prototype.click = function () {
+            if (this.download.endsWith(".ics")) {
+              window.downloads.push(this.download);
+              return;
+            }
+            click.call(this);
+          };
           window.print = () => window.actions.push("误打印整页");
           // 只读取实际交给打印窗口的 DOM，不调用系统打印服务。
           const append =
@@ -138,6 +147,38 @@ export async function runRadarChecks(browser, read = asset) {
       const use = async (button) =>
         width === 375 ? button.tap() : button.press("Enter");
       const only = p.locator("#radar-only");
+      const peer = await context.newPage();
+      await peer.route("**/*", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+      );
+      await peer.goto(origin + "/peer");
+      const setGroups = (group) =>
+        peer.evaluate(
+          ({ key, group }) =>
+            window.localStorage.setItem(
+              key,
+              JSON.stringify({
+                version: 1,
+                group,
+                city: [],
+                event: [],
+                activeCity: null,
+              }),
+            ),
+          { key: PREFERENCES_KEY, group },
+        );
+      const checkMap = async (links, venue, hint) => {
+        for (const link of await links.all()) {
+          // 首屏以外的场次可能启用了 content-visibility，先滚至实际阅读位置。
+          await link.scrollIntoViewIfNeeded();
+          const label = await link.getAttribute("aria-label");
+          assert.ok(label.startsWith(await link.textContent()));
+          assert.ok(label.includes(venue));
+          assert.match(label, /在新窗口打开/);
+          const note = await link.getAttribute("aria-describedby");
+          assert.match(await p.locator("#" + note).textContent(), hint);
+        }
+      };
       for (const path of [
         "events.html",
         "discover.html",
@@ -183,13 +224,104 @@ export async function runRadarChecks(browser, read = asset) {
             (key) => window.localStorage.removeItem(key),
             PREFERENCES_KEY,
           );
-          await use(p.locator("#events-export"));
+          const download = p.locator("#events-export");
+          const confirm = p.locator("#events-confirm-scope");
+          const checkPaused = async () => {
+            assert.equal(await download.isDisabled(), true);
+            await download.evaluate((button) => {
+              button.click();
+              button.click();
+            });
+            assert.deepEqual(await p.evaluate(() => window.downloads), []);
+            assert.ok((await confirm.innerText()).includes(count + " 场"));
+            await use(confirm);
+            assert.deepEqual(await p.evaluate(() => window.downloads), []);
+            assert.equal(await download.isEnabled(), true);
+            await use(download);
+            assert.equal(await p.evaluate(() => window.downloads.length), 1);
+          };
+          await use(download);
           assert.match(
             await p.locator("#events-result-status").innerText(),
             /关注团体已变化/,
           );
           assert.equal(await only.count(), 0);
           assert.equal(await list.locator(".radar-badge").count(), 0);
+          await checkPaused();
+          await go("events.html");
+          // 清空通知先于下载到达，筛选按钮被移除也不能让下载自动解锁。
+          await use(only);
+          await only.focus();
+          await setGroups([]);
+          await only.waitFor({ state: "detached" });
+          assert.equal(
+            await p.evaluate(() => document.activeElement.id),
+            "events-result-status",
+          );
+          await checkPaused();
+          await setGroups(["g032"]);
+          await only.waitFor();
+          // 真实通知先到。等量换团后原焦点场次离开列表，清空时则不抢其他控件的焦点。
+          await use(only);
+          await list.first().locator("button[data-trip-id]").focus();
+          await setGroups(["g362"]);
+          await confirm.waitFor();
+          assert.equal(
+            await p.evaluate(() => document.activeElement.id),
+            "events-result-status",
+          );
+          await p.locator("#events-list-view").focus();
+          await setGroups([]);
+          await only.waitFor({ state: "detached" });
+          assert.equal(
+            await p.evaluate(() => document.activeElement.id),
+            "events-list-view",
+          );
+          await p.reload();
+          await checkPaused();
+          const first = trips.trips[0];
+          const card = p.locator("#" + first.id);
+          const map = card.locator('a[href^="https://uri.amap.com/"]');
+          assert.equal(await map.count(), 1);
+          await checkMap(map, first.venue, /交给高德地图/);
+          // 计时器尚未投递时，点击也不能按旧时点新增，已有场次可核对、移除。
+          const saved = card.locator("button[data-trip-id]");
+          await p.clock.setFixedTime(new Date("2026-12-26T06:30:00Z"));
+          await p.reload();
+          assert.match(await card.textContent(), /已到原定开演时间/);
+          assert.equal(await saved.getAttribute("aria-pressed"), "true");
+          await use(saved);
+          assert.ok(await saved.isHidden());
+          await p.clock.setFixedTime(new Date("2026-12-26T05:59:00Z"));
+          await p.reload();
+          assert.ok(await saved.isVisible());
+          await p.clock.setFixedTime(new Date("2026-12-26T06:00:00Z"));
+          assert.ok(
+            await saved.evaluate((el) => {
+              if (el.disabled) return false;
+              el.click();
+              return true;
+            }),
+          );
+          assert.match(
+            await card.locator(".trip-feedback").textContent(),
+            /已到原定开演时间/,
+          );
+          assert.ok(await saved.isHidden());
+          assert.equal(await saved.getAttribute("aria-pressed"), "false");
+          await p.clock.setFixedTime(new Date("2026-12-26T10:30:00Z"));
+          await p.reload();
+          const pending = p.locator(
+            "#" + trips.trips[1].id + " button[data-trip-id]",
+          );
+          assert.equal(await pending.getAttribute("aria-pressed"), "true");
+          await use(pending);
+          assert.ok(await pending.isHidden());
+          await p.clock.setFixedTime(new Date("2026-12-26T02:00:00Z"));
+          await p.evaluate(
+            (key) => window.localStorage.removeItem(key),
+            PREFERENCES_KEY,
+          );
         } else if (path === "discover.html") {
           await p.locator('button[data-when="today"]').click();
           assert.equal(await list.count(), 0);
@@ -201,6 +333,11 @@ export async function runRadarChecks(browser, read = asset) {
       await go("favorites.html");
       const action = (name) => p.getByRole("button", { name, exact: true });
       assert.equal(await p.locator(".trip-transfer a").count(), 2);
+      await checkMap(
+        p.locator(".trip-transfer a"),
+        trips.trips[1].venue,
+        /未计路程和入场时间/,
+      );
       await use(action("分享行程"));
       const text = p.locator(".trip-share-preview textarea");
       assert.equal(await text.evaluate((e) => e.readOnly), true);
@@ -227,11 +364,6 @@ export async function runRadarChecks(browser, read = asset) {
       assert.equal(await p.locator(".trip-paper p").count(), 2);
       await p.emulateMedia({ media: "screen" });
       // 真实跨标签写入，轮流保留一场或两场。目标仍存在时按原动作恢复焦点。
-      const peer = await context.newPage();
-      await peer.route("**/*", (route) =>
-        route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
-      );
-      await peer.goto(origin + "/peer");
       for (const [i, target] of ["print", "copy", "share", "text"].entries()) {
         const output = p.locator("#trip-output-" + target);
         await output.focus();

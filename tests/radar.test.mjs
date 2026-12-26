@@ -12,6 +12,7 @@ const compiled = await build({
     resolveDir: process.cwd(),
     contents: `export * from "./src/discover/radar";
       export * from "./src/favorites/tripShare";
+      export {createPreferences} from "./src/preferences/model";
       export {eventVerificationSnapshot, validateEventVerificationDataset} from "./src/events/verification";
       export {snapshot} from "./src/preferences/trips";
       export {reviewTrips} from "./src/favorites/tripPlan";`,
@@ -77,9 +78,73 @@ test("只按稳定团号匹配，首四场与剩余各自保序，不改变原�
   }
 });
 
+test("关注清空或换团无论先通知还是先下载，反复导出和恢复历史均不能跳过核对", (t) => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, "window");
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, "window", old);
+    else delete globalThis.window;
+  });
+  const choices = { group: ["g032", "g362"], city: [], event: [] };
+  const raw = (group) =>
+    JSON.stringify({ ...choices, group, version: 1, activeCity: null });
+  for (const notify of [true, false])
+    for (const group of [[], ["g362"]]) {
+      let disk = raw(["g032"]);
+      const preferences = api.createPreferences(choices, {
+        getItem: () => disk,
+      });
+      let renders = 0;
+      const history = {
+        state: { followedOnly: true },
+        replaceState(state) {
+          this.state = state;
+        },
+      };
+      globalThis.window = {
+        history,
+        idolPreferences: preferences,
+        addEventListener() {},
+      };
+      const radar = api.createRadar(() => renders++);
+      assert.equal(radar.changedBeforeExport(), false);
+      disk = group.length ? raw(group) : null;
+      if (notify) preferences.refresh();
+      for (let i = 0; i < 3; i++) {
+        assert.equal(radar.changedBeforeExport(), true);
+        radar.restore();
+        assert.equal(radar.reviewRequired, true);
+        assert.equal(radar.only, Boolean(group.length));
+      }
+      assert.equal(renders, 1);
+      assert.deepEqual(history.state, {
+        followedOnly: Boolean(group.length),
+        followedReview: true,
+      });
+      // 确认点击与第二次盘面变化相撞，必须先展示新的范围。
+      disk = raw(["g032"]);
+      assert.equal(radar.confirmScope(), false);
+      assert.equal(radar.changedBeforeExport(), true);
+      assert.equal(renders, 2);
+      assert.equal(radar.confirmScope(), true);
+      assert.equal(radar.changedBeforeExport(), false);
+      assert.equal(history.state.followedReview, false);
+      radar.clear();
+      disk = null;
+      preferences.refresh();
+      assert.equal(radar.changedBeforeExport(), false);
+      history.state = { followedOnly: true };
+      radar.restore();
+      assert.equal(radar.only, false);
+      assert.equal(radar.changedBeforeExport(), true);
+    }
+});
+
 test("已核实同日跨馆才生成两端明确的路线，地址和场馆用参数传递", () => {
   const [a, b] = review([second, first]);
   const trip = api.transferBetween(a, b, records, now);
+  assert.equal(trip.fromId, first.id);
+  assert.ok(trip.places.includes(first.venue));
+  assert.ok(trip.places.includes(second.city + " " + second.venue));
   const route = new URL(trip.route);
   assert.equal(route.origin, "https://api.map.baidu.com");
   assert.equal(

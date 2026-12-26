@@ -50,18 +50,27 @@ export function createRadar(refresh: () => void, remember?: () => void) {
   const preferences = getPreferences();
   let groups = new Set(preferences.read().group);
   let only = false;
+  let reviewRequired = false;
   let panel: HTMLElement | undefined;
   const restore = () => {
     try {
-      only = groups.size > 0 && window.history.state?.followedOnly === true;
+      const state = window.history.state;
+      const selected = state?.followedOnly === true;
+      only = groups.size > 0 && selected;
+      // 返回旧条目时，已经无法还原的关注筛选也不能直接扩大导出范围。
+      reviewRequired ||= state?.followedReview === true || (selected && !only);
     } catch {
       only = false;
     }
   };
   restore();
+  const historyFlags = () => ({
+    followedOnly: only,
+    followedReview: reviewRequired,
+  });
   const save = (push: boolean) => {
     try {
-      const state = { ...window.history.state, followedOnly: only };
+      const state = { ...window.history.state, ...historyFlags() };
       if (push) window.history.pushState(state, "");
       else window.history.replaceState(state, "");
     } catch {
@@ -100,8 +109,9 @@ export function createRadar(refresh: () => void, remember?: () => void) {
     if (group.length === groups.size && group.every((id) => groups.has(id)))
       return;
     groups = new Set(group);
-    if (!groups.size && only) {
-      only = false;
+    if (only) {
+      reviewRequired = true;
+      if (!groups.size) only = false;
       save(false);
     }
     refresh();
@@ -113,13 +123,24 @@ export function createRadar(refresh: () => void, remember?: () => void) {
     get only() {
       return only;
     },
+    get reviewRequired() {
+      return reviewRequired;
+    },
+    historyFlags,
     restore,
-    // 下载前拒绝把一份已经过期的关注筛选静默改成另一份清单。
+    // 通知先到和下载前补读都进入同一暂停状态。重复点击下载不会代替确认。
     changedBeforeExport: () => {
-      if (!only) return false;
+      if (only || reviewRequired) preferences.refresh();
+      return reviewRequired;
+    },
+    confirmScope: () => {
+      if (!reviewRequired) return false;
       const previous = groups;
       preferences.refresh();
-      return previous !== groups;
+      if (previous !== groups) return false;
+      reviewRequired = false;
+      save(false);
+      return true;
     },
     clear: () => {
       only = false;

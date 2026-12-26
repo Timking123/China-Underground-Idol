@@ -3,7 +3,8 @@ import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import { publishedGroupIds } from "../preferences/browser";
 import type { Preferences } from "../preferences/model";
-import { watchAgenda } from "../discover/model";
+import { eventWindowNotice, watchAgenda } from "../discover/model";
+import { eventStartNotice } from "../events/facts";
 import {
   canAddTrip,
   createTrips,
@@ -62,11 +63,22 @@ export function downloadTrips(store: TripStore): void {
   }
 }
 
+// 演出列表与团档一样，只在开演前建议加入。已有行程仍可核对、移除，保存规则不变。
+function admissionNotice(button: Button, event: EventRecord, now: Date) {
+  if (button.dataset.beforeStartOnly === undefined) return "";
+  return eventStartNotice(event, now) || eventWindowNotice(event, now);
+}
+
 function paint(button: Button, binding: Binding, store: TripStore) {
   const { event } = binding;
   const active = store.has(button.dataset.tripId ?? "");
-  const unavailable = !event || !canAddTrip(event) || store.isStale(event.id);
-  button.disabled = !active && unavailable;
+  const now = new Date();
+  button.disabled =
+    !active &&
+    (!event ||
+      !canAddTrip(event, now) ||
+      !!admissionNotice(button, event, now) ||
+      store.isStale(event.id));
   button.hidden = button.disabled;
   button.classList.add("trip-button");
   button.setAttribute("aria-pressed", String(active));
@@ -229,9 +241,20 @@ export function mountTripButtons(
         const remove = button.getAttribute("aria-pressed") === "true";
         if (!remove && !current.event) return;
         const inReview = button.closest("#trip-board") !== null;
+        const focused = document.activeElement === button;
+        // 定时通知可能排在点击之后，也可能正好在此时跨过开演点。
+        const notice =
+          !remove && admissionNotice(button, current.event!, new Date());
         const result = remove
           ? store.remove(id, current.event)
-          : store.add(current.event!);
+          : notice
+            ? { ok: false, message: notice }
+            : store.add(current.event!);
+        if (notice) paint(button, current, store);
+        if (focused && button.hidden && button.isConnected)
+          button
+            .closest<HTMLElement>(".events-entry")
+            ?.focus({ preventScroll: true });
         const status = document.getElementById("trip-status");
         if (status && inReview) {
           status.textContent =

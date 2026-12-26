@@ -488,9 +488,25 @@ export function eventEntry(
   const trip = element("button", "准备去");
   trip.type = "button";
   trip.dataset.tripId = event.id;
+  trip.dataset.beforeStartOnly = "";
   actions.append(trip, followButton("event", event.id, event.title));
   const navigation = buildVenueNavigationUrl(event, verification);
-  if (navigation) actions.append(externalLink(navigation, "查看场馆地图 ↗"));
+  if (navigation) {
+    const label = "查看场馆地图 ↗";
+    const map = externalLink(navigation, label);
+    const hint = element(
+      "span",
+      "点击后将城市、场馆和地址交给高德地图。",
+      "events-meta",
+    );
+    hint.id = "event-map-note-" + event.id;
+    map.setAttribute(
+      "aria-label",
+      `${label} · ${event.city} ${event.venue}（${event.address}，在新窗口打开）`,
+    );
+    map.setAttribute("aria-describedby", hint.id);
+    actions.append(map, hint);
+  }
   const permalink = element("a", "这场活动的链接");
   permalink.href = eventUrl(event);
   actions.append(permalink, correctionFields(event));
@@ -773,6 +789,10 @@ export function mountEventsPage(
   const calendar = required("events-calendar");
   const grid = required("events-month-grid");
   const exportButton = required<HTMLButtonElement>("events-export");
+  const confirmScope = element("button");
+  confirmScope.id = "events-confirm-scope";
+  confirmScope.type = "button";
+  confirmScope.setAttribute("aria-describedby", status.id);
   const regionRoot = required("events-region-options");
   const { options, emptyCities } = eventRegionOptions(dataset.events, groups);
   const compareNames = new Intl.Collator("zh-CN").compare;
@@ -938,7 +958,8 @@ export function mountEventsPage(
     syncActiveFilters();
   };
   const syncActiveFilters = () => {
-    const isDefault = !invalidScope && !radar.only && !serializeFilters(filters);
+    const isDefault =
+      !invalidScope && !radar.only && !serializeFilters(filters);
     resetButton.hidden = isDefault && !query.value && !from.value && !to.value;
     required("events-empty-reset").hidden = isDefault;
     required("events-active-filters").textContent = [
@@ -1134,12 +1155,27 @@ export function mountEventsPage(
       : `${rangeLabel} · 共 ${matches.length} 场已收录活动${view === "month" ? `，当前${selectedDate ? "日期" : "月份"} ${visible.length} 场` : ""}`;
     if (exportPaused)
       status.textContent += ` · 另有 ${conflictCount} 场版本冲突，当前筛选的整份 ICS 已暂停下载。`;
-    exportButton.disabled = !revisions || !matches.length || exportPaused;
+    const canExport = !!revisions && !!matches.length && !exportPaused;
+    if (radar.reviewRequired) {
+      status.textContent += radar.only
+        ? " · 关注团体已变化，请重新核对下载范围。"
+        : " · 关注团体已变化，下载范围不再限于关注场次，请重新核对。";
+      if (canExport) {
+        status.textContent += "确认后仍需手动下载 ICS。";
+        confirmScope.textContent = `确认当前筛选的 ${matches.length} 场`;
+        if (!confirmScope.isConnected) status.after(confirmScope);
+      }
+    }
+    if ((!canExport || !radar.reviewRequired) && confirmScope.isConnected)
+      confirmScope.remove();
+    exportButton.disabled = !canExport || radar.reviewRequired;
     exportButton.setAttribute(
       "aria-label",
       exportPaused
         ? "当前筛选有版本冲突，暂停下载 ICS"
-        : `下载当前筛选的 ${matches.length} 场活动 ICS`,
+        : radar.reviewRequired
+          ? "下载 ICS 前请确认当前筛选范围"
+          : `下载当前筛选的 ${matches.length} 场活动 ICS`,
     );
     calendar.hidden = view !== "month";
     required("events-list-view").setAttribute(
@@ -1356,7 +1392,7 @@ export function mountEventsPage(
       window.history.replaceState(
         {
           ...window.history.state,
-          ...(radar.only ? { followedOnly: true } : {}),
+          ...radar.historyFlags(),
           eventsView: currentState(y, position),
         },
         "",
@@ -1516,7 +1552,7 @@ export function mountEventsPage(
       if (clearRadar) radar.clear();
       try {
         window.history.pushState(
-          radar.only ? { followedOnly: true } : null,
+          radar.historyFlags(),
           "",
           `${window.location.pathname}${search}`,
         );
@@ -1752,6 +1788,14 @@ export function mountEventsPage(
     } else if (focusedId && stale.has(focusedId))
       document.getElementById(focusedId)?.focus();
     else if (
+      ((focusedId || focus?.id === "radar-only" || focus === confirmScope) &&
+        !focus?.isConnected) ||
+      (focus === exportButton && exportButton.disabled)
+    ) {
+      // 只接住刚被移除或停用的控件，不把仍在筛选区或其他场次的焦点拉走。
+      status.tabIndex = -1;
+      status.focus();
+    } else if (
       top !== undefined &&
       focus instanceof HTMLElement &&
       focus.isConnected
@@ -1815,11 +1859,17 @@ export function mountEventsPage(
     card.focus({ preventScroll: true });
     card.scrollIntoView({ block: "start", behavior: "instant" });
   });
+  confirmScope.addEventListener("click", () => {
+    // 确认时若跨过时间边界或再有改动，先保留新范围供核对。确认本身不生成文件。
+    const displayed = matches;
+    const at = readNow();
+    checkConflicts(at);
+    refreshIfElapsed(at);
+    if (matches !== displayed || !radar.confirmScope()) return;
+    refreshClock(at, true);
+  });
   exportButton.addEventListener("click", () => {
-    if (radar.changedBeforeExport()) {
-      status.textContent += " · 关注团体已变化，请核对后重新下载。";
-      return;
-    }
+    if (radar.changedBeforeExport()) return;
     // 另一标签刚写入时，storage 通知可能还未到达。先同步复核，再决定整批能否导出。
     // 同一次时刻用于成员、日期标签和 ICS，刷新结果不能回填未提交的表单草稿。
     const at = readNow();

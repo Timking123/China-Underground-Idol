@@ -345,6 +345,11 @@ test("从本机清单挂载到重点提醒和历史卡片，旧结束点自动�
             );
           },
           querySelectorAll: () => [],
+          // 行程重绘会按编号找上次的输出框，未生成分享卡时返回空。
+          querySelector: (selector) =>
+            all(nodes.get(id)).find(
+              (item) => item.id && "#" + item.id === selector,
+            ) ?? null,
           before() {},
           classList: { toggle() {} },
           replaceChildren() {

@@ -209,6 +209,8 @@ export function transferBetween(
   });
   return {
     caption: a.endsAt + " 结束 → " + b.startsAt + " 开演 · " + end.name,
+    fromId: a.id,
+    places: `从${start.name}到${end.city} ${end.name}（${end.address}）`,
     route: "https://api.map.baidu.com/direction?" + params,
     destination: end.url,
   };
@@ -219,18 +221,22 @@ export function transferLinks(
   current: () => boolean,
 ) {
   const box = element("div", "", "trip-transfer");
-  box.append(
-    element("strong", "同日换场 · " + transfer.caption),
-    element(
-      "p",
-      "点击后将地点交给地图查找。请核对两端地址，未计路程和入场时间。",
-    ),
+  const hint = element(
+    "p",
+    "点击后将地点交给地图查找。请核对两端地址，未计路程和入场时间。",
   );
+  hint.id = "trip-transfer-note-" + transfer.fromId;
+  box.append(element("strong", "同日换场 · " + transfer.caption), hint);
   for (const [name, url] of [
     ["百度地图查换场路线 ↗", transfer.route],
     ["高德地图核对下一站 ↗", transfer.destination],
   ]) {
     const target = link(name, url, true);
+    target.setAttribute(
+      "aria-label",
+      `${name} · ${transfer.places}（在新窗口打开）`,
+    );
+    target.setAttribute("aria-describedby", hint.id);
     const check = (event: Event) => {
       if (!current()) event.preventDefault();
     };
