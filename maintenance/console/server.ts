@@ -434,17 +434,31 @@ export function createConsoleServer(options: ServerOptions) {
               );
         if (!store.settings().acceptFeedback)
           throw new HttpError(503, "暂时暂停接收投稿，请使用邮件联系");
-        if (!store.allow("feedback", ip, 6, 3600000, now()))
+        const admittedAt = now();
+        const windowMs = 3600000;
+        if (!store.allow("feedback", ip, 6, windowMs, admittedAt))
           throw new HttpError(429, "本小时提交较多，请稍后再试");
         if (input.correction) {
+          // 读公开主档前先占用额度，避免并发把限流变成事后检查。换版冲突没有新增投稿，
+          // 仅退还原计数窗口的一次占用。全站和来源请求总量仍计入，窗口切换后不碰新计数。
           const data = await correctionData(pinRelease);
-          const { saved, duplicate } = createCorrection(
-            store,
-            input,
-            ip,
-            now(),
-            data,
-          );
+          let receipt;
+          try {
+            receipt = createCorrection(store, input, ip, now(), data);
+          } catch (error) {
+            if (error instanceof HttpError && error.status === 409)
+              store.db
+                .prepare(
+                  "UPDATE limits SET count=count-1 WHERE tag=? AND expires>? AND expires<=? AND count>0",
+                )
+                .run(
+                  store.vault.tag("feedback", ip),
+                  admittedAt,
+                  admittedAt + windowMs,
+                );
+            throw error;
+          }
+          const { saved, duplicate } = receipt;
           return reply(
             response,
             duplicate ? 200 : 201,
