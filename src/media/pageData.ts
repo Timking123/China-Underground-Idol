@@ -1,4 +1,4 @@
-import { readCatalog } from "../catalog/runtime";
+import { readCatalog, loadScriptCatalog } from "../catalog/runtime";
 import {
   validateCatalog,
   type CatalogGroup,
@@ -204,19 +204,7 @@ export async function readOfflineCatalog(): Promise<
   const source = document
     .querySelector<HTMLTemplateElement>("#offline-group-catalog")
     ?.content.querySelector("script");
-  if (source?.getAttribute("src") === "assets/groups-data.js") {
-    await new Promise<void>((done) => {
-      const tag = document.createElement("script");
-      const finish = () => {
-        clearTimeout(timer);
-        tag.remove();
-        done();
-      };
-      const timer = window.setTimeout(finish, 15000);
-      tag.src = "assets/groups-data.js";
-      tag.onload = tag.onerror = finish;
-      document.head.append(tag);
-    });
-  }
-  return readCatalog();
+  return source?.getAttribute("src") === "assets/groups-data.js"
+    ? loadScriptCatalog()
+    : readCatalog();
 }

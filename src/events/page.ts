@@ -24,7 +24,7 @@ import {
   type PageEntry,
   type PageRevision,
 } from "./revisions";
-import { readCatalog } from "../catalog/runtime";
+import { loadScriptCatalog } from "../catalog/runtime";
 import { normalizeRegionName } from "../catalog/model";
 import { knownCityNames } from "../city/model";
 import { eventUrl } from "../discover/model";
@@ -247,7 +247,10 @@ function changeSummary(
       if (preview === null) panel.append(note);
       else {
         const more = element("details");
-        more.append(element("summary", "公开说明 · 查看全文 · " + preview), note);
+        more.append(
+          element("summary", "公开说明 · 查看全文 · " + preview),
+          note,
+        );
         panel.append(more);
       }
     }
@@ -1507,13 +1510,14 @@ export function mountEventsPage(
   restore();
 }
 
-function boot(): void {
+declare const __INLINE_DIRECTORY__: boolean;
+declare const __DIRECTORY_ROWS__: [string, string, string | null][];
+function boot(groups: GroupReference[] | null): void {
   try {
-    const catalog = readCatalog();
-    if (!catalog.valid) throw new Error("团体索引缺失或无效");
+    if (!groups) throw new Error("团体索引缺失或无效");
     const validation = validateEventDataset(
       rawDataset,
-      catalog.data.groups.map((item) => item.id),
+      groups.map((item) => item.id),
     );
     if (!validation.valid) throw new Error("活动资料校验失败");
     const verification = validateEventVerificationDataset(
@@ -1522,7 +1526,7 @@ function boot(): void {
     );
     mountEventsPage(
       validation.data,
-      catalog.data.groups,
+      groups,
       undefined,
       verification.valid ? verification.data : undefined,
     );
@@ -1542,5 +1546,17 @@ function boot(): void {
   }
 }
 
-if (typeof document !== "undefined" && document.getElementById("events-app"))
-  boot();
+if (typeof document !== "undefined" && document.getElementById("events-app")) {
+  if (typeof __INLINE_DIRECTORY__ !== "undefined" && __INLINE_DIRECTORY__) {
+    boot(
+      __DIRECTORY_ROWS__.map(([id, name, city]) => ({
+        id,
+        name,
+        activity: { city },
+      })),
+    );
+  } else
+    void loadScriptCatalog().then((catalog) =>
+      boot(catalog.valid ? catalog.data.groups : null),
+    );
+}

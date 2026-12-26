@@ -5,28 +5,40 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
-// 用法：node tests/calendarPerformance.browser.mjs 旧版events.js 新版events.js [轮数] [同版站点目录]
-// 每次新建空上下文，交换先后次序。只比较本机相同资源与浏览器，不能外推到公网。
-const [, , before, after, count = "5", root = "."] = process.argv;
+// 用法：node tests/calendarPerformance.browser.mjs 旧版events.js 新版events.js [轮数] [新版站点目录] [旧版站点目录]
+// 每次新建空上下文，交换先后次序。同数据、同浏览器，按各自实际入口测量，不能外推到公网。
+const [, , before, after, count = "5", root = ".", previousRoot = root] =
+  process.argv;
 assert.ok(
   before && after && Number.isInteger(+count) && +count >= 1 && +count <= 10,
 );
 const origin = "https://calendar.invalid";
-const files = new Map();
-for (const name of [
-  "events.html",
-  "app.css",
-  "styles/events.css",
-  "styles/preferences.css",
-  "styles/site.css",
-  "assets/groups-data.js",
-  "assets/metrics.js",
-]) {
-  files.set("/" + name, await readFile(path.join(root, name)));
+async function resources(directory) {
+  const files = new Map();
+  for (const name of [
+    "events.html",
+    "app.css",
+    "styles/events.css",
+    "styles/preferences.css",
+    "styles/site.css",
+    "assets/groups-data.js",
+    "assets/metrics.js",
+  ]) {
+    files.set("/" + name, await readFile(path.join(directory, name)));
+  }
+  return files;
 }
+const files = await Promise.all([resources(previousRoot), resources(root)]);
+assert.deepEqual(
+  JSON.parse(
+    await readFile(path.join(previousRoot, "data/events.v1.json"), "utf8"),
+  ),
+  JSON.parse(await readFile(path.join(root, "data/events.v1.json"), "utf8")),
+  "不同主档不能对比",
+);
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const gzip = (bytes) => gzipSync(bytes, { level: 9 }).length;
-const rest = [...files.values()].reduce((total, b) => total + gzip(b), 0);
+const loaded = [new Set(), new Set()];
 const scripts = [await readFile(before), await readFile(after)];
 const samples = [[], []];
 const expected = JSON.parse(
@@ -66,7 +78,8 @@ async function measure(i, round) {
       const bytes =
         url.pathname === "/assets/events.js"
           ? scripts[i]
-          : files.get(url.pathname);
+          : files[i].get(url.pathname);
+      if (bytes) loaded[i].add(url.pathname);
       if (!bytes) return route.fulfill({ status: 204, body: "" });
       return route.fulfill({
         body: bytes,
@@ -150,7 +163,15 @@ async function measure(i, round) {
       assert.ok(await card.locator(".events-primary-source a").isVisible());
       await card.locator(".events-corrections summary").click();
       await card.locator(".events-correct").first().waitFor();
-      assert.equal(await card.locator(".events-correct").count(), 12);
+      const entry = files[i].get("/events.html").toString();
+      const previousContract =
+        i === 0 &&
+        previousRoot !== root &&
+        entry.includes('src="assets/groups-data.js"');
+      assert.equal(
+        await card.locator(".events-correct").count(),
+        previousContract ? 8 : 12,
+      );
     }
     assert.deepEqual(errors, []);
     samples[i].push(times);
@@ -172,7 +193,13 @@ try {
           sha256: sha(bytes),
           bytes: bytes.length,
           gzip: gzip(bytes),
-          pageGzip: rest + gzip(bytes),
+          fixedResources: [...loaded[i]].sort(),
+          pageGzip: [...loaded[i]].reduce(
+            (sum, item) =>
+              sum +
+              gzip(item === "/assets/events.js" ? bytes : files[i].get(item)),
+            0,
+          ),
           medians: Object.fromEntries(
             Object.keys(samples[i][0]).map((key) => [
               key,

@@ -189,7 +189,10 @@ test("图谱 g362 切团、移除通知、清空筛选及前三项补位不依�
   notify(target);
   assert.equal(list.children.length, 1);
   assert.ok(!list.textContent.includes(target.title));
-  assert.match(summary.textContent, /近期收录 1 条.*1 场安排已更新.*刷新核对/);
+  assert.match(
+    summary.textContent,
+    /近期收录 1 条.*1 场资料版本待核.*刷新核对/,
+  );
   for (let i = 0; i < 3; i++) {
     api.renderGroupEvents("g001");
     assert.doesNotMatch(summary.textContent, /刷新核对/);
@@ -211,7 +214,7 @@ test("图谱 g362 切团、移除通知、清空筛选及前三项补位不依�
   assert.equal(list.children.length, 1);
   api.renderGroupEvents("g362");
   assert.ok(list.hidden);
-  assert.match(summary.textContent, /2 场安排已更新/);
+  assert.match(summary.textContent, /2 场资料版本待核/);
   const shows = [1, 2, 3, 4, 5].map((n) => ({
     ...target,
     id: "e-day-" + n,

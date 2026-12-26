@@ -1,12 +1,8 @@
 import { eventChange, changeText } from "../events/summary";
 import { keepReadingPlace } from "../site/reading";
 import { preferredEventSource, watchEventClock } from "../events/facts";
-import {
-  normalizeRegionName,
-  type CatalogGroup,
-  type CatalogImage,
-} from "../catalog/model";
-import { readCatalog } from "../catalog/runtime";
+import { normalizeRegionName, type CatalogImage } from "../catalog/model";
+import { loadScriptCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import eventInput from "../../data/events.v1.json";
 import { responsiveImage } from "../media/images";
@@ -33,7 +29,8 @@ import {
   quickAgenda,
   quickPeriod,
   readQuickCity,
-  discoveryGroups,
+  groupsForCity,
+  type DiscoveryGroup,
   eventUrl,
   groupUrl,
 } from "./model";
@@ -108,13 +105,13 @@ function imageView(
   return frame;
 }
 
-function groupRegion(group: CatalogGroup): string {
+function groupRegion(group: DiscoveryGroup): string {
   return group.activity.city
     ? `主要活动地 · ${normalizeRegionName(group.activity.city)}`
     : "主要活动城市尚待核实";
 }
 
-function leadGroup(group: CatalogGroup): HTMLElement {
+function leadGroup(group: DiscoveryGroup): HTMLElement {
   const article = element("article", "discover-lead");
   const image = group.visual ?? group.avatar;
   const figure = element("figure", "discover-figure");
@@ -154,7 +151,7 @@ function leadGroup(group: CatalogGroup): HTMLElement {
   return article;
 }
 
-function compactGroup(group: CatalogGroup): HTMLElement {
+function compactGroup(group: DiscoveryGroup): HTMLElement {
   const item = element("li", "discover-group-item");
   const anchor = link("", groupUrl(group.id), "discover-group-link");
   const copy = element("span", "discover-group-copy");
@@ -320,7 +317,7 @@ function setStatus(id: string, text: string, error = false): void {
 }
 
 export function renderDiscovery(
-  catalog: ReturnType<typeof readCatalog>,
+  catalog: DiscoveryCatalog,
   rawEvents: unknown,
   now: Date,
   params = new URLSearchParams(window.location.search),
@@ -360,15 +357,7 @@ export function renderDiscovery(
     normalizeRegionName,
   );
   const period = quickPeriod(params.get("when"));
-  const chosen = discoveryGroups(
-    activeCity
-      ? catalog.data.groups.filter(
-          (group) =>
-            group.activity.city &&
-            normalizeRegionName(group.activity.city) === activeCity,
-        )
-      : catalog.data.groups,
-  );
+  const chosen = groupsForCity(catalog.data.groups, activeCity);
   setStatus(
     "discover-group-status",
     chosen.length
@@ -597,12 +586,24 @@ export function renderDiscovery(
   }
 }
 
-if (typeof document !== "undefined") {
+type DiscoveryCatalog =
+  { valid: true; data: { groups: DiscoveryGroup[] } } | { valid: false };
+declare const __INLINE_DIRECTORY__: boolean;
+declare const __DIRECTORY_ROWS__: [
+  string,
+  string,
+  string | null,
+  boolean,
+  string,
+  DiscoveryGroup["styleState"],
+  CatalogImage | null,
+  CatalogImage | null,
+][];
+function start(input: DiscoveryCatalog): void {
   let unbind = () => {};
   let explicit: URLSearchParams | undefined;
   const preferences = getPreferences();
 
-  const input = readCatalog();
   const checked = input.valid
     ? validateEventDataset(
         eventInput,
@@ -737,4 +738,22 @@ if (typeof document !== "undefined") {
       );
   });
   render();
+}
+
+if (typeof document !== "undefined") {
+  if (typeof __INLINE_DIRECTORY__ !== "undefined" && __INLINE_DIRECTORY__) {
+    const groups = __DIRECTORY_ROWS__.map(
+      ([id, name, city, isActive, styleLabel, styleState, avatar, visual]) => ({
+        id,
+        name,
+        activity: { city },
+        isActive,
+        styleLabel,
+        styleState,
+        avatar,
+        visual,
+      }),
+    );
+    start({ valid: true, data: { groups } });
+  } else void loadScriptCatalog().then(start);
 }

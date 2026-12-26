@@ -385,7 +385,7 @@ export function createTrips(
       reload();
       if (conflicts.has(event.id)) {
         notify();
-        return fail("本场安排有更新，请刷新核对。");
+        return fail("本场资料版本待核，请刷新后再试。");
       }
       if (trips.some((item) => item.id === event.id)) {
         notify();

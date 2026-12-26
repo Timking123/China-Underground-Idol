@@ -355,7 +355,7 @@ export function renderGroupEvents(groupId: string): void {
       refresh.textContent = "刷新核对";
       refresh.addEventListener("click", () => window.location.reload());
       summary.append(
-        ` 有 ${result.hiddenCount} 场安排已更新，已隐藏旧资料。 `,
+        ` 有 ${result.hiddenCount} 场资料版本待核，已暂时隐藏。 `,
         refresh,
       );
     }

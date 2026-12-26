@@ -216,7 +216,7 @@ export function staleTripNotice(): HTMLElement {
   const notice = document.createElement("p");
   notice.className = "trip-warning";
   notice.setAttribute("role", "status");
-  notice.textContent = "有场次的安排已更新，已隐藏本页的旧信息。";
+  notice.textContent = "部分场次的资料版本待核，已暂时隐藏。";
   const refresh = document.createElement("button");
   refresh.type = "button";
   refresh.textContent = "刷新核对";

@@ -1,6 +1,11 @@
 import { eventHasEnded } from "../events/facts.ts";
-import type { CatalogGroup } from "../catalog/model";
+import { normalizeRegionName, type CatalogGroup } from "../catalog/model.ts";
 import type { EventRecord } from "../events/model";
+
+export type DiscoveryGroup = Pick<
+  CatalogGroup,
+  "id" | "name" | "avatar" | "visual" | "isActive" | "styleState" | "styleLabel"
+> & { activity: Pick<CatalogGroup["activity"], "city"> };
 
 export interface DiscoveryCity {
   name: string;
@@ -17,11 +22,26 @@ export function discoveryDate(now: Date): string {
     .slice(0, 10);
 }
 
+/** 页面和构建都按主要活动地筛选，再使用相同的档案顺序和数量。 */
+export function groupsForCity(
+  groups: readonly DiscoveryGroup[],
+  city: string | null,
+): DiscoveryGroup[] {
+  return discoveryGroups(
+    city
+      ? groups.filter(
+          (g) =>
+            g.activity.city && normalizeRegionName(g.activity.city) === city,
+        )
+      : groups,
+  );
+}
+
 /** 保留档案顺序，不从粉丝量、图片或缺失资料推断推荐次序。 */
 export function discoveryGroups(
-  groups: readonly CatalogGroup[],
+  groups: readonly DiscoveryGroup[],
   limit = 6,
-): CatalogGroup[] {
+): DiscoveryGroup[] {
   return groups.filter((group) => group.isActive).slice(0, Math.max(0, limit));
 }
 
@@ -44,7 +64,7 @@ export function discoveryEvents(
 
 /** 城市仅来自正式主要活动地或活动字段，使用共享归一化，不推断归属。 */
 export function discoveryCities(
-  groups: readonly CatalogGroup[],
+  groups: readonly DiscoveryGroup[],
   events: readonly EventRecord[],
   now: Date,
   normalize: (value: string) => string,

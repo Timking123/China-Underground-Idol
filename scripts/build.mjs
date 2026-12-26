@@ -11,6 +11,7 @@ import { writeGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { entryPoints as candidates, publicFiles } from "./siteManifest.mjs";
 import { writePublicArtifactManifest } from "./publicArtifacts.mjs";
 import { runSiteBuild } from "./siteBuildProof.mjs";
+import { directoryOptions } from "./directoryBuild.mjs";
 import { groupDetailOptions } from "./groupDetailBuild.mjs";
 
 export async function buildSite(
@@ -145,7 +146,7 @@ async function generateSite(root, partial) {
     ],
     logLevel: "info",
   };
-  // 预渲染和订阅已核对完整四源。专用投影只进入团档详情，地图和其余入口保留全量数据。
+  // 预渲染和订阅已核对完整四源。团档、演出、发现只携带各自所需内容。
   if (!partial && pages.eventCalendar && entryPoints.group) {
     const detail = groupDetailOptions(
       options,
@@ -155,8 +156,11 @@ async function generateSite(root, partial) {
     );
     const full = { ...entryPoints };
     delete full.group;
+    const guides = await directoryOptions(options, catalog);
+    delete full.events;
+    delete full.discover;
     await build({ ...options, entryPoints: full });
-    await build(detail);
+    for (const item of [detail, ...guides]) await build(item);
   } else await build(options);
   await writePublicArtifactManifest(root, [
     ...media.files,

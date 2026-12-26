@@ -78,6 +78,7 @@ await writeFile(
   path.join(preview, "assets/events.js"),
   bundle.outputFiles[0].contents,
 );
+const eventsEntry = (url) => url.pathname === "/assets/events.js";
 const allowed = new Set([...files, "assets/events.js"]);
 const server = createServer(async (req, res) => {
   const file = new URL(req.url, "http://127.0.0.1").pathname.slice(1);
@@ -426,7 +427,7 @@ try {
       },
     ],
   });
-  await page.route("**/assets/events.js", (route) =>
+  await page.route(eventsEntry, (route) =>
     route.fulfill({
       contentType: "text/javascript",
       body: broken.outputFiles[0].text,
@@ -551,8 +552,8 @@ try {
       },
     ],
   });
-  await page.unroute("**/assets/events.js");
-  await page.route("**/assets/events.js", (route) =>
+  await page.unroute(eventsEntry);
+  await page.route(eventsEntry, (route) =>
     route.fulfill({
       contentType: "text/javascript",
       body: synthetic.outputFiles[0].text,
@@ -604,8 +605,8 @@ try {
       },
     ],
   });
-  await page.unroute("**/assets/events.js");
-  await page.route("**/assets/events.js", (route) =>
+  await page.unroute(eventsEntry);
+  await page.route(eventsEntry, (route) =>
     route.fulfill({
       contentType: "text/javascript",
       body: invalidMain.outputFiles[0].text,
