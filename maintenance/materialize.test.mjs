@@ -109,7 +109,7 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
     Object.entries({
       "maintenance/runtime/private/src/eventApplication.ts": [
         "e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d",
-        "5ea338582909f9d9b2721f9ebedd25c9874b845ce2e771c6e3eaeb4b091d449e",
+        "3d6b8f49dd3b868f530cfd021e393d7941398e3fda65a146225cdafc8620536b",
       ],
       "maintenance/runtime/private/src/sourceCapture.ts": [
         "85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc",
