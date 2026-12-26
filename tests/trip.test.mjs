@@ -735,3 +735,33 @@ test("跨日提前后不推断实际举办，取消、延期、缺档与版本�
     assert.deepEqual(blocked.conflicts, []);
   }
 });
+
+test("失效状态优先于是否提前，旧结束未知时不因补录过去的结束点而丢掉提醒", () => {
+  const original = snapshot({ ...first, endsAt: null }, 1);
+  for (const status of ["cancelled", "postponed"]) {
+    const current = { ...first, status };
+    const read = (saved, iso) =>
+      reviewTrips([saved], [current], [], new Date(iso), 2);
+    for (const iso of [
+      "2026-12-27T03:00Z",
+      "2026-12-27T06:00Z",
+      "2026-12-27T15:59:59.999Z",
+    ]) {
+      const result = read(original, iso);
+      assert.equal(result.priority.length, 1);
+      assert.match(
+        result.priority[0].scheduleWarning,
+        status === "cancelled" ? /整场已取消/u : /已延期，原安排失效/u,
+      );
+      assert.doesNotMatch(
+        result.priority[0].scheduleWarning,
+        /提前|新时段|已结束/u,
+      );
+    }
+    assert.equal(read(original, "2026-12-27T16:00Z").priority.length, 0);
+    assert.equal(
+      read(snapshot(current, 2), "2026-12-27T03:00Z").priority.length,
+      0,
+    );
+  }
+});

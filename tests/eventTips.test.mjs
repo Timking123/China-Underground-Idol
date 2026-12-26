@@ -145,6 +145,26 @@ test("从本机清单挂载到重点提醒和历史卡片，旧结束点自动�
     /上次记录（已失效）.*20:00.*21:37.*更正后（仅供回查）.*16:00.*18:00/u,
   );
   assert.ok(!all(board).some((item) => item.dataset?.confirmTrip));
+  for (const [status, label] of [
+    ["cancelled", "整场已取消"],
+    ["postponed", "已延期，原安排失效"],
+  ]) {
+    earlier.status = status;
+    store.refresh();
+    for (const name of ["trip-priority", "trip-item"]) {
+      const content = text(find(name));
+      assert.ok(content.includes(label + "，请勿按原安排出发。"));
+      assert.doesNotMatch(content, /提前|新时段已过|当前安排|出发前先核对/u);
+    }
+    assert.doesNotMatch(
+      text(find("trip-priority")),
+      /16:00|18:00|20:00|21:37/u,
+    );
+    assert.match(text(find("trip-diff")), /原安排已失效/u);
+    assert.equal(find("trip-times"), undefined);
+  }
+  earlier.status = "scheduled";
+  store.refresh();
   t.mock.timers.tick(Date.parse("2028-02-29T13:37:00Z") - now.getTime() - 1);
   assert.ok(find("trip-priority"));
   t.mock.timers.tick(1);

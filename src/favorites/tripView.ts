@@ -25,6 +25,7 @@ import {
   tripStorageMessage,
 } from "./trip";
 import {
+  inactiveWarning,
   reviewTrips,
   statusText,
   tripGroups,
@@ -68,7 +69,9 @@ function previousWarning(saved: TripReview["saved"]) {
 
 function importantChanges(rows: TripReview[]) {
   const block = element("section", "", "trip-priority");
-  const heading = rows.some((row) => row.scheduleWarning)
+  const heading = rows.some(
+    (row) => row.scheduleWarning || !row.event || inactiveWarning(row.event),
+  )
     ? "行程变更提醒"
     : "出发前先核对";
   block.append(element("h3", heading + " · " + rows.length + " 场"));
@@ -78,8 +81,9 @@ function importantChanges(rows: TripReview[]) {
     const title = event?.title ?? saved.title;
     const anchor = link("", "#trip-" + saved.id);
     const summary = element("div");
-    if (scheduleWarning)
-      summary.append(element("strong", scheduleWarning, "trip-warning"));
+    const inactive = inactiveWarning(event);
+    const warning = inactive ?? scheduleWarning;
+    if (warning) summary.append(element("strong", warning, "trip-warning"));
     if (!event)
       summary.append(
         element(
@@ -90,7 +94,12 @@ function importantChanges(rows: TripReview[]) {
         ),
       );
     const important = changes.filter((change) => change.risk <= 1);
-    const top = important.length ? important : changes.slice(0, 1);
+    // 失效场次的原始时刻仅在卡内作记录对照，不在重点区指向一个看似可用的新时段。
+    const top = inactive
+      ? []
+      : important.length
+        ? important
+        : changes.slice(0, 1);
     for (const change of top)
       summary.append(
         element(
@@ -102,7 +111,8 @@ function importantChanges(rows: TripReview[]) {
             summaryText(change.after, change.before),
         ),
       );
-    if (changes.length > top.length)
+    if (inactive) summary.append(element("span", "查看变更记录"));
+    else if (changes.length > top.length)
       summary.append(
         element("span", "另有 " + (changes.length - top.length) + " 项变化"),
       );
@@ -183,8 +193,7 @@ export function renderTrip(
   if (!row.outdated) meta.append(date);
   body.append(title);
   if (event) {
-    const inactive =
-      event.status === "cancelled" || event.status === "postponed";
+    const inactive = inactiveWarning(event);
     const notice = row.historical ? "" : eventStartNotice(event, now);
     const status =
       (row.historical || notice) && event.status === "scheduled"
@@ -192,10 +201,13 @@ export function renderTrip(
         : statusText[event.status];
     meta.append(element("span", status));
     title.append(link(event.title, eventUrl(event)));
-    if (row.scheduleWarning) {
-      body.append(element("p", row.scheduleWarning, "trip-warning"));
-      if (!inactive) {
+    if (inactive) {
+      meta.prepend(element("span", "原定日期"));
+      body.append(element("p", inactive, "trip-warning"));
+    } else {
+      if (row.scheduleWarning) {
         body.append(
+          element("p", row.scheduleWarning, "trip-warning"),
           element("p", "上次记录（已失效） · " + scheduleText(saved)),
           element(
             "p",
@@ -206,18 +218,6 @@ export function renderTrip(
           ),
         );
       }
-    }
-    if (inactive) {
-      meta.prepend(element("span", "原定日期"));
-      if (!row.scheduleWarning)
-        body.append(
-          element(
-            "p",
-            "请勿按原安排出发，详情以最新公告为准。",
-            "trip-warning",
-          ),
-        );
-    } else {
       showTimes(body, event, verification);
       if (notice) body.append(element("p", notice, "trip-warning"));
       else if (row.group === "pending" && !event.startsAt)
@@ -245,7 +245,11 @@ export function renderTrip(
       diff.append(
         element(
           "strong",
-          row.historical ? "上次记录 → 更正后记录" : "上次记录 → 当前安排",
+          inactive
+            ? "变更记录（原安排已失效）"
+            : row.historical
+              ? "上次记录 → 更正后记录"
+              : "上次记录 → 当前安排",
         ),
       );
       for (const change of changes) {

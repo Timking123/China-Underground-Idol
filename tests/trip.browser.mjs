@@ -507,11 +507,13 @@ export async function runTripChecks(
         !(await page.locator(".trip-times").count()),
       "取消与延期保留记录，旧时段不再推荐",
     );
+    const inactiveSummary = await page.locator(".trip-priority").innerText();
     check(
-      (await page.locator(".trip-priority").innerText()).includes(
-        "整场已取消",
-      ) && (await fits()),
-      "320 整场取消在重点区可见",
+      inactiveSummary.includes("整场已取消") &&
+        inactiveSummary.includes("已延期，原安排失效") &&
+        !/出发前先核对|时间已提前|新时段已过|开演 ·/u.test(inactiveSummary) &&
+        (await fits()),
+      "320 取消和延期优先显示确切失效状态，重点区不指向新时段",
     );
     await capture("cancelled", page);
     await item(shenzhen).locator("[data-confirm-trip]").click();

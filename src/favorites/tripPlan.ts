@@ -182,6 +182,12 @@ function compareRows(a: TripReview, b: TripReview): number {
   );
 }
 
+export function inactiveWarning(event: EventRecord | undefined): string | null {
+  return event?.status === "cancelled" || event?.status === "postponed"
+    ? statusText[event.status] + "，请勿按原安排出发。"
+    : null;
+}
+
 function scheduleWarning(
   saved: Trip,
   event: EventRecord | undefined,
@@ -189,6 +195,9 @@ function scheduleWarning(
   historical: boolean,
 ): string | null {
   if (!event || eventHasEnded(saved, now)) return null;
+  // 整场失效优先于时刻比较。即使旧记录没有结束时间、新补录的时间已过，也要提醒到旧日期结束。
+  const inactive = inactiveWarning(event);
+  if (inactive) return saved.status !== event.status ? inactive : null;
   // 跨日先比较日期。同日只比较双方都有的时刻，不能把新补录的结束时间当成提前。
   const advanced =
     event.date < saved.date ||
@@ -200,9 +209,6 @@ function scheduleWarning(
     return eventStartNotice(event, now)
       ? "原定时间已提前，请勿按原安排出发。"
       : null;
-  // 取消、延期的时间只是历史记录，不能说存在一个已结束的新场次。
-  if (event.status === "cancelled" || event.status === "postponed")
-    return statusText[event.status] + "，请勿按原安排出发。";
   return event.endsAt
     ? "时间已提前，新时段已过，请勿按原安排出发。"
     : "日期已提前，新日期已过，结束时间未知。请勿按原安排出发。";
