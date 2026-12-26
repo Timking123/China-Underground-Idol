@@ -57,6 +57,8 @@ function start(): void {
     const following = element<HTMLInputElement>("feed-following");
     const url = element<HTMLInputElement>("feed-url");
     const download = element<HTMLButtonElement>("feed-download");
+    const corrections = element<HTMLDetailsElement>("feed-corrections");
+    const list = element("feed-correction-list");
     const actionStatus = element("feed-action-status");
     const mode = element("feed-mode");
     mode.setAttribute("role", "status");
@@ -98,11 +100,10 @@ function start(): void {
         ? `共 ${records.length} 条记录，范围内尚未过原定时段的计划场次 ${upcoming.length} 场，其中近 48 小时 ${near} 场（仅计已知开演时间）。保留历史和原归属记录，便于追踪更正。`
         : "可以取消关注筛选，或先到「我的关注」添加范围。";
     };
-    const renderRecords = () => {
+    const renderRecords = (focusedId: string | null = null) => {
       const scope = selected;
+      let replacement: HTMLAnchorElement | undefined;
       download.disabled = !scope || conflicts.ids.size > 0;
-      const corrections = element("feed-corrections");
-      const list = element("feed-correction-list");
       list.replaceChildren();
       for (const record of records
         .filter(
@@ -114,6 +115,8 @@ function start(): void {
         const { event, withdrawn } = record.snapshot;
         const row = document.createElement("li");
         const link = document.createElement("a");
+        link.setAttribute("data-event-id", event.id);
+        if (event.id === focusedId) replacement = link;
         link.href = eventUrl(event);
         link.textContent = event.title + " ↗";
         const change = withdrawn
@@ -158,7 +161,7 @@ function start(): void {
           refresh,
         );
         download.setAttribute("aria-describedby", mode.id);
-        return;
+        return replacement;
       }
       download.removeAttribute("aria-describedby");
       mode.textContent = !isHttp
@@ -166,6 +169,7 @@ function start(): void {
         : ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
           ? "当前是本机预览地址，仅用于本机 HTTP 验证。手机无法通过此地址访问；可先下载手动导入。"
           : "复制固定地址，在日历应用中选择通过网址订阅。客户端自行决定何时刷新。";
+      return replacement;
     };
     const renderSelection = (push = false): void => {
       selected = manifest.feeds.find(
@@ -253,6 +257,37 @@ function start(): void {
       renderSelection(true);
     });
     store.subscribe(() => renderOptions());
+    // 更正可能同名、换位。仅在冲突重绘移除了原焦点时，按场次找回链接。
+    const renderChangedRecords = () => {
+      const previous = document.activeElement;
+      const id =
+        previous && list.contains(previous)
+          ? previous.getAttribute("data-event-id")
+          : null;
+      const replacement = renderRecords(id);
+      if (!id) return;
+      const active = document.activeElement;
+      if (
+        active &&
+        active !== previous &&
+        active !== document.body &&
+        active !== document.documentElement
+      )
+        return;
+
+      // 不把焦点交给另一场同名活动。列表清空后，已隐藏的折叠区也不能接收焦点。
+      let target: HTMLElement | null = null;
+      if (!corrections.hidden)
+        target =
+          (corrections.open && replacement) ||
+          corrections.querySelector("summary");
+      if (!target) {
+        target = element("feed-selected-name");
+        target.tabIndex = -1;
+      }
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
     // 旧归属也会写入 ICS，不能只核对当前计划场次。冲突更新不改选择、固定链接或浏览历史。
     const checkConflicts = (clockChanged = false) => {
       const next = scopeConflicts();
@@ -263,7 +298,7 @@ function start(): void {
       conflicts = next;
       if (changed) {
         actionStatus.textContent = "";
-        renderRecords();
+        renderChangedRecords();
       } else if (clockChanged) refreshCount();
       return conflicts.ids.size > 0;
     };

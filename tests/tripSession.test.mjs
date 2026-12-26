@@ -3,6 +3,7 @@ import test from "node:test";
 import { getEventListeners } from "node:events";
 import { setImmediate as nextTask } from "node:timers/promises";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { build } from "esbuild";
@@ -52,7 +53,8 @@ class Element extends globalThis.EventTarget {
   }
 }
 
-async function page(entry, { calendar, favorites } = {}) {
+async function page(entry, { calendar, favorites, subscriptions } = {}) {
+  const fixtures = favorites ? { "events.v1.json": favorites } : subscriptions;
   const { outputFiles, metafile } = await build({
     absWorkingDir: fileURLToPath(root),
     ...(entry === "review"
@@ -77,16 +79,17 @@ async function page(entry, { calendar, favorites } = {}) {
         __EVENT_CALENDAR__: JSON.stringify(calendar),
       },
     }),
-    ...(favorites && {
+    ...(fixtures && {
       loader: { ".json": "empty" },
       plugins: [
         {
-          name: "favorites-fixture",
+          name: "page-fixture",
           setup(builder) {
-            builder.onLoad({ filter: /[\\/]events\.v1\.json$/ }, () => ({
-              contents: JSON.stringify(favorites),
-              loader: "json",
-            }));
+            builder.onLoad({ filter: /\.json$/ }, ({ path }) => {
+              const data = fixtures[basename(path)];
+              if (data)
+                return { contents: JSON.stringify(data), loader: "json" };
+            });
           },
         },
       ],
@@ -184,9 +187,9 @@ async function page(entry, { calendar, favorites } = {}) {
     // 用合成主档手动挂载日历，模拟没有原生深复制的浏览器。
     document.readyState = "loading";
     delete context.structuredClone;
-  } else if (favorites) {
+  } else if (fixtures) {
     // 待可交互的节点就绪后再手动挂载实际关注页，不加载站点目录。
-    document.getElementById = () => null;
+    if (favorites) document.getElementById = () => null;
     window.IDOL_GROUPS_DATA = {
       schemaVersion: "idol-catalog-v1",
       archiveDate: "2026-12-25",
@@ -344,6 +347,116 @@ test("图谱 g362 切团、移除通知、清空筛选及前三项补位不依�
     Array.from(result.upcoming, (e) => e.id),
     ["e-day-3", "e-day-4", "e-day-5"],
   );
+});
+
+test("订阅更正按事件恢复焦点，同名换位、当前项移除和列表外焦点均有稳定结果", async () => {
+  const { createFeedRevision } =
+    await import("../scripts/generateSubscriptions.mjs");
+  const shows = [0, 1, 2, 3, 4].map((i) => ({
+    ...syntheticShow({ id: "g362", name: "测试团" }),
+    id: "e-focus-" + i,
+  }));
+  const source = {
+    schemaVersion: "idol-events-v1",
+    coverage: "partial",
+    updatedAt: "2026-12-25T00:01:00Z",
+    events: shows.map((event) => ({ ...event, venue: "更正后的场馆" })),
+  };
+  const initial = createFeedRevision({
+    events: { ...source, updatedAt: stamp, events: shows },
+    recordedAt: stamp,
+    reason: "合成初版记录",
+  });
+  const { state, history } = createFeedRevision({
+    events: source,
+    previousState: initial.state,
+    previousUpdates: initial.history,
+    recordedAt: source.updatedAt,
+    reason: "合成更正记录",
+  });
+  const { window, document, node } = await page("src/subscriptions/page.ts", {
+    subscriptions: {
+      "events.v1.json": source,
+      "feed-state.v1.json": state,
+      "updates.v1.json": history,
+    },
+  });
+  const conflict = (i) =>
+    window.dispatchEvent(
+      Object.assign(new Event("storage"), {
+        storageArea: window.localStorage,
+        key: TRIPS_KEY,
+        oldValue: null,
+        newValue: encode(
+          snapshot(
+            { ...source.events[i], status: "cancelled" },
+            Date.parse(source.updatedAt) + 1,
+          ),
+        ),
+      }),
+    );
+  const list = node("feed-correction-list");
+  const details = node("feed-corrections");
+  const links = () => list.children.map((row) => row.children[0]);
+  const scrolled = [];
+  const focusable = (item) => {
+    item.getAttribute = (name) => item[name] ?? null;
+    item.focus = () => {
+      document.activeElement = item;
+    };
+    item.scrollIntoView = (options) => scrolled.push([item, options.block]);
+    return item;
+  };
+  document.createElement = (tag) =>
+    tag === "a" ? focusable(new Element()) : new Element();
+  const heading = focusable(node("feed-selected-name"));
+  const summary = focusable(new Element());
+  const outside = focusable(node("feed-url"));
+  details.querySelector = (selector) =>
+    selector === "summary" ? summary : null;
+  Object.defineProperty(list, "childElementCount", {
+    get: () => list.children.length,
+  });
+  let moveFocus = false;
+  list.contains = (item) => links().includes(item);
+  list.replaceChildren = (...children) => {
+    // 浏览器移除聚焦节点时会失去焦点，且指向相同场次的新节点不会自动获得焦点。
+    if (list.contains(document.activeElement))
+      document.activeElement = moveFocus ? outside : document.body;
+    list.children = children;
+  };
+  node("feed-range").dispatchEvent(new Event("change"));
+  assert.equal(links().length, 5);
+  details.open = true;
+  links()[2].focus();
+  conflict(0);
+  assert.equal(document.activeElement, links()[1]);
+  assert.match(document.activeElement.href, /#e-focus-2$/);
+  assert.deepEqual(scrolled, [[document.activeElement, "nearest"]]);
+  assert.equal(details.open, true);
+  conflict(0);
+  assert.equal(scrolled.length, 1);
+  conflict(2);
+  assert.equal(document.activeElement, summary);
+  assert.equal(scrolled.at(-1)[0], summary);
+  outside.focus();
+  conflict(1);
+  assert.equal(document.activeElement, outside);
+  assert.equal(scrolled.length, 2);
+  // 节点移除期间另一个控件已经接手焦点，也不把它抢回来。
+  moveFocus = true;
+  links()[0].focus();
+  conflict(3);
+  assert.equal(document.activeElement, outside);
+  assert.equal(scrolled.length, 2);
+  moveFocus = false;
+  links()[0].focus();
+  conflict(4);
+  assert.equal(details.hidden, true);
+  assert.equal(document.activeElement, heading);
+  assert.equal(heading.tabIndex, -1);
+  assert.equal(scrolled.at(-1)[0], heading);
+  assert.equal(node("feed-download").disabled, true);
 });
 
 test("订阅页排队移除只暂停受影响团体、城市的本地导出，其他范围仍能下载", async () => {
