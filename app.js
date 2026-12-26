@@ -146,6 +146,12 @@
   elements.methodActiveCount.textContent = String(activeGroupCount);
   elements.methodTotalCount.textContent = String(data.groups.length);
 
+  const overview = {
+    x: -120,
+    y: -100,
+    width: data.world.width + 240,
+    height: data.world.height + 200,
+  };
   const state = {
     scope: "active",
     regionScope: "any",
@@ -160,7 +166,7 @@
     activeSearchIndex: -1,
     animationFrame: null,
     aspect: null,
-    view: { x: 0, y: 0, width: data.world.width, height: data.world.height },
+    view: overview,
     fitted: true,
     touchMode: false,
     drag: null,
@@ -1036,10 +1042,10 @@
       rectangle.setAttribute("width", String(data.world.width));
       rectangle.setAttribute("height", String(data.world.height));
     });
-    elements.svg.setAttribute(
-      "viewBox",
-      `0 0 ${data.world.width} ${data.world.height}`,
-    );
+    // 首帧使用 SVG 自带的 xMidYMid meet，浏览器在排版时就能居中显示完整图。
+    elements.svg.classList.add("is-overview");
+    const { x, y, width, height } = overview;
+    elements.svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
   }
 
   function styleBandCaption(label) {
@@ -1295,11 +1301,6 @@
       nodeFragment.append(node);
     });
 
-    // 弱网后备样式要见到真实图位才会展开画布。所有节点已备齐，同步量好
-    // 画布再挂接余下图位，避免整图先按临时 viewBox 排版一次。
-    if (mapHelp && nodeFragment.firstChild)
-      elements.nodeLayer.append(nodeFragment.firstChild);
-    fitWorld(false);
     elements.tetherLayer.append(tetherFragment);
     elements.nodeLayer.append(nodeFragment);
   }
@@ -2883,6 +2884,7 @@
     wheelFrame = null;
     updateAvatarResolution();
     const { x, y, width, height } = state.view;
+    elements.svg.classList.toggle("is-overview", width >= overview.width);
     elements.svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
   }
 
@@ -2919,14 +2921,34 @@
     state.animationFrame = requestAnimationFrame(frame);
   }
 
-  function fitWorld(animate = true) {
-    state.fitted = true;
-    const target = fitRectangle({
-      x: -120,
-      y: -100,
-      width: data.world.width + 240,
-      height: data.world.height + 200,
+  // SVG 已经显示了全图，只需把两侧留白换算到手势坐标，无需再写一次 viewBox。
+  // 观察器回调之前就收到定位或缩放时，也从同一套实测尺寸开始。
+  function syncOverview(rectangle) {
+    if (state.aspect || !state.fitted) return;
+    if (rectangle) state.aspect = rectangle.width / rectangle.height;
+    state.view = clampView(fitRectangle(overview));
+    updateAvatarResolution();
+  }
+
+  function watchInitialSize() {
+    const frame = elements.svg.parentElement;
+    if (!frame || typeof window.ResizeObserver !== "function") {
+      syncOverview();
+      return;
+    }
+    const observer = new window.ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      observer.disconnect();
+      syncOverview(entry.contentRect);
     });
+    observer.observe(frame);
+  }
+
+  function fitWorld(animate = true) {
+    if (animate) syncOverview();
+    state.fitted = true;
+    const target = fitRectangle(overview);
     if (animate) animateView(target);
     else {
       if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
@@ -2935,6 +2957,7 @@
   }
 
   function focusGroup(group) {
+    syncOverview();
     state.fitted = false;
     const compact = window.matchMedia("(max-width: 860px)").matches;
     const width = compact ? 600 : 1080;
@@ -2949,6 +2972,7 @@
   }
 
   function zoomBy(scale, wheelEvent) {
+    syncOverview();
     let ratioX = 0.5;
     let ratioY = 0.5;
     if (wheelEvent) {
@@ -3002,6 +3026,7 @@
     }
 
     function startGesture() {
+      syncOverview();
       state.drag = {
         ...gesturePoint(),
         rectangle: elements.svg.getBoundingClientRect(),
@@ -3352,9 +3377,8 @@
       document.querySelector("#map-heading")?.focus({ preventScroll: true });
   }
   window.requestIdleCallback?.(prepareSearchIndex);
+  watchInitialSize();
   requestAnimationFrame(() => {
-    // 启动时画布还不可见则在首帧重新测量，历史返回仍需恢复原有全图视角。
-    if (!state.aspect) fitWorld(false);
     if (applyGroupDeepLink(true)) return;
     renderRegionTree();
     renderRegionChips();

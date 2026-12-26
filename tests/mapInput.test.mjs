@@ -178,7 +178,7 @@ function setup({
   };
 }
 
-test("首屏只适配一次，量画布时已有真实图位，首帧前挂齐并保留历史返回适配", () => {
+function mountOverview(mode) {
   const nodes = new Set();
   const reads = [];
   const views = [];
@@ -227,6 +227,23 @@ test("首屏只适配一次，量画布时已有真实图位，首帧前挂齐�
     location: { search: "" },
     matchMedia: () => ({ ...element(), matches: true }),
   };
+  const parent = {};
+  svg.parentElement = parent;
+  let report;
+  let disconnected = false;
+  if (mode !== "fallback")
+    window.ResizeObserver = class {
+      constructor(callback) {
+        report = (width, height) =>
+          callback([{ contentRect: { width, height } }]);
+      }
+      observe(frame) {
+        assert.equal(frame, parent);
+      }
+      disconnect() {
+        disconnected = true;
+      }
+    };
   const frames = [];
   vm.runInNewContext(
     script.replace(
@@ -235,20 +252,43 @@ test("首屏只适配一次，量画布时已有真实图位，首帧前挂齐�
     ),
     { window, document, requestAnimationFrame: (fn) => frames.push(fn) },
   );
-  assert.deepEqual(reads, [1]);
+  assert.deepEqual(reads, mode === "fallback" ? [records.length] : []);
   assert.deepEqual(
     [...nodes].map((node) => node["data-id"]),
     Array.from(records, (g) => g.id),
   );
   assert.equal(focused, true);
+  assert.equal(frames.length, 1);
   frames.shift()();
-  assert.equal(views.length, 2);
-  const fitted = views.at(-1);
-  assert.equal(fitted, "-120 -280 6440 3220");
+  assert.deepEqual(views, ["-120 -100 6440 2860"]);
+  report?.(0, 0);
+  assert.equal(disconnected, false);
+  if (mode === "observed") {
+    report(800, 400);
+    assert.equal(disconnected, true);
+    assert.deepEqual(reads, []);
+    assert.equal(views.length, 1);
+  }
   fixed["#zoom-in"].emit("click");
-  assert.notEqual(views.at(-1), fitted);
+  assert.deepEqual(reads, mode === "observed" ? [] : [records.length]);
+  const zoomed = views.at(-1);
+  assert.equal(views.length, 2);
+  assert.equal(Number(zoomed.split(" ")[2]), 6440 * 0.72);
+  assert.equal(Number(zoomed.split(" ")[3]), 3220 * 0.72);
+  if (mode === "early") {
+    report(500, 500);
+    assert.equal(disconnected, true);
+    assert.equal(views.at(-1), zoomed);
+  }
   window.emit("popstate");
-  assert.equal(views.at(-1), fitted);
+  assert.equal(views.at(-1), "-120 -280 6440 3220");
+  return zoomed;
+}
+
+test("所有图位在首帧前挂齐，原生居中与实测宽高的首次缩放和历史返回一致", () => {
+  const observed = mountOverview("observed");
+  assert.equal(mountOverview("early"), observed);
+  assert.equal(mountOverview("fallback"), observed);
 });
 
 test("选中团体的首图和候选头像按清单提供多尺寸，失效有界回退且换组清空旧源", () => {

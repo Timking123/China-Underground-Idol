@@ -1850,6 +1850,13 @@ input:focus-visible,
   }
 }
 
+@media (max-width: 1600px) {
+  /* 全景下团名不足三像素。保留焦点、选中和悬停的团名，放大即恢复全部。 */
+  #idol-map.is-overview .idol-node:not(.is-selected, :focus, :hover) .node-name {
+    display: none;
+  }
+}
+
 @media (max-width: 1400px) {
   .detail-panel {
     --detail-top: 176px;
