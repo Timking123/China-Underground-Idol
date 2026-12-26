@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -309,6 +310,20 @@ export async function generatePrerender(
         withdrawnPage(id, summary, manifest, baseUrl),
       );
   }
+  // 导航资格来自同一份已校验主档。只把有效记录与证据版本投影到已有的公开索引。
+  const venueEvidence = Object.fromEntries(
+    dataset.events
+      .filter((event) => verification.navigation(event))
+      .map((event) => [
+        event.id,
+        createHash("sha256")
+          .update(JSON.stringify(verification.record(event.id)))
+          .digest("hex"),
+      ]),
+  );
+  const venueIndex = Object.entries(venueEvidence)
+    .map(([id, hash]) => id + "." + hash)
+    .join(",");
   for (const [kind, label, entries] of [
     [
       "groups",
@@ -330,7 +345,7 @@ export async function generatePrerender(
         title: `${label} · 地下偶像资料档案`,
         description: `全部已收录${kind === "groups" ? "团体" : "演出"}的独立档案链接；资料覆盖不完整。`,
         relative: `${kind}/index.html`,
-        body: `<header><p class="prerender-kicker">资料目录</p><h1>${label}</h1><p>共 ${entries.length} 条已收录档案，收录不代表实时核验或完整覆盖。</p></header><ul>${entries.map(([id, name]) => `<li>${anchor(name, `${id}.html`)}</li>`).join("")}</ul>`,
+        body: `<header><p class="prerender-kicker">资料目录</p><h1>${label}</h1><p>共 ${entries.length} 条已收录档案，收录不代表实时核验或完整覆盖。</p></header><ul${kind === "events" ? ' data-verified-venues="v1:' + escapeHtml(venueIndex) + '"' : ""}>${entries.map(([id, name]) => `<li>${anchor(name, `${id}.html`)}</li>`).join("")}</ul>`,
         image: null,
         manifest,
         baseUrl,
@@ -358,6 +373,7 @@ export async function generatePrerender(
   );
   return {
     files: files.sort(),
+    venueEvidence,
     eventCalendar,
     summaries: Object.fromEntries(
       [...changes].filter(([, entry]) => !entry.withdrawn),

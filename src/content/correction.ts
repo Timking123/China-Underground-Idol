@@ -215,7 +215,29 @@ function summary(values: string[]): string {
 function matches(city: string | null, id: string) {
   return !!city && normalizeRegionName(city) === id;
 }
+/**
+ * 演出静态索引随公开包原子切换。后台只读取精确标记的编号与证据摘要，
+ * 不执行页面脚本，也不把旧版本缺失的核验资料猜成已核验。
+ */
+export function venueEvidenceFromIndex(
+  html: string,
+): Record<string, string> | undefined {
+  const matches = [
+    ...html.matchAll(/<ul data-verified-venues="v1:([^"]*)">/gu),
+  ];
+  if (matches.length !== 1) return undefined;
+  const payload = matches[0][1];
+  const records: Record<string, string> = {};
+  for (const entry of payload ? payload.split(",") : []) {
+    const pair = /^(e-[a-z0-9][a-z0-9_-]{0,95})\.([a-f0-9]{64})$/u.exec(entry);
+    if (!pair || Object.hasOwn(records, pair[1])) return undefined;
+    records[pair[1]] = pair[2];
+  }
+  return records;
+}
+
 export interface FieldData {
+  venueEvidence?: Record<string, string> | undefined;
   groups: readonly CatalogGroup[];
   events: readonly EventRecord[];
   archiveDate: string;
@@ -325,7 +347,11 @@ export function resolveField(
   const local = groups.filter((g) => matches(g.activity.city, id));
   const shows = events.filter((e) => matches(e.city, id));
   if (!local.length && !shows.length) return null;
-  const venues = cityVenues(shows);
+  if (field === "venues" && !data.venueEvidence) return null;
+  const venues =
+    field === "venues"
+      ? cityVenues(shows.filter((event) => !!data.venueEvidence?.[event.id]))
+      : [];
   const values = {
     name: id,
     groups: local.map((g) => g.name).join("、"),
@@ -350,6 +376,17 @@ export function resolveField(
       updatedAt,
       local.map((g) => [g.id, g.name, g.activity]),
       shows.map((e) => [e.id, e.title, e.city, e.venue, e.address, e.sources]),
+      ...(field === "venues"
+        ? [
+            shows.map((e) => [
+              e.id,
+              e.date,
+              e.status,
+              data.venueEvidence?.[e.id] ?? null,
+            ]),
+            venues.map((v) => [v.event.id, v.name, v.address]),
+          ]
+        : []),
     ],
   );
 }

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  resolveField,
+  venueEvidenceFromIndex,
+} from "../src/content/correction.ts";
+import {
   citySelection,
   cityGroups,
   cityVenues,
@@ -124,4 +128,63 @@ test("可信场馆须同时有地址与合格来源，按最近记录去重但�
     cityVenues(records).map((item) => item.event.id),
     ["new"],
   );
+});
+
+test("城市场馆纠错只带入同版已核地址，版本涵盖日期、状态和实际来源", () => {
+  const id = "e-city-1",
+    other = "e-city-2",
+    stamp = "1".repeat(64);
+  const raw = '<ul data-verified-venues="v1:' + id + "." + stamp + '">';
+  const proof = venueEvidenceFromIndex(raw);
+  assert.deepEqual(proof, { [id]: stamp });
+  assert.equal(venueEvidenceFromIndex("<ul>"), undefined);
+  assert.equal(venueEvidenceFromIndex(raw + raw), undefined);
+  assert.equal(
+    venueEvidenceFromIndex(raw.replace(stamp, "x".repeat(64))),
+    undefined,
+  );
+  assert.deepEqual(
+    venueEvidenceFromIndex('<ul data-verified-venues="v1:">'),
+    {},
+  );
+  const reference = { kind: "city", id: "深圳", field: "venues" };
+  const source = { kind: "venue", url: "https://venue.invalid/1" };
+  const input = {
+    groups: [],
+    updatedAt: "2026-12-13",
+    archiveDate: "2026-01-01",
+    events: [
+      event(id, {
+        venue: "一号馆",
+        address: "新址",
+        status: "scheduled",
+        sources: [source],
+      }),
+      event(other, {
+        venue: "二号馆",
+        address: "未核址",
+        status: "scheduled",
+        sources: [source],
+      }),
+    ],
+  };
+  const get = (fields, venueEvidence = proof) =>
+    resolveField(reference, {
+      ...input,
+      venueEvidence,
+      events: [{ ...input.events[0], ...fields }, input.events[1]],
+    });
+  assert.equal(resolveField(reference, input), null);
+  const base = get({});
+  assert.equal(base.snapshot.before, "一号馆 · 新址");
+  assert.equal(get({ status: "cancelled" }).snapshot.before, null);
+  assert.equal(get({ status: "postponed" }).snapshot.before, null);
+  assert.equal(get({}, {}).snapshot.before, null);
+  for (const sample of [
+    get({ status: "cancelled" }),
+    get({ date: "2026-12-31" }),
+    get({}, {}),
+    get({}, { [id]: "2".repeat(64) }),
+  ])
+    assert.notEqual(sample.material, base.material);
 });

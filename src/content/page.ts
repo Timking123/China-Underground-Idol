@@ -7,6 +7,7 @@ import { correctionQuery, resolveField } from "./correction";
 import type { ContributionContext } from "./contribute";
 
 // 即使资料脚本失败，手动草稿仍可用；预填只使用通过校验的公开对象。
+declare const __CITY_VERIFIED_VENUES__: Record<string, string>;
 const catalog = readCatalog();
 const groups = catalog.valid ? catalog.data.groups : [];
 const dataset = validateEventDataset(
@@ -18,6 +19,10 @@ async function context(): Promise<ContributionContext> {
   if (ref && dataset.valid && catalog.valid) {
     const resolved = resolveField(ref, {
       groups,
+      venueEvidence:
+        typeof __CITY_VERIFIED_VENUES__ !== "undefined"
+          ? __CITY_VERIFIED_VENUES__
+          : undefined,
       archiveDate: catalog.data.archiveDate,
       ...dataset.data,
     });

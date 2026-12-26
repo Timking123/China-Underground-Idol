@@ -106,6 +106,7 @@ async function generateSite(root) {
     minify: true,
     define: {
       __PUBLISHED_PREFERENCES__: "true",
+      __CITY_VERIFIED_VENUES__: JSON.stringify(pages.venueEvidence),
       __EVENT_CHANGE_SUMMARIES__: JSON.stringify(pages.summaries ?? {}),
       __MAP_REVISIONS__: JSON.stringify(archive.changes),
       __DIRECTORY_ONLY__: JSON.stringify(
