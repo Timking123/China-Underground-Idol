@@ -57,6 +57,7 @@ function setup({
   compact = false,
   preview = "thumb.webp",
   detail320 = false,
+  reduced = true,
 } = {}) {
   const captures = new Set();
   const frames = new Map();
@@ -78,9 +79,11 @@ function setup({
     IDOL_SITE: { mapThumbnail: () => preview },
     matchMedia: (query) => ({
       ...element(),
-      matches: query.includes("reduce") || compact,
+      matches: query.includes("reduce") ? reduced : compact,
     }),
     selected,
+    setTimeout: schedule(timers),
+    clearTimeout: (key) => timers.delete(key),
   });
   const document = Object.assign(element(), {
     querySelector: element,
@@ -94,12 +97,13 @@ function setup({
     selectGroup = (id) => window.selected.push(id);
     bindInteractions();
     fitWorld(false);
-    window.map = { state, elements, formatRegionSlot, loadPreview, clearPreview };
+    window.map = { state, elements, focusGroup, revealKeyboardTarget, formatRegionSlot, loadPreview, clearPreview };
     return;`,
     ),
     {
       window,
       document,
+      performance: { now: () => 0 },
       requestAnimationFrame: schedule(frames),
       cancelAnimationFrame: (key) => frames.delete(key),
       setTimeout: schedule(timers),
@@ -234,10 +238,12 @@ function mountOverview(mode) {
   if (mode !== "fallback")
     window.ResizeObserver = class {
       constructor(callback) {
+        if (mode === "constructor-error") throw new Error("不支持构造");
         report = (width, height) =>
           callback([{ contentRect: { width, height } }]);
       }
       observe(frame) {
+        if (mode === "observe-error") throw new Error("不支持订阅");
         assert.equal(frame, parent);
       }
       disconnect() {
@@ -252,7 +258,12 @@ function mountOverview(mode) {
     ),
     { window, document, requestAnimationFrame: (fn) => frames.push(fn) },
   );
-  assert.deepEqual(reads, mode === "fallback" ? [records.length] : []);
+  assert.deepEqual(
+    reads,
+    ["fallback", "constructor-error", "observe-error"].includes(mode)
+      ? [records.length]
+      : [],
+  );
   assert.deepEqual(
     [...nodes].map((node) => node["data-id"]),
     Array.from(records, (g) => g.id),
@@ -262,7 +273,7 @@ function mountOverview(mode) {
   frames.shift()();
   assert.deepEqual(views, ["-120 -100 6440 2860"]);
   report?.(0, 0);
-  assert.equal(disconnected, false);
+  assert.equal(disconnected, mode === "observe-error");
   if (mode === "observed") {
     report(800, 400);
     assert.equal(disconnected, true);
@@ -289,6 +300,46 @@ test("所有图位在首帧前挂齐，原生居中与实测宽高的首次缩�
   const observed = mountOverview("observed");
   assert.equal(mountOverview("early"), observed);
   assert.equal(mountOverview("fallback"), observed);
+  assert.equal(mountOverview("constructor-error"), observed);
+  assert.equal(mountOverview("observe-error"), observed);
+});
+
+test("定位中途转屏保持目标，方向键切至屏外团体后可见且保留缩放级别", () => {
+  const {
+    window,
+    svg,
+    state,
+    frames,
+    flush,
+    timers,
+    focusGroup,
+    revealKeyboardTarget,
+  } = setup({ reduced: false });
+  svg.getBoundingClientRect = () => ({ width: 517, height: 600 });
+  window.emit("resize");
+  flush(timers);
+  const goal = { x: 3500, y: 1400 };
+  focusGroup(goal);
+  assert.equal(frames.size, 1);
+  svg.getBoundingClientRect = () => ({ width: 386, height: 193 });
+  window.emit("resize");
+  flush(timers);
+  assert.equal(frames.size, 0);
+  const { x, y, width, height } = state.view;
+  assert.equal(x + width / 2, goal.x);
+  assert.equal(y + height / 2, goal.y);
+  assert.equal(width, height * 2);
+  const near = { x: 3450, y: 1350 };
+  revealKeyboardTarget(near);
+  assert.equal(state.view.x, x);
+  assert.equal(state.view.y, y);
+  const far = { x: 2500, y: 1000 };
+  focusGroup(goal);
+  revealKeyboardTarget(far);
+  assert.equal(frames.size, 0);
+  assert.equal(state.view.width, width);
+  assert.equal(state.view.x + width / 2, far.x);
+  assert.equal(state.view.y + height / 2, far.y);
 });
 
 test("选中团体的首图和候选头像按清单提供多尺寸，失效有界回退且换组清空旧源", () => {

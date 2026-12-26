@@ -1292,6 +1292,7 @@
           const nextGroup = findDirectionalGroup(group, direction);
           if (nextGroup) {
             selectGroup(nextGroup.id);
+            revealKeyboardTarget(nextGroup);
             nodeElements.get(nextGroup.id)?.focus();
           }
         }
@@ -2894,9 +2895,15 @@
     paintView();
   }
 
+  function stopViewAnimation() {
+    if (state.animationFrame === null) return;
+    cancelAnimationFrame(state.animationFrame.id);
+    state.animationFrame = null;
+  }
+
   function animateView(targetView) {
     const target = clampView(targetView);
-    if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+    stopViewAnimation();
     if (prefersReducedMotion.matches) {
       setView(target);
       return;
@@ -2916,9 +2923,10 @@
         width: start.width + (target.width - start.width) * eased,
         height: start.height + (target.height - start.height) * eased,
       });
-      state.animationFrame = progress < 1 ? requestAnimationFrame(frame) : null;
+      if (progress < 1) state.animationFrame.id = requestAnimationFrame(frame);
+      else state.animationFrame = null;
     };
-    state.animationFrame = requestAnimationFrame(frame);
+    state.animationFrame = { id: requestAnimationFrame(frame), target };
   }
 
   // SVG 已经显示了全图，只需把两侧留白换算到手势坐标，无需再写一次 viewBox。
@@ -2936,13 +2944,19 @@
       syncOverview();
       return;
     }
-    const observer = new window.ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      if (!width || !height) return;
-      observer.disconnect();
-      syncOverview(entry.contentRect);
-    });
-    observer.observe(frame);
+    let observer;
+    try {
+      observer = new window.ResizeObserver(([entry]) => {
+        if (!entry?.contentRect.width || !entry.contentRect.height) return;
+        observer.disconnect();
+        syncOverview(entry.contentRect);
+      });
+      observer.observe(frame);
+    } catch {
+      // 部分内嵌浏览器暴露接口但无法订阅。沿用同步测量，继续注册筛选和历史导航。
+      observer?.disconnect();
+      syncOverview();
+    }
   }
 
   function fitWorld(animate = true) {
@@ -2951,8 +2965,32 @@
     const target = fitRectangle(overview);
     if (animate) animateView(target);
     else {
-      if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+      stopViewAnimation();
       setView(target);
+    }
+  }
+
+  function revealKeyboardTarget(group) {
+    if (state.fitted) {
+      if (state.animationFrame) fitWorld(false);
+      return;
+    }
+    stopViewAnimation();
+    const { x, y, width, height } = state.view;
+    // 为头像和下方团名保留空间。同屏方向键切换不打断查看，也不改变缩放级别。
+    const pad = Math.min(64, width / 4, height / 4);
+    if (
+      group.x < x + pad ||
+      group.x > x + width - pad ||
+      group.y < y + pad ||
+      group.y > y + height - pad
+    ) {
+      setView({
+        x: group.x - width / 2,
+        y: group.y - height / 2,
+        width,
+        height,
+      });
     }
   }
 
@@ -3138,7 +3176,7 @@
       if (event.button !== 0 || pointers.size >= 2) return;
       const node = event.target.closest(".idol-node");
       if (!touch && node) return;
-      if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+      stopViewAnimation();
       flushGesture();
       elements.svg.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, {
@@ -3181,7 +3219,7 @@
         if (window.matchMedia("(max-width: 860px)").matches && !event.ctrlKey)
           return;
         event.preventDefault();
-        if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+        stopViewAnimation();
         flushGesture();
         const scale = Math.exp(
           Math.min(120, Math.max(-120, event.deltaY)) * 0.0018,
@@ -3303,11 +3341,11 @@
         state.aspect = null;
         if (state.fitted) fitWorld(false);
         else {
-          const height = state.view.width / viewportAspect();
-          setView({
-            ...state.view,
-            y: state.view.y + (state.view.height - height) / 2,
-          });
+          // 转屏可能先于定位动画结束。沿用目标中心，防止下一帧写回旧比例的坐标。
+          const view = state.animationFrame?.target ?? state.view;
+          stopViewAnimation();
+          const height = view.width / viewportAspect();
+          setView({ ...view, y: view.y + (view.height - height) / 2 });
         }
       }, 90);
     });
