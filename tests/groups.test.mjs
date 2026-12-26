@@ -8,7 +8,11 @@ const require = createRequire(import.meta.url);
 const { build } = require("esbuild");
 const root = new URL("../", import.meta.url);
 const output = await build({
-  entryPoints: [fileURLToPath(new URL("src/groups/model.ts", root))],
+  stdin: {
+    contents: `export * from "./src/groups/model.ts";
+      export * from "./src/catalog/model.ts";`,
+    resolveDir: fileURLToPath(root),
+  },
   bundle: true,
   platform: "node",
   format: "esm",
@@ -73,6 +77,85 @@ const budgetFilters = (q) => ({
   province: [],
   city: budgetCatalog.groups.slice(0, 64).map((item) => item.activity.city),
   style: "",
+});
+
+test("目录只在本次校验内复用同规则的成功原串，失败仍按字段逐项报告", (t) => {
+  const url = "https://example.test";
+  const source = { label: "出处", url, observedAt: "2026-09-01", note: "" };
+  const row = group("g001", {
+    officialUrl: url,
+    wikiUrl: url + "/",
+    sources: [source, { ...source }],
+  });
+  const data = { ...catalog, groups: [row] };
+  const parse = t.mock.method(globalThis, "URL");
+  assert.equal(model.validateCatalog(data).valid, true);
+  assert.equal(parse.mock.callCount(), 2);
+  assert.equal(model.validateCatalog(data).valid, true);
+  assert.equal(parse.mock.callCount(), 4);
+
+  const bad = "https://user@example.test/";
+  row.sources = [bad, bad, null, { href: url }, source.observedAt].map(
+    (value) => ({ ...source, url: value, observedAt: url }),
+  );
+  const result = model.validateCatalog(data);
+  assert.equal(result.valid, false);
+  assert.equal(parse.mock.callCount(), 8);
+  assert.deepEqual(
+    result.errors,
+    row.sources.flatMap((_, i) => [
+      `catalog.groups[0].sources[${i}].url: 必须为安全的HTTP(S)链接`,
+      `catalog.groups[0].sources[${i}].observedAt: 非法观察日期`,
+    ]),
+  );
+});
+
+test("补充平面字符旁仍检查所有 ASCII 控制字符，说明仅放行制表与换行", () => {
+  for (let code = 0; code <= 127; code++) {
+    const value = `𠮷${String.fromCharCode(code)}🎵`;
+    const row = group("g001", { name: value, styleNote: value });
+    const { errors } = model.validateCatalog({ ...catalog, groups: [row] });
+    const control = code < 32 || code === 127;
+    assert.equal(
+      errors.some((e) => e.includes(".name:")),
+      control,
+      value,
+    );
+    assert.equal(
+      errors.some((e) => e.includes(".styleNote:")),
+      control && ![9, 10, 13].includes(code),
+      value,
+    );
+    if (control)
+      assert.equal(
+        model.isSafeCatalogUrl(
+          "https://example.test/" + encodeURIComponent(value),
+        ),
+        false,
+      );
+  }
+});
+
+test("空地区及空词跳过无关字段，存续、风格与非空地域仍正确筛选", () => {
+  const row = {
+    ...group("g001"),
+    get activity() {
+      throw new Error("没有地域条件时不遍历活动地区");
+    },
+    get aliases() {
+      throw new Error("没有搜索词时不拼接别名");
+    },
+  };
+  const data = { ...catalog, groups: [row, ...catalog.groups.slice(1)] };
+  const parsed = model.parseGroupListSearch("?q=　&sort=followers", data);
+  assert.equal(parsed.ignored, false);
+  const select = (extra) =>
+    model.filterCatalogGroups(data.groups, { ...parsed.filters, ...extra });
+  assert.deepEqual(select({}), [row]);
+  assert.deepEqual(select({ style: "其他" }), []);
+  assert.deepEqual(select({ regionRole: "founding", city: ["深圳"] }), []);
+  assert.deepEqual(select({ status: "all" }), data.groups);
+  assert.equal(model.parseGroupListSearch("?city=", catalog).ignored, true);
 });
 
 test("仅匹配历史团体时提供保留搜索条件的入口，默认仍只查存续", () => {

@@ -63,12 +63,16 @@ type CatalogValidation =
 
 const ID_PATTERN = /^g\d{3,8}$/u;
 function hasControl(value: string, multiline = false): boolean {
-  return Array.from(value).some((character) => {
-    const code = character.charCodeAt(0);
-    return (
-      (code < 32 || code === 127) && !(multiline && [9, 10, 13].includes(code))
-    );
-  });
+  // 只检查 ASCII 控制字符，无需为每段文字拆出完整的码点数组。
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (
+      (code < 32 || code === 127) &&
+      !(multiline && [9, 10, 13].includes(code))
+    )
+      return true;
+  }
+  return false;
 }
 const MAX_SEARCH_LENGTH = 4096;
 const MAX_QUERY_LENGTH = 200;
@@ -171,7 +175,21 @@ export function isLocalCatalogImagePath(value: unknown): value is string {
   );
 }
 
+// 每次校验、每种规则各用一份。只记验证成功的原串，达到上限后仍逐项检查。
+function cacheValidStrings(check: (value: unknown) => boolean) {
+  const valid = new Set<string>();
+  return (value: unknown): boolean => {
+    if (typeof value !== "string") return check(value);
+    if (valid.has(value)) return true;
+    if (!check(value)) return false;
+    if (valid.size < 2048) valid.add(value);
+    return true;
+  };
+}
+
 export function validateCatalog(input: unknown): CatalogValidation {
+  const safeUrl = cacheValidStrings(isSafeCatalogUrl);
+  const validObservation = cacheValidStrings(observedAt);
   const errors: string[] = [];
   const fail = (path: string, message: string): void => {
     if (errors.length < 200) errors.push(`${path}: ${message}`);
@@ -216,7 +234,7 @@ export function validateCatalog(input: unknown): CatalogValidation {
       if (value[key] !== null) stringField(value[key], `${path}.${key}`, 80);
   };
   const url = (value: unknown, path: string, nullable = true): void => {
-    if (!(nullable && value === null) && !isSafeCatalogUrl(value))
+    if (!(nullable && value === null) && !safeUrl(value))
       fail(path, "必须为安全的HTTP(S)链接");
   };
   const image = (value: unknown, path: string): void => {
@@ -279,7 +297,7 @@ export function validateCatalog(input: unknown): CatalogValidation {
         group.followers.value < 0
       )
         fail(`${path}.followers.value`, "必须为非负安全整数");
-      if (!observedAt(group.followers.observedAt))
+      if (!validObservation(group.followers.observedAt))
         fail(`${path}.followers.observedAt`, "非法观察日期");
     }
     if (!Array.isArray(group.sources) || group.sources.length > 64)
@@ -292,7 +310,7 @@ export function validateCatalog(input: unknown): CatalogValidation {
             return;
           stringField(source.label, `${sp}.label`, 400);
           url(source.url, `${sp}.url`, false);
-          if (!observedAt(source.observedAt))
+          if (!validObservation(source.observedAt))
             fail(`${sp}.observedAt`, "非法观察日期");
           if (!note(source.note)) fail(`${sp}.note`, "非法来源说明");
         },
@@ -365,13 +383,15 @@ export function filterCatalogGroups(
   return groups.filter((group) => {
     if (filters.status === "active" && !group.isActive) return false;
     if (style && normalizeSearch(group.styleLabel) !== style) return false;
-    const slot = group[filters.regionRole];
-    if (
-      (provinces.size || cities.size) &&
-      !(slot.province && provinces.has(normalizeRegionName(slot.province))) &&
-      !(slot.city && cities.has(normalizeRegionName(slot.city)))
-    )
-      return false;
+    if (provinces.size || cities.size) {
+      const slot = group[filters.regionRole];
+      if (
+        !(slot.province && provinces.has(normalizeRegionName(slot.province))) &&
+        !(slot.city && cities.has(normalizeRegionName(slot.city)))
+      )
+        return false;
+    }
+    if (!terms.length) return true;
     const names = normalizeSearch(
       [group.name, group.handle, ...group.aliases].join(" "),
     );
@@ -440,6 +460,7 @@ export function parseCatalogFilters(
   });
   for (const key of ["province", "city"] as const) {
     const values = params.getAll(key);
+    if (!values.length) continue;
     if (values.length > MAX_REGION_COUNT) {
       ignored = true;
       continue;

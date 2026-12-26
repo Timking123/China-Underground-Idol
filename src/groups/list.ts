@@ -245,8 +245,10 @@ export function mountGroupsPage(): void {
     unbindFollowing = bindFollowButtons(results);
   };
 
-  const remember = (push: boolean): void => {
-    const prepared = prepareGroupListSubmission(filters, sort, catalog);
+  const remember = (
+    push: boolean,
+    prepared = prepareGroupListSubmission(filters, sort, catalog),
+  ): void => {
     if (!prepared.valid) {
       setNotice(prepared.message);
       return;
@@ -332,7 +334,16 @@ export function mountGroupsPage(): void {
     setNotice("");
     syncForm();
     render();
-    remember(true);
+    // 地区别名和同名风格可能还原成不同原文，仅原值不变时复用已核过的地址。
+    const unchanged =
+      candidate.q === filters.q &&
+      candidate.style === filters.style &&
+      (["province", "city"] as const).every(
+        (key) =>
+          candidate[key].length === filters[key].length &&
+          candidate[key].every((value, i) => value === filters[key][i]),
+      );
+    remember(true, unchanged ? prepared : undefined);
   };
 
   const restore = (): void => {
