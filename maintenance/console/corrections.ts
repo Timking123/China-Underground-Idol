@@ -11,6 +11,7 @@ import { validateEventDataset } from "../../src/events/model.ts";
 import {
   manualReview,
   eventWindow,
+  venueEvidenceFromIndex,
   resolveField,
   reviewedCurrent,
   type FieldData,
@@ -65,6 +66,9 @@ export async function correctionData(
       archiveDate,
       events: dataset.data.events,
       updatedAt: dataset.data.updatedAt,
+      venueEvidence: await read("events/index.html", 4 * 1024 * 1024)
+        .then(venueEvidenceFromIndex)
+        .catch(() => undefined),
     };
   } catch {
     throw new HttpError(503, "公开资料暂时无法核对，请稍后重试");
