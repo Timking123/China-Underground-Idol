@@ -51,7 +51,7 @@ async function inspect(root, files, dirs = parents(files)) {
   if (seen.size !== files.size) throw new Error("候选存在缺失文件，保留待核");
 }
 
-async function previousCandidate(root, allowed) {
+async function previousCandidate(root, allowed, recovery) {
   if (!(await stateOf(root))) return null;
   const owner = await directory(root);
   if (!(await stateOf(path.join(root, checksum))))
@@ -93,24 +93,26 @@ async function discard(root, owner, files, dirs = parents(files)) {
   await fs.rmdir(root);
 }
 
-async function requireAbsent(target) {
+async function requireAbsent(target, instructions) {
   if (await stateOf(target))
     throw new Error(
-      `已有目录或未知文件：${path.basename(target)}。${recovery}`,
+      `已有目录或未知文件：${path.basename(target)}。${instructions}`,
     );
 }
 
 export async function installCandidate(root, plan, checkSources) {
   const base = path.join(root, ".build");
-  const output = path.join(base, "site");
-  const shadow = path.join(base, "site.next");
-  const backup = path.join(base, "site.previous");
+  const name = plan.vault ? "site-vault" : "site";
+  const output = path.join(base, name);
+  const shadow = path.join(base, name + ".next");
+  const backup = path.join(base, name + ".previous");
+  const instructions = recovery.replaceAll("site", name);
   const parent = await directory(base);
-  await requireAbsent(shadow);
-  await requireAbsent(backup);
+  await requireAbsent(shadow, instructions);
+  await requireAbsent(backup, instructions);
   const { records, compressed, manifest } = plan;
   const expected = new Map(records.map((item) => [item.path, item.sha256]));
-  const old = await previousCandidate(output, expected);
+  const old = await previousCandidate(output, expected, instructions);
   if (old?.files.get(checksum) === digest(manifest)) {
     await checkSources();
     await inspect(output, old.files);
@@ -142,14 +144,14 @@ export async function installCandidate(root, plan, checkSources) {
     if (old) await inspect(output, old.files);
     await verifyOwner(base, parent);
     await verifyOwner(shadow, fresh);
-    await requireAbsent(backup);
+    await requireAbsent(backup, instructions);
     if (old) {
       await verifyOwner(output, old.owner);
       await fs.rename(output, backup);
       moved = true;
     }
     // Windows 不能用一次 rename 替换非空目录。两次同卷改名之间不进行耗时工作。
-    await requireAbsent(output);
+    await requireAbsent(output, instructions);
     await fs.rename(shadow, output);
   } catch (error) {
     const errors = [error];
@@ -157,7 +159,7 @@ export async function installCandidate(root, plan, checkSources) {
       try {
         await verifyOwner(base, parent);
         await verifyOwner(backup, old.owner);
-        await requireAbsent(output);
+        await requireAbsent(output, instructions);
         await fs.rename(backup, output);
       } catch (restoreError) {
         errors.push(restoreError);
@@ -171,7 +173,7 @@ export async function installCandidate(root, plan, checkSources) {
     if (errors.length > 1)
       throw new AggregateError(
         errors,
-        `${error.message}；恢复或清理未完成。${recovery}`,
+        `${error.message}；恢复或清理未完成。${instructions}`,
         { cause: error },
       );
     throw error;
@@ -180,7 +182,7 @@ export async function installCandidate(root, plan, checkSources) {
     try {
       await discard(backup, old.owner, old.files);
     } catch (error) {
-      throw new Error(`新候选已切换，旧候选清理未完成。${recovery}`, {
+      throw new Error(`新候选已切换，旧候选清理未完成。${instructions}`, {
         cause: error,
       });
     }

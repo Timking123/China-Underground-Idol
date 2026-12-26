@@ -13,6 +13,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { gzipSync } from "node:zlib";
 import {
   createPublicationPreparer,
   inspectPublicationCandidate,
@@ -68,11 +69,15 @@ async function fixture(t, overrides = {}) {
       name === INPUT ? "updated\n" : "original\n",
     );
   }
-  const source = path.join(repoRoot, ".build/site");
+  const source = path.join(
+    repoRoot,
+    overrides.mediaVault ? ".build/site-vault" : ".build/site",
+  );
   const calls = [];
   let committed = false;
   const changed = [INPUT, "assets/events.js"];
   const deps = {
+    mediaVault: overrides.mediaVault,
     assertEnabled: () => {},
     base,
     now: () => new Date("2026-09-09T18:00:00Z"),
@@ -138,6 +143,129 @@ async function fixture(t, overrides = {}) {
     prepare: createPublicationPreparer(deps),
   };
 }
+
+const inventory = "assets/media-originals.v1.json";
+const image = {
+  path: "assets/avatars/g001.webp",
+  sha256: hash("pixel"),
+  bytes: 5,
+};
+async function compactCandidate(root, files = [image], extra = {}) {
+  await candidate(root);
+  const raw =
+    JSON.stringify({ schemaVersion: "idol-media-originals-v1", files }) + "\n";
+  const checksums = await readFile(path.join(root, "manifest.sha256"), "utf8");
+  const entries = {
+    [inventory]: raw,
+    [inventory + ".gz"]: gzipSync(raw),
+    ...extra,
+  };
+  let added = "";
+  for (const [name, value] of Object.entries(entries)) {
+    if (value === null) continue;
+    await put(root, name, value);
+    added += hash(value) + "  " + name + "\n";
+  }
+  await put(root, "manifest.sha256", checksums + added);
+  return hash(raw);
+}
+
+test("紧凑发布显式开启，已入仓版本全验通过才允许预览和提交", async (t) => {
+  for (const available of [true, false]) {
+    let version;
+    const f = await fixture(t, {
+      mediaVault: true,
+      async command(file, args, { source, repoRoot }) {
+        if (file === "npm") {
+          assert.deepEqual(args, [
+            "run",
+            "package:site",
+            "--",
+            "--media-vault",
+          ]);
+          version = await compactCandidate(source);
+          await put(repoRoot, "assets/events.js", "generated\n");
+          return "built";
+        }
+        if (file === "/usr/bin/python3") {
+          assert.deepEqual(args, [
+            "-I",
+            "/usr/local/libexec/sync_media_vault.py",
+            "verify",
+            "--manifest",
+            path.join(source, inventory),
+            "--manifest-sha256",
+            version,
+            "--vault",
+            path.join(f.base, "media-vault"),
+          ]);
+          if (!available) throw Error("vault_missing");
+          return "verified";
+        }
+      },
+    });
+    if (available) {
+      const result = await f.prepare(f.options);
+      const request = JSON.parse(await readFile(result.requestPath, "utf8"));
+      assert.equal(request.source, f.source);
+      assert.equal(request.publicFileCount, PUBLIC_FILES.size + 2);
+      assert.deepEqual(
+        (await inspectPublicationCandidate(f.source)).originals,
+        { [image.path]: { sha256: image.sha256, bytes: image.bytes } },
+      );
+      const commands = f.calls.map((call) => call[0]);
+      assert.ok(
+        commands.includes("/usr/bin/python3") &&
+          commands.indexOf("/usr/bin/python3") < commands.indexOf("browser"),
+      );
+    } else {
+      await assert.rejects(f.prepare(f.options), /vault_missing/);
+      assert.ok(
+        !f.calls.some(
+          ([file, cmd]) =>
+            file === "browser" || cmd === "commit" || cmd === "push",
+        ),
+      );
+    }
+  }
+});
+
+test("拒绝原图与紧凑清单混装、截断副本、危险地址和异版 gzip", async (t) => {
+  for (const [files, extra, expected] of [
+    [[image], { [image.path]: "pixel" }, /mixed_or_incomplete/],
+    [
+      [image],
+      {
+        "assets/media-optimized/manifest.v1.json": JSON.stringify({
+          schemaVersion: "idol-media-v1",
+          images: { [image.path]: { ...image, sha256: hash("other") } },
+        }),
+      },
+      /vault_media_version/,
+    ],
+    [[image], { [inventory + ".gz"]: null }, /mixed_or_incomplete/],
+    [
+      [image],
+      { [inventory + ".gz"]: gzipSync("stale") },
+      /compressed_mismatch/,
+    ],
+    [[image, image], {}, /vault_path/],
+    [[{ ...image, path: "assets/avatars/../g001.webp" }], {}, /vault_path/],
+    [[{ ...image, bytes: 0 }], {}, /vault_digest/],
+    [[{ ...image, sha256: "a".repeat(63) }], {}, /vault_digest/],
+    [[], {}, /vault_schema/],
+  ]) {
+    const { source } = await fixture(t, { mediaVault: true });
+    await compactCandidate(source, files, extra);
+    await assert.rejects(inspectPublicationCandidate(source), expected);
+  }
+  const { source } = await fixture(t);
+  await compactCandidate(source);
+  await assert.rejects(
+    inspectPublicationCandidate(source),
+    /mixed_or_incomplete/,
+  );
+});
 
 test("准备顺序绑定真实候选清单、提交推送及上海日期请求", async (t) => {
   const { prepare, options, calls, source } = await fixture(t);

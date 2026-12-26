@@ -17,6 +17,7 @@ const compiled = await build({
 const model = await import(
   `data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`
 );
+export const isLocalEventPosterPath = model.isLocalEventPosterPath;
 
 /** 正式发布门不限制记录数、发布者平台或是否使用海报。 */
 export function validatePublishedEvents(input, knownIds) {

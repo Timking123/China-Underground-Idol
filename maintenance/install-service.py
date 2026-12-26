@@ -11,6 +11,7 @@ import subprocess
 TARGETS = {
     "supervisor.sh": ("/usr/local/libexec/idol-maintenance-supervisor.sh", 0o755),
     "publish.py": ("/usr/local/libexec/idol-maintenance-publish.py", 0o644),
+    "sync_media_vault.py": ("/usr/local/libexec/sync_media_vault.py", 0o644),
     "systemd/idol-maintenance@.service": ("/etc/systemd/system/idol-maintenance@.service", 0o644),
     **{f"systemd/idol-maintenance-{kind}.timer": (f"/etc/systemd/system/idol-maintenance-{kind}.timer", 0o644) for kind in ("daily", "weekly", "health")},
 }

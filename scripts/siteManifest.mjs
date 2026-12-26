@@ -57,6 +57,9 @@ export const imageFolders = Object.freeze([
   "weibo-cached-visuals",
 ]);
 
+// 只由明确选择原图仓的打包步骤生成，不属于源码、默认包或预览的必需文件。
+export const originalsManifestPath = "assets/media-originals.v1.json";
+
 export function isPublicImage(name) {
   const parts = name.split("/");
   return (

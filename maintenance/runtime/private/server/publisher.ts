@@ -95,6 +95,9 @@ const PUBLIC_IMAGE =
   /^assets\/(?:avatars|posters|group-visuals|profile-covers|weibo-api-avatar-candidates|weibo-avatars|weibo-cached-visuals)\/g\d{3}[a-zA-Z0-9.-]*\.(?:png|jpe?g|webp|svg)$/u;
 const EVENT_IMAGE =
   /^assets\/event-posters\/[a-z0-9][a-z0-9_-]{0,95}\.(?:png|jpe?g|webp)$/u;
+const ORIGINALS = "assets/media-originals.v1.json";
+const raster = (name: string) =>
+  !name.endsWith(".svg") && (PUBLIC_IMAGE.test(name) || EVENT_IMAGE.test(name));
 const sha256 = (bytes: string | Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
 const encode = (value: unknown) =>
@@ -212,11 +215,64 @@ async function replaceOwned(target: string, next: Buffer, previous: Buffer) {
     if (await exists(temporary)) await unlink(temporary);
   }
 }
+type Originals = Record<string, { sha256: string; bytes: number }>;
 export interface CandidateManifest {
   manifestSha256: string;
   publicFileCount: number;
   files: Record<string, string>;
+  originals?: Originals;
 }
+
+// 预览只能从同一维护源读取清单指定的普通位图，不能将整个仓库开放给浏览器。
+function parseOriginals(raw: Buffer): Originals {
+  requireState(raw.length <= 2_000_000, "publication_vault_manifest_size");
+  const data = JSON.parse(raw.toString("utf8"));
+  const schemaVersion = "idol-media-originals-v1";
+  requireState(
+    data?.schemaVersion === schemaVersion &&
+      Array.isArray(data.files) &&
+      data.files.length > 0 &&
+      data.files.length <= 10000,
+    "publication_vault_schema",
+  );
+  const files = [];
+  const names = new Set<string>();
+  const sizes = new Map<string, number>();
+  const originals: Originals = {};
+  let previous = "";
+  for (const item of data.files) {
+    const name = item?.path;
+    requireState(
+      typeof name === "string" &&
+        raster(name) &&
+        name > previous &&
+        !names.has(name.toLowerCase()) &&
+        path.basename(name).length <= 255,
+      "publication_vault_path",
+    );
+    const { sha256, bytes } = item;
+    requireState(
+      typeof sha256 === "string" &&
+        /^[a-f0-9]{64}$/u.test(sha256) &&
+        Number.isSafeInteger(bytes) &&
+        bytes > 0 &&
+        bytes <= 20_000_000 &&
+        (!sizes.has(sha256) || sizes.get(sha256) === bytes),
+      "publication_vault_digest",
+    );
+    previous = name;
+    sizes.set(sha256, bytes);
+    names.add(name.toLowerCase());
+    originals[name] = { sha256, bytes };
+    files.push({ path: name, sha256, bytes });
+  }
+  requireState(
+    Buffer.from(JSON.stringify({ schemaVersion, files }) + "\n").equals(raw),
+    "publication_vault_encoding",
+  );
+  return originals;
+}
+
 export async function inspectPublicationCandidate(
   source: string,
 ): Promise<CandidateManifest> {
@@ -229,6 +285,7 @@ export async function inspectPublicationCandidate(
     const original = name.endsWith(".gz") ? name.slice(0, -3) : name;
     requireState(
       (PUBLIC_FILES.has(original) ||
+        original === ORIGINALS ||
         PUBLIC_IMAGE.test(original) ||
         EVENT_IMAGE.test(original) ||
         isGeneratedPublicPath(original)) &&
@@ -243,6 +300,15 @@ export async function inspectPublicationCandidate(
     [...PUBLIC_FILES].every((name) => Object.hasOwn(files, name)) &&
       Object.keys(files).length <= 10000,
     "publication_missing_entry",
+  );
+  const compact = path.basename(source) === "site-vault";
+  requireState(
+    compact === Object.hasOwn(files, ORIGINALS) &&
+      compact === Object.hasOwn(files, ORIGINALS + ".gz") &&
+      (!compact ||
+        (path.basename(path.dirname(source)) === ".build" &&
+          !Object.keys(files).some(raster))),
+    "publication_vault_mixed_or_incomplete",
   );
   const actual: string[] = [];
   const visit = async (directory: string) => {
@@ -266,6 +332,8 @@ export async function inspectPublicationCandidate(
     "publication_candidate_file_set",
   );
   let total = 0;
+  let originals;
+  let mediaIndex;
   for (const [name, expected] of Object.entries(files)) {
     const value = await bytes(path.join(source, name));
     total += value.length;
@@ -273,6 +341,9 @@ export async function inspectPublicationCandidate(
       total <= 512_000_000 && sha256(value) === expected,
       "publication_candidate_hash",
     );
+    if (name === ORIGINALS) originals = parseOriginals(value);
+    if (compact && name === "assets/media-optimized/manifest.v1.json")
+      mediaIndex = value;
     if (name.endsWith(".gz")) {
       const original = name.slice(0, -3);
       requireState(
@@ -284,6 +355,29 @@ export async function inspectPublicationCandidate(
           files[original],
         "publication_compressed_mismatch",
       );
+    }
+  }
+  requireState(
+    !compact || total + raw.length < 60_000_000,
+    "publication_vault_size",
+  );
+  if (originals && mediaIndex) {
+    const data = JSON.parse(mediaIndex.toString("utf8"));
+    requireState(
+      data?.schemaVersion === "idol-media-v1" &&
+        data.images &&
+        typeof data.images === "object" &&
+        !Array.isArray(data.images),
+      "publication_vault_media_index",
+    );
+    for (const name of Object.keys(data.images)) {
+      if (raster(name))
+        requireState(
+          originals[name] &&
+            originals[name].sha256 === data.images[name]?.sha256 &&
+            originals[name].bytes === data.images[name]?.bytes,
+          "publication_vault_media_version",
+        );
     }
   }
   const artifacts = parsePublicArtifacts(
@@ -308,6 +402,7 @@ export async function inspectPublicationCandidate(
     manifestSha256: sha256(raw),
     publicFileCount: Object.keys(files).length,
     files,
+    ...(originals ? { originals } : {}),
   };
 }
 
@@ -340,14 +435,25 @@ export async function validatePublicationCandidate(
         );
         return;
       }
-      if (!Object.hasOwn(manifest.files, name)) {
+      const fromVault =
+        manifest.originals && Object.hasOwn(manifest.originals, name)
+          ? manifest.originals[name]
+          : undefined;
+      if (!fromVault && !Object.hasOwn(manifest.files, name)) {
         response.writeHead(404);
         response.end();
         return;
       }
-      const contents = await bytes(path.join(source, safeName(name)));
+      const contents = await bytes(
+        path.join(
+          fromVault ? path.resolve(source, "../..") : source,
+          safeName(name),
+        ),
+      );
       requireState(
-        sha256(contents) === manifest.files[name],
+        (!fromVault || contents.length === fromVault.bytes) &&
+          sha256(contents) ===
+            (fromVault ? fromVault.sha256 : manifest.files[name]),
         "publication_browser_source_drift",
       );
       const types: Record<string, string> = {
@@ -413,7 +519,8 @@ export async function validatePublicationCandidate(
       const label =
         name === "api/v1/pageviews"
           ? "metrics"
-          : Object.hasOwn(manifest.files, name)
+          : Object.hasOwn(manifest.files, name) ||
+              Object.hasOwn(manifest.originals ?? {}, name)
             ? name
             : "unknown";
       failures.push(
@@ -499,6 +606,7 @@ export interface PublicationBaseline {
   configSha256: string;
 }
 export interface PublicationDependencies {
+  mediaVault?: boolean;
   assertEnabled?: () => void;
   base: string;
   command: (file: string, args: string[], cwd: string) => Promise<string>;
@@ -517,7 +625,9 @@ async function command(file: string, args: string[], cwd: string) {
     return result.stdout;
   } catch {
     throw new Error(
-      `publication_command_failed_${file === "git" ? "git" : "npm"}`,
+      file === "/usr/bin/python3"
+        ? "publication_vault_verify_failed"
+        : `publication_command_failed_${file === "git" ? "git" : "npm"}`,
     );
   }
 }
@@ -657,7 +767,12 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
           update.next,
           update.previous,
         );
-      await deps.command("npm", ["run", "package:site"], repoRoot);
+      const compact = deps.mediaVault === true;
+      await deps.command(
+        "npm",
+        ["run", "package:site", ...(compact ? ["--", "--media-vault"] : [])],
+        repoRoot,
+      );
       const changed = (await git(["diff", "--name-only", "-z"]))
         .split("\0")
         .filter(Boolean);
@@ -696,8 +811,29 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
             "publication_changed_file_drift",
           );
       };
-      const source = path.join(repoRoot, ".build/site");
+      const source = path.join(
+        repoRoot,
+        ".build",
+        compact ? "site-vault" : "site",
+      );
       const candidate = await inspectPublicationCandidate(source);
+      // 推送之前只读全验已审定版本。缺图、改图或未入仓时停止，不让业务账户写仓。
+      if (compact)
+        await deps.command(
+          "/usr/bin/python3",
+          [
+            "-I",
+            "/usr/local/libexec/sync_media_vault.py",
+            "verify",
+            "--manifest",
+            path.join(source, ORIGINALS),
+            "--manifest-sha256",
+            candidate.files[ORIGINALS],
+            "--vault",
+            path.join(deps.base, "media-vault"),
+          ],
+          repoRoot,
+        );
       await deps.browser(source);
       requireState(
         (await inspectPublicationCandidate(source)).manifestSha256 ===
@@ -816,6 +952,7 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
   };
 }
 export const preparePublication = createPublicationPreparer({
+  mediaVault: process.env.IDOL_MEDIA_VAULT === "1",
   base: BASE,
   command,
   browser: validatePublicationCandidate,

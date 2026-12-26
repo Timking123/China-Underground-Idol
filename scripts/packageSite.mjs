@@ -18,32 +18,13 @@ import {
   readOrdinaryPublicFile,
 } from "./publicArtifacts.mjs";
 import { gzipSync } from "node:zlib";
+import { releaseBudget, packagePlan } from "./siteBudget.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const compressible = /\.(?:html|css|js|json|ics|svg)$/u;
 
-// 与两级发布器一致，计入每个 gzip 副本，校验清单自身的磁盘占用另列。
-export function releaseBudget(totalBytes) {
-  if (!Number.isSafeInteger(totalBytes) || totalBytes < 0)
-    throw new Error("发布字节数无效");
-  const limitBytes = 512_000_000;
-  const targetBytes = (limitBytes * 9) / 10;
-  return {
-    totalBytes,
-    limitBytes,
-    targetBytes,
-    remainingBytes: limitBytes - totalBytes,
-    remainingPercent: ((limitBytes - totalBytes) / limitBytes) * 100,
-    reduceForReserveBytes: Math.max(0, totalBytes - targetBytes),
-    status:
-      totalBytes > limitBytes
-        ? "blocked"
-        : totalBytes > targetBytes
-          ? "warning"
-          : "ok",
-  };
-}
+export { releaseBudget };
 
 export function checkReleaseBudget(totalBytes) {
   const budget = releaseBudget(totalBytes);
@@ -106,26 +87,41 @@ async function planFiles(root, localPosters, inspect = () => {}) {
     records.length
   )
     throw new Error("候选包路径重复");
-  const manifest = records
-    .slice()
-    .sort((a, b) => a.path.localeCompare(b.path, "en"))
-    .map((item) => `${item.sha256}  ${item.path}\n`)
-    .join("");
-  const budget = releaseBudget(
-    records.reduce((sum, item) => sum + item.bytes, 0),
-  );
-  return { records, compressed, manifest, budget };
+  return packagePlan(records, compressed);
 }
 
-export async function packageSite(root = defaultRoot) {
+export async function packageSite(
+  root = defaultRoot,
+  { mediaVault = false } = {},
+) {
   return withSiteLock(root, async () => {
     // 先核对维护输入。缺失依据或跨版时，不做全站媒体读取和压缩。
-    const { localPosters } = await readEventAssets(root);
+    const { localPosters, dataset } = await readEventAssets(root);
     const proof = await verifyBuildInputs(root);
-    const plan = await planFiles(root, localPosters);
+    const media = mediaVault ? await import("./rehearseMedia.mjs") : null;
+    const textFiles = new Map();
+    const full = await planFiles(root, localPosters, (name, bytes) =>
+      media?.collectMediaText(textFiles, name, bytes),
+    );
+    await verifyBuildOutputs(root, proof, localPosters, full.records);
+    let plan = full;
+    if (media) {
+      const { links } = await media.auditMedia(
+        root,
+        full.records,
+        textFiles,
+        dataset,
+      );
+      plan = media.projectMediaVault(full);
+      const { version, paths, totalBytes, limitBytes } = plan.vault;
+      if (totalBytes >= limitBytes)
+        throw new Error("紧凑候选含清单必须小于 60 MB");
+      console.log(
+        `原图仓版本 ${version}，保留 ${paths} 个原图地址，已核对 ${links.size} 个原图入口。含校验清单共 ${totalBytes} 字节。`,
+      );
+    }
     const { records, budget } = plan;
     checkReleaseBudget(budget.totalBytes);
-    await verifyBuildOutputs(root, proof, localPosters, records);
     await installCandidate(root, plan, async () => {
       // 写入期间还可能发生站外编辑；清单、普通白名单和维护输入须仍属同版。
       await readPublicArtifactManifest(root);
@@ -135,7 +131,7 @@ export async function packageSite(root = defaultRoot) {
         throw new Error("打包期间构建依据已变化，请重新构建");
     });
     console.log(
-      `本地发布候选：.build/site，共 ${records.length} 个白名单文件（含 gzip）；未推送、未部署。`,
+      `本地发布候选：.build/${media ? "site-vault" : "site"}，共 ${records.length} 个白名单文件（含 gzip）；未推送、未部署。`,
     );
     return records.map((item) => item.path).sort();
   });
@@ -144,5 +140,9 @@ export async function packageSite(root = defaultRoot) {
 if (
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
-)
-  await packageSite();
+) {
+  const args = process.argv.slice(2);
+  if (args.length && (args.length !== 1 || args[0] !== "--media-vault"))
+    throw new Error("用法：node scripts/packageSite.mjs [--media-vault]");
+  await packageSite(defaultRoot, { mediaVault: args.length === 1 });
+}

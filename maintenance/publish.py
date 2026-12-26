@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
+import importlib.util
 import http.client
 import gzip
 import io
@@ -47,6 +48,8 @@ CRITICAL = ("assets/site.js", "assets/events.js", "assets/groups.js", "assets/gr
 IMAGE = re.compile(r"assets/(?:avatars|posters|group-visuals|profile-covers|weibo-api-avatar-candidates|weibo-avatars|weibo-cached-visuals)/g\d{3}[a-zA-Z0-9.-]*\.(?:png|jpe?g|webp|svg)")
 EVENT_IMAGE = re.compile(r"assets/event-posters/[a-z0-9][a-z0-9_-]{0,95}\.(?:png|jpe?g|webp)")
 ARTIFACT_MANIFEST = "assets/public-artifacts.v1.json"
+ORIGINALS = "assets/media-originals.v1.json"
+VAULT_TOOL = Path("/usr/local/libexec/sync_media_vault.py")
 GENERATED = re.compile(r"(?:groups/g\d{3,8}\.html|(?:groups|events)/index\.html|events/e-[a-z0-9][a-z0-9_-]{0,95}\.html|assets/page-data/groups/g\d{3,8}\.json|assets/page-data/catalog\.json|assets/prerender\.css|assets/media-optimized/manifest\.v1\.json|assets/media-optimized/[a-f0-9]{20}-\d+\.webp|feeds/v1/manifest\.json|feeds/v1/groups/g\d{3,8}\.ics|feeds/v1/cities/[0-9a-f]{2,192}\.ics)", re.ASCII)
 MAX_FILE = 20_000_000
 MAX_TOTAL = 512_000_000
@@ -87,7 +90,7 @@ def read_regular(path, limit=MAX_FILE):
                 next_fd = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
                 os.close(fd)
                 fd = next_fd
-            target = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd)
+            target = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
         finally:
             os.close(fd)
     else:
@@ -119,6 +122,23 @@ def names_below(root):
     return result
 
 
+def vault_tool():
+    # 发布助手只从 root 管理的安装位置载入已审定版本，禁止导入维护账户仓内的脚本。
+    ordinary_directory(VAULT_TOOL.parent)
+    for part in [*reversed(VAULT_TOOL.parents), VAULT_TOOL]:
+        info = part.lstat()
+        require(info.st_uid == 0 and not info.st_mode & 0o022, "vault_tool_not_trusted")
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "vault_tool_type")
+    spec = importlib.util.spec_from_file_location("idol_media_vault", VAULT_TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def raster(name):
+    return not name.endswith(".svg") and (IMAGE.fullmatch(name) or EVENT_IMAGE.fullmatch(name))
+
+
 def parse_manifest(raw, expected, count=None, *, allow_previous=False):
     require(digest(raw) == expected, "manifest_hash_mismatch")
     records = {}
@@ -128,12 +148,15 @@ def parse_manifest(raw, expected, count=None, *, allow_previous=False):
         checksum, name = match.groups()
         require(all(part not in ("", ".", "..") for part in name.split("/")), "manifest_path_escape")
         original = name[:-3] if name.endswith(".gz") else name
-        require(original in REQUIRED or IMAGE.fullmatch(original) or EVENT_IMAGE.fullmatch(original) or GENERATED.fullmatch(original), "nonpublic_file")
+        require(original in REQUIRED or original == ORIGINALS or IMAGE.fullmatch(original) or EVENT_IMAGE.fullmatch(original) or GENERATED.fullmatch(original), "nonpublic_file")
         require(not name.endswith(".gz") or re.search(r"\.(?:html|css|js|json|ics|svg)$", original), "nonpublic_compressed_file")
         require(name not in records, "duplicate_manifest_file")
         records[name] = checksum
     # 前版仅兼容完整地图版或地图之前的完整清单；统计不能与半套地图混装。
     complete = REQUIRED.issubset(records)
+    if ORIGINALS in records or ORIGINALS + ".gz" in records:
+        require(complete and ORIGINALS in records and ORIGINALS + ".gz" in records
+                and not any(raster(name) for name in records), "vault_mixed_or_incomplete")
     metrics_previous = allow_previous and METRICS_REQUIRED.issubset(records) and CITY_FILES.isdisjoint(records)
     map_previous = allow_previous and MAP_REQUIRED.issubset(records) and (METRICS_FILES | CITY_FILES).isdisjoint(records)
     previous = allow_previous and PREVIOUS_REQUIRED.issubset(records) and (GEOGRAPHY_FILES | METRICS_FILES | CITY_FILES).isdisjoint(records)
@@ -142,21 +165,38 @@ def parse_manifest(raw, expected, count=None, *, allow_previous=False):
     return records
 
 
-def verify_site(root, expected, count=None, *, allow_previous=False):
+def verify_site(root, expected, count=None, *, allow_previous=False, vault=None, installed=False,
+                originals=None):
     raw = read_regular(root / "manifest.sha256", 2_000_000)
     records = parse_manifest(raw, expected, count, allow_previous=allow_previous)
-    require(names_below(root) == set(records) | {"manifest.sha256"}, "candidate_file_set")
+    expected_names = set(records) | {"manifest.sha256"}
+    images = {name: value for name, value in records.items() if raster(name)}
+    if ORIGINALS in records:
+        require(vault is not None and (installed or root.name == "site-vault"), "vault_not_configured")
+        inventory = read_regular(root / ORIGINALS, 2_000_000)
+        require(digest(inventory) == records[ORIGINALS], "vault_inventory_changed")
+        tool = vault_tool()
+        images = tool.run("verify", vault, inventory, release=root if installed else None)
+        if installed:
+            expected_names.update(images)
+    elif not installed:
+        require(root.name != "site-vault", "vault_manifest_missing")
+    require(names_below(root) == expected_names, "candidate_file_set")
     total = 0
     for name, checksum in records.items():
         contents = read_regular(root / name)
         total += len(contents)
         require(total <= MAX_TOTAL and digest(contents) == checksum, "candidate_hash_or_total")
+        if ORIGINALS in records and not installed and name == tool.MEDIA:
+            tool.check_index(inventory, contents)
         if name.endswith(".gz"):
             original = name[:-3]
             require(original in records, "compressed_original_missing")
             with gzip.GzipFile(fileobj=io.BytesIO(contents)) as stream:
                 expanded = stream.read(MAX_FILE + 1)
             require(len(expanded) <= MAX_FILE and digest(expanded) == records[original], "compressed_content_mismatch")
+    if ORIGINALS in records:
+        require(total + len(raw) < 60_000_000, "vault_package_too_large")
     if ARTIFACT_MANIFEST in records:
         manifest = json.loads(read_regular(root / ARTIFACT_MANIFEST))
         require(isinstance(manifest, dict) and set(manifest) == {"schemaVersion", "files"} and manifest["schemaVersion"] == "idol-public-artifacts-v1" and isinstance(manifest["files"], list) and len(manifest["files"]) <= 9000, "artifact_manifest_invalid")
@@ -171,6 +211,8 @@ def verify_site(root, expected, count=None, *, allow_previous=False):
         require(all(not GENERATED.fullmatch(name[:-3] if name.endswith(".gz") else name) or (name[:-3] if name.endswith(".gz") else name) in registered for name in records), "unregistered_artifact")
     else:
         require(not any(GENERATED.fullmatch(name) for name in records), "artifact_manifest_missing")
+    if originals is not None:
+        originals.update(images)
     return raw, records
 
 
@@ -367,7 +409,9 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
             for field in ("manifestSha256", "previousManifestSha256", "configSha256", "verificationSha256"):
                 require(isinstance(plan[field], str) and re.fullmatch(r"[a-f0-9]{64}", plan[field]), "invalid_hash")
             require(type(plan["publicFileCount"]) is int and 1 <= plan["publicFileCount"] <= 10000, "file_count")
-            source = repo / ".build" / "site"
+            vault = base / "media-vault"
+            compact = plan["source"] == str(repo / ".build" / "site-vault")
+            source = repo / ".build" / ("site-vault" if compact else "site")
             require(plan["source"] == str(source) and plan["repoRoot"] == str(repo), "source_not_fixed_repo")
             verification_path = state_root / "publish" / "verified" / (plan["runId"] + ".json")
             verified_raw = read_regular(verification_path, 64_000)
@@ -385,9 +429,15 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
                 require(receipt.get("requestSha256") == request_hash, "existing_receipt_conflict")
                 if receipt.get("status") == "published":
                     require(os.readlink(base / "current") == "releases/" + plan["release"], "completed_release_drift")
+                    if compact:
+                        verify_site(base / "releases" / plan["release"], plan["manifestSha256"],
+                                    plan["publicFileCount"], vault=vault, installed=True)
                     return {"status": "already_published", "receiptPath": str(receipt_path)}
                 raise RuntimeError("previous_publication_failed")
 
+            # 业务请求只能选择固定来源。首次启用还须 root 服务环境明确放行。
+            # 关闭后仍允许校验既有紧凑回执及从紧凑版恢复完整包。
+            require(not compact or os.environ.get("IDOL_MEDIA_VAULT") == "1", "vault_disabled")
             old = base / plan["previous"]
             new = base / "releases" / plan["release"]
             ordinary_directory(base / "releases")
@@ -398,8 +448,13 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
                 require((base / "current").is_symlink() and os.readlink(base / "current") == expected_current, "current_changed")
 
             check_preimage(plan["previous"])
-            old_raw, old_records = verify_site(old, plan["previousManifestSha256"], allow_previous=True)
-            candidate_raw, records = verify_site(source, plan["manifestSha256"], plan["publicFileCount"])
+            old_images, new_images = {}, {}
+            old_raw, old_records = verify_site(old, plan["previousManifestSha256"], allow_previous=True,
+                                               vault=vault, installed=True, originals=old_images)
+            candidate_raw, records = verify_site(source, plan["manifestSha256"], plan["publicFileCount"],
+                                                 vault=vault, originals=new_images)
+            if compact or ORIGINALS in old_records:
+                require(old_images.keys() <= new_images.keys(), "vault_previous_url_missing")
             if migration is not None:
                 migration.inspect_existing(plan, request_hash, base / "current")
             require(not new.exists() and not new.is_symlink(), "release_already_exists")
@@ -418,7 +473,11 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
                     directory.chmod(0o755)
                 write_exclusive(new / name, contents)
             write_exclusive(new / "manifest.sha256", candidate_raw)
-            verify_site(new, plan["manifestSha256"], plan["publicFileCount"])
+            if compact:
+                inventory = read_regular(new / ORIGINALS, 2_000_000)
+                require(digest(inventory) == records[ORIGINALS], "vault_inventory_changed")
+                vault_tool().run("attach", vault, inventory, release=new)
+            verify_site(new, plan["manifestSha256"], plan["publicFileCount"], vault=vault, installed=True)
             check_preimage(plan["previous"])
 
             def switch(expected, destination):
@@ -440,10 +499,17 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
 
             def check_https(manifest_hash, checksums, release):
                 require(digest(fetch("manifest.sha256", release)) == manifest_hash, "https_manifest_mismatch")
-                for name in CRITICAL:
+                for name in (*CRITICAL, ORIGINALS):
                     # 新候选已强制含地图；旧版回滚仅核验其固定清单声明的关键脚本。
                     if name in checksums:
                         require(digest(fetch(name, release)) == checksums[name], "https_bundle_mismatch")
+                # 磁盘已逐图全验。切换和回退后再抽查一个旧网址，优先同路径换图，发现路由或缓存串版。
+                if compact or ORIGINALS in old_records:
+                    images = new_images if release == plan["release"] else old_images
+                    if images:
+                        sample = min(images, key=lambda name: (old_images.get(name) == new_images.get(name),
+                                                              name not in old_images, name))
+                        require(digest(fetch(sample, release)) == images[sample], "https_vault_original_mismatch")
 
             target = "releases/" + plan["release"]
             switch(plan["previous"], target)
@@ -454,7 +520,7 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
             except Exception:
                 status, error_code = "rolled_back", "post_switch_verification_failed"
                 try:
-                    verify_site(old, digest(old_raw), allow_previous=True)
+                    verify_site(old, digest(old_raw), allow_previous=True, vault=vault, installed=True)
                     switch(target, plan["previous"])
                     check_https(plan["previousManifestSha256"], old_records, Path(plan["previous"]).name)
                 except Exception:
