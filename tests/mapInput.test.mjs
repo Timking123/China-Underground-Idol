@@ -178,6 +178,79 @@ function setup({
   };
 }
 
+test("首屏只适配一次，量画布时已有真实图位，首帧前挂齐并保留历史返回适配", () => {
+  const nodes = new Set();
+  const reads = [];
+  const views = [];
+  const layer = {
+    append(node) {
+      if ("firstChild" in node)
+        node.children.forEach((item) => nodes.add(item));
+      else nodes.add(node);
+    },
+  };
+  const svg = {
+    ...element(),
+    getBoundingClientRect() {
+      reads.push(nodes.size);
+      return { width: 800, height: 400 };
+    },
+    setAttribute(key, value) {
+      if (key === "viewBox") views.push(value);
+    },
+  };
+  let focused = false;
+  const fixed = {
+    "#idol-map": svg,
+    "#node-layer": layer,
+    "#zoom-in": element(),
+    "#map-loading-help": { contains: () => true, remove() {} },
+    "#map-heading": { focus: () => (focused = true) },
+  };
+  const document = {
+    ...element(),
+    querySelector: (key) => fixed[key] ?? element(),
+    createElement: element,
+    createElementNS: element,
+    createDocumentFragment: () => ({
+      ...element(),
+      get firstChild() {
+        return this.children[0];
+      },
+    }),
+  };
+  const records = groups.slice(0, 3);
+  const window = {
+    ...element(),
+    IDOL_MAP_DATA: { ...source.window.IDOL_MAP_DATA, groups: records },
+    IDOL_SITE: { parseGroupLink: () => ({ state: "none" }) },
+    location: { search: "" },
+    matchMedia: () => ({ ...element(), matches: true }),
+  };
+  const frames = [];
+  vm.runInNewContext(
+    script.replace(
+      "  configureWorld();",
+      "  selectGroup = () => {}; configureWorld();",
+    ),
+    { window, document, requestAnimationFrame: (fn) => frames.push(fn) },
+  );
+  assert.deepEqual(reads, [1]);
+  assert.deepEqual(
+    [...nodes].map((node) => node["data-id"]),
+    Array.from(records, (g) => g.id),
+  );
+  assert.equal(focused, true);
+  frames.shift()();
+  assert.equal(views.length, 2);
+  const fitted = views.at(-1);
+  assert.equal(fitted, "-120 -280 6440 3220");
+  fixed["#zoom-in"].emit("click");
+  assert.notEqual(views.at(-1), fitted);
+  window.emit("popstate");
+  assert.equal(views.at(-1), fitted);
+});
+
 test("选中团体的首图和候选头像按清单提供多尺寸，失效有界回退且换组清空旧源", () => {
   const { window, loadPreview, clearPreview } = setup({ detail320: true });
   const prefix = "assets/media-optimized/0123456789abcdef0123-";

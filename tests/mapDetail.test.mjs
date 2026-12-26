@@ -32,6 +32,68 @@ const preview = display(packed);
 const summary = preview.groups.find((g) => g.mapSummary);
 const group = dossier(archive.groups.find((g) => g.id === summary.id));
 
+test("切团后空列表不读取滚动位置，已有场次跨日重绘仍保留阅读定位", async () => {
+  const { events } = JSON.parse(
+    await readFile(new URL("data/events.v1.json", root), "utf8"),
+  );
+  const ids = new Set(
+    events.flatMap((e) => e.performers.map((p) => p.groupId)),
+  );
+  const first = events.find(
+    (e) => e.status === "scheduled" && e.performers.some((p) => p.groupId),
+  );
+  const groupId = first.performers.find((p) => p.groupId).groupId;
+  let now = Date.parse(first.date) - 3 * 86400000;
+  let reads = 0;
+  let tick;
+  const window = {
+    get scrollY() {
+      reads++;
+      return 0;
+    },
+    setTimeout(fn) {
+      tick = fn;
+      return 1;
+    },
+    clearTimeout() {},
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const node = () => ({ append() {}, replaceChildren() {}, setAttribute() {} });
+  const list = node();
+  vm.runInNewContext(built.outputFiles[0].text, {
+    window,
+    document: {
+      querySelector: (key) => (key === "#group-events-list" ? list : node()),
+      createElement: node,
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    __MAP_PREVIEW__: JSON.stringify({
+      groups: [...ids].filter(Boolean).map((id) => ({ id })),
+    }),
+    Date: class extends Date {
+      constructor(...args) {
+        super(...(args.length ? args : [now]));
+      }
+      static now() {
+        return now;
+      }
+    },
+    URL,
+    URLSearchParams,
+  });
+  window.IDOL_SITE.renderGroupEvents(groupId);
+  assert.equal(list.hidden, false);
+  assert.equal(reads, 0);
+  now += 86400000;
+  tick();
+  assert.equal(reads, 1);
+  window.IDOL_SITE.renderGroupEvents(groupId);
+  assert.equal(reads, 1);
+  window.IDOL_SITE.clearGroupEvents();
+});
+
 test("首屏逐团还原到未压缩投影，保留字段顺序、首选整档及详情指纹", () => {
   const raw = mapPreview(archive);
   const expected = JSON.stringify(raw);

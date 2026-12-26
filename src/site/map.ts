@@ -457,7 +457,12 @@ export function renderGroupEvents(groupId: string): void {
       stale,
       incoming,
     );
-    const restore = keepReadingPlace(section, "group-events-link");
+    // 切团时列表已清空，没有可对齐的旧场次。仍保留焦点恢复，后续重绘再跟随可见行。
+    const restore = keepReadingPlace(
+      section,
+      "group-events-link",
+      !list.hidden,
+    );
     summary.textContent = result.message;
     if (result.hiddenCount || incoming) {
       const refresh = document.createElement("button");

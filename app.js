@@ -791,11 +791,13 @@
     }[kind];
   }
 
+  let axisFormatter;
   function compactNumber(value) {
-    return new Intl.NumberFormat("zh-CN", {
+    axisFormatter ??= new Intl.NumberFormat("zh-CN", {
       notation: "compact",
       maximumFractionDigits: 1,
-    }).format(value);
+    });
+    return axisFormatter.format(value);
   }
 
   function followersLabel(group) {
@@ -1293,6 +1295,11 @@
       nodeFragment.append(node);
     });
 
+    // 弱网后备样式要见到真实图位才会展开画布。所有节点已备齐，同步量好
+    // 画布再挂接余下图位，避免整图先按临时 viewBox 排版一次。
+    if (mapHelp && nodeFragment.firstChild)
+      elements.nodeLayer.append(nodeFragment.firstChild);
+    fitWorld(false);
     elements.tetherLayer.append(tetherFragment);
     elements.nodeLayer.append(nodeFragment);
   }
@@ -1342,11 +1349,12 @@
     return `https://weibo.com/n/${encodeURIComponent(group.handleKey)}`;
   }
 
+  let observationFormatter;
   function formatObservedDate(value) {
     if (!value) return null;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
-    return new Intl.DateTimeFormat("zh-CN", {
+    observationFormatter ??= new Intl.DateTimeFormat("zh-CN", {
       timeZone: "Asia/Shanghai",
       year: "numeric",
       month: "2-digit",
@@ -1354,7 +1362,8 @@
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
-    }).format(date);
+    });
+    return observationFormatter.format(date);
   }
 
   function sourceKind(url) {
@@ -3279,7 +3288,7 @@
     });
   }
 
-  function applyGroupDeepLink() {
+  function applyGroupDeepLink(initial = false) {
     const result = window.IDOL_SITE?.parseGroupLink(
       window.location.search,
       new Set(groupsById.keys()),
@@ -3295,7 +3304,7 @@
       renderRegionTree();
       renderRegionChips();
       applyScope("active");
-      fitWorld(false);
+      if (!initial) fitWorld(false);
       const preferred =
         data.groups.find((group) => group.name === "惑星VORTEX") ||
         data.groups.find((group) => group.isActive);
@@ -3333,19 +3342,20 @@
   configureWorld();
   renderBands();
   renderAxes();
+  const readingHelp = mapHelp?.contains(document.activeElement);
   renderNodes();
   renderApiCoverage();
   bindInteractions();
   if (mapHelp) {
-    const reading = mapHelp.contains(document.activeElement);
     mapHelp.remove();
-    if (reading)
+    if (readingHelp)
       document.querySelector("#map-heading")?.focus({ preventScroll: true });
   }
   window.requestIdleCallback?.(prepareSearchIndex);
   requestAnimationFrame(() => {
-    fitWorld(false);
-    if (applyGroupDeepLink()) return;
+    // 启动时画布还不可见则在首帧重新测量，历史返回仍需恢复原有全图视角。
+    if (!state.aspect) fitWorld(false);
+    if (applyGroupDeepLink(true)) return;
     renderRegionTree();
     renderRegionChips();
     applyScope("active");
@@ -3354,5 +3364,5 @@
       data.groups.find((group) => group.isActive);
     if (preferred) selectGroup(preferred.id);
   });
-  window.addEventListener("popstate", applyGroupDeepLink);
+  window.addEventListener("popstate", () => applyGroupDeepLink());
 })();
