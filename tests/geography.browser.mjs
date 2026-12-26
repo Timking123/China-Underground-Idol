@@ -167,6 +167,32 @@ try {
   assert.equal(await focusedMarker.getAttribute("data-cluster"), original);
   results.push("键盘焦点跟随原城市跨聚合合并与拆分");
 
+  // 武汉并入上海点后，聚合中心在窄屏右边界之外，不能先聚焦即将隐藏的点。
+  await page.goto(`${base}/geography.html?lng=82&lat=31.8&zoom=1`);
+  await viewport.press("Tab");
+  await page.getByRole("button", { name: /^武汉市等/u }).focus();
+  const readFocus = await viewport.evaluateHandle((svg) => {
+    const targets = [];
+    const record = (event) => targets.push(event.target.tagName);
+    svg.addEventListener("focusin", record);
+    return () => {
+      svg.removeEventListener("focusin", record);
+      return targets;
+    };
+  });
+  await resizeMap(375);
+  assert.deepEqual(await readFocus.evaluate((read) => read()), ["svg"]);
+  await readFocus.dispose();
+  assert.ok(
+    await page
+      .locator('.geography-marker[data-cluster*="geonames-1791247"]')
+      .evaluate((node) => node.style.display === "none"),
+  );
+  assert.ok(await viewport.evaluate((svg) => svg.matches(":focus-visible")));
+  await resizeMap(1440);
+  await page.locator("#geography-reset").click();
+  results.push("视口外聚合点仅回焦地图一次");
+
   await viewport.focus();
   await viewport.press("+");
   await page.waitForFunction(

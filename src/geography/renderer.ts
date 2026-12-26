@@ -430,8 +430,9 @@ export class GeographyMap {
     this.markers.setAttribute("transform", translate);
     this.labels.setAttribute("transform", translate);
     // 平移不改变点间距离，复用当前缩放级别的聚合、标签和事件监听器。
+    let focusTarget: SVGGraphicsElement | undefined;
     if (this.layoutZoom !== k) {
-      this.layout(k);
+      focusTarget = this.layout(k);
       this.layoutZoom = k;
     }
     for (const item of this.placed) {
@@ -445,14 +446,19 @@ export class GeographyMap {
         y >= (label ? 70 : 0) &&
         y <= this.height - pad;
       if (visible === item.visible) continue;
-      if (!visible && document.activeElement === item.node)
-        this.svg.focus({ preventScroll: true });
+      if (
+        !visible &&
+        (focusTarget === item.node || document.activeElement === item.node)
+      )
+        focusTarget = this.svg;
       item.node.style.display = visible ? "" : "none";
       item.visible = visible;
     }
+    // 重排后的聚合中心可能已在视口外，确认可见性后只聚焦最终目标。
+    focusTarget?.focus({ preventScroll: true });
   }
 
-  private layout(k: number): void {
+  private layout(k: number): SVGGraphicsElement | undefined {
     // 缩放或旋转屏幕会改变聚合成员。焦点跟随原点位的城市，失去该城市时退回地图。
     const active = document.activeElement;
     const focusedCity = this.placed.find(
@@ -555,7 +561,6 @@ export class GeographyMap {
         }
       }
     }
-    if (focusedCity) focusTarget.focus({ preventScroll: true });
     this.labels.replaceChildren();
     if (k > 1.8 || this.provinceId) {
       const named = new Set<string>();
@@ -622,6 +627,7 @@ export class GeographyMap {
     const scale = document.getElementById("geography-scale");
     if (scale)
       scale.textContent = `${this.camera.zoom.toFixed(1)}× · ${this.entries.length} 个已定位城市`;
+    return focusedCity ? focusTarget : undefined;
   }
 
   private bindGestures(): void {
