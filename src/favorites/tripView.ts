@@ -457,6 +457,7 @@ export function mountTripReview(
   const backup = required<HTMLButtonElement>("trip-export");
   const restore = required<HTMLInputElement>("trip-import");
   const feedback = required("trip-backup-status");
+  const emptyBackup = "本机清单已同步，当前「准备去」为空，未下载备份。";
   let verification: Map<string, EventVerificationRecord> | undefined;
   let stopOriginalClock: (() => void) | undefined;
   const known = new Map(events?.map((event) => [event.id, event]));
@@ -532,6 +533,8 @@ export function mountTripReview(
     storage.textContent = tripStorageMessage(store);
     storage.classList.toggle("trip-warning", mode !== "persistent");
     backup.disabled = !trips.length;
+    if (trips.length && feedback.textContent === emptyBackup)
+      feedback.textContent = "";
     restore.disabled = !events;
     board.replaceChildren();
     if (!events)
@@ -599,7 +602,16 @@ export function mountTripReview(
   required("trip-backup-link").addEventListener("click", () => {
     required<HTMLDetailsElement>("trip-backup").open = true;
   });
-  backup.addEventListener("click", () => downloadTrips(store));
+  backup.addEventListener("click", () => {
+    const raw = store.backupForDownload();
+    if (raw === null) {
+      feedback.textContent = emptyBackup;
+      feedback.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    // 复用下载器，但不再读盘，以免在检查之后又取到另一份清单。
+    downloadTrips({ ...store, backup: () => raw });
+  });
   const preview = element("div", "", "trip-preview");
   preview.hidden = true;
   feedback.before(preview);

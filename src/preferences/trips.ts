@@ -478,6 +478,12 @@ export function createTrips(
     if (mode === "persistent") publishChanges();
   }
 
+  // 存储允许空清单，恢复入口只接受有场次的文件。下载判断和内容取自同一次同步。
+  function backupForDownload() {
+    sync();
+    return trips.length ? encode(trips) : null;
+  }
+
   function save(next: Trip[], message: string): Result {
     if (next.length > LIMIT) return fail("准备去最多保存 500 场，清单未更改。");
     const raw = encode(next);
@@ -646,10 +652,8 @@ export function createTrips(
         guard.conflicts([event], dataTime, { trips, lastRead, mode });
       return result;
     },
-    backup() {
-      sync();
-      return encode(trips);
-    },
+    backupForDownload,
+    backup: () => backupForDownload() ?? encode([]),
     restore(
       raw: string,
       known: RestoreCatalog,

@@ -655,10 +655,10 @@ function syntheticShow({ id, name }) {
   };
 }
 
-test("关注页焦点和前台恢复与备份均核对盘面，迟到的重复通知不重绘", async () => {
+async function mountedFavorites() {
   const show = syntheticShow({ id: "focus", name: "合成团" });
   show.performers[0].groupId = null;
-  const { api, window, document, node, board, downloads } = await reviewPage({
+  const env = await reviewPage({
     favorites: {
       schemaVersion: "idol-events-v1",
       updatedAt: stamp,
@@ -666,6 +666,7 @@ test("关注页焦点和前台恢复与备份均核对盘面，迟到的重复�
       events: [show],
     },
   });
+  const { api, window, document } = env;
   const root = document.createElement("div");
   const get = document.getElementById;
   document.getElementById = (id) =>
@@ -680,12 +681,79 @@ test("关注页焦点和前台恢复与备份均核对盘面，迟到的重复�
     subscribe: () => () => {},
   };
   const original = encode(snapshot(show, Date.parse(stamp)));
+  window.localStorage.setItem(TRIPS_KEY, original);
+  api.mountFavoritesPage();
+  return { ...env, root, show, original, store: window.idolTripState.store };
+}
+
+test("最后一场已从其他页面移除时不下载空备份，重新加入后仍可导出", async () => {
+  const { window, node, downloads, original } = await mountedFavorites();
+  const button = node("trip-export");
+  const feedback = node("trip-backup-status");
+  let shown = 0;
+  feedback.scrollIntoView = () => shown++;
+  assert.equal(button.disabled, false);
+  // 模拟盘面已更新，storage 通知仍排队，旧页上的按钮仍可点击。
+  window.localStorage.setItem(TRIPS_KEY, encode());
+  button.click();
+  assert.equal(downloads.length, 0);
+  assert.equal(button.disabled, true);
+  assert.equal(node("trip-count").textContent, "0 场");
+  assert.match(feedback.textContent, /清单.*空.*未下载/);
+  assert.equal(shown, 1);
+  window.localStorage.setItem(TRIPS_KEY, original);
+  window.dispatchEvent(new Event("focus"));
+  assert.equal(button.disabled, false);
+  assert.equal(feedback.textContent, "");
+  // 本次已取到可恢复的内容，下载器若二次读盘就会收到下一次移除的空清单。
+  let reads = 0;
+  window.localStorage.getItem = (key) =>
+    key === TRIPS_KEY ? (++reads === 1 ? original : encode()) : null;
+  button.click();
+  assert.equal(reads, 1);
+  assert.equal(downloads.length, 1);
+  assert.equal(await downloads[0].text(), original);
+});
+
+test("清单失效时导出仍保留本页副本，不把读盘失败当成清空", async () => {
+  for (const mode of ["protected", "memory"]) {
+    const { window, document, store, node, downloads, original } =
+      await mountedFavorites();
+    document.querySelector("body > .site-nav").after = () => {};
+    const disk = window.localStorage;
+    const read = disk.getItem;
+    if (mode === "protected") disk.setItem(TRIPS_KEY, "{");
+    else
+      disk.getItem = () => {
+        throw new Error("拒绝读取");
+      };
+    node("trip-export").click();
+    assert.equal(store.mode(), mode);
+    assert.equal(await downloads[0].text(), original);
+    assert.equal(read(TRIPS_KEY), mode === "protected" ? "{" : original);
+    disk.getItem = read;
+    disk.setItem(TRIPS_KEY, encode());
+    node("trip-export").click();
+    assert.equal(await downloads[1].text(), original);
+    assert.equal(node("trip-backup-status").textContent, "");
+  }
+});
+
+test("关注页焦点和前台恢复与备份均核对盘面，迟到的重复通知不重绘", async () => {
+  const {
+    window,
+    document,
+    node,
+    board,
+    downloads,
+    root,
+    show,
+    original,
+    store,
+  } = await mountedFavorites();
   const moved = encode(
     snapshot({ ...show, city: "上海" }, Date.parse(stamp) + 1),
   );
-  window.localStorage.setItem(TRIPS_KEY, original);
-  api.mountFavoritesPage();
-  const { store } = window.idolTripState;
   assert.match(root.textContent, /合成演出/);
   assert.doesNotMatch(board.textContent, /版本待核/);
   const changes = [];

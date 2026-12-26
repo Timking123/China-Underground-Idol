@@ -128,6 +128,7 @@ test("导出先于通知也同步整份清单，500 场等量换场及清空各�
   assert.equal(tab.backup(), next);
   disk.data.delete(TRIPS_KEY);
   tab.sync();
+  assert.equal(tab.backupForDownload(), null);
   assert.equal(tab.backup(), json());
   assert.deepEqual(changes, [second.id, undefined]);
   tab.refresh();
@@ -146,6 +147,7 @@ test("备份前读取被拒或盘面失效时保留上次清单，后续同步�
       disk.getItem = () => {
         throw new Error("拒绝读取");
       };
+    assert.equal(tab.backupForDownload(), saved);
     assert.equal(tab.backup(), saved);
     assert.deepEqual(changes, [mode]);
     assert.equal(disk.data.get(TRIPS_KEY), mode === "protected" ? "{" : saved);
@@ -153,6 +155,10 @@ test("备份前读取被拒或盘面失效时保留上次清单，后续同步�
     disk.setItem(TRIPS_KEY, json());
     disk.getItem = (key) => disk.data.get(key) ?? null;
     tab.sync();
+    assert.equal(
+      tab.backupForDownload(),
+      json(snapshot(first, 1), snapshot(second, 1)),
+    );
     assert.equal(tab.backup(), json(snapshot(first, 1), snapshot(second, 1)));
     assert.deepEqual(changes, [mode, mode]);
     assert.equal(disk.getItem(TRIPS_KEY), json());
@@ -484,6 +490,7 @@ test("v1 原件不原位改写，混合备份可选择全部暂存或只恢复�
   assert.equal(storage.getItem(TRIPS_KEY), raw);
   assert.equal(parseTrips(old.backup()).length, 2);
   assert.equal(JSON.parse(old.backup()).version, 1);
+  assert.equal(old.backupForDownload(), old.backup());
   const oldCancellation = JSON.stringify({
     version: 1,
     trips: [{ ...legacy, status: "cancelled" }],
