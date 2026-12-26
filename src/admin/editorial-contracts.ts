@@ -36,20 +36,31 @@ export function ordinaryEventTarget(
     try {
       const url = new URL(value, "https://chikaidol.cn/");
       if (
-        ["https:", "http:"].includes(url.protocol) &&
-        ["chikaidol.cn", "www.chikaidol.cn"].includes(url.hostname) &&
-        url.pathname === "/events.html"
-      ) {
-        const id = decodeURIComponent(url.hash.slice(1));
-        return /^e-[a-z0-9-]+$/u.test(id) ? id : "";
-      }
+        !["https:", "http:"].includes(url.protocol) ||
+        !["chikaidol.cn", "www.chikaidol.cn"].includes(url.hostname)
+      )
+        return;
+      const path = decodeURIComponent(url.pathname);
+      const detail = /^\/events\/(e-[a-z0-9-]+)\.html$/u.exec(path);
+      if (!detail && path !== "/events.html") return;
+      // 既有订阅用查询参数，静态详情用路径。审核绑定时有歧义的编号不能靠锚点覆盖。
+      const ids = url.searchParams.getAll("event");
+      if (ids.length > 1) return false;
+      if (detail) ids.push(detail[1]);
+      const anchor = decodeURIComponent(url.hash.slice(1));
+      if (anchor.startsWith("e-")) ids.push(anchor);
+      if (ids.some((id) => !/^e-[a-z0-9-]+$/u.test(id) || id !== ids[0]))
+        return false;
+      return ids[0] ?? "";
     } catch {
-      return;
+      // 非法链接不参与绑定。普通名称中也可能含有未转义的百分号。
+      return /^(?:https?:\/\/|\/|events[./])/iu.test(value) ? false : undefined;
     }
   };
   const fromPage = page(target);
-  const explicit = /^e-[a-z0-9-]+$/u.test(target) ? target : fromPage;
   const source = page(feedback.source);
+  if (fromPage === false || source === false) return;
+  const explicit = /^e-[a-z0-9-]+$/u.test(target) ? target : fromPage;
   if (explicit) return !source || source === explicit ? explicit : undefined;
   const generic =
     fromPage === "" || ["演出", "演出日历", "活动页面"].includes(target);
@@ -78,9 +89,21 @@ export function linkedLocationFields(
   if (field === "city") return ["province", "venue", "address"];
   return field === "venue" ? ["address"] : [];
 }
-/** 旧说明可能包含原场馆楼层或分厅。结构化改场只允许有依据地清空，不附带新增说明。 */
+/** 旧说明可能包含原场馆楼层或分厅。结构化改场只允许清空或原样复核。 */
 export function canClearLocationNotes(field?: string, notes?: string | null) {
   return (field === "city" || field === "venue") && !!notes?.trim();
+}
+/** 原说明复核绑定当前场次及其基线。旧稿重载时不沿用上次清空或保留的选择。 */
+export function locationNotesReview(
+  event: { city: string | null; venue: string | null; notes: string | null },
+  patch: EditorialPatch,
+) {
+  return (
+    !!event.notes?.trim() &&
+    (["city", "venue"] as const).some(
+      (name) => Object.hasOwn(patch, name) && patch[name] !== event[name],
+    )
+  );
 }
 export const editorialFieldLabels: Record<EditorialField, string> = {
   title: "演出名称",
@@ -192,4 +215,32 @@ export interface EditorialDetail {
   revision: EditorialRevision;
   diff: EditorialDiff[];
   baselineConflict: boolean;
+}
+/** 仅重置与旧地点绑定的选择，不改存档，也不丢弃编辑另写的说明或其他证据。 */
+export function revisionForReload(
+  detail: EditorialDetail,
+  current: EditorialBaseline,
+) {
+  const { revision } = detail;
+  if (
+    !Object.hasOwn(revision.patch, "city") &&
+    !Object.hasOwn(revision.patch, "venue")
+  )
+    return revision;
+  const notes = detail.diff.find((item) => item.field === "notes");
+  const retained = !!notes && notes.before === notes.after;
+  const staleClear =
+    revision.patch.notes === "" &&
+    revision.baselineSha256 !== current.baselineSha256;
+  if (!retained && !staleClear) return revision;
+  const patch = { ...revision.patch };
+  delete patch.notes;
+  return {
+    ...revision,
+    patch,
+    evidence: revision.evidence.map((row) => ({
+      ...row,
+      supports: row.supports.filter((name) => name !== "notes"),
+    })),
+  };
 }

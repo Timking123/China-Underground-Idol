@@ -151,9 +151,19 @@ export function prepareEventUpdate(
     const changedVenue = !!old && old.venue !== change.event.venue;
     const sameVenue =
       changedCity && !changedVenue && change.event.venue !== null;
+    const retainedNotes =
+      !!old &&
+      (changedCity || changedVenue) &&
+      !!old.notes.trim() &&
+      change.event.notes === old.notes;
     requireState(
       change.event.city !== null ||
-        (!change.event.address && !change.event.venue),
+        ((!change.event.address ||
+          (!changedCity &&
+            !changedVenue &&
+            old?.address === change.event.address)) &&
+          (!change.event.venue ||
+            (!changedCity && old?.venue === change.event.venue))),
       "unknown_city_with_location",
     );
     if (old && (changedCity || changedVenue)) {
@@ -226,6 +236,7 @@ export function prepareEventUpdate(
               (field) =>
                 Object.hasOwn(change.event, field) &&
                 (!old ||
+                  (field === "notes" && retainedNotes) ||
                   (field === "venue" && sameVenue) ||
                   (field === "province" &&
                     changedCity &&
@@ -295,6 +306,22 @@ export function prepareEventUpdate(
       ["official", "organizer", "venue", "ticketing"].includes(
         capture.source.kind,
       );
+    // 维护包独立运行。只延续未改状态、日期的直接公告，不允许把历史改场标记升回首位。
+    const previous = old?.sources[0];
+    const keepNotice =
+      !!old &&
+      !!previous &&
+      !schedule &&
+      old.status === change.event.status &&
+      (old.status === "cancelled" || old.status === "postponed") &&
+      !previous.primaryFor &&
+      previous.kind !== "aggregator" &&
+      previous.kind !== "wiki";
+    if (keepNotice)
+      requireState(
+        JSON.stringify(change.event.sources[0]) === JSON.stringify(previous),
+        "status_notice_replaced",
+      );
     if (old && (changedCity || changedVenue)) {
       // 清空和同省跨城的明确复核也必须有出处，不能靠继承旧记录或另一份完整资料代替。
       for (const field of [
@@ -306,6 +333,7 @@ export function prepareEventUpdate(
       ] as const) {
         if (
           old[field] === change.event[field] &&
+          !(field === "notes" && retainedNotes) &&
           !(field === "province" && changedCity && old.province !== null)
         )
           continue;
@@ -318,9 +346,10 @@ export function prepareEventUpdate(
         );
       }
       const key = changedCity ? "city" : "venue";
-      const locations = schedule
-        ? change.event.sources
-        : change.event.sources.slice(0, 1);
+      const locations =
+        schedule || keepNotice
+          ? change.event.sources
+          : change.event.sources.slice(0, 1);
       requireState(
         change.evidence.some(
           (row, index) =>

@@ -8,7 +8,9 @@ import type { Feedback, PageResult } from "./contracts";
 import {
   editorialFields,
   canClearLocationNotes,
+  locationNotesReview,
   ordinaryEventTarget,
+  revisionForReload,
   linkedLocationFields,
   editorialFieldLabels,
   editorialStatusLabels,
@@ -124,7 +126,12 @@ function diffTable(
       element("p", display(row.before, row.field)),
     );
     after.append(
-      element("small", "本次修订"),
+      element(
+        "small",
+        row.field === "notes" && row.before === row.after
+          ? "原样保留"
+          : "本次修订",
+      ),
       element("p", display(row.after, row.field)),
     );
     item.append(before, after);
@@ -517,7 +524,7 @@ export async function renderEditorial(
                 if (generation === detailGeneration)
                   drawEditor(
                     fresh,
-                    revision,
+                    revisionForReload(detail, fresh),
                     undefined,
                     detail.correctionField,
                   );
@@ -719,7 +726,7 @@ export async function renderEditorial(
     const retainNotes = input();
     retainNotes.type = "checkbox";
     const notesCheck = field(
-      "已核对原说明中的楼层、分厅和路线等信息，确认改场后仍适用",
+      "已核对原说明中的楼层、分厅和路线等信息，确认改场后仍适用。请在对应证据中勾选“公开说明”",
       retainNotes,
     );
     notesCheck.hidden = true;
@@ -743,14 +750,10 @@ export async function renderEditorial(
     function updatePreview(): void {
       const event = current.events.find((item) => item.id === boundId);
       const changes = patch();
-      const moving =
-        !!event &&
-        (["city", "venue"] as const).some(
-          (name) =>
-            Object.hasOwn(changes, name) && changes[name] !== event[name],
-        );
       notesCheck.hidden =
-        !moving || !event?.notes?.trim() || Object.hasOwn(changes, "notes");
+        !event ||
+        !locationNotesReview(event, changes) ||
+        (Object.hasOwn(changes, "notes") && changes.notes !== event.notes);
       retainNotes.required = !notesCheck.hidden;
       retainNotes.checked = false;
       preview.replaceChildren(element("h4", "差异预览"));
@@ -1084,6 +1087,17 @@ export async function renderEditorial(
         evidence: evidenceReaders.map((read) => read()),
         rationale: rationale.value.trim(),
       };
+      if (!notesCheck.hidden && retainNotes.checked) {
+        const original = current.events.find((item) => item.id === boundId);
+        if (!original?.notes || !locationNotesReview(original, data.patch))
+          return;
+        if (!data.evidence.some((row) => row.supports.includes("notes"))) {
+          result.textContent =
+            "保留旧说明前，请在能核实楼层、分厅和路线等信息的证据中勾选“公开说明”。";
+          return;
+        }
+        data.patch.notes = original.notes;
+      }
       for (const [index, row] of data.evidence.entries()) {
         const observedAt = utcObservation(row.observedAt);
         if (!observedAt) {

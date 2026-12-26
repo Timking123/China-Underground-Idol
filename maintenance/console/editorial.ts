@@ -8,6 +8,7 @@ import {
 import {
   editorialFields,
   canClearLocationNotes,
+  locationNotesReview,
   ordinaryEventTarget,
   linkedLocationFields,
   type EditorialBaseline,
@@ -190,6 +191,7 @@ function checkFieldLink(
     throw new HttpError(409, "修订目标与原字段投稿不符");
   const event = data?.events.find((item) => item.id === input.target.id);
   if (data && !event) throw new HttpError(404, "当前公开基线不存在该活动");
+  if (event) checkLocationNotes(input, event);
   if (
     !ref &&
     ordinaryEventTarget(feedback, data?.events ?? []) !== input.target.id
@@ -224,7 +226,7 @@ function checkFieldLink(
           key !== ref.field &&
           !(
             key === "notes" &&
-            input.patch.notes === "" &&
+            (input.patch.notes === "" || input.patch.notes === event?.notes) &&
             canClearLocationNotes(ref.field, event?.notes)
           ) &&
           !linkedLocationFields(ref.field).includes(key as EditorialField),
@@ -266,6 +268,7 @@ function verifyFieldBasis(
 function parseInput(
   value: unknown,
   now: number,
+  bytes: Uint8Array | null,
   // 新写入与旧版共用 UTC 整秒或三位毫秒格式，管理页提交前已换算归档时刻。
   readObservation = timestamp,
 ): EditorialInput {
@@ -288,12 +291,26 @@ function parseInput(
   if (!Object.keys(patchValue).length)
     throw new HttpError(400, "至少修订一个字段");
   const patch: EditorialPatch = {};
-  for (const field of editorialFields)
-    if (Object.hasOwn(patchValue, field))
-      patch[field] =
-        patchValue[field] === null
-          ? null
-          : publicText(patchValue[field], 2000, false);
+  for (const field of editorialFields) {
+    if (!Object.hasOwn(patchValue, field)) continue;
+    const raw = patchValue[field];
+    // 历史说明允许 4000 个 Unicode 字符及首尾空白。仅逐字确认原件时保留，改写仍走原上限。
+    if (
+      field === "notes" &&
+      typeof raw === "string" &&
+      bytes &&
+      (raw.length > 2000 || raw !== raw.trim()) &&
+      baselineData(bytes).events.some(
+        (event) =>
+          event.id === id &&
+          event.notes === raw &&
+          locationNotesReview(event, patch),
+      )
+    ) {
+      publicText(raw, 8000, false);
+      patch.notes = raw;
+    } else patch[field] = raw === null ? null : publicText(raw, 2000, false);
+  }
   if (
     !Array.isArray(data.evidence) ||
     !data.evidence.length ||
@@ -373,6 +390,28 @@ function parseInput(
     rationale,
   };
 }
+/** 保留也要明确写回原说明，并把支持字段随基线、证据和修订版本一起交付。 */
+function checkLocationNotes(input: EditorialInput, old: EventRecord) {
+  if (
+    locationNotesReview(old, input.patch) &&
+    (!Object.hasOwn(input.patch, "notes") ||
+      !input.evidence.some((row) => row.supports.includes("notes")))
+  )
+    throw new HttpError(
+      409,
+      "地点已变，请核对原说明后明确清空或确认保留，并选择公开说明的依据",
+    );
+}
+
+function sameVenueMove(input: EditorialInput, old: EventRecord) {
+  return (
+    Object.hasOwn(input.patch, "city") &&
+    old.city !== input.patch.city &&
+    old.venue !== null &&
+    input.patch.venue === old.venue
+  );
+}
+
 function applyInput(
   input: EditorialInput,
   bytes: Uint8Array,
@@ -382,6 +421,8 @@ function applyInput(
   const data = baselineData(bytes);
   const old = data.events.find((item) => item.id === input.target.id);
   if (!old) throw new HttpError(404, "当前公开基线不存在该活动");
+  checkLocationNotes(input, old);
+  const sameVenue = sameVenueMove(input, old);
   const cityChanged =
     Object.hasOwn(input.patch, "city") && old.city !== input.patch.city;
   const venueChanged =
@@ -411,12 +452,7 @@ function applyInput(
     if (Object.hasOwn(input.patch, field)) {
       const after = input.patch[field]!;
       // 同名场馆跨城必须在一份新原文中明确对应城市和场馆，原地址仍需重填或清空。
-      if (
-        field === "venue" &&
-        cityChanged &&
-        after !== null &&
-        after === old.venue
-      ) {
+      if (field === "venue" && sameVenue) {
         if (
           !input.evidence.some(
             (row) =>
@@ -437,7 +473,10 @@ function applyInput(
         after === old.province
       )
         continue;
-      if (after === old[field])
+      if (
+        after === old[field] &&
+        !(field === "notes" && locationNotesReview(old, input.patch))
+      )
         throw new HttpError(400, `字段 ${field} 没有变化`);
       diff.push({ field, before: old[field], after });
     }
@@ -455,11 +494,21 @@ function applyInput(
       throw new HttpError(409, "同一原文已有较新的观察记录，请重新核对");
     replaced.add(url);
   }
+  const first = old.sources[0];
+  // 已取消或延期的场次补录资料时，保留决定出行的原公告。新状态或新日期仍按本轮依据排序。
+  const keepNotice =
+    (old.status === "cancelled" || old.status === "postponed") &&
+    old.status === event.status &&
+    old.date === event.date &&
+    !first.primaryFor &&
+    first.kind !== "aggregator" &&
+    first.kind !== "wiki";
   event.sources = event.sources.filter(
-    (source) => !replaced.has(normalizeEvidenceUrl(source.url)),
+    (source, index) =>
+      (keepNotice && index === 0) ||
+      !replaced.has(normalizeEvidenceUrl(source.url)),
   );
   // 只有单独补入地址时延续仍在首位的改场公告。历史标记、被替换的原文和已失效的安排不回升。
-  const first = old.sources[0];
   const keepMove =
     Object.keys(input.patch).length === 1 &&
     !!input.patch.address &&
@@ -468,7 +517,16 @@ function applyInput(
     old.status !== "cancelled" &&
     old.status !== "postponed" &&
     !replaced.has(normalizeEvidenceUrl(first.url));
-  event.sources.splice(keepMove ? 1 : 0, 0, ...orderedObservations(input));
+  const observations = orderedObservations(input, sameVenue).filter(
+    (row) =>
+      !keepNotice ||
+      row.url !== first.url ||
+      row.kind !== first.kind ||
+      row.publisher !== first.publisher ||
+      row.label !== first.label ||
+      Date.parse(row.observedAt) !== Date.parse(first.observedAt),
+  );
+  event.sources.splice(keepNotice || keepMove ? 1 : 0, 0, ...observations);
   const checked = validateEventDataset(
     {
       ...data,
@@ -488,7 +546,10 @@ function applyInput(
   return { event, diff };
 }
 /** 同一原文同一毫秒的摘录合并支持字段。公开和交付比对共用顺序，同优先级同时刻保留首次出现顺序。 */
-function orderedObservations(input: EditorialInput): EventRecord["sources"] {
+function orderedObservations(
+  input: EditorialInput,
+  sameVenue: boolean,
+): EventRecord["sources"] {
   // 取消、延期或改期时，先核对决定是否出行的公告，不能被同时补录且观察更晚的地址挤到后面。
   const main =
     input.patch.status === "cancelled" || input.patch.status === "postponed"
@@ -511,7 +572,10 @@ function orderedObservations(input: EditorialInput): EventRecord["sources"] {
     const time = Date.parse(observedAt);
     const key = JSON.stringify([normalizeEvidenceUrl(url), time]);
     const prior = observations.get(key);
-    const primary = !main || supports.includes(main);
+    const primary =
+      !main ||
+      (supports.includes(main) &&
+        (main !== "city" || !sameVenue || supports.includes("venue")));
     // 对同一观察汇总支持字段，公开首条的实际原文，不带入归档编号或摘录。
     if (prior) prior.primary ||= primary;
     else
@@ -571,6 +635,7 @@ export function prepareEditorialCandidate(
       ].map((key) => [key, data[key]]),
     ),
     now,
+    bytes,
     observationTime,
   );
   const candidate: EditorialCandidate = {
@@ -656,7 +721,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 /** 只规范化查重副本，保留归档原文、请求幂等键和候选摘要。 */
-function handoffEvidenceKey(input: EditorialInput): string {
+function handoffEvidenceKey(input: EditorialInput, sameVenue: boolean): string {
   const evidence = input.evidence.map((row) => ({
     ...row,
     url: normalizeEvidenceUrl(row.url),
@@ -664,7 +729,7 @@ function handoffEvidenceKey(input: EditorialInput): string {
     supports: [...row.supports].sort(),
   }));
   // 证据逐条绑定归档和支持字段。仅当调序不改变实际公开出处顺序时，才视为同一次交付。
-  const order = orderedObservations(input).map((row) => [
+  const order = orderedObservations(input, sameVenue).map((row) => [
     normalizeEvidenceUrl(row.url),
     Date.parse(row.observedAt),
   ]);
@@ -674,9 +739,17 @@ function handoffEvidenceKey(input: EditorialInput): string {
 function preventDuplicateHandoff(
   store: ConsoleStore,
   revision: EditorialRevision,
+  bytes: Uint8Array,
 ) {
+  // 只在跨城且明确填写场馆时读取基线。重复修订已要求同一基线、同一目标且字段完全相同。
+  const sameVenue =
+    Object.hasOwn(revision.patch, "city") &&
+    !!revision.patch.venue &&
+    baselineData(bytes).events.some(
+      (row) => row.id === revision.target.id && sameVenueMove(revision, row),
+    );
   const patch = canonical(revision.patch);
-  const evidence = handoffEvidenceKey(revision);
+  const evidence = handoffEvidenceKey(revision, sameVenue);
   // 旧库没有修订状态索引。按主键分批读取密文，避免逐条二次查询和跨解密持有迭代器。
   const query = store.db.prepare(
     "SELECT id,payload FROM records WHERE bucket=? AND id>? AND id<>? ORDER BY id LIMIT ?",
@@ -698,7 +771,7 @@ function preventDuplicateHandoff(
         other.baselineSha256 === revision.baselineSha256 &&
         other.target.id === revision.target.id &&
         canonical(other.patch) === patch &&
-        handoffEvidenceKey(other) === evidence
+        handoffEvidenceKey(other, sameVenue) === evidence
       )
         throw new HttpError(
           409,
@@ -749,7 +822,7 @@ export function mutateEditorial(
     let diff: EditorialDiff[] | undefined;
     if (action === "create" || action === "edit") {
       strict(data, ["requestId", "expectedVersion", "input"]);
-      const input = parseInput(data.input, now);
+      const input = parseInput(data.input, now, bytes);
       if (!bytes) throw new HttpError(503, "公开基线不可用");
       checkFieldLink(store, input, bytes);
       diff = applyInput(input, bytes).diff;
@@ -843,6 +916,7 @@ export function mutateEditorial(
               rationale: revision.rationale,
             },
             now,
+            bytes,
           );
           applyInput(revision, bytes);
           if (revision.evidence.some((item) => !item.captureId))
@@ -871,7 +945,7 @@ export function mutateEditorial(
         verifyFieldBasis(store, revision, bytes);
         // 曾用过渡版本批准的稿件也不得新交付旧版无法回读的时间。已签发候选仍按原字节核验。
         for (const row of revision.evidence) timestamp(row.observedAt, now);
-        preventDuplicateHandoff(store, revision);
+        preventDuplicateHandoff(store, revision, bytes);
         const candidate: EditorialCandidate = {
           schemaVersion: "idol-editorial-candidate-v1",
           candidateId: randomUUID(),
