@@ -213,7 +213,7 @@ export function groupDetailOptions(options, catalog, dataset, calendar) {
     name: "group-detail",
     setup(builder) {
       // 沿用同版四源插件的完整读取、路径和版本核对，只投影它校验后交回的 JSON。
-      calendar.setup({
+      const groupBuilder = {
         ...builder,
         onLoad(filter, load) {
           builder.onLoad(filter, async (args) => {
@@ -239,7 +239,8 @@ export function groupDetailOptions(options, catalog, dataset, calendar) {
             return { ...result, contents: JSON.stringify(data) };
           });
         },
-      });
+      };
+      calendar.setup(groupBuilder, eventIds);
       builder.onStart(() => {
         const current = builder.initialOptions.define;
         if (!current || expected.some(([key, value]) => current[key] !== value))

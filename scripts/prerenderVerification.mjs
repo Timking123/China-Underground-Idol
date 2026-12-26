@@ -48,21 +48,56 @@ export async function readVerification(root, events) {
         ["feed-state.v1.json", JSON.stringify(state)],
       ]);
       const packed = JSON.stringify(page);
-      // 由同一份核验快照生成两个时间标签。图谱只在原定时段内展示已收录的结束时刻。
-      const timeLabels = (events, key) => {
+      // 将同版快照的显示文字作为字符串注入，入口只解析自己使用的标签。
+      const packLabels = (events, label) => {
         const labels = Object.fromEntries(
-          events.map((event) => [event.id, field(event, key)]),
+          events.map((event) => [event.id, label(event)]),
         );
         return JSON.stringify(JSON.stringify(labels));
       };
-      const startLabels = timeLabels(dataset.events, "startsAt");
-      const endLabels = timeLabels(
+      const startLabels = packLabels(dataset.events, (event) =>
+        field(event, "startsAt"),
+      );
+      // 图谱只在原定时段内展示已收录的结束时刻。
+      const endLabels = packLabels(
         dataset.events.filter((event) => event.endsAt),
-        "endsAt",
+        (event) => field(event, "endsAt"),
       );
       return {
         name: "verified-event-calendar",
-        setup(builder) {
+        setup(builder, groupEventIds) {
+          // 只有团档构造器传入本版出演范围。与地图共用已核验的字段语义，不复制判断规则。
+          if (
+            groupEventIds &&
+            (JSON.stringify(dataset) !== inputs.get("events.v1.json") ||
+              JSON.stringify(input) !==
+                inputs.get("event-verifications.v1.json"))
+          )
+            throw new Error("生成团档核验标签时来源与校验版本不一致");
+          const groupFields =
+            groupEventIds &&
+            packLabels(
+              dataset.events.filter((event) => groupEventIds.has(event.id)),
+              (event) => ({
+                venue: field(event, "venue"),
+                startsAt: field(event, "startsAt"),
+                endsAt: field(event, "endsAt"),
+              }),
+            );
+          const load = async (args) => {
+            const name = path.basename(args.path);
+            // 校验后直接交给打包器本次读取的原始字节，避免二次打开文件或改写其他入口的 JSON。
+            const contents = await readFile(
+              await safePath(root, "data/" + name),
+              "utf8",
+            );
+            if (
+              path.resolve(root, "data", name) !== args.path ||
+              JSON.stringify(JSON.parse(contents)) !== inputs.get(name)
+            )
+              throw new Error("演出日历输入与校验版本不一致：" + name);
+            return { loader: "json", contents };
+          };
           // 每次构建单独绑定四源摘要，避免修改团档、发现和全站入口共用的基础配置。
           builder.initialOptions.define = {
             ...builder.initialOptions.define,
@@ -70,8 +105,19 @@ export async function readVerification(root, events) {
             __EVENT_CALENDAR__: packed,
             __MAP_START_LABELS__: startLabels,
             __MAP_END_LABELS__: endLabels,
+            ...(groupFields && { __GROUP_EVENT_FIELDS__: groupFields }),
           };
-          builder.onStart(() => {
+          builder.onStart(async () => {
+            if (groupFields) {
+              if (
+                builder.initialOptions.define?.__GROUP_EVENT_FIELDS__ !==
+                groupFields
+              )
+                throw new Error("团档核验标签在打包前被替换");
+              // 团档不再引用完整核验层。即使打包器消除了导入，也要重新核对全部四源。
+              for (const name of inputs.keys())
+                await load({ path: path.resolve(root, "data", name) });
+            }
             if (
               builder.initialOptions.define?.__PUBLISHED_EVENT_CALENDAR__ !==
                 "true" ||
@@ -87,20 +133,7 @@ export async function readVerification(root, events) {
               filter:
                 /[\\/]data[\\/](events|event-verifications|updates|feed-state)\.v1\.json$/,
             },
-            async (args) => {
-              const name = path.basename(args.path);
-              // 校验后直接交给打包器本次读取的原始字节，避免二次打开文件或改写其他入口的 JSON。
-              const contents = await readFile(
-                await safePath(root, "data/" + name),
-                "utf8",
-              );
-              if (
-                path.resolve(root, "data", name) !== args.path ||
-                JSON.stringify(JSON.parse(contents)) !== inputs.get(name)
-              )
-                throw new Error("演出日历输入与校验版本不一致：" + name);
-              return { loader: "json", contents };
-            },
+            load,
           );
         },
       };

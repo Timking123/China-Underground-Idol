@@ -60,6 +60,26 @@ function addFact(
   list.append(value);
 }
 
+// 发布团档的三项文字来自同版完整核验层。开发模式仍走原有的逐字段校验。
+declare const __GROUP_EVENT_FIELDS__: string;
+type GroupField = "venue" | "startsAt" | "endsAt";
+const groupFields: Record<
+  string,
+  Record<GroupField, string>
+> = typeof __GROUP_EVENT_FIELDS__ === "string"
+  ? JSON.parse(__GROUP_EVENT_FIELDS__)
+  : {};
+
+function groupField(
+  event: EventRecord,
+  field: GroupField,
+  verified: readonly EventRecord[],
+) {
+  return typeof __GROUP_EVENT_FIELDS__ === "string"
+    ? (groupFields[event.id]?.[field] ?? "尚未核实")
+    : presentedEventField(event, field, verified);
+}
+
 function eventsList(
   events: readonly EventRecord[],
   groupId: string,
@@ -75,7 +95,7 @@ function eventsList(
     const windowNote = eventWindowNotice(
       event,
       now,
-      presentedEventField(event, "endsAt", verified),
+      groupField(event, "endsAt", verified),
     );
     const date = element("time", event.date.slice(5).replace("-", "."));
     date.dateTime = event.date;
@@ -94,14 +114,11 @@ function eventsList(
     body.append(
       element(
         "p",
-        `${event.city || "城市待核实"} · 场地 ${presentedEventField(event, "venue", verified)}`,
+        `${event.city || "城市待核实"} · 场地 ${groupField(event, "venue", verified)}`,
       ),
     );
     body.append(
-      element(
-        "p",
-        `开演 ${presentedEventField(event, "startsAt", verified)}（UTC+8）`,
-      ),
+      element("p", `开演 ${groupField(event, "startsAt", verified)}（UTC+8）`),
     );
     const change = eventChange(event.id);
     if (change) body.append(element("p", changeText(change)));
@@ -667,7 +684,8 @@ async function openGroup() {
     );
     const trips = getTripStore();
     watchAgenda(trips, related, { groupId: id }, redrawEvents);
-    hasVisibleEvents = related.some((event) => !trips.isStale(event.id));
+    if (typeof __GROUP_EVENT_FIELDS__ === "undefined")
+      hasVisibleEvents = related.some((event) => !trips.isStale(event.id));
   }
   const saved = window.history.state?.groupPosition;
   const previous = saved?.id === id ? saved : undefined;
@@ -837,8 +855,9 @@ async function openGroup() {
       finish(() => showCore(id, core, validated, ["invalid"]));
       return;
     }
-    // 等待单团响应时核验本页完整活动主档，预览和正文复用。无可见场次时仍按需读取。
-    if (hasVisibleEvents) checkedVerificationIndex(events.data.events);
+    // 开发入口在等待单团响应时核验本页资料，预览和正文复用。发布入口已取得同版标签。
+    if (typeof __GROUP_EVENT_FIELDS__ === "undefined" && hasVisibleEvents)
+      checkedVerificationIndex(events.data.events);
     const result = await request;
     if (result.valid) finish(() => mountGroupPage(result, validated));
     else finish(() => showCore(id, core, validated, result.issues));

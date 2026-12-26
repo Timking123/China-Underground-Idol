@@ -206,6 +206,83 @@ test("逐团比较完整目录、回退指纹、演出原序、核验依据和 v
   );
 });
 
+test("从实际团档脚本回读每场三项核验文字，无核验的场次仍使用原模型，开发入口保留核验层", async () => {
+  const expected = Object.fromEntries(
+    dataset.events
+      .filter((event) =>
+        event.performers.some((p) => prefs.group.includes(p.groupId)),
+      )
+      .map((event) => [
+        event.id,
+        {
+          venue: verification.field(event, "venue"),
+          startsAt: verification.field(event, "startsAt"),
+          endsAt: verification.field(event, "endsAt"),
+        },
+      ]),
+  );
+  // 在真正的入口读出所有内联标签，避免只测构造器或另写一个代替入口的打包样例。
+  const readLabels = (bytes) => {
+    const all = [];
+    runInNewContext(Buffer.from(bytes).toString(), {
+      URL,
+      atob: globalThis.atob,
+      JSON: {
+        stringify: JSON.stringify,
+        parse(...args) {
+          const value = JSON.parse(...args);
+          if (value && Object.hasOwn(value, Object.keys(expected)[0]))
+            all.push(value);
+          return value;
+        },
+      },
+    });
+    return all;
+  };
+  assert.deepEqual(readLabels(script), [expected]);
+  assert.ok(Object.keys(expected).some((id) => !verification.record(id)));
+  assert.ok(!Buffer.from(script).toString().includes(records.schemaVersion));
+  const development = await bundle(full);
+  assert.deepEqual(readLabels(development), []);
+  assert.ok(
+    Buffer.from(development).toString().includes(records.schemaVersion),
+  );
+});
+
+test("回读前替换单个团档核验标签或改动已核验的来源均拒绝", async () => {
+  const altered = {
+    name: "alter-group-fields",
+    setup(builder) {
+      const define = builder.initialOptions.define;
+      const fields = JSON.parse(JSON.parse(define.__GROUP_EVENT_FIELDS__));
+      const first = Object.values(fields)[0];
+      first.endsAt = first.endsAt === "23:59" ? "23:58" : "23:59";
+      define.__GROUP_EVENT_FIELDS__ = JSON.stringify(JSON.stringify(fields));
+    },
+  };
+  await assert.rejects(
+    bundle({ ...detail, plugins: [...detail.plugins, altered] }),
+    /团档核验标签在打包前被替换/,
+  );
+  const copy = globalThis.structuredClone(dataset);
+  const isolated = await readVerification(root, copy.events);
+  const bound = await isolated.calendarPlugin(copy, updates);
+  const options = groupDetailOptions(
+    { ...full, plugins: [bound, ...full.plugins.slice(1)] },
+    catalog,
+    copy,
+    bound,
+  );
+  const mismatch = /生成团档核验标签时来源与校验版本不一致/;
+  const first = copy.events[0];
+  const venue = first.venue;
+  first.venue = "核验后的替换场馆";
+  await assert.rejects(bundle(options), mismatch);
+  first.venue = venue;
+  isolated.record(records.records[0].eventId).summary += "替换核验依据";
+  await assert.rejects(bundle(options), mismatch);
+});
+
 test("按团号和按原路径得到相同的候选图、尺寸，原路径换图仍依内容指纹换址", async () => {
   const sources = catalog.groups.map(
     (group) => (group.visual ?? group.avatar)?.src ?? null,
@@ -422,6 +499,7 @@ test("缺日历、目录顺序错代、变体缺失、校验后改写主档或�
     "__PREFERENCE_INDEX__",
     "__IMAGE_INDEX__",
     "__EVENT_CALENDAR__",
+    "__GROUP_EVENT_FIELDS__",
   ]) {
     await assert.rejects(
       capture({
