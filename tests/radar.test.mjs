@@ -153,6 +153,74 @@ test("已核实同日跨馆才生成两端明确的路线，地址和场馆用�
   );
 });
 
+test("跨馆比较共用两端的行政区，省市省略、同址异名与地域矛盾不指路", () => {
+  const transfer = (start, end) => {
+    const shows = [
+      {
+        ...first,
+        city: "合肥市",
+        province: null,
+        venue: "甲馆",
+        address: "安徽省合肥市合成路一号",
+        ...start,
+      },
+      {
+        ...second,
+        city: "合肥",
+        province: "安徽省",
+        venue: "乙馆",
+        address: "合肥市合成路一号",
+        ...end,
+      },
+    ];
+    const checked = new Map(
+      shows.map((event) => [
+        event.id,
+        {
+          ...records.get(event.id),
+          snapshot: api.eventVerificationSnapshot(event),
+        },
+      ]),
+    );
+    const [a, b] = review(shows);
+    return api.transferBetween(a, b, checked, now);
+  };
+  for (const address of [
+    "合肥市合成路一号",
+    "安徽合肥市合成路一号",
+    " 合成路一号",
+    "安徽省 合肥市 合成路一号",
+    "安徽省芜湖市合成路二号",
+    "江苏省合肥市合成路二号",
+    "芜湖市合成路二号",
+    "安徽省合肥市",
+  ]) {
+    assert.equal(transfer({}, { address }), undefined, address);
+  }
+  assert.equal(
+    transfer(
+      { province: "安徽", address: "合肥市合成路一号" },
+      { province: null, address: "安徽省合肥市合成路一号" },
+    ),
+    undefined,
+  );
+  assert.equal(
+    transfer(
+      { city: "南宁", address: "广西壮族自治区南宁市合成路一号" },
+      { city: "南宁市", province: "广西", address: "合成路一号" },
+    ),
+    undefined,
+  );
+  for (const address of [
+    "安徽省合肥市合成路二号",
+    "合肥市合成路二号",
+    "合成路二号",
+    "市府路二号",
+  ]) {
+    assert.ok(transfer({}, { address }), address);
+  }
+});
+
 test("分享和打印不读取过时快照、内部编号或未确认的变化，未核实字段不推测", () => {
   const [a, b] = review([first, second]);
   const card = api.tripCard([a, b], records, now);

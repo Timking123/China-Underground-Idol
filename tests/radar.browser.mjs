@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { snapshot, TRIPS_KEY } from "../src/preferences/trips.ts";
 import { PREFERENCES_KEY } from "../src/preferences/model.ts";
 
@@ -43,6 +45,7 @@ export async function runRadarChecks(browser, read = asset) {
     });
     try {
       const p = await context.newPage();
+      let styles = "current";
       p.on("pageerror", (error) => errors.push(error.message));
       p.setDefaultTimeout(5000);
       await p.clock.setFixedTime(new Date("2026-12-26T02:00:00.000Z"));
@@ -50,6 +53,13 @@ export async function runRadarChecks(browser, read = asset) {
         const url = new URL(route.request().url());
         const file = url.pathname.slice(1);
         if (url.origin !== origin || !files.has(file)) return route.abort();
+        if (file === "styles/preferences.css" && styles !== "current")
+          return styles === "missing"
+            ? route.abort()
+            : route.fulfill({
+                contentType: "text/css",
+                body: (await read(file)).toString().split("@media print")[0],
+              });
         return route.fulfill({
           body: await read(file),
           contentType: {
@@ -62,6 +72,7 @@ export async function runRadarChecks(browser, read = asset) {
       });
       await p.addInitScript(
         ({ prefs, key, trips }) => {
+          if (window !== window.top) return;
           if (window.location.search.includes("denied")) {
             Object.defineProperty(window, "localStorage", {
               get() {
@@ -82,7 +93,26 @@ export async function runRadarChecks(browser, read = asset) {
             window.localStorage.setItem(key, JSON.stringify(trips));
           }
           window.actions = [];
-          window.print = () => window.actions.push("打印");
+          window.print = () => window.actions.push("误打印整页");
+          // 只读取实际交给打印窗口的 DOM，不调用系统打印服务。
+          const append =
+            document.body?.append ?? window.Element.prototype.append;
+          window.Element.prototype.append = function (...nodes) {
+            append.apply(this, nodes);
+            for (const node of nodes) {
+              if (!(node instanceof window.HTMLIFrameElement)) continue;
+              const target = node.contentWindow;
+              target.print = () => {
+                if (window.printBlocked) throw new Error("打印受限");
+                window.actions.push(
+                  [...target.document.body.children].map(
+                    (child) => child.textContent,
+                  ),
+                );
+                target.dispatchEvent(new target.Event("afterprint"));
+              };
+            }
+          };
           Object.defineProperty(navigator, "share", {
             value: async (args) => window.actions.push(args),
           });
@@ -186,8 +216,9 @@ export async function runRadarChecks(browser, read = asset) {
       await use(action("打印行程卡"));
       assert.deepEqual(await p.evaluate(() => window.actions), [
         { text: await text.inputValue() },
-        "打印",
+        (await text.inputValue()).split("\n\n"),
       ]);
+      assert.equal(await p.locator("iframe").count(), 0);
       await p.emulateMedia({ media: "print" });
       assert.equal(
         await p.locator("body").innerText(),
@@ -195,11 +226,73 @@ export async function runRadarChecks(browser, read = asset) {
       );
       assert.equal(await p.locator(".trip-paper p").count(), 2);
       await p.emulateMedia({ media: "screen" });
+      // 真实跨标签写入，轮流保留一场或两场。目标仍存在时按原动作恢复焦点。
+      const peer = await context.newPage();
+      await peer.route("**/*", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+      );
+      await peer.goto(origin + "/peer");
+      for (const [i, target] of ["print", "copy", "share", "text"].entries()) {
+        const output = p.locator("#trip-output-" + target);
+        await output.focus();
+        const next = { ...trips, trips: trips.trips.slice(0, (i % 2) + 1) };
+        await peer.evaluate(
+          ({ key, next }) =>
+            window.localStorage.setItem(key, JSON.stringify(next)),
+          { key: TRIPS_KEY, next },
+        );
+        await p.waitForFunction(
+          (n) => document.querySelectorAll(".trip-paper p").length === n,
+          next.trips.length,
+        );
+        assert.equal(
+          await output.evaluate((el) => el === document.activeElement),
+          true,
+          target,
+        );
+        assert.equal(await text.isVisible(), true);
+        assert.match(await p.locator("#trip-status").innerText(), /重新核对/);
+      }
+      await peer.close();
+      assert.equal(await p.evaluate(() => window.actions.length), 2);
       await p.evaluate((key) => window.localStorage.removeItem(key), TRIPS_KEY);
       await use(action("系统分享"));
       assert.equal(await p.evaluate(() => window.actions.length), 2);
       assert.match(await p.locator("#trip-status").innerText(), /行程已变化/);
       assert.equal(await p.locator(".trip-transfer a").count(), 0);
+      if (width === 320) {
+        await p.evaluate(
+          ({ key, trips }) =>
+            window.localStorage.setItem(key, JSON.stringify(trips)),
+          { key: TRIPS_KEY, trips },
+        );
+        for (styles of ["missing", "old"]) {
+          await go("favorites.html");
+          await use(action("打印行程卡"));
+          assert.deepEqual(await p.evaluate(() => window.actions), [
+            (await text.inputValue()).split("\n\n"),
+          ]);
+          await p.evaluate(() => {
+            window.printBlocked = true;
+          });
+          await use(action("打印行程卡"));
+          assert.equal(
+            await text.evaluate(
+              (el) =>
+                el === document.activeElement &&
+                el.selectionEnd === el.value.length,
+            ),
+            true,
+          );
+          assert.match(
+            await p.locator(".trip-share-preview [role=status]").innerText(),
+            /无法单独打印/,
+          );
+          assert.equal(await p.locator("iframe").count(), 0);
+          assert.equal(await p.evaluate(() => window.actions.length), 1);
+        }
+        styles = "current";
+      }
       await go("group.html?group=g032");
       const trip = p.locator("#group-events button[data-trip-id]").first();
       await use(trip);
@@ -229,4 +322,76 @@ export async function runRadarChecks(browser, read = asset) {
   }
   assert.deepEqual(errors, []);
   return results;
+}
+
+// 默认检查已打包文件。--source 用当前源码验证，独立工作树无须覆盖任何发行产物。
+async function fromSource() {
+  const { build } = await import("esbuild");
+  const { entryPoints } = await import("../scripts/siteManifest.mjs");
+  const { buildGroupCatalog, groupRecoveryIndex } =
+    await import("../scripts/groupCatalog.mjs");
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const recovery = groupRecoveryIndex(await buildGroupCatalog(root));
+  const result = await build({
+    absWorkingDir: root,
+    entryPoints: Object.fromEntries(
+      pages.map((name) => [name, entryPoints[name]]),
+    ),
+    outdir: "assets",
+    write: false,
+    bundle: true,
+    platform: "browser",
+    format: "iife",
+    target: "es2022",
+    minify: true,
+    plugins: [
+      {
+        name: "radar-recovery",
+        setup(builder) {
+          builder.onResolve({ filter: /group-recovery\.json$/ }, () => ({
+            path: "recovery",
+            namespace: "radar",
+          }));
+          builder.onLoad({ filter: /.*/, namespace: "radar" }, () => ({
+            loader: "json",
+            contents: JSON.stringify(recovery),
+          }));
+        },
+      },
+    ],
+  });
+  const scripts = new Map(
+    result.outputFiles.map((file) => [
+      "assets/" + path.basename(file.path),
+      Buffer.from(file.contents),
+    ]),
+  );
+  return (name) => scripts.get(name) ?? asset(name);
+}
+
+if (
+  process.argv[1] &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+) {
+  const { chromium } = await import(
+    process.env.PLAYWRIGHT_MODULE
+      ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href
+      : "playwright"
+  );
+  const read = process.argv.includes("--source") ? await fromSource() : asset;
+  const browser = await chromium.launch({
+    headless: true,
+    args: [
+      "--disable-gpu",
+      "--disable-background-networking",
+      "--host-resolver-rules=MAP * ~NOTFOUND",
+      "--renderer-process-limit=1",
+      "--num-raster-threads=1",
+    ],
+  });
+  try {
+    console.log(browser.version(), await runRadarChecks(browser, read));
+  } finally {
+    await browser.close();
+  }
 }

@@ -130,19 +130,27 @@ export function transferBetween(
     return;
   const key = (s: string) =>
     s.normalize("NFKC").replace(/\s/g, "").toLowerCase();
-  // 同一地址可能只差开头的省、市。地点本身无法区分时不生成跨馆路线。
-  const localAddress = (address: string, event: EventRecord) => {
+  // 两端共用已知且一致的行政区，仅用于比较。地址中的明示省市有矛盾时不指路。
+  const city = key(normalizeRegionName(start.city));
+  const province = key(normalizeRegionName(a.province || b.province || ""));
+  const localAddress = (address: string) => {
     let value = key(address);
-    for (const place of [event.province, event.city]) {
-      if (!place) continue;
-      const prefix = key(normalizeRegionName(place));
-      if (prefix && value.startsWith(prefix))
-        value = value.slice(prefix.length).replace(/^[省市]/, "");
+    const explicit = value.match(
+      /^[\p{Script=Han}]{2,8}?(?:省|自治区|特别行政区)/u,
+    )?.[0];
+    if (explicit) {
+      if (key(normalizeRegionName(explicit)) !== province) return;
+      value = value.slice(explicit.length);
+    } else if (province && province !== city && value.startsWith(province)) {
+      value = value.slice(province.length);
     }
-    return value;
+    if (value.startsWith(city + "市")) return value.slice(city.length + 1);
+    // 不把街道、区县或商场名称中间的「市」当成城市名。
+    if (/^[^省市区县路街道镇乡村巷号\d]{2,8}市/u.test(value)) return;
+    return value.startsWith(city) ? value.slice(city.length) : value;
   };
-  const from = localAddress(start.address, a),
-    to = localAddress(end.address, b);
+  const from = localAddress(start.address),
+    to = localAddress(end.address);
   if (key(start.name) === key(end.name) || !from || !to || from === to) return;
   const params = new URLSearchParams({
     origin: start.city + " " + start.address + " " + start.name,
@@ -186,10 +194,70 @@ export function transferLinks(
   return box;
 }
 
+/** 打印目标从空白文档开始，只写入待分享的文字。即使页面样式缺失，也不打印整页。 */
+function printCard(card: ReturnType<typeof tripCard>) {
+  const frame = document.createElement("iframe");
+  frame.title = "准备去行程卡";
+  frame.tabIndex = -1;
+  frame.setAttribute("aria-hidden", "true");
+  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+  frame.style.cssText = "position:fixed;left:-10000px;top:0;border:0";
+  let timer: number | undefined;
+  const dispose = () => {
+    window.clearTimeout(timer);
+    frame.remove();
+  };
+  try {
+    document.body.append(frame);
+    const target = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (
+      !target ||
+      target === window ||
+      !doc?.body ||
+      doc === document ||
+      doc.URL !== "about:blank" ||
+      target.document !== doc
+    ) {
+      dispose();
+      return false;
+    }
+    doc.title = frame.title;
+    doc.documentElement.lang = "zh-CN";
+    doc.body.style.cssText =
+      "color:#111;background:#fff;font:12pt/1.6 sans-serif;overflow-wrap:anywhere";
+    const title = doc.createElement("h1");
+    title.textContent = card.title;
+    title.style.cssText = "font-size:15pt;break-after:avoid";
+    doc.body.append(title);
+    for (const item of card.items) {
+      const line = doc.createElement("p");
+      line.textContent = item;
+      line.style.cssText =
+        "white-space:pre-line;border-top:1px solid #777;padding-top:10pt;break-inside:avoid";
+      doc.body.append(line);
+    }
+    if (card.note) {
+      const note = doc.createElement("small");
+      note.textContent = card.note;
+      doc.body.append(note);
+    }
+    // 部分浏览器不发送 afterprint。保留异步打印所需的文档，稍后回收。
+    timer = window.setTimeout(dispose, 60000);
+    target.addEventListener("afterprint", dispose, { once: true });
+    target.print();
+    return true;
+  } catch {
+    dispose();
+    return false;
+  }
+}
+
 /** 分享、复制、打印都由用户明确触发。只读文本是拒绝剪贴板权限时的离线退路。 */
 export function tripOutput(
   card: ReturnType<typeof tripCard>,
   current: () => boolean,
+  expanded = false,
 ) {
   const box = element("div", "", "trip-output");
   const paper = element("section", "", "trip-paper");
@@ -208,23 +276,25 @@ export function tripOutput(
     return box;
   }
   const preview = element("div", "", "trip-share-preview");
-  preview.hidden = true;
+  preview.hidden = !expanded;
   const text = element("textarea");
+  text.id = "trip-output-text";
   text.readOnly = true;
   text.rows = 7;
   text.value = card.text;
   text.setAttribute("aria-label", "准备去行程纯文本");
   const message = element("p", "", "trip-note");
   message.setAttribute("role", "status");
-  const button = (label: string, action: () => void) => {
+  const button = (id: string, label: string, action: () => void) => {
     const b = element("button", label);
+    b.id = "trip-output-" + id;
     b.type = "button";
     b.addEventListener("click", () => {
       if (current()) action();
     });
     return b;
   };
-  const toggle = button("分享行程", () => {
+  const toggle = button("preview", "分享行程", () => {
     preview.hidden = !preview.hidden;
     toggle.setAttribute("aria-expanded", String(!preview.hidden));
     if (!preview.hidden) {
@@ -233,16 +303,16 @@ export function tripOutput(
       text.scrollTop = 0;
     }
   });
-  toggle.setAttribute("aria-expanded", "false");
-  const fallback = () => {
-    message.textContent = "请长按或使用系统复制快捷键复制已选文字。";
+  toggle.setAttribute("aria-expanded", String(expanded));
+  const fallback = (reason = "") => {
+    message.textContent = reason + "请长按或使用系统复制快捷键复制已选文字。";
     text.focus();
     text.select();
   };
   preview.append(
     element("p", "只包含下方文字。确认后再复制或分享。", "trip-note"),
     text,
-    button("复制文字", async () => {
+    button("copy", "复制文字", async () => {
       try {
         await navigator.clipboard.writeText(card.text);
         message.textContent = "已复制行程。";
@@ -253,7 +323,7 @@ export function tripOutput(
   );
   if (typeof navigator !== "undefined" && typeof navigator.share === "function")
     preview.append(
-      button("系统分享", async () => {
+      button("share", "系统分享", async () => {
         try {
           await navigator.share({ text: card.text });
         } catch (error) {
@@ -266,13 +336,11 @@ export function tripOutput(
   preview.append(message);
   box.append(
     toggle,
-    button("打印行程卡", () => {
-      try {
-        window.print();
-      } catch {
+    button("print", "打印行程卡", () => {
+      if (!printCard(card)) {
         preview.hidden = false;
         toggle.setAttribute("aria-expanded", "true");
-        fallback();
+        fallback("无法单独打印行程卡。");
       }
     }),
     element(

@@ -425,6 +425,7 @@ function rememberTripReading(board: HTMLElement) {
     const section = node.closest("details");
     return JSON.stringify([
       node.closest(".trip-item")?.id,
+      node.id,
       section ? (section.dataset.tripSection ?? "notes") : null,
       node.tagName,
       node.getAttribute("href"),
@@ -447,7 +448,9 @@ function rememberTripReading(board: HTMLElement) {
     if (!focused) return;
     const card = cardId ? document.getElementById(cardId) : null;
     const target = Array.from(
-      (card ?? board).querySelectorAll<HTMLElement>("a[href],summary,button"),
+      (card ?? board).querySelectorAll<HTMLElement>(
+        "a[href],summary,button,textarea",
+      ),
     ).find(
       (node) =>
         key(node) === focused &&
@@ -515,6 +518,11 @@ export function mountTripReview(
     ]);
     if (view === lastView) return;
     const restoreReading = rememberTripReading(board);
+    const previous =
+      board.querySelector<HTMLTextAreaElement>("#trip-output-text");
+    const expanded = previous?.parentElement?.hidden === false;
+    const readingOutput =
+      expanded || document.activeElement?.closest(".trip-output");
     // 主档时钟只认识更正后的时间。旧时段有明确终点时，提醒要在该点自动退出。
     // 原结束未知时由页面已有的北京时间跨日刷新处理，不补造旧开演时刻。
     stopOriginalClock?.();
@@ -554,6 +562,9 @@ export function mountTripReview(
       );
     if (priority.length) board.append(importantChanges(priority));
     if (!rows.length) {
+      if (readingOutput)
+        required("trip-status").textContent =
+          "行程已变化，当前没有可输出的场次。";
       board.append(
         element(
           "p",
@@ -588,7 +599,24 @@ export function mountTripReview(
         );
         if (transfer) transfers.set(rows[i - 1].saved.id, transfer);
       }
-      board.append(tripOutput(tripCard(rows, verification, now), current));
+      const output = tripCard(rows, verification, now);
+      const controls = tripOutput(output, current, expanded);
+      board.append(controls);
+      if (previous && readingOutput) {
+        if (previous.value !== output.text) {
+          required("trip-status").textContent =
+            "行程已变化，请重新核对后再复制、分享或打印。";
+        } else if (expanded) {
+          const next = controls.querySelector("textarea");
+          if (next) {
+            next.setSelectionRange(
+              previous.selectionStart,
+              previous.selectionEnd,
+            );
+            next.scrollTop = previous.scrollTop;
+          }
+        }
+      }
       board.append(
         element(
           "p",
