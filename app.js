@@ -2,9 +2,17 @@
   "use strict";
 
   const data = window.IDOL_MAP_DATA;
-  if (!data || !Array.isArray(data.groups)) {
-    document.body.textContent =
-      "分布图数据未能载入，请确认 data.js 与 index.html 位于同一目录。";
+  const mapHelp = document.querySelector("#map-loading-help");
+  if (!Array.isArray(data?.groups) || !data.groups.length) {
+    // 兼容旧版页面，保留导航、静态档案与备案入口。
+    if (!mapHelp) {
+      const notice = document.querySelector("#group-link-status");
+      if (notice) {
+        notice.textContent =
+          "风格图未能载入。请刷新当前页，或使用页尾的静态索引。";
+        notice.hidden = false;
+      }
+    }
     return;
   }
 
@@ -3328,6 +3336,12 @@
   renderNodes();
   renderApiCoverage();
   bindInteractions();
+  if (mapHelp) {
+    const reading = mapHelp.contains(document.activeElement);
+    mapHelp.remove();
+    if (reading)
+      document.querySelector("#map-heading")?.focus({ preventScroll: true });
+  }
   window.requestIdleCallback?.(prepareSearchIndex);
   requestAnimationFrame(() => {
     fitWorld(false);

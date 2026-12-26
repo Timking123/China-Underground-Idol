@@ -59,6 +59,30 @@ test("全部 399 条与当前存续 375 条口径保持", async () => {
   assert.equal(new Set(groups.map((group) => group.id)).size, 399);
 });
 
+test("风格图空数据保留原网页，旧版也保留静态索引与备案入口", async () => {
+  const js = await readFile(new URL("app.js", root), "utf8");
+  const html = await readFile(new URL("index.html", root), "utf8");
+  assert.match(html, /id="map-loading-help"/u);
+  assert.match(html, /粤ICP备2026186202号-2/u);
+  for (const data of [undefined, { groups: null }, { groups: [] }]) {
+    for (const hasHelp of [false, true]) {
+      const notice = { textContent: "", hidden: true };
+      const document = {
+        body: { textContent: html },
+        querySelector(selector) {
+          if (selector === "#map-loading-help") return hasHelp ? {} : null;
+          if (selector === "#group-link-status") return notice;
+          throw new Error(selector);
+        },
+      };
+      vm.runInNewContext(js, { document, window: { IDOL_MAP_DATA: data } });
+      assert.equal(document.body.textContent, html);
+      assert.equal(notice.hidden, hasHelp);
+      if (!hasHelp) assert.match(notice.textContent, /静态索引/u);
+    }
+  }
+});
+
 test("地图普通脚本顺序与相对导航", async () => {
   const html = await readFile(new URL("index.html", root), "utf8");
   assert.ok(

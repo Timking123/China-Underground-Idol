@@ -1,3 +1,4 @@
+import { enableEntryReload } from "./entryReload";
 import { eventStartNotice } from "../events/facts.ts";
 import {
   agendaVersions,
@@ -516,6 +517,11 @@ declare global {
 }
 
 if (typeof window !== "undefined") {
+  // 图表脚本或独立导航未到达时，当前入口也能保留深链接重试。
+  if (typeof document !== "undefined") {
+    const help = document.getElementById?.("map-loading-help");
+    if (help) enableEntryReload(help);
+  }
   const holder = window as unknown as {
     IDOL_MAP_DATA?: { groups: { id: string }[] };
     IDOL_FOLLOWER_LAYER_ERROR?: boolean;

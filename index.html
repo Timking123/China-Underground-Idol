@@ -39,14 +39,6 @@
         </div>
       </details>
     </nav>
-    <noscript
-      ><div class="site-fallback">
-        当前可直接阅读档案和来源。<br /><a href="events/index.html"
-          >演出静态档案</a
-        ><a href="groups/index.html">团体静态档案</a
-        ><a href="guide.html">观演指南</a>
-      </div></noscript
-    >
     <div class="app-shell">
       <nav class="site-shortcuts map-departures" aria-label="资料导航">
         <a href="discover.html">按城市找现场</a>
@@ -222,6 +214,24 @@
               aria-live="polite"
             ></p>
           </div>
+
+          <aside
+            id="map-loading-help"
+            class="site-fallback"
+            aria-label="风格图未显示时"
+          >
+            <strong>风格图还没显示？</strong>
+            <span>可以先查团体档案，或去看近期演出。</span>
+            <div>
+              <a href="groups/index.html">团体静态档案</a>
+              <a href="events/index.html">演出静态档案</a>
+              <a href="guide.html">观演指南</a>
+            </div>
+            <span data-entry-hint>也可以用浏览器刷新当前页。</span>
+            <button type="button" class="tool-button" data-entry-reload hidden>
+              重试当前页
+            </button>
+          </aside>
 
           <div
             id="region-chips-bar"

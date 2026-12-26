@@ -235,7 +235,138 @@ async function checkPastScope(page) {
   }
 }
 
+async function checkMapRecovery(browser) {
+  const files = new Map();
+  for (const name of [
+    "index.html",
+    "app.css",
+    "styles/site.css",
+    "assets/metrics.js",
+    "assets/site.js",
+    "app.js",
+  ])
+    files.set("/" + name, await readFile(new URL(name, root)));
+  const url = origin + "/index.html?group=g303#map-heading";
+  for (const [mode, width, scripts, retry] of [
+    ["disabled", 320, [], false],
+    ["blocked", 1440, [], false],
+    ["missing-data", 320, ["/assets/metrics.js", "/app.js"], true],
+    ["missing-app", 1440, ["/assets/site.js"], true],
+    ["only-nav", 320, ["/assets/metrics.js"], true],
+    ["only-app", 375, ["/app.js"], false],
+  ]) {
+    const context = await browser.newContext({
+      javaScriptEnabled: mode !== "disabled",
+      serviceWorkers: "block",
+      locale: "zh-CN",
+      viewport: { width, height: 740 },
+      reducedMotion: "reduce",
+      extraHTTPHeaders: { DNT: "1" },
+    });
+    try {
+      let recovered = false;
+      let navigations = 0;
+      const writes = [];
+      const errors = [];
+      await context.addInitScript(() =>
+        Object.defineProperty(navigator, "doNotTrack", { value: "1" }),
+      );
+      await context.route("**/*", (route) => {
+        const request = route.request();
+        const { origin: host, pathname } = new URL(request.url());
+        if (request.method() !== "GET") writes.push(request.method());
+        if (
+          host !== origin ||
+          !files.has(pathname) ||
+          request.method() !== "GET"
+        )
+          return route.abort();
+        const script = pathname.endsWith(".js");
+        if (script && !recovered && !scripts.includes(pathname))
+          return route.abort();
+        if (request.isNavigationRequest()) navigations++;
+        return route.fulfill({
+          body: files.get(pathname),
+          contentType:
+            (script
+              ? "application/javascript"
+              : pathname.endsWith(".css")
+                ? "text/css"
+                : "text/html") + "; charset=utf-8",
+        });
+      });
+      const page = await context.newPage();
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(url);
+      const help = page.locator("#map-loading-help");
+      assert.equal(await help.isVisible(), true, mode);
+      assert.equal(await page.locator(".site-nav").isVisible(), true);
+      assert.equal(
+        await page.locator(".icp-link").innerText(),
+        "粤ICP备2026186202号-2",
+      );
+      assert.equal(await page.locator(".icp-link").isVisible(), true);
+      assert.deepEqual(
+        await help
+          .locator("a")
+          .evaluateAll((links) =>
+            links.map((link) => link.getAttribute("href")),
+          ),
+        ["groups/index.html", "events/index.html", "guide.html"],
+      );
+      for (const selector of [
+        ".topbar-controls",
+        ".chart-tools",
+        ".chart-frame",
+        "#detail-panel",
+      ])
+        assert.equal(
+          await page.locator(selector).isVisible(),
+          false,
+          mode + selector,
+        );
+      assert.ok(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+        mode,
+      );
+      const button = help.locator("button[data-entry-reload]");
+      assert.equal(await button.isVisible(), retry, mode);
+      assert.equal(await help.locator("[data-entry-hint]").isVisible(), !retry);
+      if (retry) {
+        const box = await button.boundingBox();
+        assert.ok(box && box.width >= 44 && box.height >= 44);
+        recovered = true;
+        await button.focus();
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.keyboard.press("Enter"),
+        ]);
+        await help.waitFor({ state: "detached", timeout: 5000 });
+        await page.locator("#group-link-status").waitFor({ timeout: 5000 });
+        assert.match(
+          await page.locator("#group-link-status").innerText(),
+          /已定位.+399/,
+        );
+        assert.equal(await page.locator(".idol-node").count(), 399);
+        assert.equal(await page.locator("#idol-search").isVisible(), true);
+        assert.equal(await page.locator("#idol-map").isVisible(), true);
+      }
+      assert.equal(page.url(), url);
+      assert.equal(navigations, retry ? 2 : 1);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 export async function runEntryRecovery(browser) {
+  await checkMapRecovery(browser);
   const files = new Map();
   for (const name of [
     "events.html",
@@ -373,7 +504,7 @@ if (
   try {
     await runEntryRecovery(browser);
     console.log(
-      "静态与独立入口重试、日程标题历史与 ICS 成员、跨月快选、320–375px 月历控件与搜索复验通过",
+      "风格图深链、静态与独立入口重试、日程标题历史与 ICS 成员、跨月快选、320–375px 月历控件与搜索复验通过",
     );
   } finally {
     await browser.close();

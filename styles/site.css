@@ -371,6 +371,37 @@ footer .icp-link {
   color: var(--accent-hot);
 }
 
+/* 只有脚本真正画出图位后才展示交互控件。旧图表脚本也能恢复。 */
+#map-loading-help {
+  margin: 0;
+  max-width: none;
+}
+#map-loading-help strong {
+  display: block;
+  color: var(--text);
+}
+#map-loading-help button {
+  min-height: 44px;
+  background: var(--surface-1);
+  color: var(--text);
+}
+.app-shell:has(#map-loading-help):not(:has(#node-layer > g)) .workspace {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.app-shell:has(#map-loading-help):not(:has(#node-layer > g))
+  :is(
+    .topbar-controls,
+    .site-evidence-details,
+    .chart-tools,
+    .chart-frame,
+    .legend,
+    .detail-panel
+  ),
+.map-workspace:has(#node-layer > g) #map-loading-help {
+  display: none;
+}
+
 /* 风格图保留原入口和所有深链接，首行直接选出行日期。 */
 .map-departures a:first-child {
   font-weight: 650;

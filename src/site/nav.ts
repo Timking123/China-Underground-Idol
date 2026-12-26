@@ -4,7 +4,7 @@ import { enableEntryReload } from "./entryReload";
 if (typeof document !== "undefined") {
   const prepare = () => {
     const help = document.querySelector?.<HTMLElement>(
-      "#events-loading-help, #discover-loading-help",
+      "#events-loading-help, #discover-loading-help, #map-loading-help",
     );
     if (!help) return;
     enableEntryReload(help);
