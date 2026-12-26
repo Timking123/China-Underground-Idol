@@ -349,15 +349,17 @@ test("同日已知时段、缺时、跨城衔接及取消延期均不猜测交�
     startsAt: "11:00",
     opensAt: null,
   };
-  const three = [earlier, first, second];
+  const later = { ...second, id: "e-later", startsAt: "14:00", city: "广州市" };
+  const shows = [earlier, first, second, later];
   const middle = reviewTrips(
-    three.map((event) => snapshot(event)),
-    three,
+    shows.map((event) => snapshot(event)),
+    shows,
     [],
     now,
   ).rows[1];
   assert.match(middle.conflicts[0], /重叠/);
   assert.match(middle.conflicts[1], /结束时间未知/);
+  assert.match(middle.conflicts[2], /跨城.*广州市/);
   for (const patch of [
     { status: "cancelled" },
     { status: "postponed" },
@@ -365,6 +367,43 @@ test("同日已知时段、缺时、跨城衔接及取消延期均不猜测交�
     { startsAt: "14:00", city: "深圳" },
   ])
     assert.deepEqual(compare(first, { ...second, ...patch }), []);
+});
+
+test("同日衔接按城市和已知省份核对，简称不报跨城，同名异省仍双向提醒", () => {
+  const compare = (city, province, nextCity, nextProvince) => {
+    const shows = [
+      { ...first, city, province },
+      { ...second, city: nextCity, province: nextProvince, startsAt: "14:00" },
+    ];
+    return reviewTrips(
+      shows.map((event) => snapshot(event)),
+      shows,
+      [],
+      now,
+    ).rows.map((row) => row.conflicts);
+  };
+  for (const pair of [
+    ["深圳", "广东", "深圳市", "广东省"],
+    ["深圳市", null, "深圳", "广东省"],
+    ["北京市", "北京", "北京", "北京市"],
+    ["南宁", "广西壮族自治区", "南宁市", "广西"],
+    ["同名市", null, "同名市", "乙省"],
+    [null, "广东", "广州", "广东省"],
+  ])
+    assert.deepEqual(compare(...pair), [[], []], pair.join(" / "));
+  for (const pair of [
+    ["深圳市", "广东", "广州", "广东省"],
+    ["北京", null, "天津市", null],
+    ["同名市", "甲省", "同名市", "乙省"],
+    ["同名", "甲省", "同名市", "乙省"],
+  ]) {
+    const conflicts = compare(...pair);
+    assert.equal(conflicts.length, 2, pair.join(" / "));
+    for (const notices of conflicts) {
+      assert.equal(notices.length, 1, pair.join(" / "));
+      assert.match(notices[0], /^跨城，未计路程/);
+    }
+  }
 });
 
 test("旧页即使已经刷新清单也不能把新版取消记录改回计划举行", () => {

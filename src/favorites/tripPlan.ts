@@ -1,4 +1,5 @@
 import type { EventRecord, EventStatus } from "../events/model";
+import { normalizeRegionName } from "../catalog/model.ts";
 import { discoveryDate } from "../discover/model.ts";
 import { eventHasEnded, eventStartNotice } from "../events/facts.ts";
 import { outdatedTrip, type Trip } from "../preferences/trips.ts";
@@ -145,7 +146,18 @@ export function tripGroup(event: EventRecord | undefined, now: Date): Group {
       : "pending";
 }
 
-function compareTimes(first: EventRecord, second: EventRecord) {
+// 每场只规范化一次，避免同日两两比较时反复处理地名。展示仍沿用原始记录。
+function comparisonSlot({ startsAt, endsAt, city, province }: EventRecord) {
+  return {
+    startsAt,
+    endsAt,
+    city: city && normalizeRegionName(city),
+    province: province && normalizeRegionName(province),
+  };
+}
+type ComparisonSlot = ReturnType<typeof comparisonSlot>;
+
+function compareTimes(first: ComparisonSlot, second: ComparisonSlot) {
   if (!first.startsAt || !second.startsAt)
     return { priority: 1, text: "开演时间不全，无法判断是否冲突" };
   if (first.startsAt === second.startsAt)
@@ -154,7 +166,13 @@ function compareTimes(first: EventRecord, second: EventRecord) {
     return { priority: 1, text: "前场结束时间未知，无法判断是否冲突" };
   if (first.endsAt > second.startsAt)
     return { priority: 0, text: "已知时段重叠" };
-  if (first.city && second.city && first.city !== second.city)
+  // 同名城市只有双方都标明省份且确实不同时才提示跨城，不从省份推断缺失的城市。
+  if (
+    first.city &&
+    second.city &&
+    (first.city !== second.city ||
+      (first.province && second.province && first.province !== second.province))
+  )
     return { priority: 2, text: "跨城，未计路程，请核对交通" };
   return null;
 }
@@ -253,6 +271,7 @@ export function reviewTrips(
           {
             row,
             event: row.event,
+            slot: comparisonSlot(row.event),
             notices: [] as { priority: number; text: string }[],
           },
         ]
@@ -263,7 +282,7 @@ export function reviewTrips(
     for (let j = i + 1; j < active.length; j++) {
       const second = active[j];
       if (first.event.date !== second.event.date) break;
-      const reason = compareTimes(first.event, second.event);
+      const reason = compareTimes(first.slot, second.slot);
       if (reason) {
         first.notices.push({
           priority: reason.priority,
