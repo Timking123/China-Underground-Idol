@@ -62,6 +62,62 @@ function rejected(value, path) {
   );
   assert(!("data" in result));
 }
+test("不同日期和来源超过复用上限后仍校验尾部的每个字段", () => {
+  const records = Array.from({ length: 520 }, (_, index) => {
+    const observedAt = new Date(Date.UTC(2025, 0, index + 1)).toISOString();
+    const item = event({
+      id: `e-long-${index}`,
+      date: observedAt.slice(0, 10),
+    });
+    item.sources[0].url = `https://example.org/${index}`;
+    item.sources[0].observedAt = observedAt;
+    return item;
+  });
+  assert.equal(validateEventDataset(dataset(records), KNOWN_IDS).valid, true);
+  const tail = event({ date: "2026-02-29" });
+  tail.sources[0].url = "invalid";
+  tail.sources[0].observedAt = "2026-02-29T00:00:00Z";
+  const result = validateEventDataset(dataset([...records, tail]), KNOWN_IDS);
+  assert.equal(result.valid, false);
+  assert.deepEqual(
+    result.errors.map((item) => item.path),
+    [
+      "$.events[520].date",
+      "$.events[520].sources[0].url",
+      "$.events[520].sources[0].observedAt",
+    ],
+  );
+});
+test("超量错误按原顺序报告字段并计入最后一项，不静默截断", () => {
+  const records = Array.from({ length: 2050 }, (_, index) =>
+    event({ id: `e-error-${index}`, title: "" }),
+  );
+  const exact = validateEventDataset(
+    dataset(records.slice(0, 2048)),
+    KNOWN_IDS,
+  );
+  assert.equal(exact.valid, false);
+  assert.equal(exact.errors.length, 2048);
+  assert.equal(exact.errors.at(-1).path, "$.events[2047].title");
+  records[2049].date = "invalid";
+  const longer = validateEventDataset(dataset(records), KNOWN_IDS);
+  assert.equal(longer.valid, false);
+  assert.deepEqual(longer.errors.slice(0, -1), exact.errors);
+  assert.deepEqual(longer.errors.at(-1), {
+    path: "$",
+    message: "共 2051 处错误，另有 3 处未逐项列出",
+  });
+  const root = Object.fromEntries(
+    Array.from({ length: 2050 }, (_, i) => [`extra${i}`, i]),
+  );
+  const wrong = validateEventDataset(
+    { ...dataset(), ...root, events: null },
+    KNOWN_IDS,
+  );
+  assert.equal(wrong.valid, false);
+  assert.deepEqual(wrong.errors.at(-1), longer.errors.at(-1));
+});
+
 test("开演未知仍验证入场早于散场，日历转换不得越过 UTC 年界", () => {
   for (const endsAt of ["19:00", "20:00"]) {
     const show = event({ opensAt: "20:00", endsAt });

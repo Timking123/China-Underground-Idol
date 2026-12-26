@@ -139,7 +139,8 @@ export function validateEventDataset(
       if (typeof value !== "string") return false;
       if (accepted.has(value)) return true;
       if (!check(value)) return false;
-      accepted.add(value);
+      // 高基数数据仍逐条校验，避免一批 10000 场的所有来源都驻留在缓存中。
+      if (accepted.size < 512) accepted.add(value);
       return true;
     };
   };
@@ -149,8 +150,19 @@ export function validateEventDataset(
   const errors: EventValidationError[] = [];
   const knownIds = new Set(knownGroupIds);
   const ids = new Set<string>();
+  // 保留前 2048 个字段错误及总数。即使明细已满也要完整核对余下的场次。
+  let omitted = 0;
   const fail = (path: string, message: string): void => {
-    errors.push({ path, message });
+    if (errors.length < 2048) errors.push({ path, message });
+    else omitted += 1;
+  };
+  const rejected = (): EventValidationResult => {
+    if (omitted > 0)
+      errors.push({
+        path: "$",
+        message: `共 ${errors.length + omitted} 处错误，另有 ${omitted} 处未逐项列出`,
+      });
+    return { valid: false, errors };
   };
   const shape = (
     value: unknown,
@@ -180,11 +192,12 @@ export function validateEventDataset(
     if (nullable && value === null) return;
     if (
       typeof value !== "string" ||
+      value.length > 2 * max ||
       (!empty && !value.trim()) ||
       // eslint-disable-next-line no-control-regex -- 主档文字允许换行和制表，拒绝其余 C0 控制符。
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value) ||
       // UTF-16 长度在上限内则码点数也在上限内。临界区才逐个计数。
-      (value.length > max && (value.length > 2 * max || [...value].length > max))
+      (value.length > max && [...value].length > max)
     ) {
       fail(
         path,
@@ -193,7 +206,7 @@ export function validateEventDataset(
     }
   };
   if (!shape(input, "$", ["schemaVersion", "updatedAt", "coverage", "events"]))
-    return { valid: false, errors };
+    return rejected();
   if (input.schemaVersion !== "idol-events-v1")
     fail("$.schemaVersion", "不支持的数据版本");
   if (input.coverage !== "partial")
@@ -202,7 +215,7 @@ export function validateEventDataset(
     fail("$.updatedAt", "必须为含明确时区的有效 ISO 时间");
   if (!Array.isArray(input.events) || input.events.length > 10000) {
     fail("$.events", "必须为最多 10000 条记录的数组");
-    return { valid: false, errors };
+    return rejected();
   }
   Array.from(input.events).forEach((event: unknown, index: number) => {
     const p = `$.events[${index}]`;
@@ -384,7 +397,7 @@ export function validateEventDataset(
         fail(`${p}.poster.sourceUrl`, "海报必须有安全来源 URL");
     }
   });
-  if (errors.length) return { valid: false, errors };
+  if (errors.length) return rejected();
   // 所有层级均通过运行时检查后才收窄类型；不改变编辑资料。
   return { valid: true, data: input as unknown as EventDataset, errors: [] };
 }
