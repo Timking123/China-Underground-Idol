@@ -325,23 +325,47 @@ function addressProvince(value: string | null, city: string, address: string) {
   }
   return province;
 }
-function localAddresses(address: string, province: string, city: string) {
+function localAddresses(
+  address: string,
+  provinces: string[],
+  cities: string[],
+) {
   if (!/[\p{L}\p{N}]/u.test(address)) return;
-  // 逐级保留，避免“合肥市合肥路”简写成“合肥路”后被误删路名。
   const forms = new Set([address]);
-  for (const prefix of [province, city]) {
-    if (!prefix) continue;
+  const roadTails = new Set<string>();
+  const districtTails = new Set<string>();
+  // 每级最多去掉一个前缀，跨城时也识别只替换了省或市的旧地址。
+  for (const prefixes of [provinces, cities]) {
     for (const value of [...forms]) {
-      if (!value.startsWith(prefix)) continue;
-      const rest = value
-        .slice(prefix.length)
-        .replace(/^(?:(?:壮族|回族|维吾尔)?自治区|特别行政区|省|市)/u, "")
-        .replace(separator, "");
-      if (!/[\p{L}\p{N}]/u.test(rest)) return;
-      forms.add(rest);
+      for (const prefix of prefixes) {
+        if (!prefix || !value.startsWith(prefix)) continue;
+        const tail = value.slice(prefix.length);
+        // 沿用行程换场的路名判定。仅一端可把「合肥东路」理解成「合肥」加「东路」。
+        if (
+          /^[东西南北中]?(?:大街|大道|公路|胡同|路|街|巷|弄|道)/u.test(tail)
+        ) {
+          roadTails.add(tail);
+          continue;
+        }
+        const rest = tail
+          .replace(/^(?:(?:壮族|回族|维吾尔)?自治区|特别行政区|省|市)/u, "")
+          .replace(separator, "");
+        if (!/[\p{L}\p{N}]/u.test(rest)) return;
+        forms.add(rest);
+      }
     }
   }
-  return forms;
+  // 保留区县名。跨城复核可容许一端省略区县，不能同时删掉两个不同的区县名。
+  for (const value of [...forms]) {
+    const district = /^\p{Script=Han}{1,10}?[区县旗]/u.exec(value)?.[0];
+    if (!district || /[省路街道巷弄]|.市|[小园校社]区$/u.test(district))
+      continue;
+    const rest = value.slice(district.length).replace(separator, "");
+    if (!/[\p{L}\p{N}]/u.test(rest)) continue;
+    forms.add(district + rest);
+    districtTails.add(rest);
+  }
+  return { forms, roadTails, districtTails };
 }
 function addressReview(
   event: SessionEvent,
@@ -365,19 +389,30 @@ function addressReview(
     beforeCity &&
     beforeCity === afterCity &&
     (!beforeProvince || !afterProvince || beforeProvince === afterProvince);
-  // 跨城时分别识别两侧的省市。相同的道路门牌不足以认定新场馆仍在原址。
+  // 新地址可能残留旧省市。只有已知同城才允许提示同址。
   const after = localAddresses(
     newAddress,
-    afterProvince || (sameCity ? beforeProvince : ""),
-    afterCity,
+    [
+      afterProvince,
+      beforeProvince || addressProvince(null, beforeCity, newAddress),
+    ],
+    [afterCity, beforeCity],
   );
   if (!after) return incompleteAddress;
   const before = localAddresses(
     oldAddress,
-    beforeProvince || (sameCity ? afterProvince : ""),
-    beforeCity,
+    [beforeProvince || (sameCity ? afterProvince : "")],
+    [beforeCity],
   );
-  if (before && [...after].some((item) => before.has(item)))
+  if (!before) return;
+  const matches = (item: string, other: typeof after) =>
+    other.forms.has(item) ||
+    other.roadTails.has(item) ||
+    (!sameCity && other.districtTails.has(item));
+  if (
+    [...after.forms].some((item) => matches(item, before)) ||
+    [...before.forms].some((item) => matches(item, after))
+  )
     return sameCity ? equivalentAddress : regionalAddress;
 }
 export function detectStaleVenueInNotes(

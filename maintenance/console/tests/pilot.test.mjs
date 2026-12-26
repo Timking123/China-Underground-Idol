@@ -340,6 +340,13 @@ test("跨城同路名用两端各自的地域，简写与全称均只核对新�
     "宁波市中山路1号",
     "浙江省，宁波市，中山路１号",
     "浙江·宁波市 / 中山路1号",
+    "合肥市，中山路1号",
+    "合肥中山路1号",
+    "安徽省，中山路1号",
+    "安徽·合肥，中山路1号",
+    "浙江省，合肥中山路1号",
+    "安徽省·宁波市，中山路１号",
+    "合肥市，蜀山区，中山路1号",
   ]) {
     assert.match(warn(address), /新城市、场馆和门牌/u);
     assert.doesNotMatch(warn(address), /同址|旧地址|原址/u);
@@ -353,13 +360,79 @@ test("跨城同路名用两端各自的地域，简写与全称均只核对新�
     /新城市/u,
   );
   assert.match(warn(original.address), /请改填新址/u);
-  for (const address of ["宁波市，", "浙江省、宁波市 —", "，、"])
+  for (const address of [
+    "宁波市，",
+    "浙江省、宁波市 —",
+    "合肥市，",
+    "安徽省·合肥—",
+    "，、",
+  ])
     assert.match(warn(address), /缺少具体地点/u);
   for (const address of [
     "宁波市中山路1-2号",
     "宁波市中山路2号",
+    "合肥市，中山路12号",
+    "浙江省，合肥中山路1号B座",
     "中山路1号4楼",
     null,
   ])
     assert.equal(warn(address), "");
+});
+
+test("地名开头的路名不能两端同时截短，仍能识别单侧省略的地域", () => {
+  const warn = (from, to) =>
+    detectStaleVenueInNotes(
+      { ...baseline.events[0], address: from, notes: "" },
+      { venue: "乙馆", address: to },
+    );
+  for (const tail of [
+    "路一号",
+    "东路一号",
+    "北大街2号",
+    "大道3号",
+    "胡同4号",
+  ]) {
+    const first = "安徽省·合肥" + tail;
+    const second = "安徽" + tail;
+    assert.equal(warn(first, second), "");
+    assert.equal(warn(second, first), "");
+    assert.match(warn(first, "合肥" + tail), /旧地址/u);
+    assert.match(warn(second, "合肥市，安徽" + tail), /旧地址/u);
+  }
+  assert.match(warn("合肥东路1号", "东路1号"), /旧地址/u);
+  assert.match(warn("东路1号", "合肥东路1号"), /旧地址/u);
+  assert.equal(warn("合肥路1-2号", "安徽路12号"), "");
+});
+
+test("跨城复核保留区县差异，覆盖原区、自治区和缺省份的旧地址", () => {
+  const warn = (from, to, region = {}) =>
+    detectStaleVenueInNotes(
+      { ...baseline.events[0], ...region, address: from, notes: "" },
+      { venue: "乙馆", city: "宁波市", province: "浙江省", address: to },
+    );
+  const old = "安徽省合肥市蜀山区中山路1号";
+  for (const address of [
+    "合肥市，蜀山区，中山路1号",
+    "蜀山区·中山路1号",
+    "安徽省·合肥蜀山区，中山路1号",
+    "宁波市中山路1号",
+  ])
+    assert.match(warn(old, address), /新城市、场馆和门牌/u);
+  for (const address of [
+    "包河区中山路1号",
+    "宁波市海曙区中山路1号",
+    "蜀山区，中山路1-2号",
+  ])
+    assert.equal(warn(old, address), "");
+  assert.match(
+    warn("中山路1号", "安徽省，合肥中山路1号", { province: null }),
+    /新城市/u,
+  );
+  assert.match(
+    warn("广西壮族自治区南宁市中山路1号", "广西，南宁中山路１号", {
+      province: "广西",
+      city: "南宁市",
+    }),
+    /新城市/u,
+  );
 });
