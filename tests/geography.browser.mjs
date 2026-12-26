@@ -295,6 +295,7 @@ try {
     reducedMotion: "reduce",
   });
   const phone = await mobile.newPage();
+  phone.on("pageerror", (error) => errors.push(error.message));
   await phone.goto(`${base}/geography.html`);
   await phone.locator(".geography-marker").first().waitFor();
   assert.equal(
@@ -303,9 +304,60 @@ try {
     ),
     false,
   );
+  // details 收起时，浏览器可能仍返回内部网格的零高矩形。分开实测两种状态，避免漏验折叠入口或二级链接。
+  const menu = phone.locator(".site-nav > details");
+  const toggle = menu.locator("summary");
+  const links = menu.locator("a");
+  const primary = phone.locator(".site-nav > a, .site-nav > details > summary");
+  async function checkTargets(targets, count, width) {
+    assert.equal(await targets.count(), count);
+    const invalid = await targets.evaluateAll((nodes) =>
+      nodes
+        .filter((node) => {
+          const rect = node.getBoundingClientRect();
+          const topmost = document.elementFromPoint(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+          );
+          return (
+            rect.width < 40 ||
+            rect.height < 40 ||
+            rect.left < 0 ||
+            rect.right > window.innerWidth ||
+            !node.contains(topmost)
+          );
+        })
+        .map((node) => node.textContent.trim()),
+    );
+    assert.deepEqual(
+      invalid,
+      [],
+      `${width}px 导航尺寸、边界或遮挡异常 ${invalid.join("、")}`,
+    );
+  }
+  for (const width of [360, 390, 414, 375]) {
+    await phone.setViewportSize({ width, height: 812 });
+    assert.equal(await menu.evaluate((node) => node.open), false);
+    await checkTargets(primary, 5, width);
+    await toggle.tap();
+    assert.equal(await menu.evaluate((node) => node.open), true);
+    await checkTargets(links, 8, width);
+    for (const link of await links.all()) {
+      await link.tap({ trial: true, timeout: 3000 });
+    }
+    await toggle.tap();
+    assert.equal(await menu.evaluate((node) => node.open), false);
+    assert.equal(
+      await phone.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      ),
+      false,
+    );
+  }
+  results.push("360、375、390、414px 下实测主导航与更多菜单的触摸尺寸和遮挡");
   const undersized = await phone
     .locator(
-      ".geography-page button:not([hidden]), .geography-filters select, .geography-filters input, .site-nav a",
+      ".geography-page button:not([hidden]), .geography-filters select, .geography-filters input",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -339,7 +391,7 @@ try {
   });
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: touchPoints(65, 10),
+    touchPoints: touchPoints(65),
   });
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
@@ -348,7 +400,24 @@ try {
   await phone.waitForFunction(
     () => Number(new URL(window.location.href).searchParams.get("zoom")) > 1.5,
   );
-  results.push("375px真实触摸事件双指缩放与平移");
+  // 保持双指间距不变，单独检查平移确实改变了经度。
+  const afterZoom = new URL(phone.url()).searchParams;
+  assert.ok(afterZoom.has("lng"));
+  for (const [type, points] of [
+    ["touchStart", touchPoints(65)],
+    ["touchMove", touchPoints(65, 25)],
+    ["touchEnd", []],
+  ]) {
+    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  }
+  await phone.waitForFunction(
+    (lng) => new URL(window.location.href).searchParams.get("lng") !== lng,
+    afterZoom.get("lng"),
+  );
+  const afterPan = new URL(phone.url()).searchParams;
+  assert.ok(afterPan.has("lng"));
+  assert.equal(afterPan.get("zoom"), afterZoom.get("zoom"));
+  results.push("375px真实触摸事件双指缩放与等距平移");
   await phone.locator("#geography-reset").click();
   await phone.locator("#geography-province").selectOption(gd.value);
   await phone.locator("#geography-city").selectOption(sz.value);
@@ -356,7 +425,9 @@ try {
     path: path.join(output, "mobile-375-city.png"),
     fullPage: true,
   });
-  results.push("1440px与375px无水平溢出，控件至少40px，减少动画偏好有效");
+  results.push(
+    "1440px与375px无水平溢出，375px可见地图控件至少40px，减少动画偏好有效",
+  );
 
   const failed = await context.newPage();
   await failed.route("**/assets/groups-data.js", (route) => route.abort());
@@ -384,21 +455,20 @@ try {
   );
   results.push("团体资源失败和底图渲染失败有明确回退");
   const failedImages = await context.newPage();
-  await failedImages.route("**/assets/**", (route) =>
-    route.request().resourceType() === "image"
-      ? route.abort()
-      : route.continue(),
-  );
+  const blocked = new Set();
+  await failedImages.route("**/*", (route) => {
+    if (route.request().resourceType() !== "image") return route.continue();
+    blocked.add(route.request().url());
+    return route.abort();
+  });
   await failedImages.goto(`${base}/geography.html`);
-  await failedImages
-    .locator(".geography-avatar img")
-    .first()
-    .waitFor({ state: "hidden" });
-  assert.ok(
-    (
-      await failedImages.locator(".geography-avatar").first().textContent()
-    ).trim(),
-  );
+  const avatar = failedImages.locator(".geography-avatar:has(img)").first();
+  await avatar.scrollIntoViewIfNeeded();
+  await avatar.locator("img[hidden]").waitFor({ state: "attached" });
+  const broken = await avatar.locator("img").evaluate((img) => img.src);
+  assert.ok(blocked.has(broken));
+  assert.ok(await avatar.isVisible());
+  assert.ok((await avatar.textContent()).trim());
   results.push("头像加载失败保留文字与原有占位");
   assert.deepEqual(errors, []);
   await writeFile(
