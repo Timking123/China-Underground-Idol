@@ -85,7 +85,7 @@ const now = new Date("2028-02-29T11:00:00Z");
 
 test("真实页入口区分快捷日期和旧日期链接，跨日回到正确范围，核验与检查分别标时", (t) => {
   const start = Date.parse("2026-12-26T15:59:59.999Z");
-  t.mock.timers.enable({ apis: ["Date"], now: start });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
   const savedDocument = globalThis.document;
   const url = new URL(
     "https://fixture.invalid/events.html?city=深圳&from=2026-12-26&to=2026-12-26&period=upcoming",
@@ -160,8 +160,8 @@ test("真实页入口区分快捷日期和旧日期链接，跨日回到正确�
     history,
     scrollY: 0,
     scrollTo() {},
-    setTimeout: () => 1,
-    clearTimeout() {},
+    setTimeout,
+    clearTimeout,
     idolTripState: { store: { subscribe() {}, conflicts: () => new Set() } },
     idolPreferences: {
       read: () => ({ storage: "persistent" }),
@@ -186,6 +186,19 @@ test("真实页入口区分快捷日期和旧日期链接，跨日回到正确�
     city: "深圳",
     startsAt: null,
   }));
+  for (const [startsAt, endsAt] of [
+    ["00:00", null],
+    ["00:01", "00:10"],
+    ["00:02", "00:15"],
+  ])
+    events.push({
+      ...show,
+      id: "e-jump-" + events.length,
+      date: "2026-12-29",
+      city: "深圳",
+      startsAt,
+      endsAt,
+    });
   const verified = {
     eventId: events[1].id,
     snapshot: events[1],
@@ -272,6 +285,36 @@ test("真实页入口区分快捷日期和旧日期链接，跨日回到正确�
   assert.equal(field("to").value, "2026-12-28");
   assert.equal(active("today") || active("weekend"), false);
   assert.deepEqual(ids(), ["e-clock-28"]);
+
+  // 已知结束时间的两场先后到达原定开演点。目标应在该点更新，不等到结束。
+  click("today");
+  const list = field("list");
+  const caption = field("list-caption");
+  const jump = caption.children[0];
+  const original = ids();
+  assert.deepEqual(original, ["e-jump-3", "e-jump-4", "e-jump-5"]);
+  assert.equal(jump["aria-controls"], original[1]);
+  list.contains = (item) => list.children.includes(item);
+  document.getElementById = (id) =>
+    node(id) ?? list.children.find((item) => item.id === id);
+  const target = list.children[1];
+  target.focus = () => {
+    document.activeElement = target;
+  };
+  target.scrollIntoView = () => {};
+  field("heading").focus = () => {
+    document.activeElement = field("heading");
+  };
+  jump.dispatchEvent(new Event("click"));
+  assert.equal(document.activeElement, target);
+  jump.focus();
+  t.mock.timers.tick(60000);
+  assert.equal(jump["aria-controls"], original[2]);
+  assert.equal(document.activeElement, jump);
+  t.mock.timers.tick(60000);
+  assert.equal(caption.hidden, true);
+  assert.equal(document.activeElement, field("heading"));
+  assert.deepEqual(ids(), original);
 });
 
 function trip(saved, records, conflicts) {

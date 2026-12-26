@@ -87,6 +87,21 @@ declare const __PUBLISHED_EVENT_CALENDAR__: boolean;
 declare const __EVENT_CALENDAR__: PageCalendar;
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+
+/** 只从当前可见的编年列表找目标。已到原定开演点而结束未知的场次保留在原位。 */
+export function nextAfterPending(events: readonly EventRecord[], now: Date) {
+  const today = chinaToday(now);
+  let pending = false;
+  for (const event of events) {
+    if (event.status !== "scheduled" || !event.startsAt || event.date < today)
+      continue;
+    const start = Date.parse(event.date + "T" + event.startsAt + ":00+08:00");
+    if (start > now.getTime()) return pending ? { event, start } : null;
+    if (!pending && eventStartNotice(event, now)) pending = true;
+  }
+  return null;
+}
+
 const STATUS_LABELS: Record<EventRecord["status"], string> = {
   scheduled: "计划举行",
   postponed: "已延期 · 新安排请核对官宣",
@@ -338,17 +353,18 @@ function eventEntry(
   article.tabIndex = -1;
   const date = element("time", "", "events-date");
   date.dateTime = event.date;
+  const inactive = event.status === "cancelled" || event.status === "postponed";
+  const weekday = WEEKDAYS[(new Date(event.date).getUTCDay() + 6) % 7];
   date.append(
     element("strong", event.date.slice(5).replace("-", ".")),
-    element("span", event.date.slice(0, 4)),
+    element("span", event.date.slice(0, 4) + " · 周" + weekday),
   );
   const body = element("div");
   const badges = element("div", "", "events-badges");
   const temporal = getEventTemporalState(event, now);
   const ended = eventHasEnded(event, now);
   const notice = ended ? "" : eventStartNotice(event, now);
-  if (event.status === "cancelled" || event.status === "postponed")
-    badges.append(element("span", "原定日期", "events-badge"));
+  if (inactive) badges.append(element("span", "原定日期", "events-badge"));
   else if (temporal === "past")
     badges.append(element("span", "日期已过 · 历史归档", "events-badge"));
   else if (ended)
@@ -378,13 +394,18 @@ function eventEntry(
   badges.append(verificationBadge);
   if (notice) badges.append(element("strong", notice, "events-meta"));
   const title = element("h3", event.title);
+  title.id = "event-title-" + event.id;
+  article.setAttribute("aria-labelledby", title.id);
   const summary = changeSummary(event, verification, revision);
   if (summary.childElementCount) body.append(summary);
-  if (ended) body.append(title, badges);
-  else body.append(badges, title);
+  body.append(title, badges);
   if (verification)
     body.append(element("p", verificationTimes(verification), "events-meta"));
   const facts = element("dl", "", "events-facts");
+  facts.setAttribute(
+    "aria-label",
+    (inactive ? "已失效的原安排" : "场次安排") + "（北京时间 UTC+8）",
+  );
   for (const field of [
     "opensAt",
     "startsAt",
@@ -395,7 +416,13 @@ function eventEntry(
     const label =
       field === "startsAt" ? "整场开演" : VERIFICATION_FIELD_LABELS[field];
     const block = element("div");
-    const term = element("dt", label);
+    const term = element(
+      "dt",
+      inactive
+        ? (field.endsWith("At") ? "原定" : "原") +
+            VERIFICATION_FIELD_LABELS[field]
+        : label,
+    );
     const text = eventFieldLabel(event, verification, field);
     const value = element("dd", text);
     if (field.endsWith("At") && event[field] && text !== event[field]) {
@@ -466,16 +493,12 @@ function eventDetails(
   revision?: PageRevision,
 ): HTMLElement {
   const detailBody = element("div", "", "events-detail-body");
-  detailBody.append(
-    element(
-      "p",
-      `入场：${eventFieldLabel(event, verification, "opensAt")} / 整场开演：${eventFieldLabel(event, verification, "startsAt")} / 结束：${eventFieldLabel(event, verification, "endsAt")}（UTC+8）`,
-    ),
-  );
-  detailBody.append(
-    element("p", `地址：${eventFieldLabel(event, verification, "address")}`),
-  );
-  if (!navigation)
+  // 卡片上方已完整展示时刻、场馆、地址及其核验状态；展开后直接给出核实依据。
+  if (
+    !navigation &&
+    event.status !== "cancelled" &&
+    event.status !== "postponed"
+  )
     detailBody.append(
       element(
         "p",
@@ -690,6 +713,11 @@ export function mountEventsPage(
   const cityShortcut = required<HTMLSelectElement>("events-city-shortcut");
   const notice = required("events-filter-notice");
   const list = required("events-list");
+  const caption = required("events-list-caption");
+  const jump = element("button", "", "events-jump-next");
+  jump.type = "button";
+  let jumpTarget: ReturnType<typeof nextAfterPending> = null;
+  let jumpTimer: number | undefined;
   const archive = required("events-archive");
   const archiveList = required("events-archive-list");
   const linked = required("events-linked");
@@ -877,9 +905,11 @@ export function mountEventsPage(
   const syncActiveFilters = () => {
     required("events-active-filters").textContent = [
       filters.q ? `关键词：${filters.q}` : "",
-      filters.from || filters.to
-        ? `${filters.from || "不限开始"} 至 ${filters.to || "不限结束"}`
-        : "",
+      filters.from === filters.to
+        ? filters.from
+        : filters.from || filters.to
+          ? `${filters.from || "不限开始"} 至 ${filters.to || "不限结束"}`
+          : "",
       filters.group
         ? `团体：${groups.find((item) => item.id === filters.group)?.name || filters.group}`
         : "",
@@ -1064,14 +1094,36 @@ export function mountEventsPage(
       "aria-pressed",
       String(view === "month"),
     );
-    const caption = required("events-list-caption");
-    caption.hidden = view === "list" && !visible.length;
-    caption.textContent =
-      view === "month"
-        ? selectedDate || `${month} 整月`
-        : filters.period === "past"
-          ? "最近日期优先 · 原定时段已过不代表实际举办"
-          : "按日期排列 · 出发前请核对最新公告";
+    const jumpFocused = document.activeElement === jump;
+    jumpTarget = nextAfterPending(visible, at);
+    // 已知结束时间的目标可能先于公共时钟的下一个边界到达开演点。只补这一个缺口。
+    if (jumpTimer !== undefined) window.clearTimeout(jumpTimer);
+    jumpTimer =
+      !now && jumpTarget && jumpTarget.start < boundary
+        ? window.setTimeout(
+            () => refreshIfElapsed(),
+            Math.max(1, jumpTarget.start - Date.now()),
+          )
+        : undefined;
+    caption.hidden =
+      view === "list" && (!visible.length || (!!shortcut && !jumpTarget));
+    if (jumpTarget) {
+      const { event } = jumpTarget;
+      jump.textContent =
+        "跳至原定 " + event.date + " " + event.startsAt + " 开演 ↓";
+      jump.setAttribute("aria-label", jump.textContent + " · " + event.title);
+      jump.setAttribute("aria-controls", event.id);
+      if (jump.parentElement !== caption) caption.replaceChildren(jump);
+    } else {
+      if (jumpFocused)
+        required("events-heading").focus({ preventScroll: true });
+      caption.textContent =
+        view === "month"
+          ? selectedDate || `${month} 整月`
+          : filters.period === "past"
+            ? "最近日期优先 · 原定时段已过不代表实际举办"
+            : "按日期排列 · 出发前请核对最新公告";
+    }
     if (view === "month") renderCalendar();
     unbindFollowButtons?.();
     const entry = (event: EventRecord) => {
@@ -1404,12 +1456,32 @@ export function mountEventsPage(
     if (event.target === from || event.target === to) periodInput.value = "all";
     form.requestSubmit();
   });
+  const revealQuickResults = () => {
+    // 仅显式快选时让首场标题进入手机视区，顶部仍保留日期按钮和城市选择器。
+    if (
+      !shortcut ||
+      view !== "list" ||
+      !window.matchMedia?.("(max-width: 520px)").matches
+    )
+      return;
+    const controls = required("events-today").parentElement;
+    const first =
+      root.querySelector("#events-linked h3, #events-list h3") ??
+      required("events-heading");
+    if (
+      controls &&
+      controls.getBoundingClientRect().top > 0 &&
+      first.getBoundingClientRect().bottom > window.innerHeight
+    )
+      controls.scrollIntoView({ block: "start", behavior: "instant" });
+  };
   cityShortcut.addEventListener("change", () => {
     filters.city = cityShortcut.value ? [cityShortcut.value] : [];
     filters.province = [];
     // 日历切城只改当前筛选，常看城市由用户在发现页明确保存。
     notice.textContent = "";
     save();
+    revealQuickResults();
   });
   const choosePeriod = (period: EventPeriod): void => {
     filters.period = period;
@@ -1435,6 +1507,7 @@ export function mountEventsPage(
     };
     notice.textContent = "";
     save(true, choice);
+    revealQuickResults();
   };
   required("events-today").addEventListener("click", () =>
     chooseDates("today"),
@@ -1568,7 +1641,12 @@ export function mountEventsPage(
     }
   };
   const refreshIfElapsed = (at = readNow()) => {
-    if (at.getTime() >= boundary || today !== chinaToday(at)) refreshClock(at);
+    if (
+      at.getTime() >= boundary ||
+      today !== chinaToday(at) ||
+      (jumpTarget && at.getTime() >= jumpTarget.start)
+    )
+      refreshClock(at);
   };
   if (!now) {
     watchEventClock(dataset.events, refreshIfElapsed);
@@ -1583,6 +1661,18 @@ export function mountEventsPage(
     refreshClock();
   };
   tripStore.subscribe(checkConflicts);
+  jump.addEventListener("click", () => {
+    const expected = jumpTarget;
+    if (!expected) return;
+    // 存储通知、定时器可能还在排队；改绑后不将本次按键悄悄跳到另一场。
+    checkConflicts();
+    refreshIfElapsed();
+    if (jumpTarget?.event !== expected.event) return;
+    const card = document.getElementById(expected.event.id);
+    if (!card || !list.contains(card)) return;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "start", behavior: "instant" });
+  });
   exportButton.addEventListener("click", () => {
     // 另一标签刚写入时，storage 通知可能还未到达。先同步复核，再决定整批能否导出。
     checkConflicts();

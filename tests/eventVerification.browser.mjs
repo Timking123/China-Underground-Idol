@@ -571,6 +571,10 @@ try {
     /已延期/u,
   );
   for (const id of ["0", "1"]) {
+    assert.match(
+      await page.locator(`#e-test-browser-${id} .events-facts`).textContent(),
+      /原定入场.*原定开演.*原定结束.*原场馆.*原地址/u,
+    );
     assert.equal(
       await page
         .locator(`#e-test-browser-${id} a[href^='https://uri.amap.com/']`)
@@ -579,9 +583,25 @@ try {
     );
   }
   await page.locator("#e-test-browser-2 .events-detail > summary").click();
-  assert.match(
+  assert.deepEqual(
+    await page
+      .locator("#e-test-browser-2 .events-facts > div")
+      .evaluateAll((fields) =>
+        fields
+          .slice(0, 2)
+          .map((field) => [
+            field.querySelector("dt").textContent,
+            field.querySelector("dd").textContent,
+          ]),
+      ),
+    [
+      ["入场", "尚未公布"],
+      ["整场开演", "尚未核实"],
+    ],
+  );
+  assert.doesNotMatch(
     await page.locator("#e-test-browser-2 .events-detail-body").textContent(),
-    /入场：尚未公布.*整场开演：尚未核实/u,
+    /入场：尚未公布|整场开演：尚未核实|^地址：/u,
   );
   assert.equal(await page.locator(".events-entry h3 img").count(), 0);
   assert.equal(await page.evaluate(() => window.__eventXss), undefined);

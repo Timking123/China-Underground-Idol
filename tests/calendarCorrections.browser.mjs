@@ -267,6 +267,8 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
           "进入 48 小时自动标记，保留未提交草稿和城市筛选",
         );
         const late = at("#e-clock-late");
+        const jump = at("#events-list-caption .events-jump-next");
+        assert.equal(await jump.count(), 0);
         assert.doesNotMatch(await late.innerText(), /已到原定开演时间/u);
         await page.clock.fastForward(60000);
         check(
@@ -277,7 +279,33 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
             (await field.evaluate((node) => document.activeElement === node)),
           "跨原定开演点后提示核实，未推断已经开演或结束",
         );
+        const listIds = () =>
+          at("#events-list article").evaluateAll((nodes) =>
+            nodes.map((node) => node.id),
+          );
+        const originalOrder = await listIds();
+        assert.equal(
+          await jump.getAttribute("aria-controls"),
+          "e-clock-future",
+        );
+        assert.match(await jump.innerText(), /原定 2026-12-27 19:01 开演/u);
+        await jump.focus();
+        await page.keyboard.press("Enter");
+        check(
+          (await at("#e-clock-future").evaluate(
+            (node) =>
+              node === document.activeElement &&
+              document.getElementById(node.getAttribute("aria-labelledby"))
+                ?.textContent === "future",
+          )) &&
+            page.url() === selected &&
+            (await at("#events-query").inputValue()) === "尚未提交",
+          "结束未知后键盘可跳至下个原定开演点，保持地址和未提交筛选",
+        );
+        assert.deepEqual(await listIds(), originalOrder);
+        await field.focus();
         await page.clock.fastForward((5 * 60 - 2) * 60000);
+        assert.equal(await jump.count(), 0);
         check(
           (await count()) === 1 &&
             (await field.evaluate((node) => document.activeElement === node)) &&
@@ -330,6 +358,23 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
         );
         await at("#events-weekend").click();
         await assertDates("2026-12-27", "2026-12-27", "weekend");
+        check(
+          await page.evaluate(() => {
+            const top = document
+              .querySelector(".events-quick-actions")
+              .getBoundingClientRect().top;
+            const title = document
+              .querySelector("#events-list h3")
+              .getBoundingClientRect();
+            return (
+              top >= -1 &&
+              title.top >= 0 &&
+              title.bottom <= window.innerHeight &&
+              document.activeElement.id === "events-weekend"
+            );
+          }),
+          "手机选城市和周末后保留快捷按钮焦点，第一场标题可见",
+        );
         await page.goBack();
         await assertDates("2026-12-27", "2026-12-27", "today");
         await page.goForward();

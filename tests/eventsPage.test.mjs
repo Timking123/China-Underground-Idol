@@ -206,6 +206,31 @@ test("日程按日期和开演时间排序且不修改原始数组", () => {
   assert.deepEqual(events, before);
 });
 
+test("跳转仅选结束待核之后的首个未来原定开演点，不改变编年序或猜测入场", () => {
+  const rows = [
+    fixture({ id: "e-early", startsAt: "13:00" }),
+    fixture({ id: "e-same", startsAt: "13:00", endsAt: "14:30" }),
+    fixture({ id: "e-cancel", startsAt: "13:10", status: "cancelled" }),
+    fixture({ id: "e-postpone", startsAt: "13:20", status: "postponed" }),
+    fixture({ id: "e-unconfirmed", startsAt: "13:30", status: "unconfirmed" }),
+    fixture({ id: "e-next", startsAt: "14:00", endsAt: "16:00" }),
+    fixture({ id: "e-opens-only", opensAt: "15:00" }),
+    fixture({ id: "e-monday", date: "2026-09-07", startsAt: "00:00" }),
+  ];
+  const saved = globalThis.structuredClone(rows);
+  const at = (ms, events = rows) => page.nextAfterPending(events, new Date(ms));
+  const start = Date.parse("2026-09-06T05:00:00Z");
+  const next = Date.parse("2026-09-06T06:00:00Z");
+  assert.equal(at(start - 1), null);
+  assert.equal(at(start).event.id, "e-next");
+  assert.equal(at(next - 1).start, next);
+  assert.equal(at(next).event.id, "e-monday");
+  assert.equal(at(next, rows.slice(0, -1)), null);
+  assert.equal(at(start, rows.slice(1)), null);
+  assert.equal(at(Date.parse("2026-09-06T16:00Z")), null);
+  assert.deepEqual(rows, saved);
+});
+
 test("历史按日期倒序，同日仍按开演时间排列，筛选与 UTC+8 截点保持独立", () => {
   const records = [
     fixture({ id: "e-older", date: "2026-09-05" }),
