@@ -177,6 +177,24 @@ export function displayDate(value: string | null): string {
   return beijingLabel(date.getTime(), "date").replaceAll("/", "-");
 }
 
+/** 观察记录可能混用纯日期、UTC 与带偏移的时间戳。按时间比较，按北京时间展示。 */
+export function latestObservationDay(
+  groups: readonly Pick<CatalogGroup, "followers">[],
+): string | null {
+  let latest = -Infinity;
+  let last: string | null = null;
+  for (const { followers } of groups) {
+    const stamp = followers?.observedAt;
+    if (!stamp || stamp === last) continue;
+    const time = Date.parse(stamp);
+    if (time > latest) {
+      last = stamp;
+      latest = time;
+    }
+  }
+  return last ? displayDate(last) : null;
+}
+
 export function describeStyle(group: CatalogGroup): string {
   return group.styleState === "uncertain"
     ? "风格待核实"

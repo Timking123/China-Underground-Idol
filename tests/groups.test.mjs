@@ -262,6 +262,30 @@ test("来源缺日期不补今天，时间跨 UTC+8 午夜正确显示", () => {
   );
 });
 
+test("目录摘要比较真实时刻，不把字典序最大的跨年记录当成最近观察", () => {
+  const seen = (observedAt) => ({
+    followers: { value: 1, display: "1", observedAt },
+  });
+  const rows = [
+    { followers: null },
+    seen(null),
+    seen("2026-12-31T16:03:00Z"),
+    seen("2027-01-01T00:02:00+14:00"),
+  ];
+  assert.equal(model.latestObservationDay(rows), "2027-01-01");
+  assert.equal(model.latestObservationDay([...rows].reverse()), "2027-01-01");
+  assert.equal(
+    model.latestObservationDay([...rows, seen("2027-01-02")]),
+    "2027-01-02",
+  );
+  assert.equal(model.latestObservationDay(rows.slice(0, 2)), null);
+  assert.equal(model.latestObservationDay([]), null);
+  assert.equal(
+    model.latestObservationDay([seen("2027-01-01T00:02:00+14:00")]),
+    "2026-12-31",
+  );
+});
+
 test("相关活动只认稳定 ID，同名未绑定出演者不关联", () => {
   const rows = [
     event("e-real", "2026-09-09", [{ groupId: "g001", name: "团" }]),

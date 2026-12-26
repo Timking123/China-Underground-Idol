@@ -13,6 +13,7 @@ import {
   describeRegion,
   describeStyle,
   displayDate,
+  latestObservationDay,
   groupHistoryLink,
   paginateGroups,
   parseGroupListSearch,
@@ -107,9 +108,9 @@ export function mountGroupsPage(): void {
   let sort: GroupListSort = "archive";
   let unbindFollowing = () => {};
   form.hidden = false;
-  const last = catalog.groups.map(g => g.followers?.observedAt || "").sort().at(-1);
+  const last = latestObservationDay(catalog.groups);
   required("groups-archive").textContent =
-    `收录 ${catalog.groups.length} 份档案${last ? " · 最近一次关注数观察 " + displayDate(last) : ""} · 各账号观察日期可能不同`;
+    `收录 ${catalog.groups.length} 份档案${last ? " · 最近一次关注数观察 " + last : ""} · 各账号观察日期可能不同`;
 
   for (const label of [
     ...new Set(catalog.groups.map((group) => group.styleLabel).filter(Boolean)),
