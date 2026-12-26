@@ -36,6 +36,7 @@ export const CONSOLE_ONLY_FILES = new Set([
   "src/admin/editorial-contracts.ts",
   "scripts/localConsole.mjs",
   "tests/localEditorial.test.mjs",
+  "tests/localEditorialEvidence.test.mjs",
   "tests/localEditorialFixtures.mjs",
   "tests/localEditorialLock.test.mjs",
   "tests/localEditorialCrashChild.mjs",
