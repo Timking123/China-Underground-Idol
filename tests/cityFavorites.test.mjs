@@ -326,6 +326,8 @@ test("开演、结束与场馆来源各自采用本场核验依据", async (t) =
     children = [];
     classList = { toggle() {} };
     append(...items) {
+      for (const item of items)
+        if (item instanceof Element) item.parentElement = this;
       this.children.push(...items);
     }
     prepend(...items) {
@@ -336,6 +338,10 @@ test("开演、结束与场馆来源各自采用本场核验依据", async (t) =
     }
     setAttribute(name, value) {
       this[name] = value;
+    }
+    querySelector(selector) {
+      assert.equal(selector, "#trip-output-text");
+      return all(this).find((item) => item.id === "trip-output-text") ?? null;
     }
     querySelectorAll() {
       return [];
@@ -499,6 +505,9 @@ test("开演、结束与场馆来源各自采用本场核验依据", async (t) =
       });
       const stop = views.watchStaleTrips(shows, () => store.refresh());
       const board = field("trip-board");
+      const output = board.querySelector("#trip-output-text");
+      assert.equal(output?.readOnly, true);
+      assert.equal(output.parentElement.hidden, true);
       const group = () =>
         all(board).find((node) => node.dataset?.tripGroup)?.dataset.tripGroup;
       try {
