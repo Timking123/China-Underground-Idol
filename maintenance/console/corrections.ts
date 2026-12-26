@@ -363,10 +363,60 @@ function urgent(
   return false;
 }
 
+const timingFields = ["date", "opensAt", "startsAt", "endsAt"] as const;
+
+/** 只有仍适用于当前资料的时间建议才影响其他字段。相同场次、字段只解析一次。 */
+function applicableClock(data: FieldData | null) {
+  const versions = new Map<string, string[]>();
+  return (ref: NonNullable<Feedback["correction"]>) => {
+    if (
+      !data ||
+      ref.kind !== "event" ||
+      !timingFields.some((field) => field === ref.field)
+    )
+      return false;
+    const key = ref.id + "/" + ref.field;
+    let active = versions.get(key);
+    if (!active) {
+      const field = resolveField(ref, data);
+      active = field
+        ? [digest(field.material), digest(field.legacyMaterial)]
+        : [];
+      versions.set(key, active);
+    }
+    return active.includes(applicableVersion(ref));
+  };
+}
+
+/** 单条详情只查同一场次的时间建议。仅加急复核，不把建议当成公开时间。 */
+function nearBySuggestion(
+  store: ConsoleStore,
+  data: FieldData | null,
+  item: Feedback,
+  now: number,
+  current?: [number, number] | null,
+) {
+  const ref = item.correction!;
+  const matches = applicableClock(data);
+  return (
+    !!data &&
+    ref.kind === "event" &&
+    pending(item) &&
+    timingFields.some((field) =>
+      fieldSuggestions(
+        store,
+        { kind: "event", id: ref.id, field },
+        item.id,
+      ).some((peer) => urgent(peer, now, current) && matches(peer.correction!)),
+    )
+  );
+}
+
 export function urgentIds(
   store: ConsoleStore,
   data: FieldData | null,
   now: number,
+  nearEvents = new Set<string>(),
 ) {
   const windows = new Map(
     data?.events.map((event) => [event.id, eventWindow(event)]),
@@ -379,13 +429,27 @@ export function urgentIds(
       store.vault.tag("feedback-state", "pending"),
       store.vault.tag("feedback-state", "reviewing"),
     );
-  const ordered = rows.flatMap((row) => {
+  // 同一次解密只留下排序需要的数值。先收齐独立时间窗，再排同场的取消、换馆和阵容风险。
+  const matches = applicableClock(data);
+  const ranked = rows.flatMap((row) => {
     const item = store.get<Feedback>("feedback", String(row.feedback_id));
     if (!item?.correction) return [];
-    const risk = feedbackPriority(
-      item,
-      urgent(item, now, windows.get(item.correction.id)),
-    );
+    const ref = item.correction;
+    const near = urgent(item, now, windows.get(ref.id));
+    if (near && !nearEvents.has(ref.id) && matches(ref)) nearEvents.add(ref.id);
+    return [
+      {
+        id: item.id,
+        updatedAt: item.updatedAt,
+        event: ref.kind === "event" ? ref.id : null,
+        normal: feedbackPriority(item, near),
+        rushed: feedbackPriority(item, true),
+      },
+    ];
+  });
+  const ordered = ranked.flatMap((item) => {
+    const risk =
+      item.event && nearEvents.has(item.event) ? item.rushed : item.normal;
     return risk === null ? [] : [{ id: item.id, risk, time: item.updatedAt }];
   });
   return ordered
@@ -507,7 +571,8 @@ export function reviewFeedbackPage(
   store.db.exec("SAVEPOINT feedback_review_page");
   try {
     const time = now ?? Date.now();
-    const result = store.feedbackPage(page, status, now, data);
+    const nearEvents = new Set<string>();
+    const result = store.feedbackPage(page, status, now, data, nearEvents);
     const groups = new Map<string, Feedback[]>();
     for (const item of result.items) {
       if (!item.correction) continue;
@@ -519,7 +584,7 @@ export function reviewFeedbackPage(
     for (const group of groups.values()) {
       const field = prepareField(store, group, data);
       for (const item of group)
-        item.review = reviewItem(store, item, time, 1, field);
+        item.review = reviewItem(store, item, time, 1, field, nearEvents);
     }
     return result;
   } finally {
@@ -572,7 +637,14 @@ export function fieldReview(
   now: number,
   page = 1,
 ): FieldReview {
-  return reviewItem(store, item, now, page, prepareField(store, [item], data));
+  const field = prepareField(store, [item], data);
+  const nearEvents = new Set<string>();
+  if (
+    !urgent(item, now, field.window) &&
+    nearBySuggestion(store, data, item, now, field.window)
+  )
+    nearEvents.add(item.correction!.id);
+  return reviewItem(store, item, now, page, field, nearEvents);
 }
 
 /** 每项独立排除自身、区分同值和异议，再按原契约计算未分页的完整核对依据。 */
@@ -582,6 +654,7 @@ function reviewItem(
   now: number,
   page: number,
   { current, window, candidates }: ReturnType<typeof prepareField>,
+  nearEvents: ReadonlySet<string>,
 ): FieldReview {
   const ref = item.correction!;
   const value = valueTag(store, item.details);
@@ -634,7 +707,9 @@ function reviewItem(
   );
   return {
     current,
-    urgent: urgent(item, now, window),
+    urgent:
+      urgent(item, now, window) ||
+      (ref.kind === "event" && pending(item) && nearEvents.has(ref.id)),
     same,
     conflicts,
     peers,

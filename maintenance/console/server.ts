@@ -36,6 +36,7 @@ import {
   correctionData,
   createCorrection,
   fieldReview,
+  reviewFeedbackPage,
   retryCorrection,
 } from "./corrections.ts";
 import {
@@ -731,15 +732,13 @@ export function createConsoleServer(options: ServerOptions) {
             fieldReview(store, item, data, time, index),
           );
         }
-        const page = store.feedbackPage(
+        const page = reviewFeedbackPage(
+          store,
           index,
           status,
           hasFields ? time : undefined,
           data,
         );
-        for (const item of page.items)
-          if (item.correction)
-            item.review = fieldReview(store, item, data, time);
         return reply(response, 200, page);
       }
       const reviewId = /^\/api\/v1\/admin\/feedback\/([a-f0-9]{24})$/u.exec(

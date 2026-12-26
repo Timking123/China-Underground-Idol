@@ -365,14 +365,17 @@ test("优先队列在分页前综合核对明日建议与当前安排，变更�
     versioned({ ...ref, field: "date" }, "2026-09-20", data),
   );
   const placeId = await submit(f, versioned(ref, "合成建议", data));
-  assert.equal((await read(f, placeId)).review.urgent, false);
+  assert.equal((await read(f, placeId)).review.urgent, true);
   for (let i = 0; i < 26; i++)
     f.store.createFeedback(
       { ...proposal(), correction: undefined, requestId: randomUUID() },
       "192.0.2.230",
       editorialTime + 1,
     );
-  assert.equal((await f.list())[0].id, dateId);
+  assert.deepEqual(
+    new Set((await f.list()).slice(0, 2).map((row) => row.id)),
+    new Set([dateId, placeId]),
+  );
   assert.equal((await read(f, dateId)).review.urgent, true);
   save(f, {
     date: "2026-09-20",
@@ -598,4 +601,65 @@ test("普通反馈仅允许原请求原内容在暂停期间重放，保留原�
     (await f.submit(legacy, { "x-console-client-ip": "192.0.2.18" })).status,
     503,
   );
+});
+
+test("真实收件箱请求对 32 条同字段投稿只解密两遍，关联详情与列表核对依据一致", async (t) => {
+  const f = await setup(t);
+  for (let i = 0; i < 32; ++i)
+    createCorrection(
+      f.store,
+      feedbackInput({
+        ...proposal(ref, "合成馆" + (i % 3)),
+        source: "https://example.org/proof/" + i,
+      }),
+      "192.0.2." + (80 + i),
+      editorialTime + i,
+      { ...catalog, ...editorialDataset },
+    );
+  const open = f.store.vault.open.bind(f.store.vault);
+  let reads = 0;
+  f.store.vault.open = (scope, payload) => {
+    if (scope.startsWith("feedback/")) reads++;
+    return open(scope, payload);
+  };
+  const result = await f.request("admin/feedback?status=pending");
+  f.store.vault.open = open;
+  assert.equal(result.status, 200);
+  assert.equal(result.data.items.length, 25);
+  assert.ok(reads <= 64 && reads >= 32, String(reads));
+  t.diagnostic("32 条同字段建议，HTTP 首页 25 条，反馈解密次数 " + reads);
+  const first = result.data.items[0];
+  assert.equal(first.review.totalPeers, 31);
+  const related = await f.request("admin/feedback?related=" + first.id);
+  assert.equal(related.status, 200);
+  assert.deepEqual(related.data, first.review);
+});
+test("尚待复核的改期建议加急同场取消和改址，退回建议后不继续加急", async (t) => {
+  const f = await setup(t);
+  const later = { ...editorialDataset.events[0], date: "2026-12-20" };
+  f.replace(later);
+  const data = { ...catalog, ...editorialDataset, events: [later] };
+  const send = async (field, details) => {
+    const target = { ...ref, field };
+    const draft = proposal(target, details);
+    draft.correction.version = editorialSha256(
+      resolveField(target, data).material,
+    );
+    return submit(f, draft);
+  };
+  const cancelled = await send("status", "cancelled");
+  const venue = await send("venue", "合成新场地");
+  assert.equal((await read(f, cancelled)).review.urgent, false);
+  const date = await send("date", "2026-09-20");
+  const inbox = await f.list();
+  assert.equal(inbox[0].id, cancelled);
+  assert.equal(inbox.find((row) => row.id === venue).review.urgent, true);
+  assert.equal(inbox[0].review.urgent, true);
+  assert.equal(
+    (await f.request("admin/feedback?related=" + cancelled)).data.urgent,
+    true,
+  );
+  await review(f, date, "rejected");
+  assert.equal((await read(f, cancelled)).review.urgent, false);
+  assert.equal((await read(f, venue)).review.urgent, false);
 });

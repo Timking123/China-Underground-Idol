@@ -344,10 +344,11 @@ export class ConsoleStore {
     status: string,
     now?: number,
     data: FieldData | null = null,
+    nearEvents?: Set<string>,
   ): PageResult<Feedback> {
     const ids =
       now !== undefined && !["resolved", "rejected"].includes(status)
-        ? urgentIds(this, data, now)
+        ? urgentIds(this, data, now, nearEvents)
         : undefined;
     return this.recordPage<Feedback>("feedback", page, 25, status, ids);
   }

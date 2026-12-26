@@ -1,9 +1,9 @@
+import { eventStartNotice, watchEventClock } from "../events/facts.ts";
 import {
-  eventHasEnded,
-  eventStartNotice,
-  watchEventClock,
-} from "../events/facts.ts";
-import { discoveryEvents, visibleSchedule } from "../discover/model.ts";
+  quickAgenda,
+  eventWindowNotice,
+  visibleSchedule,
+} from "../discover/model.ts";
 import { keepReadingPlace } from "./reading";
 import {
   eventFieldLabel,
@@ -75,6 +75,8 @@ export function mapEventStatus(
     mapStarts?.[event.id] ?? eventFieldLabel(event, record, "startsAt");
   const pending = eventStartNotice(event, now);
   const timing = `开演 ${start}${event.startsAt ? "（UTC+8）" : ""}`;
+  const scheduled = eventWindowNotice(event, now);
+  if (scheduled) return `${timing} · ${scheduled}`;
   return pending
     ? `入场待核 · ${timing} · ${pending}`
     : `${statuses[event.status]} · ${timing}`;
@@ -95,18 +97,12 @@ export function getGroupActivitySummary(
   const all = filterEvents(events, { group: groupId });
   // 先移除旧安排，再计算数量及前三项，避免空位和失效的深链。
   const { visible: related, hidden: hiddenCount } = visibleSchedule(all, stale);
-  const notices = related.filter(
-    (event) =>
-      (event.status === "cancelled" || event.status === "postponed") &&
-      !eventHasEnded(event, now),
-  );
-  const upcoming = discoveryEvents(
-    related.filter(
-      (event) => event.status !== "cancelled" && event.status !== "postponed",
-    ),
-    now,
-    related.length,
-  );
+  const {
+    dates,
+    pending: waiting,
+    warnings: notices,
+  } = quickAgenda(related, now, "upcoming");
+  const upcoming = [...dates, ...waiting];
   const pending = upcoming
     .slice(3)
     .filter((event) => eventStartNotice(event, now));
