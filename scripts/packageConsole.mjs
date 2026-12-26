@@ -69,14 +69,16 @@ export async function packageConsole(
     `${manifest.join("\n")}\n`,
     "utf8",
   );
-  console.log(
-    `管理发行候选已封装：.build/console，${consoleFiles.length} 个固定文件；不含数据库、密钥、地区库或测试数据。`,
-  );
   return consoleFiles;
 }
 
 if (
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
-)
+) {
+  // 中文回执只由命令行入口输出，避免干扰 Windows 上 node:test 子进程的二进制报告。
   await packageConsole();
+  console.log(
+    `管理发行候选已封装：.build/console，${consoleFiles.length} 个固定文件；不含数据库、密钥、地区库或测试数据。`,
+  );
+}
