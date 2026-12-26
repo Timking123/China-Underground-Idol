@@ -197,6 +197,9 @@ test("改场重核省市前缀等价旧址，不混同不同楼层、街道、�
     "安徽合肥合成路一号",
     "安徽省，合肥市 合成路一号",
     "安徽省合成路一号",
+    "合肥市，合成路一号",
+    "安徽省·合肥市，、合成路一号",
+    "安徽省 / 合肥市—合成路一号",
   ]) {
     assert.match(warn(value), /省市前缀.*旧地址/u);
     assert.match(
@@ -209,6 +212,7 @@ test("改场重核省市前缀等价旧址，不混同不同楼层、街道、�
     ["北京市", "北京", "北京市海淀区一号", "海淀区一号"],
     ["安徽", "合肥", "安徽省合肥市合肥路一号", "合肥路一号"],
     [null, "合肥", "安徽省合肥市合成路一号", "合成路一号"],
+    [null, "合肥", "安徽省合肥市合成路一号", "安徽合肥·合成路一号"],
     [null, "南宁市", "广西壮族自治区南宁市合成路", "南宁市合成路"],
     ["浙江", "宁波市", "浙江宁波市合成路１号", "合成路1号"],
   ])
@@ -229,10 +233,9 @@ test("改场重核省市前缀等价旧址，不混同不同楼层、街道、�
     "合肥市合成路一号B座",
   ])
     assert.equal(warn(value), "");
-  assert.equal(
-    warn("宁波市合成路一号", { city: "宁波", province: "浙江" }),
-    "",
-  );
+  const cross = warn("宁波市合成路一号", { city: "宁波", province: "浙江" });
+  assert.doesNotMatch(cross, /同址|旧地址|原址/u);
+  assert.match(cross, /新城市、场馆和门牌/u);
   assert.equal(warn("合成路一号", { venue: original.venue }), "");
   assert.equal(
     warn(
@@ -243,4 +246,47 @@ test("改场重核省市前缀等价旧址，不混同不同楼层、街道、�
     "",
   );
   assert.equal(warn("合成路一号", {}, { ...original, address: null }), "");
+});
+
+test("跨城同路名用两端各自的地域，简写与全称均只核对新地点", () => {
+  const original = {
+    ...baseline.events[0],
+    address: "安徽省合肥市中山路1号",
+    notes: "",
+  };
+  const warn = (address, fields = {}) =>
+    detectStaleVenueInNotes(original, {
+      province: "浙江省",
+      city: "宁波",
+      venue: "乙馆",
+      address,
+      ...fields,
+    });
+  for (const address of [
+    "中山路1号",
+    "宁波市中山路1号",
+    "浙江省，宁波市，中山路１号",
+    "浙江·宁波市 / 中山路1号",
+  ]) {
+    assert.match(warn(address), /新城市、场馆和门牌/u);
+    assert.doesNotMatch(warn(address), /同址|旧地址|原址/u);
+  }
+  assert.match(
+    warn("合肥市中山路1号", { city: "合肥", province: "安徽" }),
+    /旧地址/u,
+  );
+  assert.match(
+    warn("中山路1号", { city: "合肥", province: "浙江" }),
+    /新城市/u,
+  );
+  assert.match(warn(original.address), /请改填新址/u);
+  for (const address of ["宁波市，", "浙江省、宁波市 —", "，、"])
+    assert.match(warn(address), /缺少具体地点/u);
+  for (const address of [
+    "宁波市中山路1-2号",
+    "宁波市中山路2号",
+    "中山路1号4楼",
+    null,
+  ])
+    assert.equal(warn(address), "");
 });

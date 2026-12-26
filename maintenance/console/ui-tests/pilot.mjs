@@ -64,14 +64,18 @@ try {
       if (key === "editorial/baseline") return data;
       if (key === "editorial?page=1")
         return { page: 1, pageSize: 10, total: 0, items: [] };
-      if (key === "editorial/pilot-draft") return window.draft;
+      if (key === "editorial/pilot-draft" && method !== "PATCH")
+        return window.draft;
       window.writes.push({ key, method, request });
-      // 最后一次合成保存回显只使用原有合同，不能依赖后端回传归档的完整性。
-      if (window.acceptDraft && key === "editorial") {
+      // 合成保存回显只使用原有合同，不能依赖后端回传归档的完整性。
+      if (
+        window.acceptDraft &&
+        (key === "editorial" || key === "editorial/pilot-draft")
+      ) {
         const revision = {
           ...request.input,
           id: "pilot-draft",
-          version: 1,
+          version: request.expectedVersion + 1,
           status: "draft",
           history: [],
         };
@@ -93,7 +97,7 @@ try {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   const control = (name) =>
-    (["场馆", "地址", "公开说明"].includes(name)
+    (["省份", "城市", "场馆", "地址", "公开说明"].includes(name)
       ? page.locator(".editorial-patch-fields")
       : page
     ).getByLabel(name, { exact: true });
@@ -287,6 +291,46 @@ try {
   assert.deepEqual(stored, {
     ...input,
     patch: { ...input.patch, address: "安徽省合肥市合成旧路一号" },
+  });
+  // 在同份草稿中从同城切到异地。之前的勾选不能授权另一城市，也不能沿用同址问法。
+  await click("编辑修订 / 重载基线");
+  await control("地址").fill("合肥市，合成旧路一号");
+  await confirm.check();
+  for (const [key, value] of [
+    ["城市", "宁波市"],
+    ["省份", "浙江省"],
+  ]) {
+    await control("修订" + key).check();
+    await control(key).fill(value);
+    await page
+      .locator(".editorial-supports")
+      .getByLabel(key, { exact: true })
+      .check();
+  }
+  await control("地址").fill("宁波市，");
+  await page.getByText(/地址缺少具体地点/u).waitFor();
+  await save();
+  assert.equal(await page.evaluate(() => window.writes.length), 2);
+  await control("地址").fill("宁波市，合成旧路一号");
+  const newCity = control("已按本场原文核对新城市、场馆和门牌");
+  assert.equal(await newCity.isChecked(), false);
+  assert.equal(await confirm.count(), 0);
+  await save();
+  assert.equal(await page.evaluate(() => window.writes.length), 2);
+  await newCity.check();
+  await control("地址").fill("浙江省宁波市合成旧路一号");
+  assert.equal(await newCity.isChecked(), false);
+  await newCity.check();
+  await save();
+  await page.getByText(/已复核新城市、场馆和门牌/u).waitFor();
+  assert.equal(await page.getByText(/已复核同址|仍在这个地址/u).count(), 0);
+  const changed = await page.evaluate(() => window.writes[2]);
+  assert.equal(changed.method, "PATCH");
+  assert.deepEqual(changed.request.input.patch, {
+    ...input.patch,
+    province: "浙江省",
+    city: "宁波市",
+    address: "浙江省宁波市合成旧路一号",
   });
   await overflow();
   console.log("后台合成页面通过，含拒绝存储、键盘与触屏、320 / 375 / 1440。");

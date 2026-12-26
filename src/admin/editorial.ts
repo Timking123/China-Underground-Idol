@@ -282,59 +282,103 @@ function compactLocation(text: string | null) {
     .replace(/[\s\p{Cf}]/gu, "")
     .toLowerCase();
 }
-const equivalentNotice =
-  "省市前缀不同，可能仍是旧地址。请核对新场馆与实际地址。";
 const partialNotice = "部分归档，仅能辅助核对。改场须另有完整一手原文支持。";
 
-/** 只剥离资料中明确的地域前缀，不删区县、道路、楼层或门牌，也不把疑似同址断言为错填。 */
-function addressReview(event: SessionEvent, patch: EditorialPatch) {
+interface AddressReview {
+  notice: string;
+  confirmation?: string;
+  approval?: string;
+}
+const retainedAddress: AddressReview = {
+  notice: "改场后仍是旧地址，请改填新址或明确勾选未知。",
+};
+const incompleteAddress: AddressReview = {
+  notice: "地址缺少具体地点，请核对门牌或明确勾选未知。",
+};
+const equivalentAddress: AddressReview = {
+  notice: "省市前缀或分隔符不同，可能仍是旧地址。请核对新场馆与实际地址。",
+  confirmation: "已核对本场原文，确认新场馆仍在这个地址",
+  approval: "已复核同址的新场馆与地址。",
+};
+const regionalAddress: AddressReview = {
+  notice: "不同城市可能有同名道路，请核对新城市、场馆和门牌。",
+  confirmation: "已按本场原文核对新城市、场馆和门牌",
+  approval: "已复核新城市、场馆和门牌。",
+};
+
+// 仅去除紧接地域前缀的分隔符，保留路名、门牌、楼层内部的连字符等信息。
+const separator = /^[,、;:|/\\·•.‐‑‒–—―-]+/u;
+const regionName = (value: string | null) =>
+  normalizeRegionName(compactLocation(value));
+function addressProvince(value: string | null, city: string, address: string) {
+  const province = regionName(value);
+  // 缺省份时，只有地址明确写出省级后缀、紧接已知城市，才把这一段当作省级前缀。
+  if (!province && city) {
+    const region = /^(\p{Script=Han}{2,8}?(?:省|自治区|特别行政区))/u.exec(
+      address,
+    );
+    if (
+      region &&
+      address.slice(region[0].length).replace(separator, "").startsWith(city)
+    )
+      return normalizeRegionName(region[1]);
+  }
+  return province;
+}
+function localAddresses(address: string, province: string, city: string) {
+  if (!/[\p{L}\p{N}]/u.test(address)) return;
+  // 逐级保留，避免“合肥市合肥路”简写成“合肥路”后被误删路名。
+  const forms = new Set([address]);
+  for (const prefix of [province, city]) {
+    if (!prefix) continue;
+    for (const value of [...forms]) {
+      if (!value.startsWith(prefix)) continue;
+      const rest = value
+        .slice(prefix.length)
+        .replace(/^(?:(?:壮族|回族|维吾尔)?自治区|特别行政区|省|市)/u, "")
+        .replace(separator, "");
+      if (!/[\p{L}\p{N}]/u.test(rest)) return;
+      forms.add(rest);
+    }
+  }
+  return forms;
+}
+function addressReview(
+  event: SessionEvent,
+  patch: EditorialPatch,
+): AddressReview | undefined {
   const next = { ...event, ...patch };
-  if (
-    !event.address ||
-    !next.address ||
-    (event.city === next.city && event.venue === next.venue)
-  )
+  if (!next.address || (event.city === next.city && event.venue === next.venue))
     return;
   const oldAddress = compactLocation(event.address);
   const newAddress = compactLocation(next.address);
-  if (oldAddress === newAddress) return "retained";
-  // 两端按同一组已知旧地点字段比较，跨城时不能把两地的同名路误认成同址。
-  const prefixes = [
-    event.province ?? next.province,
-    event.city ?? next.city,
-  ].map((value) => normalizeRegionName(compactLocation(value)));
-  // 旧档可能只有城市。仅在地址明确写出省级后缀、紧接已知城市时识别该前缀。
-  if (!prefixes[0] && prefixes[1]) {
-    for (const address of [oldAddress, newAddress]) {
-      const region =
-        /^(\p{Script=Han}{2,8}?(?:省|自治区|特别行政区))[,、]?/u.exec(address);
-      if (region && address.slice(region[0].length).startsWith(prefixes[1])) {
-        prefixes[0] = normalizeRegionName(region[1]);
-        break;
-      }
-    }
-  }
-  const local = (address: string) => {
-    // 保留每一级写法。例如“合肥市合肥路”去市名后，只剩的“合肥路”不能再被当作市名剥掉。
-    const forms = new Set([address]);
-    for (const prefix of prefixes) {
-      if (!prefix) continue;
-      for (const value of [...forms]) {
-        if (!value.startsWith(prefix)) continue;
-        const rest = value
-          .slice(prefix.length)
-          .replace(
-            /^(?:(?:壮族|回族|维吾尔)?自治区|特别行政区|省|市)?[,、]?/u,
-            "",
-          );
-        if (rest) forms.add(rest);
-      }
-    }
-    return forms;
-  };
-  const oldForms = local(oldAddress);
-  if ([...local(newAddress)].some((item) => oldForms.has(item)))
-    return "equivalent";
+  if (oldAddress && oldAddress === newAddress) return retainedAddress;
+  const beforeCity = regionName(event.city),
+    afterCity = regionName(next.city);
+  const beforeProvince = addressProvince(
+      event.province,
+      beforeCity,
+      oldAddress,
+    ),
+    afterProvince = addressProvince(next.province, afterCity, newAddress);
+  const sameCity =
+    beforeCity &&
+    beforeCity === afterCity &&
+    (!beforeProvince || !afterProvince || beforeProvince === afterProvince);
+  // 跨城时分别识别两侧的省市。相同的道路门牌不足以认定新场馆仍在原址。
+  const after = localAddresses(
+    newAddress,
+    afterProvince || (sameCity ? beforeProvince : ""),
+    afterCity,
+  );
+  if (!after) return incompleteAddress;
+  const before = localAddresses(
+    oldAddress,
+    beforeProvince || (sameCity ? afterProvince : ""),
+    beforeCity,
+  );
+  if (before && [...after].some((item) => before.has(item)))
+    return sameCity ? equivalentAddress : regionalAddress;
 }
 export function detectStaleVenueInNotes(
   event: SessionEvent,
@@ -345,9 +389,7 @@ export function detectStaleVenueInNotes(
   const notes = compactLocation(next.notes);
   const warnings: string[] = [];
   const review = addressReview(event, patch);
-  if (review === "retained")
-    warnings.push("改场后仍是旧地址，请改填新址或明确勾选未知。");
-  if (review === "equivalent") warnings.push(equivalentNotice);
+  if (review) warnings.push(review.notice);
   if (
     (moved || event.address !== next.address) &&
     (["venue", "address", "city"] as const).some((key) => {
@@ -829,10 +871,11 @@ export async function renderEditorial(
     const original =
       !detail.baselineConflict &&
       current.events.find((item) => item.id === revision.target.id);
-    const equivalent =
-      !!original && addressReview(original, revision.patch) === "equivalent";
-    if (equivalent)
-      workspace.append(element("p", equivalentNotice, "editorial-warning"));
+    const review = original
+      ? addressReview(original, revision.patch)
+      : undefined;
+    if (review)
+      workspace.append(element("p", review.notice, "editorial-warning"));
     for (const evidence of revision.evidence) {
       const section = element("section", "", "editorial-evidence");
       section.append(
@@ -1035,7 +1078,7 @@ export async function renderEditorial(
       const privacy = input();
       privacy.type = "checkbox";
       const confirmation = field(
-        (equivalent ? "已复核同址的新场馆与地址。" : "") +
+        (review?.approval ?? "") +
           "已核对公开字段、修订依据和来源，确认无私人联系方式或证件信息",
         privacy,
       );
@@ -1223,12 +1266,9 @@ export async function renderEditorial(
     const venueNote = element("p", "", "muted");
     const locationWarning = statusNode();
     locationWarning.classList.add("editorial-warning");
-    const sameAddress = input();
-    sameAddress.type = "checkbox";
-    const addressCheck = field(
-      "已核对本场原文，确认新场馆仍在这个地址",
-      sameAddress,
-    );
+    const confirmedAddress = input();
+    confirmedAddress.type = "checkbox";
+    const addressCheck = field("", confirmedAddress);
     addressCheck.classList.add("review-confirm");
     addressCheck.hidden = true;
     let reviewedLocation = "";
@@ -1272,7 +1312,7 @@ export async function renderEditorial(
     function updateLocation(
       event: SessionEvent | undefined,
       changes: EditorialPatch,
-    ): void {
+    ): AddressReview | undefined {
       const next = { ...event, ...changes };
       const city = normalizeRegionName(next.city ?? "");
       const province = normalizeRegionName(next.province ?? "");
@@ -1318,8 +1358,9 @@ export async function renderEditorial(
         ? detectStaleVenueInNotes(event, changes)
         : "";
       locationWarning.hidden = !locationWarning.textContent;
+      const review = event && addressReview(event, changes);
       const key =
-        event && addressReview(event, changes) === "equivalent"
+        event && review?.confirmation
           ? JSON.stringify([
               event.id,
               next.province,
@@ -1328,10 +1369,15 @@ export async function renderEditorial(
               next.address,
             ])
           : "";
-      if (key !== reviewedLocation) sameAddress.checked = false;
+      if (key !== reviewedLocation) {
+        confirmedAddress.checked = false;
+        addressCheck.querySelector("span")!.textContent =
+          review?.confirmation ?? "";
+      }
       reviewedLocation = key;
       addressCheck.hidden = !key;
-      sameAddress.required = !!key;
+      confirmedAddress.required = !!key;
+      return review;
     }
     function updatePreview(): void {
       const event = current.events.find((item) => item.id === boundId);
@@ -1714,18 +1760,15 @@ export async function renderEditorial(
         rationale: rationale.value.trim(),
       };
       const originalEvent = current.events.find((item) => item.id === boundId);
-      if (
-        originalEvent &&
-        addressReview(originalEvent, data.patch) === "retained"
-      ) {
+      // 提交前用实际字段重新核对，避免旧勾选沿用到另一地址。
+      const review = updateLocation(originalEvent, data.patch);
+      if (review && !review.confirmation) {
         result.textContent = "请修订地址或勾选未知，并提供相应证据。";
         return;
       }
-      // 提交前用实际字段重新核对，避免旧勾选沿用到另一地址。
-      updateLocation(originalEvent, data.patch);
-      if (!addressCheck.hidden && !sameAddress.checked) {
-        result.textContent = equivalentNotice;
-        sameAddress.focus();
+      if (review?.confirmation && !confirmedAddress.checked) {
+        result.textContent = review.notice;
+        confirmedAddress.focus();
         return;
       }
       if (!notesCheck.hidden && retainNotes.checked) {
