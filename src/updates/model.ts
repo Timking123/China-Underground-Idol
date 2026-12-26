@@ -23,6 +23,34 @@ export interface UpdateEntry {
   changes: UpdateChange[];
   sources: { label: string; url: string; observedAt: string }[];
 }
+/** 同一时刻的同一原文只列一次，同时保留公告名称与核验方。原始台账不变。 */
+export function distinctUpdateSources(
+  sources: UpdateEntry["sources"],
+): UpdateEntry["sources"] {
+  if (sources.length < 2) return sources;
+  const bySource = new Map<
+    string,
+    { first: UpdateEntry["sources"][number]; labels: Set<string> }
+  >();
+  for (const source of sources) {
+    const url = safeSourceUrl(source.url);
+    if (
+      !url ||
+      typeof source.label !== "string" ||
+      !Number.isFinite(Date.parse(source.observedAt))
+    )
+      throw new Error("更新来源无效");
+    // 独立观察、正文锚点和实质查询参数均保留。返回首条原始网址，不改写证据。
+    const key = JSON.stringify([url, source.observedAt]);
+    const seen = bySource.get(key);
+    if (seen) seen.labels.add(source.label);
+    else bySource.set(key, { first: source, labels: new Set([source.label]) });
+  }
+  return Array.from(bySource.values(), ({ first, labels }) =>
+    labels.size === 1 ? first : { ...first, label: [...labels].join(" · ") },
+  );
+}
+
 export interface UpdateDataset {
   schemaVersion: "idol-updates-v1";
   initializedAt: string;

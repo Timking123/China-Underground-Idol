@@ -15,6 +15,7 @@ import {
 } from "../src/subscriptions/model.ts";
 import { buildCalendarIcs } from "../src/events/model.ts";
 import {
+  distinctUpdateSources,
   formatUpdateValue,
   selectUpdates,
   withdrawnEventIds,
@@ -173,6 +174,55 @@ test("同事件跨城市、团体、旧手动导出保持UID；真实变化只�
     revise(next, dataset([event({ venue: "新场地", status: "cancelled" })])),
     next,
   );
+});
+
+test("同一条核验网址按原文与观察时刻合并，不改历史或丢掉不同证据", () => {
+  const a = {
+    label: "初始官宣",
+    url: "https://Example.org:443/show?id=3",
+    observedAt: INIT,
+  };
+  const b = { ...a, label: "主办账号", url: "https://example.org/show?id=3" };
+  const other = [
+    { ...a, observedAt: NEXT },
+    { ...b, url: b.url + "#hall2" },
+    { ...b, url: b.url + "&day=1" },
+  ];
+  const rows = [a, b, a, ...other];
+  const old = structuredClone(rows);
+  const visible = distinctUpdateSources(rows);
+  assert.deepEqual(visible, [{ ...a, label: "初始官宣 · 主办账号" }, ...other]);
+  assert.deepEqual(rows, old);
+  assert.deepEqual(distinctUpdateSources(visible), visible);
+  assert.throws(
+    () => distinctUpdateSources([a, { ...a, url: "javascript:alert(1)" }]),
+    /来源无效/u,
+  );
+  const one = initial();
+  const row = event({ venue: "新场地" });
+  const evidence = [
+    { ...row.sources[0], publisher: "主办账号", result: "read" },
+  ];
+  const two = revise(one, dataset([row]), {
+    verification: {
+      records: [
+        {
+          eventId: row.id,
+          outcome: "unverified",
+          fields: {},
+          evidence,
+        },
+      ],
+    },
+  });
+  assert.deepEqual(two.history.entries[0].sources, [
+    {
+      label: "测试官宣 · 主办账号",
+      url: row.sources[0].url,
+      observedAt: row.sources[0].observedAt,
+    },
+  ]);
+  assert.deepEqual(two.state.records[0].snapshot.event.sources, row.sources);
 });
 
 test("日程状态取主档，未知字段或核验失败不降级已计划活动", () => {

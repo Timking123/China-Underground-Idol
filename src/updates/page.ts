@@ -3,6 +3,7 @@ import { eventUrl } from "../discover/model";
 import { lineupChangeMessages } from "../events/revisions";
 import { getPreferences, storageMessage } from "../preferences/browser";
 import {
+  distinctUpdateSources,
   formatUpdateValue,
   selectUpdates,
   withdrawnEventIds,
@@ -111,7 +112,7 @@ function appendDetails(details: HTMLDetailsElement, entry: UpdateEntry): void {
     changes.append(item);
   }
   const sources = node("ul", "", "updates-sources");
-  for (const source of entry.sources) {
+  for (const source of distinctUpdateSources(entry.sources)) {
     const item = node("li");
     const sourceLink = node("a", source.label);
     sourceLink.href = source.url;

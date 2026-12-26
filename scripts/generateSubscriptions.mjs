@@ -343,7 +343,7 @@ export function createFeedRevision({
         afterHash: fingerprint,
         scopes,
         changes: differences(old?.snapshot, snapshot),
-        sources: [
+        sources: updates.distinctUpdateSources([
           ...snapshot.event.sources.map((source) => ({
             label: source.label,
             url: source.url,
@@ -359,7 +359,7 @@ export function createFeedRevision({
               url: item.url,
               observedAt: item.observedAt,
             })),
-        ],
+        ]),
       });
   }
   validateFeedLedger(state, history);
