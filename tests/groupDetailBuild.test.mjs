@@ -351,7 +351,7 @@ test("同源码与压缩配置下比较团档脚本，重复构建保持字节�
 });
 
 // 不启动浏览器。用可控的预览计时器、滚动位置和读取结果驱动真实详情脚本。
-async function openPreview(mode, positions, id = "g410", inspect) {
+async function openPreview(mode, positions, id = "g410", inspect, now) {
   const offline = mode.startsWith("file");
   const requests = [],
     listeners = new Map(),
@@ -367,7 +367,14 @@ async function openPreview(mode, positions, id = "g410", inspect) {
       this.tag = tag;
     }
     append(...nodes) {
+      for (const child of nodes)
+        if (child instanceof Node) child.parentElement = this;
       this.children.push(...nodes);
+    }
+    closest(selector) {
+      return this.tag === selector
+        ? this
+        : this.parentElement?.closest(selector);
     }
     replaceChildren(...nodes) {
       this.children = nodes;
@@ -476,7 +483,19 @@ async function openPreview(mode, positions, id = "g410", inspect) {
   runInNewContext(Buffer.from(script).toString(), {
     window: win,
     document: doc,
+    Element: Node,
     HTMLElement: Node,
+    Date:
+      now === undefined
+        ? Date
+        : class extends Date {
+            constructor(...args) {
+              super(...(args.length ? args : [now]));
+            }
+            static now() {
+              return now;
+            }
+          },
     atob: globalThis.atob,
     structuredClone: globalThis.structuredClone,
     crypto:
@@ -565,6 +584,43 @@ test("预览滚动覆盖旧位置，读到活动时按原锚点对齐，未操�
   assert.equal(await openPreview("missing", [90, 0]), 0);
   assert.equal(await openPreview("network", [80]), 80);
   assert.equal(await openPreview("file", [70]), 70);
+});
+
+test("预览手动开合优先于旧位置，未操作的栏沿用旧记录，程序展开不算用户选择", async () => {
+  // 同一时刻，g032 还有后续演出，待核默认关闭；g190 待核默认打开。
+  const now = Date.parse("2026-12-27T04:00:00Z");
+  for (const [mode, id, actions, trusted, pending, past] of [
+    ["ok", "g032", ["pending"], true, true, true],
+    ["missing", "g190", ["pending"], true, false, true],
+    ["ok", "g032", ["history", "history"], true, false, false],
+    ["network", "g032", ["pending", "history", "history"], true, true, false],
+    ["ok", "g032", ["pending", "history"], false, false, true],
+  ]) {
+    const scroll = await openPreview(
+      mode,
+      [],
+      id,
+      (phase, main) => {
+        const area = (name) => main.querySelector("#group-" + name);
+        if (phase === "preview") {
+          for (const name of actions) {
+            const detail = area(name);
+            // 浏览器先派发 click，再切换 open；响应到达时不保证已派发 toggle。
+            main.click({
+              target: detail.querySelector("summary"),
+              isTrusted: trusted,
+            });
+            detail.open = !detail.open;
+          }
+        } else {
+          assert.equal(area("pending").open, pending);
+          assert.equal(area("history").open, past);
+        }
+      },
+      now,
+    );
+    assert.equal(scroll, trusted ? 0 : 705);
+  }
 });
 
 test("离线无摘要能力、摘要接口被禁和错版均保留同版资料，原因可区分", async () => {

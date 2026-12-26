@@ -626,11 +626,17 @@ async function openGroup() {
       // 历史记录被禁用时保留静态与普通链接。
     }
   };
+  let previewChoices: Set<string> | undefined;
   root.addEventListener(
     "click",
     (event) => {
-      if (event.target instanceof Element && event.target.closest("a[href]"))
-        savePosition();
+      if (!(event.target instanceof Element)) return;
+      if (event.target.closest("a[href]")) return savePosition();
+      // 鼠标和键盘激活都会送出 click。toggle 可能晚于响应，程序设置 open 也会触发它。
+      if (!previewChoices || !event.isTrusted || event.defaultPrevented) return;
+      const detail = event.target.closest("summary")?.closest("details");
+      if (detail?.id === "group-history" || detail?.id === "group-pending")
+        previewChoices.add(detail.id);
     },
     true,
   );
@@ -644,6 +650,7 @@ async function openGroup() {
   };
   const preview = window.setTimeout(() => {
     showCore(id, core, validated);
+    previewChoices = new Set();
     previewStart = window.scrollY;
     window.addEventListener("scroll", noteMovement, { passive: true });
   }, 350);
@@ -662,7 +669,7 @@ async function openGroup() {
     noteMovement();
     const currentY = window.scrollY;
     const readingPreview =
-      moved || opened || oldSection?.contains(document.activeElement);
+      moved || oldSection?.contains(document.activeElement);
     render();
     const section = required("group-events");
     const past = section.querySelector<HTMLDetailsElement>("#group-history");
@@ -671,13 +678,17 @@ async function openGroup() {
       '[aria-label="资料依据与身份说明"] details',
     );
     if (past)
-      past.open = readingPreview
-        ? opened === true
-        : previous?.id === id && previous.past === true;
+      past.open =
+        readingPreview || previewChoices?.has("group-history")
+          ? opened === true
+          : previous?.id === id && previous.past === true;
     if (review) {
-      const expanded = readingPreview
-        ? pending
-        : previous?.id === id ? previous.pending : undefined;
+      const expanded =
+        readingPreview || previewChoices?.has("group-pending")
+          ? pending
+          : previous?.id === id
+            ? previous.pending
+            : undefined;
       if (typeof expanded === "boolean") review.open = expanded;
     }
     if (evidence)
@@ -688,7 +699,7 @@ async function openGroup() {
         top: section.getBoundingClientRect().top - oldTop,
         behavior: "instant",
       });
-    else if (readingPreview) {
+    else if (readingPreview || previewChoices?.size) {
       if (window.scrollY !== currentY)
         window.scrollTo({ top: currentY, behavior: "instant" });
     } else if (previous?.id === id && Number.isFinite(previous.scroll))
@@ -719,6 +730,7 @@ async function openGroup() {
     if (result.valid) finish(() => mountGroupPage(result, validated));
     else finish(() => showCore(id, core, validated, result.issues));
   } finally {
+    previewChoices = undefined;
     window.clearTimeout(preview);
     window.removeEventListener("scroll", noteMovement);
   }
