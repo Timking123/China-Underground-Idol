@@ -1,5 +1,6 @@
 import { eventChange, changeText } from "../events/summary";
 import {
+  beijingLabel,
   preferredEventSource,
   eventHasEnded,
   eventNotePreview,
@@ -133,12 +134,7 @@ export function eventRow(
       ),
     );
   if (record?.verifiedAt) {
-    const dateText = new Intl.DateTimeFormat("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(Date.parse(record.verifiedAt));
+    const dateText = beijingLabel(Date.parse(record.verifiedAt), "date");
     copy.append(
       element(
         "p",

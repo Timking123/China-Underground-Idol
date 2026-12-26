@@ -146,7 +146,7 @@ async function generateSite(root, partial) {
     ],
     logLevel: "info",
   };
-  // 预渲染和订阅已核对完整四源。团档、演出、发现只携带各自所需内容。
+  // 预渲染和订阅已核对完整四源。需要精简图片索引的入口单独构建。
   if (!partial && pages.eventCalendar && entryPoints.group) {
     const detail = groupDetailOptions(
       options,
@@ -157,8 +157,9 @@ async function generateSite(root, partial) {
     const full = { ...entryPoints };
     delete full.group;
     const guides = await directoryOptions(options, catalog);
-    delete full.events;
-    delete full.discover;
+    for (const guide of guides) {
+      for (const name of Object.keys(guide.entryPoints)) delete full[name];
+    }
     await build({ ...options, entryPoints: full });
     for (const item of [detail, ...guides]) await build(item);
   } else await build(options);

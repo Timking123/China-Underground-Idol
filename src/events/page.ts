@@ -7,6 +7,7 @@ import { enableEntryReload } from "../site/entryReload";
 import {
   eventNotePreview,
   eventStartNotice,
+  beijingLabel,
   nextEventBoundary,
   preferredEventSource,
   watchEventClock,
@@ -222,17 +223,8 @@ function uniqueRegions(values: string[]): string[] {
   return [...regions.values()];
 }
 
-const verificationTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 export function formatVerificationTime(timestamp: string): string {
-  return verificationTimeFormatter.format(new Date(timestamp));
+  return beijingLabel(Date.parse(timestamp), "minute");
 }
 
 function verificationTimes(record: EventVerificationRecord): string {

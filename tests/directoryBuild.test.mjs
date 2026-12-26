@@ -73,7 +73,10 @@ const options = {
     },
   ],
 };
-const [program, discover] = await directoryOptions(options, catalog);
+const [program, discover, ...avatarPages] = await directoryOptions(
+  options,
+  catalog,
+);
 // 用真实页面的解码器复原索引，避免测试和构建同时写错字段顺序仍然通过。
 const consumer = await build({ ...discover, format: "esm", platform: "node" });
 const { discoveryGroupFromRow } = await import(
@@ -326,4 +329,57 @@ test("正式脚本消除整表请求，独立编译仍使用受校验的原始�
           gzip("window.IDOL_GROUPS_DATA=" + JSON.stringify(catalog) + ";\n"),
     );
   }
+});
+
+test("目录、城市与我的只带所有头像的完整变体，整表和离线入口不受影响", async () => {
+  const sources = new Set(
+    groups.map((group) => group.avatar?.src).filter(Boolean),
+  );
+  const expected = Object.fromEntries(
+    Object.entries(images).filter(([key]) => sources.has(key)),
+  );
+  assert.equal(Object.keys(expected).length, sources.size);
+  assert.ok(sources.size < Object.keys(images).length);
+  assert.deepEqual(
+    avatarPages.map((item) => Object.keys(item.entryPoints)),
+    [["groups"], ["favorites"], ["city"]],
+  );
+  for (const page of avatarPages) {
+    const [name] = Object.keys(page.entryPoints);
+    assert.equal(page.entryPoints[name], options.entryPoints[name]);
+    assert.deepEqual(JSON.parse(page.define.__IMAGE_INDEX__), expected);
+    assert.equal(
+      page.define.__PREFERENCE_INDEX__,
+      options.define.__PREFERENCE_INDEX__,
+    );
+    assert.equal(page.define.__INLINE_DIRECTORY__, undefined);
+    assert.equal(page.define.__DIRECTORY_ROWS__, undefined);
+    assert.ok(
+      (await read(name + ".html")).includes('src="assets/groups-data.js"'),
+    );
+    const smaller = (await build(page)).outputFiles[0];
+    const complete = (
+      await build({ ...options, entryPoints: page.entryPoints })
+    ).outputFiles[0];
+    assert.ok(
+      gzipSync(smaller.contents).length < gzipSync(complete.contents).length,
+    );
+    await assert.rejects(
+      build({ ...page, define: { ...page.define, __IMAGE_INDEX__: "{}" } }),
+      /打包时速查索引已被替换/,
+    );
+  }
+  assert.equal(options.define.__IMAGE_INDEX__, JSON.stringify(images));
+});
+
+test("只有历史团使用的头像也必须经过变体校验", async () => {
+  const absent = { ...groups[0].avatar, src: "assets/avatars/g-absent.webp" };
+  const one = { ...groups[0], avatar: absent, isActive: false };
+  await assert.rejects(
+    directoryOptions(options, {
+      ...catalog,
+      groups: [one, ...groups.slice(1)],
+    }),
+    /头像缺少对应图片/,
+  );
 });

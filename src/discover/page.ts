@@ -1,7 +1,11 @@
 import { eventChange, changeText } from "../events/summary";
 import { enableEntryReload } from "../site/entryReload";
 import { keepReadingPlace } from "../site/reading";
-import { eventStartNotice, preferredEventSource } from "../events/facts";
+import {
+  beijingLabel,
+  eventStartNotice,
+  preferredEventSource,
+} from "../events/facts";
 import { normalizeRegionName, type CatalogImage } from "../catalog/model";
 import { loadScriptCatalog, readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
@@ -168,15 +172,6 @@ function compactGroup(group: DiscoveryGroup): HTMLElement {
   return item;
 }
 
-const verifiedDate = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 function eventCard(
   event: EventRecord,
   checkedEvents: readonly EventRecord[],
@@ -306,7 +301,7 @@ function eventCard(
     record?.verifiedAt
       ? (record.outcome === "verified" ? "原文核验" : "原文部分核验") +
           " " +
-          verifiedDate.format(Date.parse(record.verifiedAt))
+          beijingLabel(Date.parse(record.verifiedAt), "short")
       : "待核实",
   );
   const actions = element("div", "discover-card-tools");

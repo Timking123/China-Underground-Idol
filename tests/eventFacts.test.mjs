@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  beijingLabel,
   eventHasEnded,
   eventStartNotice,
   nextEventBoundary,
@@ -204,4 +205,55 @@ test("两份官方原文按核验过的改场依据排序，旧标记不会压�
       detail,
     );
   }
+});
+
+test("公开日历、团体观察日与核验时间都按北京时间显示，历史资料保留当年的时区", () => {
+  const samples = [
+    "1991-08-03T15:22:01Z",
+    "1999-12-31T23:59:59.999Z",
+    "2000-01-01T00:00:00.000Z",
+    "2000-02-29T16:00:00Z",
+    "2026-12-31T15:59:59.999Z",
+    "2026-12-31T16:00:00Z",
+    "2027-01-01T00:00:00+14:00",
+    "2028-02-29T20:52:54-09:30",
+    "2099-12-31T23:59:59.999Z",
+    "2100-01-01T00:00:00Z",
+  ].map(Date.parse);
+  for (let year = 2000; year < 2100; year++)
+    for (let month = 0; month < 12; month++)
+      samples.push(
+        Date.UTC(year, month + 1, 0, 15, 59),
+        Date.UTC(year, month + 1, 0, 16),
+      );
+  const options = {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+  };
+  const display = {
+    date: new Intl.DateTimeFormat("zh-CN", { ...options, year: "numeric" }),
+    short: new Intl.DateTimeFormat("zh-CN", {
+      ...options,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }),
+    minute: new Intl.DateTimeFormat("zh-CN", {
+      ...options,
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }),
+  };
+  for (const [form, native] of Object.entries(display)) {
+    for (const t of samples)
+      assert.equal(beijingLabel(t, form), native.format(t));
+    assert.throws(() => beijingLabel(NaN, form), RangeError);
+  }
+  assert.equal(
+    beijingLabel(Date.parse("1991-08-03T15:22:01Z"), "minute"),
+    "1991/08/04 00:22",
+  );
 });

@@ -1,4 +1,4 @@
-import { eventHasEnded } from "../events/facts.ts";
+import { beijingLabel, eventHasEnded } from "../events/facts.ts";
 import {
   defaultCatalogFilters,
   filterCatalogGroups,
@@ -174,14 +174,7 @@ export function displayDate(value: string | null): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "观察日期未记录";
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  })
-    .format(date)
-    .replaceAll("/", "-");
+  return beijingLabel(date.getTime(), "date").replaceAll("/", "-");
 }
 
 export function describeStyle(group: CatalogGroup): string {

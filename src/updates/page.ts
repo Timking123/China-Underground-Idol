@@ -1,3 +1,4 @@
+import { beijingLabel } from "../events/facts";
 import rawUpdates from "../../data/updates.v1.json";
 import { eventUrl } from "../discover/model";
 import { lineupChangeMessages } from "../events/revisions";
@@ -27,21 +28,12 @@ function element<T extends HTMLElement>(id: string): T {
   if (!found) throw new Error(`缺少页面元素：${id}`);
   return found as T;
 }
-const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 
 function renderEntry(entry: UpdateEntry, withdrawn: boolean): HTMLLIElement {
   const row = node("li", "", "updates-entry");
   const time = node(
     "time",
-    dateFormatter.format(new Date(entry.recordedAt)),
+    beijingLabel(Date.parse(entry.recordedAt), "minute"),
     "updates-time",
   );
   time.dateTime = entry.recordedAt;
@@ -121,7 +113,7 @@ function appendDetails(details: HTMLDetailsElement, entry: UpdateEntry): void {
     item.append(
       sourceLink,
       document.createTextNode(
-        ` · 资料观察时间 ${dateFormatter.format(new Date(source.observedAt))}`,
+        ` · 资料观察时间 ${beijingLabel(Date.parse(source.observedAt), "minute")}`,
       ),
     );
     sources.append(item);
@@ -181,7 +173,7 @@ function start(): void {
         following.checked && data.entries.length
           ? "关注团体、城市或演出后，相关变化会汇集在这里。也可以取消筛选查看全部记录。"
           : "更新记录从本次启用开始保留。已有资料不补记为刚刚新增，有真实变更后才会显示在这里。";
-      status.textContent = `${entries.length} 条${following.checked ? "相关" : ""}修订 · 从 ${dateFormatter.format(new Date(data.initializedAt))} 开始记录`;
+      status.textContent = `${entries.length} 条${following.checked ? "相关" : ""}修订 · 从 ${beijingLabel(Date.parse(data.initializedAt), "minute")} 开始记录`;
       element("updates-storage").textContent = storageMessage();
       const url = new URL(window.location.href);
       url.search = following.checked ? "?following=1" : "";

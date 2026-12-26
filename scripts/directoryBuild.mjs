@@ -71,11 +71,24 @@ export async function directoryOptions(options, catalog) {
       ? [...base, group.styleLabel, group.styleState, avatar, visual]
       : [...base, avatar];
   });
+  // 目录、城市与「我的」只有小头像，不需要团体形象照或演出海报的变体表。
+  // 三页仍读经过完整校验的团体目录，不改变搜索、关注或离线回退。
+  const avatars = Object.create(null);
+  for (const { avatar } of groups) {
+    if (!avatar) continue;
+    if (!Object.hasOwn(images, avatar.src))
+      throw new Error("团体头像缺少对应图片的已校验变体");
+    avatars[avatar.src] = images[avatar.src];
+  }
   const scope = (name, rows, media) => {
     const define = {
       ...options.define,
-      __INLINE_DIRECTORY__: "true",
-      __DIRECTORY_ROWS__: JSON.stringify(rows),
+      ...(rows
+        ? {
+            __INLINE_DIRECTORY__: "true",
+            __DIRECTORY_ROWS__: JSON.stringify(rows),
+          }
+        : {}),
       __IMAGE_INDEX__: JSON.stringify(media),
     };
     const expected = Object.entries(define);
@@ -96,5 +109,11 @@ export async function directoryOptions(options, catalog) {
       plugins: [...options.plugins, guard],
     };
   };
-  return [scope("events", entries, {}), scope("discover", discover, selected)];
+  return [
+    scope("events", entries, {}),
+    scope("discover", discover, selected),
+    ...["groups", "favorites", "city"].map((name) =>
+      scope(name, null, avatars),
+    ),
+  ];
 }
