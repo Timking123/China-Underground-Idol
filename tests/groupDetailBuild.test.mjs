@@ -372,6 +372,7 @@ async function openPreview(
     children = [];
     constructor(tag) {
       this.tag = tag;
+      if (tag === "details") this.open = false;
     }
     append(...nodes) {
       for (const child of nodes)
@@ -380,6 +381,7 @@ async function openPreview(
     }
     closest(selector) {
       return this.tag === selector ||
+        (selector === "a[href]" && this.tag === "a" && this.href) ||
         (selector === this.tag + "[id]" && this.id)
         ? this
         : this.parentElement?.closest(selector);
@@ -438,8 +440,11 @@ async function openPreview(
       doc.activeElement = this;
     }
     getBoundingClientRect() {
-      const top = (renders === 1 ? 400 : 780) - win.scrollY;
-      return { top, bottom: top + 44, height: 44 };
+      let top = (renders === 1 ? 400 : 780) - win.scrollY;
+      if (this.id === "group-history")
+        top += main.querySelector("#group-pending")?.open ? 1000 : 400;
+      const height = this.id === "group-events" ? 1400 : 44;
+      return { top, bottom: top + height, height };
     }
     scrollIntoView() {
       win.scrollY = 780;
@@ -476,6 +481,12 @@ async function openPreview(
     IDOL_GROUPS_DATA: offline ? catalog : undefined,
     history: {
       state: { groupPosition: { id, scroll: 705, past: true, ...previous } },
+      replaceState(state) {
+        this.state = globalThis.structuredClone(state);
+      },
+    },
+    pagehide() {
+      listeners.get("pagehide")();
     },
     document: doc,
     innerHeight: 1300,
@@ -509,6 +520,8 @@ async function openPreview(
       }
       if (mode === "network") throw Error("模拟离线");
       if (mode === "missing") return { ok: false, status: 404 };
+      if (mode === "incomplete")
+        return { ok: true, json: async () => ({ ...page, events: undefined }) };
       return { ok: true, json: async () => page };
     },
   };
@@ -573,6 +586,7 @@ async function openPreview(
         newValue: null,
       });
   };
+  if (mode === "early") win.pagehide();
   preview();
   assert.equal(main["aria-busy"], "true");
   inspect?.("preview", main, notify, win);
@@ -584,7 +598,7 @@ async function openPreview(
   assert.equal(main["aria-busy"], "false");
   assert.equal(listeners.has("scroll"), false);
   const degraded =
-    ["missing", "network", "mismatch-network"].includes(mode) ||
+    ["missing", "network", "mismatch-network", "incomplete"].includes(mode) ||
     (offline && mode !== "file");
   assert.deepEqual(
     requests,
@@ -616,6 +630,188 @@ test("预览滚动覆盖旧位置，读到活动时按原锚点对齐，未操�
   assert.equal(await openPreview("missing", [90, 0]), 0);
   assert.equal(await openPreview("network", [80]), 80);
   assert.equal(await openPreview("file", [70]), 70);
+});
+
+test("跳至公开场次后滚动阅读，容器焦点不能让旧待核栏挤走历史标题", async () => {
+  for (const mode of ["ok", "pending"])
+    for (const height of [320, 600, 768, 1080]) {
+      await openPreview(
+        mode,
+        [600],
+        "g032",
+        (phase, main, _, win) => {
+          if (phase === "preview") {
+            win.innerHeight = height;
+            main
+              .find((node) => node.href === "#group-events")
+              .click({ preventDefault() {} });
+          } else {
+            assert.equal(
+              win.document.activeElement,
+              main.querySelector("#group-events"),
+            );
+            assert.equal(
+              main.querySelector("#group-history").getBoundingClientRect().top,
+              200,
+            );
+          }
+        },
+        Date.parse("2026-12-27T04:00:00Z"),
+        { pending: true },
+      );
+    }
+});
+
+test("预览滚离焦点后不回拉，标题和链接部分可见时仍保持在屏内", async () => {
+  // 视口高 320，焦点高 44。上下边缘各比较仅剩 1 像素和刚好离屏。
+  for (const selector of ["summary", "a", null])
+    for (const [y, top, anchored] of [
+      [80, null, 80],
+      [81, 276, 81],
+      [200, 200, 200],
+      [443, 0, 823],
+      [444, null, 824],
+    ]) {
+      const visible = selector !== null && top !== null;
+      await openPreview(
+        "pending",
+        [y],
+        "g032",
+        (phase, main, _, win) => {
+          const history = main.querySelector("#group-history");
+          const target = selector && history.querySelector(selector);
+          if (phase === "preview") {
+            win.innerHeight = 320;
+            main.click({
+              target: history.querySelector("summary"),
+              isTrusted: true,
+            });
+            history.open = true;
+            target?.focus();
+          } else {
+            assert.equal(history.open, true);
+            assert.equal(main.querySelector("#group-pending").open, visible);
+            if (target) assert.equal(win.document.activeElement, target);
+            if (visible) assert.equal(target.getBoundingClientRect().top, top);
+            else assert.equal(win.scrollY, anchored);
+          }
+        },
+        Date.parse("2026-12-27T04:00:00Z"),
+        { past: false, pending: true },
+      );
+    }
+});
+
+test("预览离页和冷返回逐栏合并主动选择，不用默认值覆盖旧记录", async () => {
+  const now = Date.parse("2026-12-27T04:00:00Z");
+  for (const [id, name, mode, pending] of [
+    ["g032", "pending", "ok", true],
+    ["g032", "history", "network", true],
+    ["g190", "pending", "missing", false],
+    ["g190", "history", "incomplete", false],
+  ]) {
+    let saved;
+    await openPreview(
+      "ok",
+      [],
+      id,
+      (phase, main, _, win) => {
+        if (phase !== "preview") return;
+        const detail = main.querySelector("#group-" + name);
+        const summary = detail.querySelector("summary");
+        summary.focus();
+        main.click({ target: summary, isTrusted: true });
+        // 立即刷新可能在 toggle、pagehide 前复制历史条目。
+        const reloading = win.history.state.groupPosition;
+        detail.open = !detail.open;
+        main.click({
+          target: main.find((node) => node.href === "groups/" + id + ".html"),
+        });
+        const clicked = win.history.state.groupPosition;
+        win.pagehide();
+        saved = win.history.state.groupPosition;
+        assert.deepEqual(saved, {
+          id,
+          scroll: 0,
+          past: true,
+          pending,
+          evidence: true,
+        });
+        assert.deepEqual(clicked, saved);
+        assert.deepEqual(reloading, saved);
+      },
+      now,
+      {
+        past: name === "pending",
+        pending: name === "pending" ? !pending : pending,
+        evidence: true,
+      },
+    );
+    await openPreview(
+      mode,
+      [],
+      id,
+      (phase, main, _, win) => {
+        if (phase !== "ready") return;
+        const history = main.querySelector("#group-history");
+        assert.equal(history.open, true);
+        assert.equal(main.querySelector("#group-pending").open, pending);
+        main.click({
+          target: history.querySelector("summary"),
+          isTrusted: true,
+        });
+        history.open = false;
+        assert.equal(win.history.state.groupPosition.past, false);
+      },
+      now,
+      saved,
+    );
+  }
+});
+
+test("提前重载保留未恢复的位置，滚动晚于离页通知时仍保存本次位置", async () => {
+  const now = Date.parse("2026-12-27T04:00:00Z");
+  const previous = {
+    id: "g032",
+    scroll: 710,
+    past: true,
+    pending: true,
+    evidence: true,
+  };
+  await openPreview(
+    "early",
+    [],
+    previous.id,
+    (phase, main, _, win) => {
+      if (phase !== "preview") return;
+      assert.deepEqual(win.history.state.groupPosition, previous);
+      win.pagehide();
+      assert.deepEqual(win.history.state.groupPosition, previous);
+      win.scrollY = 55;
+      win.pagehide();
+      assert.deepEqual(win.history.state.groupPosition, {
+        ...previous,
+        scroll: 55,
+      });
+    },
+    now,
+    previous,
+  );
+  const empty = prefs.group.find((id) => !perGroup(dataset, id).events.length);
+  await openPreview(
+    "missing",
+    [],
+    empty,
+    (phase, main, _, win) => {
+      win.pagehide();
+      const position = win.history.state.groupPosition;
+      assert.equal(position.id, empty);
+      for (const key of ["pending", "past", "evidence"])
+        assert.equal(position[key], undefined);
+    },
+    now,
+    previous,
+  );
 });
 
 test("预览键盘焦点留在一栏时，另一栏独立恢复同团开合记录", async () => {

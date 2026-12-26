@@ -605,17 +605,40 @@ async function openGroup() {
     watchAgenda(trips, related, { groupId: id }, redrawEvents);
     hasVisibleEvents = related.some((event) => !trips.isStale(event.id));
   }
-  const previous = window.history.state?.groupPosition;
-  const savePosition = () => {
+  const saved = window.history.state?.groupPosition;
+  const previous = saved?.id === id ? saved : undefined;
+  let previewChoices: Set<string> | undefined;
+  const savePosition = (activating?: HTMLDetailsElement) => {
+    const section = document.getElementById("group-events");
+    if (!section) return;
+    if (previewChoices) {
+      noteMovement();
+      // 尚未恢复旧位置就离页，原记录仍有效。滚动通知也可能晚于 pagehide。
+      if (
+        previous &&
+        !previewChoices.size &&
+        !moved &&
+        !section.contains(document.activeElement)
+      )
+        return;
+    }
+    // 预览的默认开合并非用户选择。暂缺的栏目也只沿用同一团档已有的明确记录。
+    const expanded = (selector: string, prior: unknown) => {
+      const panel = root.querySelector<HTMLDetailsElement>(selector);
+      if (!panel || (previewChoices && !previewChoices.has(panel.id)))
+        return typeof prior === "boolean" ? prior : undefined;
+      // 原生 summary 在 click 派发结束后才切换，立即刷新可能早于 toggle 和 pagehide。
+      return panel === activating ? !panel.open : panel.open;
+    };
     const groupPosition = {
       id,
       scroll: window.scrollY,
-      past: root.querySelector<HTMLDetailsElement>("#group-history")
-        ?.open,
-      pending: root.querySelector<HTMLDetailsElement>("#group-pending")?.open,
-      evidence: root.querySelector<HTMLDetailsElement>(
+      past: expanded("#group-history", previous?.past),
+      pending: expanded("#group-pending", previous?.pending),
+      evidence: expanded(
         '[aria-label="资料依据与身份说明"] details',
-      )?.open,
+        previous?.evidence,
+      ),
     };
     try {
       window.history.replaceState(
@@ -626,21 +649,22 @@ async function openGroup() {
       // 历史记录被禁用时保留静态与普通链接。
     }
   };
-  let previewChoices: Set<string> | undefined;
   root.addEventListener(
     "click",
     (event) => {
       if (!(event.target instanceof Element)) return;
       if (event.target.closest("a[href]")) return savePosition();
       // 鼠标和键盘激活都会送出 click。toggle 可能晚于响应，程序设置 open 也会触发它。
-      if (!previewChoices || !event.isTrusted || event.defaultPrevented) return;
+      if (!event.isTrusted || event.defaultPrevented) return;
       const detail = event.target.closest("summary")?.closest("details");
-      if (detail?.id === "group-history" || detail?.id === "group-pending")
-        previewChoices.add(detail.id);
+      if (detail?.id === "group-history" || detail?.id === "group-pending") {
+        previewChoices?.add(detail.id);
+        savePosition(detail);
+      }
     },
     true,
   );
-  window.addEventListener("pagehide", savePosition);
+  window.addEventListener("pagehide", () => savePosition());
   // 只在预览实际呈现后记录阅读动作。滚动后回到顶部也优先于上一次浏览的位置。
   let previewStart: number | undefined;
   let moved = false;
@@ -672,7 +696,9 @@ async function openGroup() {
       ? document.activeElement
       : null;
     const focusPanel = focus?.closest("details")?.id;
-    const box = focus?.getBoundingClientRect();
+    // “查看公开场次”聚焦的是整个活动区。容器仍在屏内不代表读者在看某个控件。
+    const box =
+      focus !== oldSection ? focus?.getBoundingClientRect() : undefined;
     const visibleFocus = box && box.bottom > 0 && box.top < window.innerHeight;
     // Tab 也会引起滚动。焦点仍可见时按栏保留选择，滚离焦点后则保留正在阅读的布局。
     const keepPreview = (panel: string) =>
@@ -689,17 +715,14 @@ async function openGroup() {
     if (past)
       past.open = keepPreview("group-history")
         ? opened === true
-        : previous?.id === id && previous.past === true;
+        : previous?.past === true;
     if (review) {
       const expanded = keepPreview("group-pending")
         ? pending
-        : previous?.id === id
-          ? previous.pending
-          : undefined;
+        : previous?.pending;
       if (typeof expanded === "boolean") review.open = expanded;
     }
-    if (evidence)
-      evidence.open = previous?.id === id && previous.evidence === true;
+    if (evidence) evidence.open = previous?.evidence === true;
     restore();
     // 完整档案或上方待核栏会推移历史链接。只对齐原本可见的控件，不把读者拉回屏外焦点。
     const active = document.activeElement;
@@ -727,7 +750,7 @@ async function openGroup() {
     else if (moved || focus || previewChoices?.size) {
       if (window.scrollY !== currentY)
         window.scrollTo({ top: currentY, behavior: "instant" });
-    } else if (previous?.id === id && Number.isFinite(previous.scroll))
+    } else if (Number.isFinite(previous?.scroll))
       window.scrollTo({ top: previous.scroll, behavior: "instant" });
     else if (window.location.hash === "#group-events") section.scrollIntoView();
   };
