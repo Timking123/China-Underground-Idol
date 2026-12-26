@@ -535,14 +535,26 @@ async function offlineGroup(id: string, core: RecoveryRecord) {
   }
 }
 
+// 来源只用于恢复列表筛选。网址无法解析时保留模板中的普通链接，继续读取团档。
+function groupListReferrer(referrer: string) {
+  try {
+    const from = new URL(referrer);
+    const list = new URL("groups.html", window.location.href);
+    return from.origin === list.origin && from.pathname === list.pathname
+      ? from
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function openGroup() {
   const back = document.querySelector<HTMLAnchorElement>(
     '.groups-breadcrumb a[href="groups.html"]',
   );
   if (back && document.referrer) {
-    const from = new URL(document.referrer);
-    const list = new URL("groups.html", window.location.href);
-    if (from.origin === list.origin && from.pathname === list.pathname) {
+    const from = groupListReferrer(document.referrer);
+    if (from) {
       back.href = `groups.html${from.search}`;
       back.addEventListener("click", (event) => {
         if (

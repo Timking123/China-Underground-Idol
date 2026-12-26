@@ -358,6 +358,7 @@ async function openPreview(
   inspect,
   now,
   previous,
+  referrer = "",
 ) {
   const offline = mode.startsWith("file");
   const requests = [],
@@ -452,12 +453,19 @@ async function openPreview(
   }
   const main = new Node("main");
   main.id = "group-main";
+  const back = new Node("a");
+  back.href = "groups.html";
   const doc = {
+    referrer,
     visibilityState: "hidden",
     addEventListener() {},
     removeEventListener() {},
     createElement: (tag) => new Node(tag),
-    querySelector: (selector) => main.querySelector(selector),
+    querySelector: (selector) =>
+      selector === '.groups-breadcrumb a[href="groups.html"]' &&
+      back.href === "groups.html"
+        ? back
+        : main.querySelector(selector),
     querySelectorAll: () => [],
     getElementById: (key) => main.find((node) => node.id === key),
   };
@@ -468,8 +476,13 @@ async function openPreview(
     events: perGroup(dataset, id),
   };
   const win = {
+    back,
     location: {
       protocol: offline ? "file:" : "https:",
+      href:
+        (offline ? "file:///local/" : "https://unit.invalid/dir/") +
+        "group.html?group=" +
+        id,
       search: "?group=" + id,
       hash: "#group-events",
       reload() {
@@ -621,6 +634,64 @@ async function openPreview(
   assert.ok(main.find((node) => node.href === recovery.groups[id].source.url));
   return win.scrollY;
 }
+
+test("异常来源不阻断团档，只有同源同路径的列表能恢复筛选和后退", async () => {
+  for (const [mode, referrer, expected] of [
+    ["ok", "https://[invalid"],
+    ["missing", "groups.html?q=1"],
+    ["ok", "//unit.invalid/dir/groups.html?q=1"],
+    ["file", "https://unit.invalid:bad/groups.html"],
+    ["file", "file:///local/groups.html?page=2", "groups.html?page=2"],
+    ["ok", ""],
+    ["ok", "https://other.invalid/dir/groups.html?q=1"],
+    ["ok", "https://unit.invalid:8443/dir/groups.html?q=1"],
+    ["ok", "http://unit.invalid/dir/groups.html?q=1"],
+    ["ok", "https://unit.invalid/groups.html?q=1"],
+    ["ok", "https://unit.invalid/dir/groups.html/extra?q=1"],
+    [
+      "ok",
+      "https://unit.invalid/dir/groups.html?city=sz&q=a%20b#more",
+      "groups.html?city=sz&q=a%20b",
+    ],
+    ["ok", "https://unit.invalid/dir/groups.html", "groups.html"],
+  ]) {
+    await openPreview(
+      mode,
+      [],
+      "g410",
+      (phase, main, _, win) => {
+        assert.equal(
+          main.querySelector("h1").textContent,
+          recovery.groups.g410.name,
+        );
+        if (phase !== "ready") return;
+        assert.equal(win.back.href, expected ?? "groups.html");
+        if (!expected) return assert.equal(win.back.click, undefined);
+        let returns = 0,
+          prevented = 0;
+        win.history.back = () => returns++;
+        const click = (options) =>
+          win.back.click({
+            button: 0,
+            preventDefault: () => prevented++,
+            ...options,
+          });
+        win.history.length = 1;
+        click();
+        win.history.length = 2;
+        for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"])
+          click({ [key]: true });
+        click({ button: 1 });
+        assert.deepEqual([returns, prevented], [0, 0]);
+        click();
+        assert.deepEqual([returns, prevented], [1, 1]);
+      },
+      undefined,
+      undefined,
+      referrer,
+    );
+  }
+});
 
 test("预览滚动覆盖旧位置，读到活动时按原锚点对齐，未操作仍可恢复历史", async () => {
   assert.equal(await openPreview("ok", []), 705);
