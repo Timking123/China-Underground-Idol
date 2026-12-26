@@ -32,6 +32,31 @@ def trusted_ancestors(path):
         trusted(parent, directory=True)
 
 
+def write_new(target, data, mode):
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    with os.fdopen(descriptor, "wb") as stream:
+        if stream.write(data) != len(data):
+            raise RuntimeError("short_install_write")
+        stream.flush()
+        # 只调整刚刚独占创建的描述符，不能因 umask 077 留下维护账户不可读的工具。
+        os.fchmod(stream.fileno(), mode)
+        os.fsync(stream.fileno())
+
+
+def check_vault_reader(target, expected, environment):
+    trusted_ancestors(target)
+    trusted(target)
+    if stat.S_IMODE(target.lstat().st_mode) != 0o644:
+        raise RuntimeError("vault_tool_mode_requires_review")
+    # 以实际维护身份逐级穿过安装目录并读回字节。仅计算摘要，不执行待核工具。
+    result = subprocess.run(
+        ["/usr/sbin/runuser", "-u", "idol-maint", "--", "/usr/bin/sha256sum", "--", str(target)],
+        check=True, env=environment, cwd="/", capture_output=True, timeout=15,
+    )
+    if result.stdout.split(maxsplit=1)[:1] != [expected.encode("ascii")]:
+        raise RuntimeError("vault_reader_sha_mismatch")
+
+
 def install(source, expected):
     if os.geteuid() != 0:
         raise RuntimeError("root_required")
@@ -60,6 +85,7 @@ def install(source, expected):
         if not target.parent.exists() and str(target.parent) == "/usr/local/libexec":
             trusted_ancestors(target.parent)
             target.parent.mkdir(mode=0o755)
+            target.parent.chmod(0o755)
         trusted_ancestors(target)
         if target.exists() or target.is_symlink():
             trusted(target)
@@ -80,12 +106,9 @@ def install(source, expected):
     for target, data, mode in entries:
         if target.exists():
             continue
-        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
+        write_new(target, data, mode)
     environment = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+    check_vault_reader(Path(TARGETS["sync_media_vault.py"][0]), manifest["sync_media_vault.py"], environment)
     subprocess.run(["/usr/bin/systemd-analyze", "verify", "/etc/systemd/system/idol-maintenance@.service", *[f"/etc/systemd/system/idol-maintenance-{kind}.timer" for kind in ("daily", "weekly", "health")]], check=True, env=environment)
     subprocess.run(["/usr/bin/systemctl", "daemon-reload"], check=True, env=environment)
     return {"installed": len(entries), "timersEnabled": False, "manifestSha256": expected}

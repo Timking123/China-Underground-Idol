@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, rename } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { packageSite } from "../scripts/packageSite.mjs";
 import { originalManifest, rehearseMedia } from "../scripts/rehearseMedia.mjs";
 import { originalsManifestPath } from "../scripts/siteManifest.mjs";
-import { sha256 } from "../scripts/validateMedia.mjs";
+import { MEDIA_MANIFEST, sha256 } from "../scripts/validateMedia.mjs";
 import { withTinySite } from "./packageSiteFixture.mjs";
 
 const avatar = "assets/avatars/g001.webp";
@@ -44,6 +44,47 @@ test("清单按 URL 排序，保留同内容不同路径，只转交原始位图
     })),
   ])
     assert.throws(() => originalManifest(rows), /原图清单/);
+});
+
+test("同名换图时旧缩略图阻止复用候选，完整留存旧候选后才生成新版", async () => {
+  await withTinySite(async ({ root, at, put, read, build }) => {
+    const pack = () => packageSite(root, { mediaVault: true });
+    const current = ".build/site-vault";
+    const saved = ".build/reviewed-old";
+    await pack();
+    const old = await read(current + "/manifest.sha256");
+    const media = JSON.parse(await read(MEDIA_MANIFEST));
+    const entry = media.images[avatar];
+    const previous = entry.variants[0].src;
+    const pixel = await readFile(at(avatar));
+    // 合成像素添加合法的空 RIFF 区块，原图指纹改变，像素与优化图内容可以相同。
+    const changed = Buffer.concat([
+      pixel,
+      Buffer.from("JUNK"),
+      Buffer.alloc(4),
+    ]);
+    changed.writeUInt32LE(changed.length - 8, 4);
+    entry.sha256 = sha256(changed);
+    entry.bytes = changed.length;
+    const next = `assets/media-optimized/${entry.sha256.slice(0, 20)}-1.webp`;
+    entry.variants[0].src = next;
+    await put(avatar, changed);
+    await rename(at(previous), at(next));
+    await put(MEDIA_MANIFEST, media);
+    await build("换图版");
+    await assert.rejects(pack(), /已撤下或非白名单文件/);
+    assert.equal(await read(current + "/manifest.sha256"), old);
+    await rename(at(current), at(saved));
+    const names = await pack();
+    assert.ok(names.includes(next) && !names.includes(previous));
+    assert.equal(await read(saved + "/manifest.sha256"), old);
+    assert.deepEqual(await readFile(at(saved + "/" + previous)), pixel);
+    assert.deepEqual(await readFile(at(current + "/" + next)), pixel);
+    const inventory = JSON.parse(
+      await read(current + "/" + originalsManifestPath),
+    );
+    assert.equal(inventory.files[0].sha256, sha256(changed));
+  });
 });
 
 test("紧凑包显式启用，两份清单及 gzip 同版，原图留在完整包，异常保留既有候选", async () => {

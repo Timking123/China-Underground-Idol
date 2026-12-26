@@ -5,6 +5,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -55,6 +57,48 @@ def package(root, raw):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_nginx_revalidates_only_originals_and_inventory(self):
+        template = Path(__file__).parent / "console/deploy/chikaidol.cn.conf"
+        config = template.read_text(encoding="utf-8")
+        section = next(line for line in config.splitlines() if "event-posters" in line)
+        pattern = section.split('"')[1]
+        self.assertEqual(pattern, "^/" + vault.ORIGINAL.pattern + "$")
+        for route in (section, "location = /" + vault.INVENTORY + " {"):
+            rules = config.split(route, 1)[1].split("}", 1)[0]
+            for rule in ("open_file_cache off;", "etag off;", "if_modified_since off;",
+                         "expires -1;", "try_files $uri =404;"):
+                self.assertIn(rule, rules)
+            self.assertNotIn("add_header", rules)
+            self.assertNotIn("public", rules)
+        for name in [AVATAR, POSTER, "assets/posters/g101-1.png"]:
+            self.assertTrue(re.fullmatch(pattern, "/" + name))
+        for name in [AVATAR + ".gz", "assets/media-optimized/123-96.webp", "assets/avatars/g001.svg"]:
+            self.assertFalse(re.fullmatch(pattern, "/" + name))
+
+    def test_conditional_probe_uses_original_url_on_both_transports(self):
+        validators = {"If-None-Match": '"1-5"'}
+        for transport in (publish.fetch_https, publish.fetch_loopback_https):
+            with patch.object(publish, "LocalHTTPSConnection") as local, \
+                    patch.object(publish.urllib.request, "build_opener") as opener:
+                if transport is publish.fetch_https:
+                    response = opener.return_value.open.return_value.__enter__.return_value
+                else:
+                    response = local.return_value.getresponse.return_value
+                response.status = 304
+                with self.assertRaisesRegex(RuntimeError, "https_status"):
+                    transport(AVATAR, "new-release", validators=validators)
+                if transport is publish.fetch_https:
+                    request = opener.return_value.open.call_args.args[0]
+                    self.assertEqual(request.full_url, publish.ORIGIN + "/" + AVATAR)
+                    self.assertEqual(request.get_header("If-none-match"), '"1-5"')
+                else:
+                    args = local.return_value.request.call_args
+                    self.assertEqual(args.args, ("GET", "/" + AVATAR))
+                    self.assertEqual(args.kwargs["headers"]["If-None-Match"], '"1-5"')
+        self.assertEqual(publish.request_target(AVATAR, "r1", None)[0], "/" + AVATAR + "?deployment=r1")
+        with self.assertRaisesRegex(RuntimeError, "original_validator"):
+            publish.request_target("assets/site.js", "r1", validators)
+
     def test_canonical_only(self):
         raw = manifest(SAME)
         first, second = vault.parse(raw)
@@ -73,11 +117,49 @@ class ManifestTests(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "需要 Linux 文件系统语义")
+class InstallationTests(unittest.TestCase):
+    def test_restrictive_umask_existing_file_and_maintenance_reader(self):
+        installer = load("install-service")
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "sync_media_vault.py"
+            data = b"synthetic"
+            expected = vault.digest(data)
+            previous = os.umask(0o077)
+            try:
+                installer.write_new(target, data, 0o644)
+            finally:
+                os.umask(previous)
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o644)
+            with self.assertRaises(FileExistsError):
+                installer.write_new(target, b"other", 0o644)
+            self.assertEqual(target.read_bytes(), data)
+            # 临时树由测试账户持有。替身仅代替 root 归属和降权，绝不操作系统用户。
+            with (patch.object(installer, "trusted_ancestors") as ancestors,
+                  patch.object(installer, "trusted"), patch.object(installer.subprocess, "run") as run):
+                run.return_value.stdout = (expected + "  " + str(target)).encode()
+                installer.check_vault_reader(target, expected, {})
+                ancestors.assert_called_once_with(target)
+                self.assertEqual(run.call_args.args[0], ["/usr/sbin/runuser", "-u", "idol-maint", "--",
+                                                       "/usr/bin/sha256sum", "--", str(target)])
+                run.return_value.stdout = b"different"
+                with self.assertRaisesRegex(RuntimeError, "reader_sha"):
+                    installer.check_vault_reader(target, expected, {})
+                run.side_effect = subprocess.CalledProcessError(1, "synthetic")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    installer.check_vault_reader(target, expected, {})
+                target.chmod(0o600)
+                with self.assertRaisesRegex(RuntimeError, "mode_requires_review"):
+                    installer.check_vault_reader(target, expected, {})
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "需要 Linux 文件系统语义")
 class VaultTests(unittest.TestCase):
     def setUp(self):
         case = tempfile.TemporaryDirectory(prefix="idol-vault-")
         self.addCleanup(case.cleanup)
         self.base = Path(case.name)
+        (self.base / "deployments").mkdir()
         self.root, self.source = self.base / "media-vault", self.base / "full"
         self.release = self.base / "releases" / "release-01"
         self.raw = manifest(SAME)
@@ -92,12 +174,15 @@ class VaultTests(unittest.TestCase):
 
     def test_cli_and_same_path_replacement(self):
         package(self.release, self.raw)
-        (self.base / "deployments").mkdir()
         cli = [sys.executable, "-I", "-B", vault.__file__]
         common = ["--vault", str(self.root), "--manifest", str(self.release / vault.INVENTORY)]
         def call(*args):
             return subprocess.run(cli + list(args) + common, capture_output=True, timeout=5, check=False)
         before = vault.file_state(self.source / AVATAR)
+        for args in (("sync", "--source", str(self.source)), ("attach", "--release", str(self.release)), ("verify",)):
+            missing = call(*args)
+            self.assertEqual(missing.returncode, 2)
+            self.assertIn(b"--manifest-sha256", missing.stderr)
         self.assertNotEqual(call("sync", "--source", str(self.source), "--manifest-sha256", "a"*64).returncode, 0)
         self.assertFalse(self.root.exists())
         previous = os.umask(0o077)
@@ -112,7 +197,7 @@ class VaultTests(unittest.TestCase):
         self.assertFalse(self.blob.samefile(self.source / AVATAR))
         self.assertTrue((self.version / POSTER).samefile(self.version / AVATAR))
         for action in ("attach", "verify", "attach"):
-            result = call(action, "--release", str(self.release))
+            result = call(action, "--release", str(self.release), "--manifest-sha256", vault.digest(self.raw))
             self.assertEqual(result.returncode, 0, result.stderr)
         (self.base / "current").symlink_to("releases/release-01")
         with self.assertRaisesRegex(RuntimeError, "active_release"):
@@ -152,6 +237,18 @@ class VaultTests(unittest.TestCase):
         with vault.lock(self.root, write=True), self.assertRaises(BlockingIOError):
             self.run_tool("verify")
         self.run_tool("verify")
+
+    def test_writers_take_deployment_lock_before_vault_but_readers_can_verify(self):
+        self.run_tool()
+        package(self.release, self.raw)
+        with publish.deployment_lock(self.base / "deployments"):
+            with patch.object(vault, "lock", side_effect=AssertionError("先取得了仓锁")):
+                for action in ("sync", "attach"):
+                    with self.assertRaises(BlockingIOError):
+                        self.run_tool(action)
+            self.run_tool("verify")
+        self.run_tool("attach")
+        vault.run("verify", self.root, self.raw, release=self.release)
 
     def test_no_overwrite_or_automatic_repair(self):
         self.run_tool()
@@ -327,13 +424,23 @@ class PublicationTests(unittest.TestCase):
     def test_compact_to_compact_failing_https_restores_old_images(self):
         self.compact_previous()
         p = self.p
-        def fail(name, release):
+        command = [sys.executable, "-I", "-B", vault.__file__, "sync", "--vault", str(self.root),
+                   "--source", str(p.source), "--manifest", str(self.compact / vault.INVENTORY),
+                   "--manifest-sha256", vault.digest(self.raw)]
+        attempts = []
+        def fail(name, release, *, validators=None):
             if name == vault.INVENTORY and release == p.plan["release"]:
                 self.assertEqual((p.base / "current" / POSTER).read_bytes(), b"pixel")
+                # 独立进程试图抢占同一仓，必须在进入仓锁之前退出，不能阻塞旧版全验和回切。
+                attempts.append(subprocess.run(command, capture_output=True, timeout=5, check=False))
                 return b"stale"
-            return p.fetch(name, release)
+            return p.fetch(name, release, validators=validators)
         with self.assertRaisesRegex(RuntimeError, "post_switch_verification_failed"):
             p.runner(fail)()
+        self.assertEqual(len(attempts), 1)
+        self.assertNotEqual(attempts[0].returncode, 0)
+        self.assertIn(b"BlockingIOError", attempts[0].stderr)
+        self.assertEqual(subprocess.run(command, capture_output=True, timeout=5).returncode, 0)
         self.assertEqual(p.receipt()["status"], "rolled_back")
         self.assertEqual(os.readlink(p.base / "current"), p.plan["previous"])
         self.assertEqual((p.base / "current" / POSTER).read_bytes(), b"prior")
@@ -349,12 +456,92 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual((p.old / POSTER).read_bytes(), b"prior")
         self.assertFalse((p.base / "current" / vault.INVENTORY).exists())
 
+    def test_same_second_same_size_uses_previous_validators_in_both_directions(self):
+        p = self.p
+        stamp = 1_700_000_000
+        # 旧图与同名新图等长同秒，第二条路径才出现错误 304，不能只抽查第一条。
+        for path in [p.old / AVATAR, p.old / POSTER, vault.blob(self.root, vault.parse(self.raw)[0])]:
+            os.utime(path, (stamp, stamp))
+        seen = []
+        def stale(name, release, *, validators=None):
+            if validators:
+                seen.append((release, name, validators))
+                if name == POSTER and release == p.plan["release"] and "If-None-Match" in validators:
+                    raise RuntimeError("https_status")
+            return p.fetch(name, release, validators=validators)
+        with self.assertRaisesRegex(RuntimeError, "post_switch_verification_failed"):
+            p.runner(stale)()
+        self.assertEqual(p.receipt()["status"], "rolled_back")
+        self.assertEqual(os.readlink(p.base / "current"), p.plan["previous"])
+        self.assertEqual(seen, [(release, name, headers) for release in (p.plan["release"], p.old.name)
+                               for name in (AVATAR, POSTER) for headers in (
+                                   {"If-Modified-Since": "Tue, 14 Nov 2023 22:13:20 GMT"},
+                                   {"If-None-Match": '"6553f100-5"'})])
+
+    def test_wrong_bytes_on_unversioned_inventory_during_rollback_require_review(self):
+        self.compact_previous()
+        p = self.p
+        seen = []
+        def stale(name, release, *, validators=None):
+            if name == vault.INVENTORY and validators:
+                seen.append(release)
+                return b"stale"
+            return p.fetch(name, release, validators=validators)
+        with self.assertRaisesRegex(RuntimeError, "rollback_requires_review"):
+            p.runner(stale)()
+        self.assertEqual(seen, [p.plan["release"], p.old.name])
+        self.assertEqual(os.readlink(p.base / "current"), p.plan["previous"])
+        self.assertEqual(p.receipt()["status"], "rollback_unverified")
+
+    def test_directory_sync_failure_after_replacement_restores_compact_release(self):
+        self.compact_previous()
+        p = self.p
+        original = publish.fsync_directory
+        targets = []
+        def fail_once(path):
+            if path == p.base:
+                targets.append(os.readlink(p.base / "current"))
+                if len(targets) == 1:
+                    raise OSError("模拟切换后目录无法落盘")
+            original(path)
+        with patch.object(publish, "fsync_directory", fail_once), self.assertRaisesRegex(RuntimeError, "switch_persistence_failed"):
+            p.runner()()
+        self.assertEqual(targets, ["releases/" + p.plan["release"], p.plan["previous"]])
+        self.assertEqual(p.receipt()["status"], "rolled_back")
+        self.assertEqual(p.receipt()["errorCode"], "switch_persistence_failed")
+        self.assertEqual((p.base / "current" / AVATAR).read_bytes(), b"prior")
+        self.assertIn((AVATAR, p.old.name), p.requests)
+
+    def test_directory_sync_failure_on_both_switches_is_unverified(self):
+        p = self.p
+        original = publish.fsync_directory
+        def fail(path):
+            if path == p.base:
+                raise OSError("模拟切换及回切目录均无法落盘")
+            original(path)
+        with patch.object(publish, "fsync_directory", fail), self.assertRaisesRegex(RuntimeError, "rollback_requires_review"):
+            p.runner()()
+        self.assertEqual(os.readlink(p.base / "current"), p.plan["previous"])
+        self.assertEqual(p.receipt()["status"], "rollback_unverified")
+        self.assertEqual(p.receipt()["errorCode"], "switch_persistence_failed_rollback_requires_review")
+        with self.assertRaisesRegex(RuntimeError, "previous_publication_failed"):
+            p.runner()()
+
+    def test_replace_failure_before_switch_does_not_attempt_recovery(self):
+        p = self.p
+        with patch.object(publish.os, "replace", side_effect=OSError("模拟未切换")) as replace, self.assertRaises(OSError):
+            p.runner()()
+        self.assertEqual(replace.call_count, 1)
+        self.assertEqual(os.readlink(p.base / "current"), p.plan["previous"])
+        self.assertEqual(p.requests, [])
+        self.assertFalse(list((p.base / "maintenance-receipts").iterdir()))
+
     def test_old_image_from_cache_causes_rollback_to_full(self):
         p = self.p
-        def stale(name, release):
+        def stale(name, release, *, validators=None):
             if name == AVATAR and release == p.plan["release"]:
                 return b"prior"
-            return p.fetch(name, release)
+            return p.fetch(name, release, validators=validators)
         with self.assertRaisesRegex(RuntimeError, "post_switch_verification_failed"):
             p.runner(stale)()
         self.assertEqual(p.receipt()["status"], "rolled_back")

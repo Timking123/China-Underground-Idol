@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from email.utils import formatdate
 import hashlib
 import importlib.util
 import http.client
@@ -254,10 +255,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError("https_redirect_rejected")
 
 
-def fetch_https(name, release):
+def request_target(name, release, validators):
+    headers = {"Cache-Control": "no-cache"}
+    if validators is None:
+        return f"/{name}?deployment={release}", headers
+    # 不带版本参数，分别模拟只保存时间或只保存旧静态文件标签的浏览器。
+    require((raster(name) or name == ORIGINALS) and len(validators) == 1 and
+            set(validators) <= {"If-Modified-Since", "If-None-Match"}, "https_original_validator")
+    return "/" + name, {**headers, **validators}
+
+
+def fetch_https(name, release, *, validators=None):
     # 名称只能来自已经通过独立白名单的清单；域名与协议不可由请求指定。
-    url = f"{ORIGIN}/{name}?deployment={release}"
-    request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+    path, headers = request_target(name, release, validators)
+    request = urllib.request.Request(ORIGIN + path, headers=headers)
     with urllib.request.build_opener(NoRedirect()).open(request, timeout=25) as response:
         require(response.status == 200, "https_status")
         raw = response.read(MAX_FILE + 1)
@@ -273,10 +284,11 @@ class LocalHTTPSConnection(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(self.sock, server_hostname=self.host)
 
 
-def fetch_loopback_https(name, release):
+def fetch_loopback_https(name, release, *, validators=None):
     connection = LocalHTTPSConnection("chikaidol.cn", 443, timeout=25, context=ssl.create_default_context())
     try:
-        connection.request("GET", f"/{name}?deployment={release}", headers={"Cache-Control": "no-cache"})
+        path, headers = request_target(name, release, validators)
+        connection.request("GET", path, headers=headers)
         response = connection.getresponse()
         require(response.status == 200, "https_status")
         raw = response.read(MAX_FILE + 1)
@@ -476,11 +488,14 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
             if compact:
                 inventory = read_regular(new / ORIGINALS, 2_000_000)
                 require(digest(inventory) == records[ORIGINALS], "vault_inventory_changed")
-                vault_tool().run("attach", vault, inventory, release=new)
+                vault_tool().run("attach", vault, inventory, release=new, deployment_locked=True)
             verify_site(new, plan["manifestSha256"], plan["publicFileCount"], vault=vault, installed=True)
             check_preimage(plan["previous"])
 
+            replaced = False
+
             def switch(expected, destination):
+                nonlocal replaced
                 # 暂停阻止新发布；已经切换后的失败回退仍须允许恢复已验证前像。
                 if destination != plan["previous"]:
                     guard()
@@ -492,6 +507,8 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
                 try:
                     require(os.readlink(base / "current") == expected, "switch_preimage_changed")
                     os.replace(temporary, base / "current")
+                    # 改名即改变对外指向。后续目录落盘失败也必须复验并回切。
+                    replaced = True
                     fsync_directory(base)
                 finally:
                     if temporary.is_symlink():
@@ -510,21 +527,42 @@ def create_publisher(*, base=BASE, config=CONFIG, fetch=fetch_https, lock=deploy
                         sample = min(images, key=lambda name: (old_images.get(name) == new_images.get(name),
                                                               name not in old_images, name))
                         require(digest(fetch(sample, release)) == images[sample], "https_vault_original_mismatch")
+                    # 同路径内容变化须在正向和退回两个方向验证，不能用带版本的探测代替。
+                    prior = old if release == plan["release"] else new
+                    changed = {name: images[name] for name in old_images.keys() & new_images.keys()
+                               if old_images[name] != new_images[name]}
+                    if ORIGINALS in old_records and ORIGINALS in records and old_records[ORIGINALS] != records[ORIGINALS]:
+                        changed[ORIGINALS] = checksums[ORIGINALS]
+                    for name, expected in sorted(changed.items()):
+                        info = (prior / name).lstat()
+                        require(stat.S_ISREG(info.st_mode), "https_previous_original_type")
+                        # 兼容旧 Nginx 静态文件的秒级修改时间和十六进制 时间-长度 标签。
+                        validators = ({"If-Modified-Since": formatdate(info.st_mtime, usegmt=True)},
+                                      {"If-None-Match": f'"{int(info.st_mtime):x}-{info.st_size:x}"'})
+                        for headers in validators:
+                            require(digest(fetch(name, release, validators=headers)) == expected,
+                                    "https_cached_original_mismatch")
 
             target = "releases/" + plan["release"]
-            switch(plan["previous"], target)
             status, error_code = "published", None
+            phase = "switch_persistence_failed"
             try:
+                switch(plan["previous"], target)
+                phase = "post_switch_verification_failed"
                 check_https(plan["manifestSha256"], records, plan["release"])
                 check_preimage(target)
             except Exception:
-                status, error_code = "rolled_back", "post_switch_verification_failed"
+                if not replaced:
+                    raise
+                status, error_code = "rolled_back", phase
                 try:
                     verify_site(old, digest(old_raw), allow_previous=True, vault=vault, installed=True)
                     switch(target, plan["previous"])
                     check_https(plan["previousManifestSha256"], old_records, Path(plan["previous"]).name)
                 except Exception:
-                    status, error_code = "rollback_unverified", "rollback_requires_review"
+                    status = "rollback_unverified"
+                    error_code = ("switch_persistence_failed_rollback_requires_review"
+                                  if phase == "switch_persistence_failed" else "rollback_requires_review")
             receipt = {
                 "schemaVersion": "idol-publication-receipt-v1", "status": status,
                 "release": plan["release"], "newSha": plan["newSha"], "runId": plan["runId"],

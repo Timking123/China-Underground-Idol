@@ -68,7 +68,7 @@ class PublicationTest(unittest.TestCase):
             lines.append(publish.digest((directory / name).read_bytes()) + "  " + name)
         (directory / "manifest.sha256").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    def fetch(self, name, release):
+    def fetch(self, name, release, *, validators=None):
         self.requests.append((name, release))
         current = self.base / os.readlink(self.base / "current")
         return (current / name).read_bytes()

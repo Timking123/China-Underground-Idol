@@ -35,32 +35,24 @@ python3 -I "$T" attach --vault "$V" --release "$R" --manifest "$M" --manifest-sh
 python3 -I "$T" verify --vault "$V" --release "$R" --manifest "$M" --manifest-sha256 "$VERSION"
 ```
 
-工具只离线处理清单和对应文件，不切换 `current`，不操作远端。`verify --release` 核对仓、原图链接、清单、压缩副本及已登记的优化图来源。整站文件集合、其他内容和 gzip、容量、发布前像及回执另由 `publish.py` 核对。独立 `attach` 需要已有 `B/deployments`，与发布器使用同一把 `.release.lock`。只能对未启用的新发行目录操作。中断后先复核清单和已接入文件，只有仍属同版硬链接时才可续接。任何链接失败、内容不符或权限异常都应停止，保持旧版。`.incoming-*` 为未提交的暂存项，留待人工复核。无自动清理、修复覆盖或删除旧版本的流程。
+三个命令都必须显式传入独立核准的 `--manifest-sha256`。工具仅处理本机清单和文件，不切换 `current`。独立 `sync` 和 `attach` 均要求已有受信任的 `B/deployments`，先取 `.release.lock` 再取仓锁。冲突时停止，待整个发布或回退结束、核准现场后再执行。只读 `verify` 仅取仓共享锁。发布器在整个事务中持有部署锁，内部接入时复用该锁。
+
+`verify --release` 核对仓、原图链接、清单、压缩副本及已登记的优化图来源。整站文件集合、其他内容和 gzip、容量、发布前像及回执由 `publish.py` 另核。仅对未启用的新发行目录接入。中断后先复核清单和已接入文件，只有仍属同版硬链接时才可续接。链接失败、内容不符或权限异常均须停下保留现场。未提交的 `.incoming-*` 暂存项留待人工复核，不自动清理、覆盖或删除旧版本。
+
+## 同路径换图时保留旧候选
+
+1. 同名换图可能使旧的哈希缩略图退出白名单。若复用 `.build/site-vault` 时提示旧候选有已撤下或非白名单文件，停止复用，核实维护锁、待发布和待恢复记录，确认没有流程仍引用该候选。发现 `.next`、`.previous`、链接、未知内容或摘要异常时先按原有恢复流程保留并复核。
+2. 对照旧版独立核准的两份摘要和文件清单，留存旧候选的完整目录及版本记录。可在独占维护窗口内同卷整体改名至未占用、不可公开的归档路径，或使用独立的干净审定工作树。不要删除单个旧缩略图、修改旧清单或把新旧目录合并。
+3. 从已审定的新源图和对应变体重新构建，确认固定的 `.build/site-vault` 原先不存在，再生成新候选。核对原始 URL 仍在、原图摘要和变体路径对应新版，旧候选未变。独立同步并复验新仓版本后才可交给发布器。全量回退候选仍使用 `.build/site`。
 
 ## 维护发布与回退
 
 维护进程和 root 发布助手都须在本次服务环境中显式收到 `IDOL_MEDIA_VAULT=1`，单凭请求中的 `site-vault` 路径不能启用。关闭后仍可核对既有紧凑回执及发布完整包。独立同步、复验与手工接入不读取这个开关。
 
-- `install-service.py` 的审核快照需包含 `sync_media_vault.py` 的摘要。固定安装目标为 `/usr/local/libexec/sync_media_vault.py`，与 `idol-maintenance-publish.py` 一同核准。安装器仍拒绝覆盖不同的既有文件。升级按原版本化变更流程另行审批，严禁 root 从维护账户的工作树导入脚本。
+- `install-service.py` 的审核快照需包含 `sync_media_vault.py` 的摘要，固定安装目标为 `/usr/local/libexec/sync_media_vault.py`。新文件显式设置权限，工具须为 root 持有的普通单链接 0644 文件。安装器会以 `idol-maint` 实际读回核对摘要，目录不可遍历、权限不符、读取失败或内容不同均停止，不自动调整已有文件。发布助手与工具需配套核准、按原版本化流程升级，严禁 root 从维护账户的工作树导入脚本。
 - 经 `materialize.mjs` 更新运行副本 `maintenance/workspace/work/phase3-20260909/private/server/publisher.ts` 及相关维护源。同步两级发布器和相应依赖后，在测试发行目录完成原图全验、静态与动态路径、审定流程和回退演练，再显式选择维护环境 `IDOL_MEDIA_VAULT=1`。未设置时仍生成全量候选。维护账户只在已有变更时打包，并在浏览器检查和提交前调用固定安装工具只读全验。若新版本尚未入仓，保留 `preparing.json` 与现场，按现有失败处置核对后再继续。
-- 发布助手先验旧发行和新候选。紧凑版与完整包之间转换时也检查原地址无遗漏。新目录完成全部接入与复核后才允许原子切换。既有 HTTPS 复核增加原图清单和一个原图地址，优先检查同名换图。失败时重新全验旧目录，再按既有流程切回、复核回退和记录回执。验证过的历史完整包可直接回退，历史紧凑版须保留对应版本和链接。在线切换的父目录与仓不能分开回退。不要对发行树递归改权限、就地覆盖、解压覆盖、删除或使用跟随硬链接的同步工具。
-- 同路径换图必须实测旧客户端的条件请求。建议在 `maintenance/console/deploy/chikaidol.cn.conf` 的 HTTPS server 内先于通用图片规则使用下列配置，保留 `current` 根目录及顶层 HSTS、CSP，不在 location 新增 `add_header`。避免同秒等长换图得到旧缓存。实际配置由发布负责人核准，不设指向可变共享原图目录的回退。
-
-```nginx
-location ~ "^/assets/(?:avatars|posters|group-visuals|profile-covers|weibo-api-avatar-candidates|weibo-avatars|weibo-cached-visuals|event-posters)/[^/]+\.(?:png|jpe?g|webp)$" {
-    open_file_cache off;
-    etag off;
-    if_modified_since off;
-    expires -1;
-    try_files $uri =404;
-}
-location = /assets/media-originals.v1.json {
-    open_file_cache off;
-    etag off;
-    if_modified_since off;
-    expires -1;
-    try_files $uri =404;
-}
-```
+- 在包含紧凑包的切换中，发布助手核对旧地址不丢失，整站、原图全部验过再改名切换。切换后复验清单和关键资源，并抽查原图。所有同路径内容变化的原图及两版均有且已变化的原图清单，额外按原 URL 分别携带旧文件的 `If-Modified-Since` 和旧 Nginx 静态 `If-None-Match` 验证，不加版本查询参数。每项增加两次请求，须返回 200 和目标版本字节。回切时反向验证，批量换图应计入维护窗口。
+- 已改名后的目录落盘失败与 HTTPS 复验失败同样触发旧版复验和回切。`switch_persistence_failed` 表示正向切换落盘异常。仅当回切、目录落盘和 HTTPS 复验都通过才记录 `rolled_back`。`rollback_unverified`、回执缺失或持久化报错时须暂停重放，保留两个发行目录、仓内相应版本和事务记录，独立核对当前指向、磁盘内容、HTTPS 与回执，再由发布负责人决定恢复。不要递归改权限、覆盖发行树或使用跟随硬链接的同步工具。
+- 原图和清单的缓存规则以 [Nginx 模板](console/deploy/chikaidol.cn.conf) 为准。两处均关闭文件缓存、ETag 与按修改时间返回 304，沿用 `current` 和上层安全头，要求重新验证。上线前核对生效配置与核准摘要并执行 `nginx -t`。不可为同名原图设置长期公共缓存，也不可回退至可变的共享原图目录。
 
 首轮由发布负责人分别验收全部原始 URL 的状态、内容长度和 SHA-256，抽查静态档案“查看原图”、动态团页和日历。确认 gzip 协商解压后字节正确，直访 `.gz`、仓内路径及未知图片均不可用，哈希缩略图保留既有缓存。当前源码无 `robots.txt` 条目，默认模板未知路径返回 404，主机独有规则须另行核对。切换与回退都要用旧验证器复测同名换图，避免收到旧图或错误的 304。以上主机步骤均不由离线命令代行。

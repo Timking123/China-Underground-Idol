@@ -1,7 +1,7 @@
 """Linux 离线原图仓。只追加内容和版本，不修改源图、既有版本或 current。"""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import ctypes
 import gzip
 import hashlib
@@ -144,6 +144,22 @@ def mkdir(path, *, exclusive=False):
             os.fsync(parent)
     with directory(path) as fd:
         require(os.fstat(fd).st_mode & 0o005 == 0o005, "vault_directory_not_readable")
+
+
+@contextmanager
+def deployment_lock(vault):
+    """所有写者先取发布锁再取仓锁，避免切换至回退期间被独立同步抢占。"""
+    import fcntl
+    with directory(vault.parent / "deployments") as parent:
+        fd = os.open(".release.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+        try:
+            info = os.fstat(fd)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "vault_lock_type")
+            trusted(info)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield
+        finally:
+            os.close(fd)
 
 
 @contextmanager
@@ -331,12 +347,17 @@ def attach(vault, release, raw, files):
         verify_version(vault, root, raw, files, release)
 
 
-def run(action, vault, raw, *, source=None, release=None, check_input=lambda: None):
+def run(action, vault, raw, *, source=None, release=None, check_input=lambda: None, deployment_locked=False):
     files = parse(raw)
-    if action == "sync":
-        sync(vault, source, raw, files, check_input)
-    elif action == "attach":
-        attach(vault, release, raw, files)
+    if action in ("sync", "attach"):
+        # 只有发布器在持锁事务中接入新发行时复用外层锁，命令行没有绕过选项。
+        held = action == "attach" and deployment_locked
+        with nullcontext() if held else deployment_lock(vault):
+            if action == "sync":
+                sync(vault, source, raw, files, check_input)
+            else:
+                check_input()
+                attach(vault, release, raw, files)
     else:
         require(action == "verify", "vault_unknown_operation")
         with lock(vault, write=False):
@@ -350,31 +371,18 @@ def main():
     parser.add_argument("action", choices=("sync", "verify", "attach"))
     for name in ("manifest", "vault", "source", "release"):
         parser.add_argument("--" + name, type=Path, required=name in ("manifest", "vault"))
-    parser.add_argument("--manifest-sha256")
+    parser.add_argument("--manifest-sha256", required=True)
     args = parser.parse_args()
     require((args.action == "sync") == bool(args.source)
             and (args.action != "attach" or args.release) and (args.action != "sync" or not args.release),
             "vault_command_arguments")
     raw, before = read(args.manifest)
-    require(args.manifest_sha256 is None or digest(raw) == args.manifest_sha256, "vault_version_mismatch")
+    require(digest(raw) == args.manifest_sha256, "vault_version_mismatch")
 
     def check_input():
         require(file_state(args.manifest) == before, "vault_input_manifest_changed")
 
-    if args.action == "attach":
-        # 独立维护命令与既有发布器共用部署锁。发布器直接调用 run 时已经持有该锁。
-        import fcntl
-        with directory(args.vault.parent / "deployments") as parent:
-            fd = os.open(".release.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=parent)
-            try:
-                info = os.fstat(fd)
-                require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "vault_lock_type")
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                result = run(args.action, args.vault, raw, release=args.release)
-            finally:
-                os.close(fd)
-    else:
-        result = run(args.action, args.vault, raw, source=args.source, release=args.release, check_input=check_input)
+    result = run(args.action, args.vault, raw, source=args.source, release=args.release, check_input=check_input)
     check_input()
     print(json.dumps({"action": args.action, "version": digest(raw), "paths": len(result),
                       "blobs": len(set(result.values()))}))
