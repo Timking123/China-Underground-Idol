@@ -74,18 +74,14 @@ const options = {
   ],
 };
 const [program, discover] = await directoryOptions(options, catalog);
-const rows = JSON.parse(discover.define.__DIRECTORY_ROWS__).map(
-  ([id, name, city, isActive, styleLabel, styleState, avatar, visual]) => ({
-    id,
-    name,
-    activity: { city },
-    isActive,
-    styleLabel,
-    styleState,
-    avatar,
-    visual,
-  }),
+// 用真实页面的解码器复原索引，避免测试和构建同时写错字段顺序仍然通过。
+const consumer = await build({ ...discover, format: "esm", platform: "node" });
+const { discoveryGroupFromRow } = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(consumer.outputFiles[0].contents).toString("base64")
 );
+const packed = JSON.parse(discover.define.__DIRECTORY_ROWS__);
+const rows = packed.map(discoveryGroupFromRow);
 test("速查索引逐项保留团号、名称、主要活动地与完整关注范围，首页入口不再取整表", async () => {
   assert.deepEqual(
     JSON.parse(program.define.__DIRECTORY_ROWS__),
@@ -119,24 +115,20 @@ test("速查索引逐项保留团号、名称、主要活动地与完整关注�
   assert.equal(options.define.__INLINE_DIRECTORY__, undefined);
   assert.equal(options.define.__IMAGE_INDEX__, JSON.stringify(images));
 });
-test("全国及各城市两种来源、异常城市与跨日：可入选卡片和原图、出处及计数不变", () => {
-  const visible = new Set();
-  const display = (g) => [
+function checkCards(original, projected, cities, index, variants) {
+  const visible = new Set(),
+    leads = new Set(),
+    compact = new Set();
+  const display = (g, i) => [
     g.id,
     g.name,
     g.activity.city,
-    g.avatar,
-    g.visual,
-    g.styleLabel,
-    g.styleState,
+    g.isActive,
+    ...(i === 0
+      ? [g.visual ?? g.avatar, g.styleLabel, g.styleState]
+      : [g.avatar]),
   ];
-  const cities = [
-    null,
-    ...new Set(prefs.city.map(normalizeRegionName)),
-    "不存在的城市",
-    "<无效>",
-  ];
-  const selected = JSON.parse(discover.define.__IMAGE_INDEX__);
+  const selected = JSON.parse(index.define.__IMAGE_INDEX__);
   for (const key of cities)
     for (const city of [
       readQuickCity(
@@ -146,17 +138,44 @@ test("全国及各城市两种来源、异常城市与跨日：可入选卡片�
       ),
       readQuickCity(new URLSearchParams(), key, normalizeRegionName),
     ]) {
-      const expected = groupsForCity(groups, city);
+      const expected = groupsForCity(original, city);
       assert.deepEqual(
-        groupsForCity(rows, city).map(display),
+        groupsForCity(projected, city).map(display),
         expected.map(display),
       );
-      for (const item of expected)
-        for (const asset of [item.avatar, item.visual])
-          if (asset) visible.add(asset.src);
+      expected.forEach((item, i) => {
+        (i === 0 ? leads : compact).add(item.id);
+        const asset = i === 0 ? (item.visual ?? item.avatar) : item.avatar;
+        if (asset) visible.add(asset.src);
+      });
     }
+  const encoded = JSON.parse(index.define.__DIRECTORY_ROWS__);
+  original.forEach((g, i) => {
+    const lead = leads.has(g.id),
+      small = compact.has(g.id);
+    assert.equal(encoded[i].length, lead ? 8 : small ? 5 : 4);
+    assert.deepEqual(
+      projected[i].avatar,
+      small || (lead && !g.visual) ? g.avatar : null,
+    );
+    assert.deepEqual(projected[i].visual, lead ? g.visual : null);
+  });
   assert.deepEqual(Object.keys(selected).sort(), [...visible].sort());
-  for (const key of visible) assert.deepEqual(selected[key], images[key]);
+  for (const key of visible) assert.deepEqual(selected[key], variants[key]);
+}
+test("全国及各城市两种来源、异常城市与跨日：可入选卡片和原图、出处及计数不变", () => {
+  checkCards(
+    groups,
+    rows,
+    [
+      null,
+      ...new Set(prefs.city.map(normalizeRegionName)),
+      "不存在的城市",
+      "<无效>",
+    ],
+    discover,
+    images,
+  );
   for (const now of [
     new Date("2026-12-26T15:59:59.999Z"),
     new Date("2026-12-26T16:00:00Z"),
@@ -166,6 +185,86 @@ test("全国及各城市两种来源、异常城市与跨日：可入选卡片�
       discoveryCities(groups, events, now, normalizeRegionName),
     );
   }
+});
+test("全国次卡兼任城市主卡时保留双图，缺图回退、重用与第七位按实际展示处理", async () => {
+  const variants = {};
+  const photo = (key) => {
+    const src = "assets/group-visuals/" + key + ".webp";
+    variants[src] = [640, 480, "abc", 160, 320];
+    return {
+      src,
+      alt: key,
+      label: "资料图 " + key,
+      sourceUrl: "https://example.invalid/" + key,
+    };
+  };
+  const cities = [
+    "甲城",
+    "乙城市",
+    "乙城",
+    "乙城",
+    "丙城",
+    "丁城",
+    "乙城",
+    "乙城",
+    "乙城",
+    "乙城",
+    "戊城",
+    null,
+    "己城",
+  ];
+  const sample = cities.map((city, i) => ({
+    id: "g" + (100 + i),
+    name: "示例" + i,
+    activity: { city },
+    isActive: i !== 10,
+    avatar: i === 3 || i === 5 ? null : photo("a" + i),
+    visual: i === 4 || i === 5 || i === 12 ? null : photo("v" + i),
+    styleLabel: "分类" + i,
+    styleState: i % 2 === 0 ? "editorial" : "uncertain",
+  }));
+  sample[6].avatar = sample[0].visual;
+  const project = (images) =>
+    directoryOptions(
+      {
+        ...options,
+        define: {
+          ...options.define,
+          __IMAGE_INDEX__: JSON.stringify(images),
+          __PREFERENCE_INDEX__: JSON.stringify({
+            group: sample.map((g) => g.id),
+            city: cities.filter(Boolean),
+            event: [],
+          }),
+        },
+      },
+      { groups: sample },
+    );
+  const [, index] = await project(variants);
+  const encoded = JSON.parse(index.define.__DIRECTORY_ROWS__);
+  const restored = encoded.map(discoveryGroupFromRow);
+  checkCards(
+    sample,
+    restored,
+    [null, "甲城", "乙城", "丙城", "丁城", "戊城", "己城"],
+    index,
+    variants,
+  );
+  assert.deepEqual(
+    encoded.map((row) => row.length),
+    [8, 8, 5, 5, 8, 8, 5, 5, 5, 4, 4, 4, 8],
+  );
+  assert.deepEqual(restored[1].avatar, sample[1].avatar);
+  assert.deepEqual(restored[1].visual, sample[1].visual);
+  assert.deepEqual(restored[12].avatar, sample[12].avatar);
+  // 即使不随次卡下发资料图，也不得降低原有缺图构建门。
+  const missing = { ...variants };
+  delete missing[sample[2].visual.src];
+  await assert.rejects(project(missing), /变体/);
+  await assert.rejects(
+    build({ ...index, define: { ...index.define, __IMAGE_INDEX__: "{}" } }),
+    /打包时速查索引已被替换/,
+  );
 });
 test("拒绝错版目录、缺少变体和校验后替换投影。新城市不必手工维护名单", async () => {
   await assert.rejects(

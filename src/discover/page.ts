@@ -669,16 +669,38 @@ export function renderDiscovery(
 type DiscoveryCatalog =
   { valid: true; data: { groups: DiscoveryGroup[] } } | { valid: false };
 declare const __INLINE_DIRECTORY__: boolean;
-declare const __DIRECTORY_ROWS__: [
-  string,
-  string,
-  string | null,
-  boolean,
-  string,
-  DiscoveryGroup["styleState"],
-  CatalogImage | null,
-  CatalogImage | null,
-][];
+type DirectoryBase = [
+  id: string,
+  name: string,
+  city: string | null,
+  isActive: boolean,
+];
+type DirectoryRow =
+  | DirectoryBase
+  | [...DirectoryBase, avatar: CatalogImage | null]
+  | [
+      ...DirectoryBase,
+      styleLabel: string,
+      styleState: DiscoveryGroup["styleState"],
+      avatar: CatalogImage | null,
+      visual: CatalogImage | null,
+    ];
+declare const __DIRECTORY_ROWS__: DirectoryRow[];
+
+/** 仅主卡读取分类和资料图。其余行用空值适配同一选择器，不写回团体档案。 */
+export function discoveryGroupFromRow(row: DirectoryRow): DiscoveryGroup {
+  const lead = row.length === 8;
+  return {
+    id: row[0],
+    name: row[1],
+    activity: { city: row[2] },
+    isActive: row[3],
+    styleLabel: lead ? row[4] : "",
+    styleState: lead ? row[5] : "uncertain",
+    avatar: lead ? row[6] : row.length === 5 ? row[4] : null,
+    visual: lead ? row[7] : null,
+  };
+}
 function start(input: DiscoveryCatalog): void {
   let unbind = () => {};
   let explicit: URLSearchParams | undefined;
@@ -871,18 +893,7 @@ function ensureLoadingHelp(): void {
 async function boot(): Promise<void> {
   ensureLoadingHelp();
   if (typeof __INLINE_DIRECTORY__ !== "undefined" && __INLINE_DIRECTORY__) {
-    const groups = __DIRECTORY_ROWS__.map(
-      ([id, name, city, isActive, styleLabel, styleState, avatar, visual]) => ({
-        id,
-        name,
-        activity: { city },
-        isActive,
-        styleLabel,
-        styleState,
-        avatar,
-        visual,
-      }),
-    );
+    const groups = __DIRECTORY_ROWS__.map(discoveryGroupFromRow);
     start({ valid: true, data: { groups } });
   } else {
     // 独立开发脚本遇到旧网页自带的目录时，不要在加载失败后再次请求同一文件。

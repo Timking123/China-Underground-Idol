@@ -37,14 +37,21 @@ export async function directoryOptions(options, catalog) {
   const cities = new Set([null]);
   for (const g of groups)
     if (g.activity.city) cities.add(normalizeRegionName(g.activity.city));
-  const reachable = new Set();
-  for (const city of cities)
-    for (const g of groupsForCity(groups, city)) reachable.add(g.id);
+  // 同一团可能在全国列表作次卡，又在某个城市作主卡，两个位置的需求要取并集。
+  const leads = new Set();
+  const compact = new Set();
+  for (const city of cities) {
+    const [first, ...others] = groupsForCity(groups, city);
+    if (first) leads.add(first.id);
+    for (const g of others) compact.add(g.id);
+  }
   const selected = Object.create(null);
-  function image(asset) {
+  function image(asset, used) {
     if (!asset) return null;
     if (!Object.hasOwn(images, asset.src))
       throw new Error("发现页缺少对应图片的已校验变体");
+    // 原可见团体的两种图片仍逐一核对，只下发实际展示的变体。
+    if (!used) return null;
     selected[asset.src] = images[asset.src];
     return asset;
   }
@@ -54,15 +61,15 @@ export async function directoryOptions(options, catalog) {
     group.activity.city,
   ]);
   const discover = groups.map((group, i) => {
-    const shown = reachable.has(group.id);
-    return [
-      ...entries[i],
-      group.isActive,
-      group.styleLabel,
-      group.styleState,
-      shown ? image(group.avatar) : null,
-      shown ? image(group.visual) : null,
-    ];
+    const base = [...entries[i], group.isActive];
+    const lead = leads.has(group.id);
+    const small = compact.has(group.id);
+    if (!lead && !small) return base;
+    const avatar = image(group.avatar, small || !group.visual);
+    const visual = image(group.visual, lead);
+    return lead
+      ? [...base, group.styleLabel, group.styleState, avatar, visual]
+      : [...base, avatar];
   });
   const scope = (name, rows, media) => {
     const define = {
