@@ -95,13 +95,14 @@ function eventsList(
   return list;
 }
 
-function activitySection(groupId: string, ids: readonly string[]): HTMLElement {
+// 一次打开团档只核验一份演出主档，慢网预览、完整内容与跨日重绘复用同一结果。
+type CheckedEvents = ReturnType<typeof validateEventDataset>;
+function activitySection(groupId: string, validation: CheckedEvents): HTMLElement {
   const section = element("section", "", "groups-detail-section");
   section.setAttribute("aria-label", "团体相关活动");
   section.id = "group-events";
   section.tabIndex = -1;
   section.append(element("h2", "从档案走向现场"));
-  const validation = validateEventDataset(eventData, ids);
   if (!validation.valid) {
     const error = element(
       "p",
@@ -227,7 +228,7 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
   return section;
 }
 
-export function mountGroupPage(result = readCatalog()): void {
+export function mountGroupPage(result = readCatalog(), checked?: CheckedEvents): void {
   const root = required("group-main");
   root.setAttribute("aria-busy", "false");
   if (!result.valid) {
@@ -360,7 +361,7 @@ export function mountGroupPage(result = readCatalog()): void {
   sections.append(
     activitySection(
       group.id,
-      publishedGroupIds() ?? result.data.groups.map((item) => item.id),
+      checked ?? validateEventDataset(eventData, publishedGroupIds() ?? result.data.groups.map((item) => item.id)),
     ),
     sourcesSection(group),
   );
@@ -411,7 +412,7 @@ const issueText: Record<GroupReadIssue, string> = {
 function showCore(
   id: string,
   core: RecoveryRecord,
-  ids: readonly string[],
+  checked: CheckedEvents,
   issue?: GroupReadIssue,
 ) {
   const root = required("group-main");
@@ -446,7 +447,7 @@ function showCore(
   }
   source.append(link("查阅静态档案与来源", `groups/${id}.html`));
   const sections = element("div", "", "groups-detail-sections");
-  sections.append(activitySection(id, ids), source);
+  sections.append(activitySection(id, checked), source);
   root.replaceChildren(header, sections);
 }
 
@@ -495,7 +496,7 @@ async function openGroup() {
     const section = document.getElementById("group-events");
     if(!section) return;
     const restore = keepReadingPlace(root, "group-events");
-    const replacement = activitySection(id,ids);
+    const replacement = activitySection(id, validated);
     const history = replacement.querySelector("details");
     if(history && section.querySelector("details")?.open) history.open = true;
     section.replaceWith(replacement);
@@ -530,7 +531,7 @@ async function openGroup() {
     true,
   );
   window.addEventListener("pagehide", savePosition);
-  const preview = window.setTimeout(() => showCore(id, core, ids), 350);
+  const preview = window.setTimeout(() => showCore(id, core, validated), 350);
   const finish = (render: () => void) => {
     // 用户可能已在慢速预览中打开历史场次。换成完整档案后仍留在原阅读位置。
     const restore = keepReadingPlace(root, "group-events");
@@ -568,13 +569,13 @@ async function openGroup() {
         result.data.archiveDate === recovery.archiveDate &&
         (await matchesGroup(group, core.sha256))
       )
-        finish(() => mountGroupPage(result));
-      else finish(() => showCore(id, core, ids, "invalid"));
+        finish(() => mountGroupPage(result, validated));
+      else finish(() => showCore(id, core, validated, "invalid"));
       return;
     }
     const events = validated;
     if (!events.valid) {
-      finish(() => showCore(id, core, ids, "invalid"));
+      finish(() => showCore(id, core, validated, "invalid"));
       return;
     }
     const result = await readGroupWithRetry(id, {
@@ -582,8 +583,8 @@ async function openGroup() {
       sha256: core.sha256,
       events: events.data,
     });
-    if (result.valid) finish(() => mountGroupPage(result));
-    else finish(() => showCore(id, core, ids, result.issues.at(-1)));
+    if (result.valid) finish(() => mountGroupPage(result, validated));
+    else finish(() => showCore(id, core, validated, result.issues.at(-1)));
   } finally {
     window.clearTimeout(preview);
   }
