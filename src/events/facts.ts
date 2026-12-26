@@ -11,6 +11,13 @@ export function eventHasEnded(event: Pick<EventRecord, "date" | "endsAt">, now =
 
 /** 新的主办方核验与团体原文优先于聚合页。观察时间相同则保持原顺序。 */
 export function preferredEventSource(event: Pick<EventRecord, "sources">): EventSource | undefined {
+  // 改场、跨城的维护入口要求首项直接支持变更，允许场馆或票务提供一手公告。
+  // 混合来源时不能让旧主办公告盖过该依据。其余历史主档照常优先最近核对的官号。
+  const first = event.sources[0];
+  if (
+    first && first.kind !== "aggregator" && first.kind !== "wiki" &&
+    event.sources.some((entry) => entry.kind === "venue" || entry.kind === "ticketing")
+  ) return first;
   let best: EventSource | undefined;
   let priority = 0;
   for (const candidate of event.sources) {

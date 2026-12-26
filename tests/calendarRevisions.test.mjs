@@ -230,6 +230,34 @@ test("旧基线、缺失序号、错版与换行注入均有明确边界", () =>
   assert.throws(() => indexEventRevisions(ledger.history), /不连续/u);
 });
 
+test("场馆或票务发布的改场原文在两类 ICS 中优先，保留旧主办公告并清除旧址", () => {
+  for (const kind of ["venue", "ticketing"]) {
+    const evidence = {
+      ...event.sources[0],
+      kind,
+      url: "https://example.org/move-" + kind,
+      observedAt: changed,
+    };
+    const row = {
+      ...event,
+      venue: "新场",
+      address: null,
+      sources: [evidence, ...event.sources],
+    };
+    const [manual, feed] = exportsFor(
+      row,
+      stage([row], baseline, "改场，以新场地公告为准"),
+    );
+    assert.ok(manual.includes("URL:" + evidence.url + "\r\n"));
+    assert.ok(feed.includes("优先核对原文：" + evidence.url));
+    for (const text of [manual, feed]) {
+      assert.ok(text.includes(event.sources[0].url));
+      assert.match(text, /^LOCATION:.*新场$/mu);
+      assert.doesNotMatch(text, /^LOCATION:.*旧址/mu);
+    }
+  }
+});
+
 test("补充出处保留实质修订的编号、时间和同名错绑摘要，新主办原文优先并保留旧链接", () => {
   const moved = {
     ...event,

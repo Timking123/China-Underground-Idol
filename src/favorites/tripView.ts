@@ -35,8 +35,7 @@ const checkedTime = new Intl.DateTimeFormat("zh-CN", {
   hour12: false,
 });
 
-function sourceLink(event: EventRecord) {
-  const source = preferredEventSource(event);
+function sourceLink(source: EventRecord["sources"][number] | undefined) {
   if (!source) return element("span", "来源待核");
   return link(SOURCE_ROLE_LABELS[source.kind] + "原文 ↗", source.url, true);
 }
@@ -222,7 +221,29 @@ function renderTrip(row: TripReview, verification?: EventVerificationRecord) {
         "trip-check",
       ),
     );
-    actions.append(sourceLink(event), link("演出详情", eventUrl(event)));
+    const primary = preferredEventSource(event);
+    const others = event.sources.filter(
+      (source) => source.url !== primary?.url,
+    );
+    actions.append(sourceLink(primary), link("演出详情", eventUrl(event)));
+    if (others.length) {
+      const more = element("details");
+      more.append(element("summary", "其他出处（" + others.length + "）"));
+      const list = element("ul");
+      for (const source of others) {
+        const row = element("li");
+        row.append(
+          link(
+            SOURCE_ROLE_LABELS[source.kind] + " · " + source.label + " ↗",
+            source.url,
+            true,
+          ),
+        );
+        list.append(row);
+      }
+      more.append(list);
+      actions.append(more);
+    }
   } else {
     meta.prepend(element("span", "上次记录"));
     title.textContent = saved.title;

@@ -28,3 +28,18 @@ test("后核对的主办原文优先，不把较新的聚合信息当官宣", ()
   assert.equal(preferredEventSource({ sources: [c, a] }), a);
   assert.equal(preferredEventSource({ sources: [] }), undefined);
 });
+
+test("改场一手依据在前，旧公告即使更晚采集也不覆盖；汇总页没有优先权", () => {
+  const old = { kind: "organizer", observedAt: "2026-12-24T11:30:00Z" };
+  const venue = { kind: "venue", observedAt: "2026-12-24T10:30:00Z" };
+  for (const change of [venue, { ...venue, kind: "ticketing" }]) {
+    assert.equal(preferredEventSource({ sources: [change, old] }), change);
+    assert.equal(preferredEventSource({ sources: [old, change] }), old);
+    assert.equal(
+      preferredEventSource({
+        sources: [{ ...old, kind: "aggregator" }, old, change],
+      }),
+      old,
+    );
+  }
+});

@@ -464,6 +464,29 @@ export async function runTripChecks(
       (await source.getAttribute("href")) === "https://source.invalid/latest",
       "同类来源优先最新主办原文",
     );
+    show.sources.unshift({
+      ...show.sources[0],
+      kind: "venue",
+      publisher: "场馆",
+      label: "改场公告",
+      url: "https://source.invalid/venue",
+      observedAt: revised.updatedAt,
+    });
+    await loadRevision();
+    await go();
+    const changedCard = item(shenzhen);
+    await changedCard.getByText(/^其他出处/).click();
+    check(
+      (await changedCard
+        .getByRole("link", { name: /场馆原文/ })
+        .getAttribute("href")) === "https://source.invalid/venue" &&
+        (await changedCard
+          .locator('details a[href="https://source.invalid/latest"]')
+          .isVisible()) &&
+        (await fits()),
+      "320 改场原文比旧公告优先，旧公告仍可展开查看",
+    );
+    show.sources.shift();
     show.notes = originalNote;
     show.status = "cancelled";
     revised.events.find((event) => event.id === guangzhou).status = "postponed";
