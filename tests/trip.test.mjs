@@ -492,6 +492,105 @@ test("旧页面先于 storage 通知读到取消或改场时停用旧版，手�
   assert.equal(createTrips(disk, 2).conflicts([first, second]).size, 0);
 });
 
+test("未收到通知先移除新版，订阅回调同步获得新归属，写入失败及缺失原场也不丢证据", () => {
+  const moved = snapshot(
+    {
+      ...first,
+      city: "上海",
+      performers: [{ groupId: "g173", name: "新阵容" }],
+    },
+    2,
+  );
+  for (const event of [first, undefined]) {
+    for (const writable of [true, false]) {
+      const disk = memory(json(snapshot(first, 1)));
+      const tab = createTrips(disk, 1);
+      disk.setItem(TRIPS_KEY, json(moved));
+      if (!writable)
+        disk.setItem = () => {
+          throw new Error("拒绝写入");
+        };
+      const notifications = [];
+      tab.subscribe(() => notifications.push(tab.newerSnapshots()));
+      assert.equal(tab.remove(first.id, event).ok, true);
+      assert.deepEqual(notifications, [[moved]]);
+      assert.deepEqual(tab.conflicts([first, second]), new Set([first.id]));
+      assert.deepEqual(tab.newerSnapshots(), [moved]);
+      assert.equal(tab.mode(), writable ? "persistent" : "memory");
+      assert.equal(tab.backup(), json());
+      assert.equal(disk.getItem(TRIPS_KEY), writable ? json() : json(moved));
+      assert.equal(tab.add(first, now).ok, false);
+      assert.equal(tab.add(second, now).ok, true);
+    }
+  }
+});
+
+test("首次查询前连续覆盖仍保留已读到的最高版本，旧版和同代差异不冒充新版", () => {
+  const newest = snapshot({ ...first, venue: "最新馆" }, 3);
+  const disk = memory(json(newest));
+  const tab = createTrips(disk, 1);
+  disk.setItem(TRIPS_KEY, json(snapshot(second, 1)));
+  tab.refresh();
+  disk.setItem(TRIPS_KEY, json(snapshot(first, 2)));
+  tab.remove(first.id);
+  assert.deepEqual(tab.newerSnapshots(), [newest]);
+  assert.deepEqual(tab.conflicts([first, second]), new Set([first.id]));
+  assert.equal(tab.has(first.id), false);
+  for (const version of [1, 2]) {
+    const store = createTrips(
+      memory(json(snapshot({ ...first, venue: "异馆" }, version))),
+      2,
+    );
+    store.remove(first.id, first);
+    assert.deepEqual(store.newerSnapshots(), []);
+    assert.equal(store.isStale(first.id), version === 2);
+  }
+});
+
+test("只核对新版移入范围后盘面被清空，原归属仍暂停，未关联场次不受影响", () => {
+  const disk = memory();
+  const tab = createTrips(disk, 1);
+  const moved = snapshot({ ...first, city: "上海" }, 2);
+  disk.setItem(TRIPS_KEY, json(moved));
+  assert.deepEqual(tab.newerSnapshots(), [moved]);
+  disk.data.delete(TRIPS_KEY);
+  tab.refresh();
+  assert.deepEqual(tab.conflicts([first, second]), new Set([first.id]));
+  assert.deepEqual(tab.newerSnapshots(), [moved]);
+  assert.equal(tab.add(first, now).ok, false);
+  assert.equal(tab.add(second, now).ok, true);
+});
+
+test("守卫和清单的输入、读取副本均隔离阵容，旧版空字段和备份字节不变", () => {
+  const current = snapshot(first, 3);
+  const guard = createTripGuard(undefined, 1);
+  guard.block(current);
+  current.performers[0].groupId = null;
+  current.performers.push({ groupId: null, name: "外部新增" });
+  current.dataTime = 4;
+  const returned = guard.newerSnapshots();
+  returned[0].performers[1].name = "外部修改";
+  returned[0].performers.splice(0, 1);
+  returned.length = 0;
+  assert.deepEqual(guard.newerSnapshots(), [snapshot(first, 3)]);
+  const legacy = snapshot(first);
+  delete legacy.dataTime;
+  delete legacy.notes;
+  const disk = memory(JSON.stringify({ version: 1, trips: [legacy] }));
+  const tab = createTrips(disk, 1);
+  const before = tab.backup();
+  const copy = tab.read().trips[0];
+  copy.performers[0].name = "外部修改";
+  copy.notes = "外部说明";
+  assert.deepEqual(tab.read().trips[0], {
+    ...legacy,
+    dataTime: null,
+    notes: null,
+  });
+  assert.equal(tab.backup(), before);
+  assert.equal(JSON.parse(before).version, 1);
+});
+
 test("移除后 v1 与 v2 旧备份均不能绕过本页冲突，写入前重验可恢复的 ID", () => {
   const legacy = snapshot(first);
   delete legacy.notes;

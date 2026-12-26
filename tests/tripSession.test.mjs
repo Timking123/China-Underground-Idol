@@ -52,20 +52,31 @@ class Element extends globalThis.EventTarget {
   }
 }
 
-async function page(entry) {
+async function page(entry, calendar) {
   const { outputFiles, metafile } = await build({
     absWorkingDir: fileURLToPath(root),
     ...(entry === "review"
       ? {
           stdin: {
             resolveDir: fileURLToPath(root),
-            contents: `export * from "./src/favorites/trip";
+            contents: calendar
+              ? `export {createTrips} from "./src/preferences/trips";
+                 export {agendaVersions,watchAgenda} from "./src/discover/model";
+                 export {mountEventsPage} from "./src/events/page";`
+              : `export * from "./src/favorites/trip";
         export {mountTripReview,renderTrip} from "./src/favorites/tripView";
         export {keepReadingPlace} from "./src/site/reading";
         export {bindFollowButtons,followButton} from "./src/preferences/browser";`,
           },
         }
       : { entryPoints: [entry] }),
+    ...(calendar && {
+      loader: { ".json": "empty" },
+      define: {
+        __PUBLISHED_EVENT_CALENDAR__: "true",
+        __EVENT_CALENDAR__: JSON.stringify(calendar),
+      },
+    }),
     bundle: true,
     write: false,
     format: "iife",
@@ -148,7 +159,11 @@ async function page(entry) {
       }
     },
   });
-  if (entry !== "src/site/map.ts")
+  if (calendar) {
+    // 用合成主档手动挂载日历，模拟没有原生深复制的浏览器。
+    document.readyState = "loading";
+    delete context.structuredClone;
+  } else if (entry !== "src/site/map.ts")
     vm.runInContext(read("assets/groups-data.js"), context);
   vm.runInContext(outputFiles[0].text, context);
   const notify = (event, side = "oldValue") => {
@@ -491,8 +506,8 @@ test("订阅范围满额后重复通知不误报，溢出提示保持可操作�
   assert.equal(downloads.length, 1);
 });
 
-async function reviewPage() {
-  const env = await page("review");
+async function reviewPage(calendar) {
+  const env = await page("review", calendar);
   const { document, node } = env;
   class Part extends Element {
     constructor(tag) {
@@ -508,8 +523,11 @@ async function reviewPage() {
       super.append(...nodes);
     }
     prepend(child) {
-      child.parentElement = this;
+      if (child instanceof Part) child.parentElement = this;
       this.children.unshift(child);
+    }
+    get childElementCount() {
+      return this.children.filter((child) => child instanceof Part).length;
     }
     getAttribute(name) {
       if (name === "data-trip-id") return this.dataset.tripId ?? null;
@@ -582,6 +600,120 @@ async function reviewPage() {
     preferences: { read: () => ({ group: [] }), subscribe() {} },
   };
 }
+
+test("无 structuredClone 时首屏可核对；旧页先移除再下载，未派送通知也保护新旧归属", async () => {
+  const stamp = "2026-12-25T00:00:00Z";
+  const at = new Date("2026-12-26T02:00:00Z");
+  const groups = ["g001", "g173", "g003"].map((id) => ({
+    id,
+    name: "合成团" + id,
+  }));
+  const shows = groups.map(({ id, name }) => ({
+    id: "e-case-" + id,
+    title: "合成演出" + id,
+    date: "2026-12-27",
+    city: "武汉",
+    province: null,
+    venue: null,
+    address: null,
+    startsAt: null,
+    endsAt: null,
+    opensAt: null,
+    performers: [{ groupId: id, name }],
+    status: "scheduled",
+    notes: "",
+    poster: null,
+    sources: [
+      {
+        url: "https://example.invalid/fixture",
+        kind: "official",
+        label: "合成来源",
+        publisher: "测试",
+        observedAt: stamp,
+      },
+    ],
+  }));
+  const { api, window, board, document, downloads } = await reviewPage({
+    initializedAt: stamp,
+    active: shows.map(({ id }) => [id, 0, stamp, stamp]),
+    history: [],
+  });
+  const store = api.createTrips(window.localStorage, Date.parse(stamp));
+  window.idolTripState = { store, bindings: new WeakMap() };
+  window.idolPreferences = {
+    read: () => ({ storage: "persistent" }),
+    subscribe: () => () => {},
+  };
+  let refreshes = 0;
+  const area = { groupId: "g173" };
+  const stop = api.watchAgenda(store, [shows[1]], area, () => refreshes++);
+  assert.equal(api.agendaVersions(store, [], area, at).incoming, false);
+  assert.equal(store.read().trips.length, 0);
+  assert.ok(store.add(shows[0], at).ok);
+  const nodes = new Map([["events-app", board]]);
+  document.getElementById = (id) => {
+    if (id.startsWith("e-")) return null;
+    if (!nodes.has(id)) nodes.set(id, document.createElement("div"));
+    return nodes.get(id);
+  };
+  const field = (id) => document.getElementById("events-" + id);
+  field("filters").querySelector = () => document.createElement("button");
+  field("group").options = [];
+  field("to").setCustomValidity = () => {};
+  board.append(field("linked"), field("list"));
+  window.location.href =
+    "https://example.invalid/events.html?group=g173#" + shows[0].id;
+  api.mountEventsPage({ events: shows, updatedAt: stamp }, groups, at);
+  const button = field("export");
+  assert.equal(button.disabled, false);
+  assert.equal(field("linked").hidden, false);
+  const remove = board
+    .querySelectorAll("button[data-trip-id]")
+    .find((node) => node.dataset.tripId === shows[0].id);
+  assert.equal(remove.getAttribute("aria-pressed"), "true");
+  remove.after = () => {};
+  const moved = snapshot(
+    {
+      ...shows[0],
+      city: "上海市",
+      performers: shows[1].performers,
+    },
+    Date.parse(stamp) + 1,
+  );
+  // 仅改盘面，不触发 storage。走真实移除按钮、守卫回调及导出处理器。
+  window.localStorage.setItem(TRIPS_KEY, encode(moved));
+  remove.click();
+  assert.equal(window.localStorage.getItem(TRIPS_KEY), encode());
+  assert.equal(refreshes, 1);
+  assert.equal(api.agendaVersions(store, [shows[1]], area, at).incoming, true);
+  assert.equal(
+    api.agendaVersions(store, [], { city: "上海" }, at).incoming,
+    true,
+  );
+  assert.equal(
+    api.agendaVersions(store, [], { city: "深圳" }, at).incoming,
+    false,
+  );
+  assert.equal(field("list").children.length, 1);
+  assert.equal(button.disabled, true);
+  button.click();
+  assert.equal(downloads.length, 0);
+  const select = (group) => {
+    window.location.search = "?group=" + group;
+    window.dispatchEvent(new Event("popstate"));
+  };
+  select("g001");
+  assert.match(field("result-status").textContent, /版本冲突/);
+  assert.equal(button.disabled, true);
+  select("g003");
+  assert.equal(button.disabled, false);
+  button.click();
+  assert.equal(downloads.length, 1);
+  assert.deepEqual((await downloads[0].text()).match(/^UID:.+$/gmu), [
+    "UID:e-case-g003@idol-events.local",
+  ]);
+  stop();
+});
 
 test("行程组件只注册一份原结束时钟，撤下提醒后继续复核排队通知", async () => {
   const { api, window, notify, timer, advance, board, preferences } =

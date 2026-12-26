@@ -21,6 +21,14 @@ type Mode = PreferenceSnapshot["storage"];
 type Result = { ok: boolean; message: string };
 type RestoreCatalog = ReadonlyMap<string, EventRecord> | ReadonlySet<string>;
 
+// 已校验的行程只有阵容是嵌套数据。保留旧版空字段和字段顺序，避免共享可变引用。
+function copyTrip(trip: Trip): Trip {
+  return {
+    ...trip,
+    performers: trip.performers.map((performer) => ({ ...performer })),
+  };
+}
+
 export function snapshot(
   event: EventRecord,
   dataTime: number | null = null,
@@ -240,12 +248,21 @@ type TripChange = Pick<
   "key" | "storageArea" | "oldValue" | "newValue"
 >;
 
+function newerThanPage(
+  saved: Trip,
+  pageTime: number | null,
+): saved is Trip & { dataTime: number } {
+  return (
+    saved.dataTime !== null && (pageTime === null || saved.dataTime > pageTime)
+  );
+}
+
 /** 行程、图谱和订阅共用的只读版本核对。跨代证据只在本页内使用。 */
 function createVersionGuard(
   storage: PreferenceStorage | undefined,
   dataTime: number | null,
   ids: Set<string>,
-  onNewer: (saved: Trip, version: number) => void,
+  onNewer: (saved: Trip & { dataTime: number }) => void,
 ) {
   const legacy = new Set<string>();
   function block(saved: Trip) {
@@ -266,11 +283,7 @@ function createVersionGuard(
     const index = new Map(events.map((event) => [event.id, event]));
     for (const saved of entries) {
       // 通知可乱序，盘面也可能领先。先交给各自的导出保护，再查旧页是否有同一场。
-      if (
-        saved.dataTime !== null &&
-        (pageTime === null || saved.dataTime > pageTime)
-      )
-        onNewer(saved, saved.dataTime);
+      if (newerThanPage(saved, pageTime)) onNewer(saved);
       const original = index.get(saved.id);
       if (!original) continue;
       if (outdatedTrip(saved, original, pageTime)) block(saved);
@@ -342,13 +355,20 @@ export function createTripGuard(
   ids = new Set<string>(),
 ) {
   const newer = new Map<string, Trip>();
-  const guard = createVersionGuard(storage, dataTime, ids, (saved, version) => {
-    if (version > (newer.get(saved.id)?.dataTime ?? -Infinity))
-      newer.set(saved.id, saved);
-  });
+  const guard = createVersionGuard(storage, dataTime, ids, remember);
+  function remember(saved: Trip & { dataTime: number }) {
+    if (saved.dataTime <= (newer.get(saved.id)?.dataTime ?? -Infinity)) return;
+    // 先看新版归属时原场次可能不在本次筛选中。两份证据同时保留，切回原范围仍须复核。
+    newer.set(saved.id, copyTrip(saved));
+    guard.block(saved);
+  }
   return {
     ...guard,
-    newerSnapshots: () => structuredClone([...newer.values()]),
+    block(saved: Trip) {
+      if (newerThanPage(saved, dataTime)) remember(saved);
+      else guard.block(saved);
+    },
+    newerSnapshots: () => Array.from(newer.values(), copyTrip),
   };
 }
 
@@ -409,13 +429,19 @@ export function createTrips(
   const guard = createTripGuard(storage, dataTime, conflicts);
   const listeners = new Set<() => void>();
   const notify = () => [...listeners].forEach((listener) => listener());
+  function replaceLocal(next: Trip[]) {
+    // 通知可能仍在排队。本机读取后即可能移除或重新加载，不能等到下一次页面筛选才留证。
+    for (const saved of next)
+      if (newerThanPage(saved, dataTime)) guard.block(saved);
+    trips = next;
+  }
   function reload() {
     if (!storage || mode !== "persistent") return;
     try {
       const raw = storage.getItem(TRIPS_KEY);
       const parsed = raw === null ? [] : parseTrips(raw);
       if (parsed) {
-        trips = parsed;
+        replaceLocal(parsed);
         lastRead = raw;
       } else mode = "protected";
     } catch {
@@ -437,7 +463,7 @@ export function createTrips(
         mode = "memory";
       }
     }
-    trips = next;
+    replaceLocal(next);
     notify();
     return { ok: true, message };
   }
@@ -497,7 +523,7 @@ export function createTrips(
       return guard.newerSnapshots();
     },
     isStale: (id: string) => conflicts.has(id),
-    read: () => ({ trips: structuredClone(trips), mode }),
+    read: () => ({ trips: trips.map(copyTrip), mode }),
     mode: () => mode,
     conflicts(
       events: readonly EventRecord[],
@@ -528,15 +554,9 @@ export function createTrips(
     },
     remove(id: string, event?: EventRecord): Result {
       reload();
-      // 点击移除可能早于跨标签通知，先保留最新副本里的版本证据。
+      // 同代矛盾和无代际的取消、延期仍需与本页原场次比较。
       const saved = trips.find((item) => item.id === id);
-      if (
-        saved &&
-        (event?.id === id
-          ? outdatedTrip(saved, event, dataTime)
-          : saved.dataTime !== null &&
-            (dataTime === null || saved.dataTime > dataTime))
-      )
+      if (saved && event?.id === id && outdatedTrip(saved, event, dataTime))
         guard.block(saved);
       return save(
         trips.filter((item) => item.id !== id),
