@@ -1764,25 +1764,44 @@ test("关注和行程排队中途转暂存时，后点的反向操作不能越�
     }
 });
 
-test("团档仅显示保留场次且无关注提示区时，拒锁仍报告未写入，重试成功后撤掉错误", async () => {
+async function groupTripPage(complete = false) {
   const { api, document, window } = await reviewPage();
   const root = document.createElement("main");
   root.id = "group-main";
-  const button = document.createElement("button");
-  const show = syntheticShow({ id: "g001", name: "测试团" });
-  button.dataset.tripId = show.id;
-  button.after = () => {};
-  root.append(button);
-  document.getElementById = (id) => (id === root.id ? root : null);
+  const shows = ["g001", "g002"].map((id) => syntheticShow({ id, name: id }));
+  const buttons = shows.map((show) => {
+    const button = document.createElement("button");
+    button.dataset.tripId = show.id;
+    button.after = () => {};
+    root.append(button);
+    return button;
+  });
+  const follow = document.createElement("p");
+  follow.textContent = "关注仅保存在此浏览器";
+  follow.scrollIntoView = () => {};
+  const notices = new Set();
+  document.getElementById = (id) =>
+    id === root.id
+      ? root
+      : complete && id === "follow-status"
+        ? follow
+        : ([...notices].find((notice) => notice.id === id) ?? null);
   document.querySelectorAll = (selector) => root.querySelectorAll(selector);
-  let notice;
   root.after = (node) => {
-    notice = node;
+    notices.add(node);
     node.scrollIntoView = () => {};
-    node.remove = () => {
-      notice = undefined;
-    };
+    node.remove = () => notices.delete(node);
   };
+  api.mountTripButtons(root, shows);
+  return { buttons, window, notices, follow, shows };
+}
+
+test("团档仅显示保留场次且无关注提示区时，拒锁仍报告未写入，重试成功后撤掉错误", async () => {
+  const {
+    buttons: [button],
+    window,
+    notices,
+  } = await groupTripPage();
   window.navigator = {
     locks: {
       request: async () => {
@@ -1790,18 +1809,71 @@ test("团档仅显示保留场次且无关注提示区时，拒锁仍报告未�
       },
     },
   };
-  api.mountTripButtons(root, [show]);
   button.click();
   await nextTask();
   assert.equal(window.localStorage.getItem(TRIPS_KEY), null);
   assert.equal(button.getAttribute("aria-pressed"), "false");
+  const [notice] = notices;
   assert.equal(notice?.getAttribute("role"), "status");
   assert.match(notice.textContent, /未写入/);
   window.navigator = {};
   button.click();
   assert.equal(button.getAttribute("aria-pressed"), "true");
-  assert.equal(notice, undefined);
+  assert.equal(notices.size, 0);
 });
+
+for (const complete of [false, true]) {
+  test(`团档${complete ? "完整" : "保留场次"}时先拒后成，只撤销同场未写入提示`, async () => {
+    const {
+      buttons: [a, b],
+      window,
+      notices,
+      follow,
+      shows,
+    } = await groupTripPage(complete);
+    const pending = [];
+    window.navigator = {
+      locks: {
+        request(key, run) {
+          const { promise, resolve, reject } = Promise.withResolvers();
+          pending.push({ grant: () => resolve(run()), reject });
+          return promise;
+        },
+      },
+    };
+    const displayed = () =>
+      [...notices, follow].map((item) => item.textContent).join(" ");
+    a.click();
+    a.click();
+    pending[0].reject(Error("拒绝"));
+    await nextTask();
+    assert.match(displayed(), /未写入/);
+    pending[1].grant();
+    assert.equal(a.getAttribute("aria-pressed"), "true");
+    assert.doesNotMatch(displayed(), /未写入/);
+    assert.equal(follow.textContent, "关注仅保存在此浏览器");
+    b.click();
+    pending[2].reject(Error("拒绝"));
+    await nextTask();
+    follow.textContent = "已关注。关注仅保存在此浏览器";
+    a.click();
+    pending[3].grant();
+    assert.equal(notices.size, 1);
+    assert.ok([...notices][0].textContent.includes(shows[1].title));
+    b.click();
+    pending[4].grant();
+    assert.equal(notices.size, 0);
+    // 同一批回调中，前一个拒绝的微任务可能晚于后一笔成功。
+    b.click();
+    b.click();
+    pending[5].reject(Error("拒绝"));
+    pending[6].grant();
+    await nextTask();
+    assert.equal(b.getAttribute("aria-pressed"), "false");
+    assert.doesNotMatch(displayed(), /未写入/);
+    assert.equal(follow.textContent, "已关注。关注仅保存在此浏览器");
+  });
+}
 
 test("跨页关注先固定点击意图，取得同源写入权后合并新关注，不反向切换", async () => {
   const { api, document, window } = await reviewPage();
@@ -1948,6 +2020,8 @@ test("恢复排队期间不导出旧清单、不误报取消，成功后才可�
   const original = board.querySelector(".trip-paper").textContent;
   assert.ok(original.includes(shenzhen.title));
   board.querySelector("#trip-output-text").parentElement.hidden = false;
+  node("trip-backup").open = true;
+  const messages = watchReceipts(node("trip-status"));
   accept.click();
   assert.equal(pending.length, 1);
   assert.equal(backup.disabled, true);
@@ -1976,6 +2050,7 @@ test("恢复排队期间不导出旧清单、不误报取消，成功后才可�
     board.querySelector(".trip-paper").textContent.includes(target.title),
   );
   assert.match(node("trip-status").textContent, /重新核对/);
+  assert.deepEqual(messages, [node("trip-status").textContent]);
   backup.click();
   assert.equal(downloads.length, 1);
   assert.equal(JSON.parse(await downloads[0].text()).trips.length, 2);
@@ -2044,6 +2119,97 @@ test("同一队列的第二笔写入保留上一笔备份回执，原生打印�
   assert.equal(board.querySelector(".trip-paper").textContent, text);
 });
 
+function watchReceipts(status) {
+  const messages = [];
+  const replace = status.replaceChildren.bind(status);
+  status.replaceChildren = (...nodes) => {
+    replace(...nodes);
+    if (status.textContent) messages.push(status.textContent);
+  };
+  return messages;
+}
+
+for (const [label, action, receipt] of [
+  ["确认改期", "confirmTrip", /已确认本场变化/],
+  ["升级旧延期", "upgradeTrip", /更新本场旧记录/],
+]) {
+  test(`预览中${label}的回执与分享提醒只写入一次，旧按钮重复提交不沿用提醒`, async () => {
+    const { api, window, board, node, preferences } = await reviewPage();
+    const stable = syntheticShow({ id: "g001", name: "甲" });
+    const current = syntheticShow({ id: "g002", name: "乙" });
+    const old = snapshot({ ...current, date: "2026-12-28" }, version - 1);
+    if (action === "upgradeTrip")
+      Object.assign(old, { status: "postponed", dataTime: null, notes: null });
+    window.localStorage.setItem(
+      TRIPS_KEY,
+      encode(snapshot(stable, version), old),
+    );
+    api.mountTripReview([stable, current], preferences);
+    const status = node("trip-status");
+    status.scrollIntoView = () => {};
+    const pending = holdLocalWrites(window);
+    const text = () => board.querySelector("#trip-output-text");
+    text().parentElement.hidden = false;
+    assert.ok(!text().value.includes(current.title));
+    const button = board
+      .all()
+      .find((part) => part.dataset[action] === current.id);
+    button.click();
+    button.click();
+    const messages = watchReceipts(status);
+    pending[0].run();
+    assert.ok(text().value.includes(current.title));
+    assert.match(status.textContent, receipt);
+    assert.match(status.textContent, /重新核对后再复制/);
+    assert.deepEqual(messages, [status.textContent]);
+    messages.length = 0;
+    pending[1].run();
+    assert.doesNotMatch(status.textContent, /重新核对后再复制/);
+    assert.deepEqual(messages, [status.textContent]);
+    assert.equal(api.tripPending(), false);
+  });
+}
+
+test("预览中点击复制前同步到跨页清空，只报一次没有可输出的场次", async () => {
+  const { api, window, board, node, preferences } = await reviewPage();
+  window.localStorage.setItem(TRIPS_KEY, encode(snapshot(target, version)));
+  api.mountTripReview([target], preferences);
+  const status = node("trip-status");
+  status.scrollIntoView = () => {};
+  const messages = watchReceipts(status);
+  board.querySelector("#trip-output-text").parentElement.hidden = false;
+  window.localStorage.setItem(TRIPS_KEY, encode());
+  board.querySelector("#trip-output-copy").click();
+  assert.equal(board.querySelector("#trip-output-text"), undefined);
+  assert.match(status.textContent, /没有可输出/);
+  assert.deepEqual(messages, [status.textContent]);
+});
+
+test("预览中移除最后一场可分享行程后，继续清理历史记录不重复提示", async () => {
+  const { api, window, board, node, preferences } = await reviewPage();
+  const past = {
+    ...syntheticShow({ id: "g001", name: "甲" }),
+    date: "2026-12-01",
+  };
+  window.localStorage.setItem(
+    TRIPS_KEY,
+    encode(snapshot(target, version), snapshot(past, version)),
+  );
+  api.mountTripReview([target, past], preferences);
+  const status = node("trip-status");
+  board.querySelector("#trip-output-text").parentElement.hidden = false;
+  const remove = (id) =>
+    board
+      .all()
+      .find((part) => part.dataset.tripId === id)
+      .click();
+  remove(target.id);
+  assert.match(status.textContent, /已取消准备去.*没有可输出/);
+  assert.equal(board.querySelector("#trip-output-text"), undefined);
+  remove(past.id);
+  assert.equal(status.textContent, "已取消准备去标记。");
+});
+
 test("预览中移除行程同时说明操作结果与分享变化，清空最后一场时提示无法输出", async () => {
   const { api, window, board, node, preferences } = await reviewPage();
   window.localStorage.setItem(
@@ -2053,12 +2219,15 @@ test("预览中移除行程同时说明操作结果与分享变化，清空最�
   api.mountTripReview([target, shenzhen], preferences);
   const pending = holdLocalWrites(window);
   const status = node("trip-status");
+  const messages = watchReceipts(status);
   board.querySelector("#trip-output-text").parentElement.hidden = false;
   for (const [index, pattern] of [/重新核对/, /没有可输出/].entries()) {
     board.querySelector("button[data-trip-id]").click();
+    messages.length = 0;
     pending[index].run();
     assert.match(status.textContent, /已取消准备去/);
     assert.match(status.textContent, pattern);
+    assert.deepEqual(messages, [status.textContent]);
     assert.equal(api.getTripStore().read().trips.length, 1 - index);
   }
 });

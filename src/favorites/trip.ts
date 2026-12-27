@@ -21,7 +21,7 @@ declare global {
       bindings: WeakMap<Button, Binding>;
       pending?: number;
       busy?: (value: boolean, error?: string) => void;
-      saveError?: HTMLElement;
+      receipt?: { notice: string };
     };
   }
 }
@@ -60,13 +60,12 @@ export function tripPending(): boolean {
 }
 
 // 一页可能同时加载多个入口脚本，排队计数与行程仓库共用同一份状态。
-export function editTrip(action: () => void): void {
+export function editTrip(
+  action: () => void,
+  onError?: (message: string) => void,
+): void {
   getTripStore();
   const state = window.idolTripState!;
-  if (state.saveError) {
-    state.saveError.remove();
-    state.saveError = undefined;
-  }
   // 可能是第一笔写入失败后才转为暂存，后点的移除不能抢在旧的加入请求前面。
   if (!state.pending && state.store.mode() === "memory") {
     action();
@@ -78,25 +77,51 @@ export function editTrip(action: () => void): void {
     state.pending = (state.pending ?? 1) - 1;
     state.busy?.(!!state.pending, error);
     if (error && !state.busy) {
-      let status =
+      if (onError) return onError(error);
+      const status =
         document.getElementById("trip-status") ??
-        document.getElementById("follow-status") ??
-        state.saveError;
-      // 慢网预览和读取失败的团档没有关注区。放在档案外，完整档案到达时仍可读。
-      const group = !status && document.getElementById("group-main");
-      if (group) {
-        status = document.createElement("p");
-        status.className = "follow-status";
-        status.setAttribute("role", "status");
-        group.after(status);
-        state.saveError = status;
-      }
+        document.getElementById("follow-status");
       if (status) {
         status.textContent = error;
         status.scrollIntoView({ block: "nearest" });
       }
     }
   });
+}
+
+// 仅收集这一笔实际操作同步重绘产生的提醒。排队等待、下一笔和跨页刷新各自独立。
+export function withTripNotice(action: () => ReturnType<TripStore["remove"]>) {
+  const state = window.idolTripState!;
+  const previous = state.receipt;
+  const receipt = { notice: "" };
+  state.receipt = receipt;
+  try {
+    const result = action();
+    return receipt.notice
+      ? { ...result, message: result.message + " " + receipt.notice }
+      : result;
+  } finally {
+    state.receipt = previous;
+  }
+}
+
+// 团档可能由慢网预览换成完整页面。按场次在重绘区外报错，不占用关注回执。
+function groupTripError(group: HTMLElement, id: string, message?: string) {
+  const key = "group-trip-error-" + id;
+  let status = document.getElementById(key);
+  if (!message) {
+    status?.remove();
+    return;
+  }
+  if (!status) {
+    status = document.createElement("p");
+    status.id = key;
+    status.className = "follow-status";
+    status.setAttribute("role", "status");
+    group.after(status);
+  }
+  status.textContent = message;
+  status.scrollIntoView({ block: "nearest" });
 }
 
 export function downloadTrips(store: TripStore): void {
@@ -302,16 +327,33 @@ export function mountTripButtons(
         if (!remove && !current.event) return;
         const inReview = button.closest("#trip-board") !== null;
         const record = current.event;
+        const group = button.closest<HTMLElement>("#group-main");
+        let started = false;
+        const onError = group
+          ? (error: string) => {
+              // 较早请求的拒绝通知可能晚于同场下一笔成功；不得重新挂出失效的失败提示。
+              if (started || store.has(id) === remove)
+                groupTripError(
+                  group,
+                  id,
+                  (record?.title ?? id) + " · " + error,
+                );
+            }
+          : undefined;
         editTrip(() => {
+          started = true;
           const focused = document.activeElement === button;
           // 点击后排队期间可能跨过开演点，使用写入时的时间复核。
           const now = new Date();
           const notice = !remove && admissionNotice(record!, now);
-          const result = remove
-            ? store.remove(id, record)
-            : notice
-              ? { ok: false, message: notice }
-              : store.add(record!, now);
+          const update = () =>
+            remove
+              ? store.remove(id, record)
+              : notice
+                ? { ok: false, message: notice }
+                : store.add(record!, now);
+          const result = inReview ? withTripNotice(update) : update();
+          if (group && result.ok) groupTripError(group, id);
           if (!remove && !result.ok) paint(button, current, store);
           const status = document.getElementById("trip-status");
           if (status && inReview) {
@@ -327,16 +369,11 @@ export function mountTripButtons(
                 .getElementById("trip-title")
                 ?.focus({ preventScroll: true });
             }
-            // 移除会同步重绘分享预览，操作回执不能盖掉刚产生的复核提醒。
-            const reminder = status.children[0];
-            const receipt =
+            status.textContent =
               result.message +
               (store.mode() === "persistent"
                 ? ""
                 : " " + tripStorageMessage(store));
-            if (reminder?.className === "trip-output-notice")
-              status.replaceChildren(receipt + " ", reminder);
-            else status.textContent = receipt;
             if (!result.ok || store.mode() !== "persistent")
               status.scrollIntoView({ block: "nearest" });
             return;
@@ -370,7 +407,7 @@ export function mountTripButtons(
             target.tabIndex = -1;
             target.focus({ preventScroll: true });
           }
-        });
+        }, onError);
       });
     } else {
       binding.note?.remove();

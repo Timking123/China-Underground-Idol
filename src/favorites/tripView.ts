@@ -29,6 +29,7 @@ import {
   getTripStore,
   mountTripButtons,
   tripStorageMessage,
+  withTripNotice,
 } from "./trip";
 import {
   inactiveWarning,
@@ -295,13 +296,12 @@ export function renderTrip(
         confirm.addEventListener("click", () => {
           editTrip(() => {
             const store = getTripStore();
-            const result = store.confirm(saved, event);
+            const result = withTripNotice(() => store.confirm(saved, event));
             const status = required("trip-status");
-            status.textContent = result.message;
-            if (!result.ok || store.mode() !== "persistent") {
-              status.textContent += " " + tripStorageMessage(store);
-              status.scrollIntoView({ block: "nearest" });
-            }
+            const explain = !result.ok || store.mode() !== "persistent";
+            status.textContent =
+              result.message + (explain ? " " + tripStorageMessage(store) : "");
+            if (explain) status.scrollIntoView({ block: "nearest" });
           });
         });
         diff.append(confirm);
@@ -380,7 +380,9 @@ export function renderTrip(
       upgrade.addEventListener("click", () => {
         editTrip(() => {
           const store = getTripStore();
-          const result = store.upgradeLegacy(saved, rescheduled);
+          const result = withTripNotice(() =>
+            store.upgradeLegacy(saved, rescheduled),
+          );
           const status = required("trip-status");
           status.textContent =
             result.message +
@@ -478,11 +480,12 @@ export function mountTripReview(
   const restore = required<HTMLInputElement>("trip-import");
   const feedback = required("trip-backup-status");
   const emptyBackup = "本机清单已同步，当前「准备去」为空，未下载备份。";
-  // 独立保留提醒节点，让触发本次重绘的移除操作能在同一状态区补上回执。
+  const emptyOutput = "行程已变化，当前没有可输出的场次。";
+  // 行程操作合并成一次播报。跨页刷新和另有回执区的备份恢复直接提示。
   function outputNotice(message: string) {
-    required("trip-status").replaceChildren(
-      element("span", message, "trip-output-notice"),
-    );
+    const receipt = window.idolTripState?.receipt;
+    if (receipt) receipt.notice = message;
+    else required("trip-status").textContent = message;
   }
   let stopOriginalClock: (() => void) | undefined;
   // 仅旧版延期复核和备份恢复需要按编号查原主档。
@@ -555,7 +558,7 @@ export function mountTripReview(
       ? watchEventClock(originalEnds, render)
       : undefined;
     required("trip-count").textContent = trips.length + " 场";
-    required("trip-status").textContent = "";
+    outputNotice("");
     const storage = required("trip-storage");
     storage.textContent = tripStorageMessage(store);
     storage.classList.toggle("trip-warning", mode !== "persistent");
@@ -574,7 +577,7 @@ export function mountTripReview(
       );
     if (priority.length) board.append(importantChanges(priority));
     if (!rows.length) {
-      if (readingOutput) outputNotice("行程已变化，当前没有可输出的场次。");
+      if (readingOutput) outputNotice(emptyOutput);
       board.append(
         element(
           "p",
@@ -589,14 +592,17 @@ export function mountTripReview(
       // 跨页通知和时钟可能尚未送达。列表在点击时发生变化，就先让用户重新确认内容。
       const current = () => {
         if (tripPending()) {
-          required("trip-status").textContent = saving;
+          showSaving();
           return false;
         }
+        const before = lastView;
         store.sync();
         render();
         if (lastView === view) return true;
         const status = required("trip-status");
-        status.textContent = "行程已变化，请核对后重新操作。";
+        // 本次同步可能已给出更具体的预览提醒。旧控件触发时不能沿用上次回执。
+        if (before === lastView || !status.textContent)
+          status.textContent = "行程已变化，请核对后重新操作。";
         status.scrollIntoView({ block: "nearest" });
         return false;
       };
@@ -617,7 +623,8 @@ export function mountTripReview(
       const controls = tripOutput(output, current, expanded);
       board.append(controls);
       if (previous && readingOutput) {
-        if (previous.value !== output.text) {
+        if (!output.items.length) outputNotice(emptyOutput);
+        else if (previous.value !== output.text) {
           outputNotice("行程已变化，请重新核对后再复制、分享或打印。");
         } else if (expanded) {
           const next = controls.querySelector("textarea");
@@ -691,6 +698,18 @@ export function mountTripReview(
   feedback.before(preview);
   // 只有清单变更确实完成，才允许把它作为新的快照导出或继续恢复。
   const saving = "正在保存行程，请稍候。";
+  // 展开的备份面板已有自己的实时回执区，行程区只补面板不可见时的提示。
+  function backupProgressVisible() {
+    return (
+      feedback.textContent === saving &&
+      required<HTMLDetailsElement>("trip-backup").open
+    );
+  }
+  function showSaving() {
+    const status = required("trip-status");
+    if (!backupProgressVisible() && status.textContent !== saving)
+      status.textContent = saving;
+  }
   let waiting = false;
   let suspendedPaper: { paper: HTMLElement; lines: Element[] } | undefined;
   function busy(value: boolean, error?: string) {
@@ -715,9 +734,8 @@ export function mountTripReview(
     }
     // 备份回执只随下一次选文件更新。后续行程操作不能抹掉恢复失败及分享内容变化提醒。
     const status = required("trip-status");
-    if (error) status.textContent = error;
-    else if (value && (!waiting || !status.textContent))
-      status.textContent = saving;
+    if (error && !backupProgressVisible()) status.textContent = error;
+    else if (value && (!waiting || !status.textContent)) showSaving();
     else if (!value && status.textContent === saving) status.textContent = "";
     if (error && (!feedback.textContent || feedback.textContent === saving))
       feedback.textContent = error;
