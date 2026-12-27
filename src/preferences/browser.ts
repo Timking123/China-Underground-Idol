@@ -12,6 +12,7 @@ import {
 declare global {
   interface Window {
     idolPreferences?: PreferenceStore;
+    idolPreferenceWrites?: number;
   }
 }
 
@@ -83,9 +84,12 @@ export function editLocal(
 ): void {
   let started = false;
   let done = false;
+  let queuedPreference = false;
   const finish = (message?: string) => {
     if (done) return;
     done = true;
+    if (queuedPreference)
+      window.idolPreferenceWrites = (window.idolPreferenceWrites ?? 1) - 1;
     completed?.(message);
     if (message && !completed) {
       const status =
@@ -116,9 +120,10 @@ export function editLocal(
     }
     finish("暂时无法安全保存，本次操作未写入。请关闭其他页面后重试。");
   };
-  // 内存模式不再访问持久化存储，浏览器同时关闭两种能力时仍可当页使用。
+  // 写入中途转暂存时，同页其他入口仍可能有旧请求排队。队列清空后才可直接暂存。
   if (
     key === PREFERENCES_KEY &&
+    !window.idolPreferenceWrites &&
     window.idolPreferences?.read().storage === "memory"
   ) {
     run();
@@ -127,6 +132,10 @@ export function editLocal(
   try {
     const locks = window.navigator?.locks;
     if (locks?.request) {
+      if (key === PREFERENCES_KEY) {
+        queuedPreference = true;
+        window.idolPreferenceWrites = (window.idolPreferenceWrites ?? 0) + 1;
+      }
       void locks.request(key, run).catch(failed);
       return;
     }

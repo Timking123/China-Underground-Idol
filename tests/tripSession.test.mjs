@@ -1678,6 +1678,131 @@ function holdLocalWrites(window) {
   return pending;
 }
 
+test("关注和行程排队中途转暂存时，后点的反向操作不能越过早先的申请", async () => {
+  for (const initial of [false, true])
+    for (const readFails of [false, true]) {
+      const { api, document, window } = await reviewPage();
+      const pending = holdLocalWrites(window);
+      const group = "g001";
+      const show = syntheticShow({ id: group, name: "测试团" });
+      const original = initial ? encode(snapshot(show, version)) : null;
+      const followed = initial
+        ? JSON.stringify({
+            version: 1,
+            group: [group],
+            city: [],
+            event: [],
+            activeCity: null,
+          })
+        : null;
+      const attempts = [];
+      let denied = false;
+      window.localStorage = {
+        getItem(key) {
+          if (denied) throw Error("禁止读取");
+          return key === TRIPS_KEY ? original : followed;
+        },
+        setItem(key) {
+          attempts.push(key);
+          throw Error("存储已满");
+        },
+      };
+      const prefs = createPreferences(
+        { group: [group], city: [], event: [] },
+        window.localStorage,
+      );
+      window.idolPreferences = prefs;
+      const follow = api.followButton("group", group, "测试团");
+      api.bindFollowButtons({ querySelectorAll: () => [follow] });
+      const root = document.createElement("section");
+      const trip = document.createElement("button");
+      trip.dataset.tripId = show.id;
+      trip.after = () => {};
+      root.append(trip);
+      document.querySelectorAll = (selector) => root.querySelectorAll(selector);
+      document.querySelector = () => null;
+      document.body.prepend = () => {};
+      api.mountTripButtons(root, [show]);
+      const store = api.getTripStore();
+      const check = (expected) => {
+        assert.equal(prefs.has("group", group), expected);
+        assert.equal(store.has(show.id), expected);
+        for (const button of [follow, trip])
+          assert.equal(button.getAttribute("aria-pressed"), String(expected));
+      };
+      check(initial);
+      for (const button of [follow, trip]) {
+        button.click();
+        button.click();
+      }
+      assert.equal(pending.length, 4);
+      // 同一存储键按申请顺序放行，不同键可独立完成。
+      const grant = (key) => {
+        const index = pending.findIndex((request) => request.key === key);
+        assert.notEqual(index, -1);
+        pending.splice(index, 1)[0].run();
+      };
+      denied = readFails;
+      grant(PREFERENCES_KEY);
+      grant(TRIPS_KEY);
+      check(!initial);
+      assert.equal(prefs.read().storage, "memory");
+      assert.equal(store.mode(), "memory");
+      follow.click();
+      trip.click();
+      for (const key of [PREFERENCES_KEY, TRIPS_KEY]) {
+        grant(key);
+        grant(key);
+      }
+      check(initial);
+      assert.equal(api.tripPending(), false);
+      follow.click();
+      trip.click();
+      check(!initial);
+      assert.equal(pending.length, 0);
+      assert.deepEqual(attempts, readFails ? [] : [PREFERENCES_KEY, TRIPS_KEY]);
+    }
+});
+
+test("团档仅显示保留场次且无关注提示区时，拒锁仍报告未写入，重试成功后撤掉错误", async () => {
+  const { api, document, window } = await reviewPage();
+  const root = document.createElement("main");
+  root.id = "group-main";
+  const button = document.createElement("button");
+  const show = syntheticShow({ id: "g001", name: "测试团" });
+  button.dataset.tripId = show.id;
+  button.after = () => {};
+  root.append(button);
+  document.getElementById = (id) => (id === root.id ? root : null);
+  document.querySelectorAll = (selector) => root.querySelectorAll(selector);
+  let notice;
+  root.after = (node) => {
+    notice = node;
+    node.scrollIntoView = () => {};
+    node.remove = () => {
+      notice = undefined;
+    };
+  };
+  window.navigator = {
+    locks: {
+      request: async () => {
+        throw Error("拒绝");
+      },
+    },
+  };
+  api.mountTripButtons(root, [show]);
+  button.click();
+  await nextTask();
+  assert.equal(window.localStorage.getItem(TRIPS_KEY), null);
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+  assert.equal(notice?.getAttribute("role"), "status");
+  assert.match(notice.textContent, /未写入/);
+  window.navigator = {};
+  button.click();
+  assert.equal(button.getAttribute("aria-pressed"), "true");
+  assert.equal(notice, undefined);
+});
+
 test("跨页关注先固定点击意图，取得同源写入权后合并新关注，不反向切换", async () => {
   const { api, document, window } = await reviewPage();
   const pending = holdLocalWrites(window);
@@ -1790,6 +1915,16 @@ test("仅无锁接口时保留单页写入，拒绝时保留原件，回调异�
     assert.equal(writes, blocked ? 0 : 1, mode);
     if (blocked) assert.match(node("favorites-storage").textContent, /未写入/);
   }
+  // 拒锁和回调异常都应归还队列计数，后续纯暂存不再访问锁接口。
+  window.idolPreferences = createPreferences({
+    group: ["g001"],
+    city: [],
+    event: [],
+  });
+  const pending = holdLocalWrites(window);
+  api.editLocal(() => window.idolPreferences.toggle("group", "g001", true));
+  assert.equal(pending.length, 0);
+  assert.equal(window.idolPreferences.has("group", "g001"), true);
 });
 
 test("恢复排队期间不导出旧清单、不误报取消，成功后才可再次选文件和分享", async () => {
@@ -1907,6 +2042,25 @@ test("同一队列的第二笔写入保留上一笔备份回执，原生打印�
   api.editTrip(() => {});
   pending[2].run();
   assert.equal(board.querySelector(".trip-paper").textContent, text);
+});
+
+test("预览中移除行程同时说明操作结果与分享变化，清空最后一场时提示无法输出", async () => {
+  const { api, window, board, node, preferences } = await reviewPage();
+  window.localStorage.setItem(
+    TRIPS_KEY,
+    encode(snapshot(target, version), snapshot(shenzhen, version)),
+  );
+  api.mountTripReview([target, shenzhen], preferences);
+  const pending = holdLocalWrites(window);
+  const status = node("trip-status");
+  board.querySelector("#trip-output-text").parentElement.hidden = false;
+  for (const [index, pattern] of [/重新核对/, /没有可输出/].entries()) {
+    board.querySelector("button[data-trip-id]").click();
+    pending[index].run();
+    assert.match(status.textContent, /已取消准备去/);
+    assert.match(status.textContent, pattern);
+    assert.equal(api.getTripStore().read().trips.length, 1 - index);
+  }
 });
 
 test("存储与跨页写入权同时不可用时，只在已确认的内存仓库保留当前页操作", async () => {

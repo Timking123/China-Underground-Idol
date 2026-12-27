@@ -21,6 +21,7 @@ declare global {
       bindings: WeakMap<Button, Binding>;
       pending?: number;
       busy?: (value: boolean, error?: string) => void;
+      saveError?: HTMLElement;
     };
   }
 }
@@ -62,7 +63,12 @@ export function tripPending(): boolean {
 export function editTrip(action: () => void): void {
   getTripStore();
   const state = window.idolTripState!;
-  if (state.store.mode() === "memory") {
+  if (state.saveError) {
+    state.saveError.remove();
+    state.saveError = undefined;
+  }
+  // 可能是第一笔写入失败后才转为暂存，后点的移除不能抢在旧的加入请求前面。
+  if (!state.pending && state.store.mode() === "memory") {
     action();
     return;
   }
@@ -72,9 +78,19 @@ export function editTrip(action: () => void): void {
     state.pending = (state.pending ?? 1) - 1;
     state.busy?.(!!state.pending, error);
     if (error && !state.busy) {
-      const status =
+      let status =
         document.getElementById("trip-status") ??
-        document.getElementById("follow-status");
+        document.getElementById("follow-status") ??
+        state.saveError;
+      // 慢网预览和读取失败的团档没有关注区。放在档案外，完整档案到达时仍可读。
+      const group = !status && document.getElementById("group-main");
+      if (group) {
+        status = document.createElement("p");
+        status.className = "follow-status";
+        status.setAttribute("role", "status");
+        group.after(status);
+        state.saveError = status;
+      }
       if (status) {
         status.textContent = error;
         status.scrollIntoView({ block: "nearest" });
@@ -311,11 +327,16 @@ export function mountTripButtons(
                 .getElementById("trip-title")
                 ?.focus({ preventScroll: true });
             }
-            status.textContent =
+            // 移除会同步重绘分享预览，操作回执不能盖掉刚产生的复核提醒。
+            const reminder = status.children[0];
+            const receipt =
               result.message +
               (store.mode() === "persistent"
                 ? ""
                 : " " + tripStorageMessage(store));
+            if (reminder?.className === "trip-output-notice")
+              status.replaceChildren(receipt + " ", reminder);
+            else status.textContent = receipt;
             if (!result.ok || store.mode() !== "persistent")
               status.scrollIntoView({ block: "nearest" });
             return;

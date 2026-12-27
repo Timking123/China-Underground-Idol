@@ -478,6 +478,12 @@ export function mountTripReview(
   const restore = required<HTMLInputElement>("trip-import");
   const feedback = required("trip-backup-status");
   const emptyBackup = "本机清单已同步，当前「准备去」为空，未下载备份。";
+  // 独立保留提醒节点，让触发本次重绘的移除操作能在同一状态区补上回执。
+  function outputNotice(message: string) {
+    required("trip-status").replaceChildren(
+      element("span", message, "trip-output-notice"),
+    );
+  }
   let stopOriginalClock: (() => void) | undefined;
   // 仅旧版延期复核和备份恢复需要按编号查原主档。
   let index: Map<string, EventRecord> | undefined;
@@ -568,9 +574,7 @@ export function mountTripReview(
       );
     if (priority.length) board.append(importantChanges(priority));
     if (!rows.length) {
-      if (readingOutput)
-        required("trip-status").textContent =
-          "行程已变化，当前没有可输出的场次。";
+      if (readingOutput) outputNotice("行程已变化，当前没有可输出的场次。");
       board.append(
         element(
           "p",
@@ -614,8 +618,7 @@ export function mountTripReview(
       board.append(controls);
       if (previous && readingOutput) {
         if (previous.value !== output.text) {
-          required("trip-status").textContent =
-            "行程已变化，请重新核对后再复制、分享或打印。";
+          outputNotice("行程已变化，请重新核对后再复制、分享或打印。");
         } else if (expanded) {
           const next = controls.querySelector("textarea");
           if (next) {
