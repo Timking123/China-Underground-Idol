@@ -323,6 +323,10 @@ async function checkClock(browser, localAssets, assets, inputs, check, errors) {
         );
         const assertDates = async (from, to, shortcut) => {
           // goBack 先报告历史地址。等页面执行 popstate，在同一浏览器任务内读地址、表单和快捷按钮，避免混用两帧。
+          if (shortcut)
+            await at(`#events-${shortcut}[aria-pressed="true"]`).waitFor({
+              state: "attached",
+            });
           const state = await page.evaluate(() => ({
             href: document.location.href,
             from: document.querySelector("#events-from").value,
@@ -544,11 +548,14 @@ async function checkTripConflicts(browser, localAssets, assets, check, errors) {
       1,
     );
     await card.locator("[data-follow-type]").click();
+    await card.locator('[data-follow-type][aria-pressed="true"]').waitFor();
     await card.locator("[data-trip-id]").click();
+    await card.locator('[data-trip-id][aria-pressed="true"]').waitFor();
     assert.equal(await download.isEnabled(), true);
     const stored = () =>
       page.evaluate(() => window.localStorage.getItem("idol.trips.v1"));
     const original = await stored();
+    assert.ok(original);
     const city = "subscriptions.html?city=深圳";
     const subscription = await open(city);
     const local = subscription.locator("#feed-download");
@@ -943,6 +950,10 @@ export async function runCalendarChecks(
     await corrections.locator("summary").click();
     const trip = card.locator("button[data-trip-id]");
     await trip.click();
+    // 写入在取得浏览器锁后才执行，等这张卡的持久化回执出现再核对按钮。
+    await card
+      .locator('.trip-feedback a[href="favorites.html#trips"]')
+      .waitFor();
     check(
       (await trip.getAttribute("aria-pressed")) === "true" &&
         (await card
@@ -957,6 +968,7 @@ export async function runCalendarChecks(
       "跨时区按中国周末重绘后仍可取消标记",
     );
     await trip.click();
+    await card.locator('button[data-trip-id][aria-pressed="false"]').waitFor();
     assert.equal(await trip.getAttribute("aria-pressed"), "false");
     await go("?city=未收录市&event=" + eventId);
     check(
@@ -1053,6 +1065,7 @@ export async function runCalendarChecks(
     );
     await at("#events-today").click();
     await page.goBack();
+    await at('button[data-date="2026-12-27"][aria-pressed="true"]').waitFor();
     check(
       (await at('button[data-date="2026-12-27"]').getAttribute(
         "aria-pressed",
@@ -1193,6 +1206,9 @@ export async function runCalendarChecks(
     );
     await at("#feed-range").selectOption("g148");
     await page.goBack();
+    await at('#feed-range option[value="g173"]:checked').waitFor({
+      state: "attached",
+    });
     check(
       (await at("#feed-range").inputValue()) === "g173",
       "订阅后退恢复团体",

@@ -175,6 +175,8 @@ try {
   );
   const follow = page.locator(`${flower} button[data-follow-type=event]`);
   await follow.click();
+  // 原生锁异步执行写入。等待同一场次的按钮更新后再刷新或切换筛选。
+  await follow.and(page.locator('[aria-pressed="true"]')).waitFor();
   assert.equal(await follow.getAttribute("aria-pressed"), "true");
   await page.reload();
   await page.locator(".events-entry").first().waitFor();
@@ -184,7 +186,8 @@ try {
       .getAttribute("aria-pressed"),
     "true",
   );
-  await page.locator(`${flower} button[data-follow-type=event]`).click();
+  await follow.click();
+  await follow.and(page.locator('[aria-pressed="false"]')).waitFor();
   await page.locator("#events-query").fill("不存在的演出检索词");
   await page.locator("#events-query").press("Enter");
   assert.equal(await page.locator("#events-empty").isVisible(), true);
@@ -404,7 +407,11 @@ try {
   await blockedPage.clock.setFixedTime(archiveTime);
   await blockedPage.goto(`${base}/events.html`);
   await blockedPage.locator(".events-entry").first().waitFor();
-  await blockedPage.locator("button[data-follow-type=event]").first().click();
+  const temporary = blockedPage
+    .locator("button[data-follow-type=event]")
+    .first();
+  await temporary.click();
+  await temporary.and(blockedPage.locator('[aria-pressed="true"]')).waitFor();
   assert.match(
     await blockedPage.locator("#follow-status").textContent(),
     /仅暂存/u,
@@ -583,6 +590,9 @@ try {
     );
   }
   await page.locator("#e-test-browser-2 .events-detail > summary").click();
+  await page
+    .locator("#e-test-browser-2 .events-detail[open] .events-detail-body")
+    .waitFor();
   assert.deepEqual(
     await page
       .locator("#e-test-browser-2 .events-facts > div")
