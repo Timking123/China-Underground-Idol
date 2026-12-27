@@ -162,7 +162,14 @@ test("真实页入口区分快捷日期和旧日期链接，跨日回到正确�
     scrollTo() {},
     setTimeout,
     clearTimeout,
-    idolTripState: { store: { subscribe() {}, conflicts: () => new Set() } },
+    idolTripState: {
+      store: {
+        read: () => ({ trips: [] }),
+        sync() {},
+        subscribe() {},
+        conflicts: () => new Set(),
+      },
+    },
     idolPreferences: {
       read: () => ({ storage: "persistent" }),
       subscribe: () => () => {},
