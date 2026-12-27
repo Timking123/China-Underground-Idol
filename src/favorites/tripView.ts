@@ -294,15 +294,22 @@ export function renderTrip(
         confirm.dataset.confirmTrip = event.id;
         confirm.setAttribute("aria-label", "已查看，确认变化 · " + event.title);
         confirm.addEventListener("click", () => {
+          const report = window.idolTripState?.report?.(
+            event.id,
+            "确认",
+            event.title,
+          );
           editTrip(() => {
             const store = getTripStore();
             const result = withTripNotice(() => store.confirm(saved, event));
             const status = required("trip-status");
             const explain = !result.ok || store.mode() !== "persistent";
-            status.textContent =
+            const message =
               result.message + (explain ? " " + tripStorageMessage(store) : "");
+            if (report) report(message, result.ok);
+            else status.textContent = message;
             if (explain) status.scrollIntoView({ block: "nearest" });
-          });
+          }, report);
         });
         diff.append(confirm);
       }
@@ -378,19 +385,26 @@ export function renderTrip(
         upgrade.textContent + " · " + rescheduled.title,
       );
       upgrade.addEventListener("click", () => {
+        const report = window.idolTripState?.report?.(
+          saved.id,
+          "升级",
+          rescheduled.title,
+        );
         editTrip(() => {
           const store = getTripStore();
           const result = withTripNotice(() =>
             store.upgradeLegacy(saved, rescheduled),
           );
           const status = required("trip-status");
-          status.textContent =
+          const message =
             result.message +
             (store.mode() === "persistent"
               ? ""
               : " " + tripStorageMessage(store));
+          if (report) report(message, result.ok);
+          else status.textContent = message;
           status.scrollIntoView({ block: "nearest" });
-        });
+        }, report);
       });
       review.append(
         element("summary", "核对重新定档的公告"),
@@ -481,22 +495,66 @@ export function mountTripReview(
   const feedback = required("trip-backup-status");
   const emptyBackup = "本机清单已同步，当前「准备去」为空，未下载备份。";
   const emptyOutput = "行程已变化，当前没有可输出的场次。";
-  // 恢复等待期间仍可单独操作行程。另一笔失败属于行程区，恢复重绘时要保留。
-  let restoring: { tripError?: string } | undefined;
-  // 若恢复先完成，仅在同一批写入期间保留其输出提醒，供稍后的行程错误合并播报。
+  const panel = required<HTMLDetailsElement>("trip-backup");
+  // 同批操作按场次和意图区分。拒锁回调晚于目标达成时，不能撤销已经给出的成功回执。
+  const results = new Map<
+    string,
+    {
+      id: string;
+      kind: string;
+      label: string;
+      text: string;
+      ok?: boolean;
+      retired?: boolean;
+    }
+  >();
+  let restoring = false;
+  let foldedResult = "";
   let pendingNotice = "";
+  function resetResults() {
+    results.clear();
+    foldedResult = pendingNotice = "";
+  }
+  function announce() {
+    const status = required("trip-status");
+    const lines = Array.from(results.values())
+      .filter((item) => item.text)
+      .map((item) =>
+        results.size > 1 ? item.label + " · " + item.text : item.text,
+      );
+    const text = [...lines, foldedResult, pendingNotice]
+      .filter(Boolean)
+      .join(" ");
+    if (status.textContent !== text) status.textContent = text;
+  }
+  window.idolTripState!.report = (id, kind, title) => {
+    if (!tripPending()) resetResults();
+    const key = kind + "/" + id;
+    let item = results.get(key);
+    if (!item || item.retired) {
+      item = { id, kind, label: kind + "「" + title + "」", text: "" };
+      results.set(key, item);
+    }
+    return (text, ok) => {
+      if (
+        results.get(key) !== item ||
+        (ok === undefined && (item.ok !== undefined || item.retired))
+      )
+        return;
+      if (ok && item.ok && kind === "移除") return;
+      // 同一确认按钮再次真正执行，沿用仓库的版本保护结果，不重播旧的预览提醒。
+      if (ok === false && item.ok && results.size === 1) pendingNotice = "";
+      item.ok = ok;
+      item.text = text;
+      announce();
+    };
+  };
   // 行程操作合并成一次播报。跨页刷新和另有回执区的备份恢复直接提示。
   function outputNotice(message: string) {
-    const receipt = window.idolTripState?.receipt;
-    pendingNotice = restoring && !receipt ? message : "";
-    if (receipt) {
-      receipt.notice = message;
-      if (restoring) restoring.tripError = undefined;
-    } else {
-      const status = required("trip-status");
-      const text = [restoring?.tripError, message].filter(Boolean).join(" ");
-      if (status.textContent !== text) status.textContent = text;
-    }
+    const reviewing = window.idolTripState?.reviewing;
+    if (!tripPending() && !restoring && !reviewing) resetResults();
+    if (message) pendingNotice = message;
+    if (!restoring && !reviewing) announce();
   }
   let stopOriginalClock: (() => void) | undefined;
   // 仅旧版延期复核和备份恢复需要按编号查原主档。
@@ -543,6 +601,22 @@ export function mountTripReview(
       ]),
     ]);
     if (view === lastView) return;
+    // 保留已经达成过的事实。即使另一标签又导入旧记录，前一笔拒锁也不能复活。
+    if (tripPending())
+      for (const item of results.values()) {
+        if (item.retired) continue;
+        if (
+          !store.has(item.id) ||
+          (item.kind === "确认" &&
+            !rows.some(
+              (row) => row.saved.id === item.id && row.changes.length,
+            )) ||
+          (item.kind === "升级" && !rescheduled.has(item.id))
+        ) {
+          item.retired = true;
+          if (item.ok === undefined) item.text = "";
+        }
+      }
     const restoreReading = rememberTripReading(board);
     const previous =
       board.querySelector<HTMLTextAreaElement>("#trip-output-text");
@@ -603,7 +677,8 @@ export function mountTripReview(
       // 跨页通知和时钟可能尚未送达。列表在点击时发生变化，就先让用户重新确认内容。
       const current = () => {
         if (tripPending()) {
-          showSaving();
+          // 拒绝旧预览和换场链接时，保留本批已经完成的回执。
+          if (!required("trip-status").textContent) showSaving();
           return false;
         }
         const before = lastView;
@@ -691,7 +766,7 @@ export function mountTripReview(
     restoreReading();
   }
   required("trip-backup-link").addEventListener("click", () => {
-    required<HTMLDetailsElement>("trip-backup").open = true;
+    panel.open = true;
   });
   backup.addEventListener("click", () => {
     if (tripPending()) return;
@@ -711,7 +786,7 @@ export function mountTripReview(
   const saving = "正在保存行程，请稍候。";
   // 展开的备份面板已有自己的实时回执区，行程区只补面板不可见时的提示。
   function backupProgressVisible() {
-    return restoring && required<HTMLDetailsElement>("trip-backup").open;
+    return restoring && panel.open;
   }
   function showSaving() {
     const status = required("trip-status");
@@ -740,14 +815,13 @@ export function mountTripReview(
         paper.replaceChildren(...suspendedPaper.lines);
       suspendedPaper = undefined;
     }
-    // 备份回执只随下一次选文件更新。后续行程操作不能抹掉恢复失败及分享内容变化提醒。
+    // 所有回执都已播报后只清理本批记录，避免下一次从关注列表操作时带回旧提示。
     const status = required("trip-status");
     if (error) {
-      if (restoring) restoring.tripError = error;
       status.textContent = [error, pendingNotice].filter(Boolean).join(" ");
     } else if (value && (!waiting || !status.textContent)) showSaving();
     else if (!value && status.textContent === saving) status.textContent = "";
-    if (!value) pendingNotice = "";
+    if (!value) resetResults();
     waiting = value;
   }
   window.idolTripState!.busy = busy;
@@ -872,11 +946,15 @@ export function mountTripReview(
             ? "已取消恢复，清单未更改。"
             : "版本冲突，清单未更改。请保留原备份，刷新后核对。";
         else {
-          restoring = {};
+          resetResults();
+          restoring = true;
           feedback.textContent = saving;
           const finish = (message: string) => {
-            restoring = undefined;
-            if (readId === pendingRead) feedback.textContent = message;
+            restoring = false;
+            if (readId !== pendingRead) return;
+            feedback.textContent = message;
+            if (!panel.open) foldedResult = "备份恢复 · " + message;
+            announce();
           };
           editTrip(() => {
             const result = store.restore(

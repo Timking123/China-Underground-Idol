@@ -2229,10 +2229,287 @@ test("仅无锁接口时保留单页写入，拒绝时保留原件，回调异�
   assert.equal(window.idolPreferences.has("group", "g001"), true);
 });
 
-for (const rejected of ["移除", "恢复"]) {
+async function requestRestore(page, ...records) {
+  const input = page.node("trip-import");
+  const bytes = new TextEncoder().encode(encode(...records));
+  input.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+  input.dispatchEvent(new Event("change"));
+  await nextTask();
+  const accept = page
+    .node("trip-backup-status")
+    .previous.querySelectorAll("button")
+    .find((button) => button.dataset.tripRestore === "all");
+  accept.focus();
+  accept.click();
+}
+
+for (const open of [false, true]) {
+  test(`恢复等待时${open ? "保持展开" : "收起备份"}，拒锁、容量、暂存及成功结果均可见`, async () => {
+    for (const [outcome, pattern] of [
+      ["拒锁", /未写入/],
+      ["容量", /最多保存 500 场/],
+      ["getItem", /已恢复 1 场.*暂存/],
+      ["setItem", /已恢复 1 场.*暂存/],
+      ["受保护", /已恢复 1 场.*已保留原数据/],
+      ["成功", /已恢复 1 场/],
+    ]) {
+      const page = await reviewPage();
+      const { window, document, node, board, api, preferences, downloads } =
+        page;
+      const original = encode(snapshot(shenzhen, version));
+      const storage = window.localStorage;
+      const read = storage.getItem;
+      storage.setItem(TRIPS_KEY, original);
+      document.querySelector = () => null;
+      document.body.prepend = () => {};
+      api.mountTripReview([target, shenzhen], preferences);
+      const pending = controllableLocks(window);
+      const feedback = node("trip-backup-status");
+      const status = node("trip-status");
+      feedback.focus = () => {
+        document.activeElement = feedback;
+      };
+      const backup = node("trip-backup");
+      backup.open = true;
+      board.querySelector("#trip-output-text").parentElement.hidden = false;
+      const entries =
+        outcome === "容量"
+          ? Array.from({ length: 500 }, (_, i) =>
+              snapshot({ ...target, id: "e-full-" + i }, version),
+            )
+          : [snapshot(target, version)];
+      await requestRestore(page, ...entries);
+      assert.equal(document.activeElement, feedback);
+      backup.open = open;
+      if (!open) document.activeElement = backup;
+      node("trip-export").click();
+      assert.equal(downloads.length, 0);
+      if (outcome === "getItem" || outcome === "setItem")
+        storage[outcome] = () => {
+          throw Error("受限");
+        };
+      if (outcome === "受保护") storage.setItem(TRIPS_KEY, "invalid");
+      if (outcome === "拒锁") {
+        pending[0].reject(Error("拒绝"));
+        await nextTask();
+      } else pending[0].grant();
+      const failed = outcome === "拒锁" || outcome === "容量";
+      assert.match(feedback.textContent, pattern, outcome);
+      if (open) assert.doesNotMatch(status.textContent, pattern, outcome);
+      else {
+        assert.match(status.textContent, /恢复/, outcome);
+        assert.match(status.textContent, pattern, outcome);
+      }
+      if (!failed) assert.match(status.textContent, /重新核对/, outcome);
+      assert.equal(document.activeElement, open ? feedback : backup);
+      assert.equal(
+        api.getTripStore().read().trips.length,
+        failed ? 1 : 2,
+        outcome,
+      );
+      if (outcome !== "成功")
+        assert.equal(
+          read(TRIPS_KEY),
+          outcome === "受保护" ? "invalid" : original,
+          outcome,
+        );
+      assert.equal(api.tripPending(), false);
+      node("trip-export").click();
+      assert.equal(
+        JSON.parse(await downloads[0].text()).trips.length,
+        failed ? 1 : 2,
+      );
+      if (outcome === "拒锁") {
+        api.editTrip(() => api.getTripStore().remove(shenzhen.id, shenzhen));
+        pending[1].grant();
+        assert.doesNotMatch(status.textContent, /拒锁|未写入|备份恢复/);
+        assert.match(feedback.textContent, /未写入/);
+      }
+    }
+  });
+}
+
+for (const same of [true, false]) {
+  test(`预览中${same ? "同场重复" : "不同场交错"}移除，成功与拒锁的两种先后顺序均保留有效回执`, async () => {
+    for (const failureFirst of [false, true]) {
+      const { api, window, board, node, preferences, downloads } =
+        await reviewPage();
+      window.localStorage.setItem(
+        TRIPS_KEY,
+        encode(snapshot(target, version), snapshot(shenzhen, version)),
+      );
+      api.mountTripReview([target, shenzhen], preferences);
+      const pending = controllableLocks(window);
+      const status = node("trip-status");
+      const buttons = board.querySelectorAll("button[data-trip-id]");
+      const preview = board.querySelector("#trip-output-preview");
+      board.querySelector("#trip-output-text").parentElement.hidden = false;
+      const messages = watchReceipts(status);
+      buttons[0].click();
+      buttons[same ? 0 : 1].click();
+      if (!failureFirst) pending[0].grant();
+      messages.length = 0;
+      // 已排队的旧分享操作也会经过和换场链接相同的 current() 入口。
+      if (!failureFirst) preview.click();
+      node("trip-export").click();
+      assert.equal(downloads.length, 0);
+      pending[1].reject(Error("拒绝"));
+      await nextTask();
+      if (failureFirst) pending[0].grant();
+      assert.match(status.textContent, /已取消准备去/);
+      assert.match(status.textContent, /重新核对/);
+      if (same) {
+        assert.doesNotMatch(status.textContent, /未写入/);
+        if (!failureFirst) assert.deepEqual(messages, []);
+      } else {
+        assert.match(status.textContent, /未写入/);
+        assert.ok(status.textContent.includes(target.title));
+        assert.ok(status.textContent.includes(shenzhen.title));
+      }
+      assert.deepEqual(
+        JSON.parse(window.localStorage.getItem(TRIPS_KEY)).trips.map(
+          (t) => t.id,
+        ),
+        [buttons[1].dataset.tripId],
+      );
+    }
+  });
+}
+
+test("同批先后移除两场，最后一场用最新的空单提醒替换先前的分享提示", async () => {
+  const { api, window, board, node, preferences } = await reviewPage();
+  window.localStorage.setItem(
+    TRIPS_KEY,
+    encode(snapshot(target, version), snapshot(shenzhen, version)),
+  );
+  api.mountTripReview([target, shenzhen], preferences);
+  const pending = controllableLocks(window);
+  const status = node("trip-status");
+  board.querySelector("#trip-output-text").parentElement.hidden = false;
+  for (const button of board.querySelectorAll("button[data-trip-id]"))
+    button.click();
+  pending[0].grant();
+  assert.match(status.textContent, /重新核对/);
+  pending[1].grant();
+  assert.match(status.textContent, /没有可输出/);
+  assert.doesNotMatch(status.textContent, /重新核对/);
+  assert.equal(api.getTripStore().read().trips.length, 0);
+});
+
+for (const operation of ["确认", "移除"]) {
+  test(`跨页先达成${operation}再恢复旧记录，迟到拒锁不复活，仍可重试`, async () => {
+    const { api, window, board, node, preferences, document } =
+      await reviewPage();
+    const old = snapshot({ ...target, date: "2026-12-28" }, version - 1);
+    const stable = snapshot(shenzhen, version);
+    const original = encode(stable, old);
+    window.localStorage.setItem(TRIPS_KEY, original);
+    api.mountTripReview([target, shenzhen], preferences);
+    const pending = controllableLocks(window);
+    const status = node("trip-status");
+    status.scrollIntoView = () => {};
+    // 已移除的卡片不会像通用夹具中的固定容器一样按需生成。
+    const lookup = document.getElementById;
+    const heading = document.createElement("h2");
+    document.getElementById = (id) =>
+      id === "trip-title"
+        ? heading
+        : id === "trip-" + target.id
+          ? (board.querySelector("#" + id) ?? null)
+          : lookup(id);
+    const find = () =>
+      board
+        .all()
+        .find(
+          (b) =>
+            b.dataset[operation === "确认" ? "confirmTrip" : "tripId"] ===
+            target.id,
+        );
+    find().focus();
+    find().click();
+    const updated =
+      operation === "确认"
+        ? encode(stable, snapshot(target, version))
+        : encode(stable);
+    window.localStorage.setItem(TRIPS_KEY, updated);
+    window.dispatchEvent(
+      Object.assign(new Event("pageshow"), { persisted: true }),
+    );
+    assert.ok(!find());
+    assert.equal(
+      document.activeElement,
+      operation === "移除"
+        ? heading
+        : board.querySelector("#trip-" + target.id),
+    );
+    window.localStorage.setItem(TRIPS_KEY, original);
+    window.dispatchEvent(
+      Object.assign(new Event("storage"), {
+        key: TRIPS_KEY,
+        storageArea: window.localStorage,
+        oldValue: updated,
+        newValue: original,
+      }),
+    );
+    pending[0].reject(Error("迟到"));
+    await nextTask();
+    assert.doesNotMatch(status.textContent, /未写入|正在保存/);
+    find().click();
+    pending[1].reject(Error("有效拒锁"));
+    await nextTask();
+    assert.match(status.textContent, /未写入/);
+  });
+}
+
+test("同批复核已确认、受保护或移除失败时，按操作区分拒锁，保留分享核对", async () => {
+  for (const outcome of ["重复", "受保护", "移除"]) {
+    const { api, window, board, node, preferences, document } =
+      await reviewPage();
+    const old = snapshot({ ...target, date: "2026-12-28" }, version - 1);
+    const original = encode(snapshot(shenzhen, version), old);
+    window.localStorage.setItem(TRIPS_KEY, original);
+    api.mountTripReview([target, shenzhen], preferences);
+    const pending = controllableLocks(window);
+    const status = node("trip-status");
+    status.scrollIntoView = () => {};
+    board.querySelector("#trip-output-text").parentElement.hidden = false;
+    const confirm = board
+      .all()
+      .find((b) => b.dataset.confirmTrip === target.id);
+    confirm.click();
+    (outcome === "移除"
+      ? board.all().find((b) => b.dataset.tripId === target.id)
+      : confirm
+    ).click();
+    if (outcome === "受保护") {
+      window.localStorage.setItem(TRIPS_KEY, "invalid");
+      document.querySelector = () => null;
+      document.body.prepend = () => {};
+    }
+    pending[0].grant();
+    pending[1].reject(Error("拒绝"));
+    await nextTask();
+    assert.match(status.textContent, /已确认本场变化/);
+    assert.match(status.textContent, /重新核对/);
+    if (outcome === "移除") assert.match(status.textContent, /未写入/);
+    else assert.doesNotMatch(status.textContent, /未写入/);
+    if (outcome === "受保护") {
+      assert.match(status.textContent, /已保留原数据/);
+      assert.equal(window.localStorage.getItem(TRIPS_KEY), "invalid");
+    }
+  }
+});
+
+for (const [rejected, folded] of [
+  ["移除", false],
+  ["恢复", false],
+  ["移除", true],
+  ["恢复", true],
+]) {
   for (const failureFirst of [true, false]) {
-    test(`备份恢复与行程移除交错，${rejected}${failureFirst ? "先" : "后"}拒锁时两处回执各归其主`, async () => {
-      const { api, window, node, board, preferences } = await reviewPage();
+    test(`备份恢复与行程移除交错，${folded ? "面板收起后" : ""}${rejected}${failureFirst ? "先" : "后"}拒锁时两处回执各归其主`, async () => {
+      const page = await reviewPage();
+      const { api, window, node, board, preferences } = page;
       window.localStorage.setItem(
         TRIPS_KEY,
         encode(snapshot(shenzhen, version)),
@@ -2243,20 +2520,10 @@ for (const rejected of ["移除", "恢复"]) {
       const feedback = node("trip-backup-status");
       node("trip-backup").open = true;
       board.querySelector("#trip-output-text").parentElement.hidden = false;
-      const input = node("trip-import");
-      const bytes = new TextEncoder().encode(encode(snapshot(target, version)));
-      async function startRestore() {
-        input.files = [
-          { size: bytes.length, arrayBuffer: async () => bytes.buffer },
-        ];
-        input.dispatchEvent(new Event("change"));
-        await nextTask();
-        feedback.previous
-          .querySelectorAll("button")
-          .find((b) => b.dataset.tripRestore === "all")
-          .click();
-      }
+      const startRestore = () =>
+        requestRestore(page, snapshot(target, version));
       await startRestore();
+      if (folded) node("trip-backup").open = false;
       board.querySelector("button[data-trip-id]").click();
       assert.equal(pending.length, 2);
       const fail = pending[rejected === "移除" ? 1 : 0];
@@ -2272,15 +2539,19 @@ for (const rejected of ["移除", "恢复"]) {
       if (rejected === "移除") {
         assert.match(feedback.textContent, /已恢复 1 场/);
         assert.match(status.textContent, /未写入.*重新核对/);
+        if (folded) assert.match(status.textContent, /已恢复 1 场/);
         assert.equal(api.getTripStore().read().trips.length, 2);
       } else {
         assert.match(feedback.textContent, /未写入/);
         assert.match(status.textContent, /已取消准备去/);
+        if (folded) assert.match(status.textContent, /备份恢复.*未写入/);
         assert.equal(api.getTripStore().read().trips.length, 0);
+        node("trip-backup").open = true;
         await startRestore();
         pending[2].grant();
         assert.match(feedback.textContent, /已恢复 1 场/);
         assert.doesNotMatch(feedback.textContent, /未写入/);
+        assert.doesNotMatch(status.textContent, /未写入/);
       }
       assert.equal(api.tripPending(), false);
     });

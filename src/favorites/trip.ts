@@ -27,7 +27,12 @@ declare global {
       bindings: WeakMap<Button, Binding>;
       pending?: number;
       busy?: (value: boolean, error?: string) => void;
-      receipt?: { notice: string };
+      report?: (
+        id: string,
+        kind: "移除" | "确认" | "升级",
+        title: string,
+      ) => (message: string, ok?: boolean) => void;
+      reviewing?: boolean;
       groupIntents?: Map<string, GroupIntent>;
     };
   }
@@ -89,9 +94,12 @@ export function editTrip(
   if (state.pending === 1) state.busy?.(true);
   editLocal(action, TRIPS_KEY, (error) => {
     state.pending = (state.pending ?? 1) - 1;
-    // 专属回执（备份、团档）自行接收错误，行程板仍须结束这一笔等待。
-    state.busy?.(!!state.pending, onError ? undefined : error);
-    if (error && onError) return onError(error);
+    // 先交给本次操作，再收起这一批的回执。即使回执异常也要恢复导出和打印。
+    try {
+      if (error && onError) return onError(error);
+    } finally {
+      state.busy?.(!!state.pending, onError ? undefined : error);
+    }
     if (error && !state.busy) {
       const status =
         document.getElementById("trip-status") ??
@@ -104,19 +112,15 @@ export function editTrip(
   });
 }
 
-// 仅收集这一笔实际操作同步重绘产生的提醒。排队等待、下一笔和跨页刷新各自独立。
+// 同步重绘时让行程板暂存分享提醒，等操作结果一起播报。不能把等待锁的时间也算进去。
 export function withTripNotice(action: () => ReturnType<TripStore["remove"]>) {
   const state = window.idolTripState!;
-  const previous = state.receipt;
-  const receipt = { notice: "" };
-  state.receipt = receipt;
+  const previous = state.reviewing;
+  state.reviewing = true;
   try {
-    const result = action();
-    return receipt.notice
-      ? { ...result, message: result.message + " " + receipt.notice }
-      : result;
+    return action();
   } finally {
-    state.receipt = previous;
+    state.reviewing = previous;
   }
 }
 
@@ -380,6 +384,9 @@ export function mountTripButtons(
         const inReview = button.closest("#trip-board") !== null;
         const record = current.event;
         const group = button.closest<HTMLElement>("#group-main");
+        const report = inReview
+          ? window.idolTripState?.report?.(id, "移除", record?.title ?? id)
+          : undefined;
         const onError = group
           ? groupTripReporter(group, id, !remove, record?.title ?? id)
           : undefined;
@@ -425,11 +432,13 @@ export function mountTripButtons(
                 .getElementById("trip-title")
                 ?.focus({ preventScroll: true });
             }
-            status.textContent =
+            const message =
               result.message +
               (store.mode() === "persistent"
                 ? ""
                 : " " + tripStorageMessage(store, !store.read().trips.length));
+            if (report) report(message, result.ok);
+            else status.textContent = message;
             if (!result.ok || store.mode() !== "persistent")
               status.scrollIntoView({ block: "nearest" });
             return;
@@ -465,7 +474,7 @@ export function mountTripButtons(
             target.tabIndex = -1;
             target.focus({ preventScroll: true });
           }
-        }, onError);
+        }, onError ?? report);
       });
     } else {
       binding.note?.remove();
