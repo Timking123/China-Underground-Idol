@@ -30,6 +30,7 @@
   const tetherElements = new Map();
 
   const elements = {
+    groupLinkStatus: document.querySelector("#group-link-status"),
     svg: document.querySelector("#idol-map"),
     chartCanvas: document.querySelector(".chart-canvas"),
     chartGrid: document.querySelector(".chart-grid"),
@@ -161,6 +162,7 @@
     visibleGroups: new Set(data.groups),
     expandedProvinces: new Set(),
     selectedId: null,
+    linkedGroup: null,
     emptyFilterSelection: false,
     searchMatches: [],
     activeSearchIndex: -1,
@@ -2215,6 +2217,7 @@
 
     state.selectedId = id;
     state.emptyFilterSelection = false;
+    syncGroupLinkStatus();
     const selectedNode = nodeElements.get(id);
     selectedNode.classList.add("is-selected");
     selectedNode.setAttribute("aria-current", "true");
@@ -2685,6 +2688,7 @@
         : data.groups.find(groupIsVisible);
       if (replacement) selectGroup(replacement.id);
     }
+    syncGroupLinkStatus();
   }
 
   function applyScope(scope, refresh = true) {
@@ -3368,13 +3372,33 @@
     });
   }
 
+  // 只维护本次深链的成功提示。换团后再选回同一团也不能复活原提示。
+  function syncGroupLinkStatus() {
+    const group = state.linkedGroup;
+    const notice = elements.groupLinkStatus;
+    if (!group || !notice) return;
+    if (state.selectedId !== group.id) {
+      state.linkedGroup = null;
+      notice.hidden = true;
+      notice.textContent = "";
+      return;
+    }
+    const message =
+      !group.isActive && state.visibleGroups.size === data.groups.length
+        ? `已定位 ${group.name}。筛选已切换为图中的全部 ${data.groups.length} 条档案。`
+        : `已定位 ${group.name}。`;
+    if (notice.textContent !== message) notice.textContent = message;
+    notice.hidden = false;
+  }
+
   function applyGroupDeepLink(initial = false) {
     const result = window.IDOL_SITE?.parseGroupLink(
       window.location.search,
       new Set(groupsById.keys()),
     );
-    const notice = document.querySelector("#group-link-status");
     if (!result) return false;
+    const notice = elements.groupLinkStatus;
+    state.linkedGroup = null;
     elements.searchInput.value = "";
     closeSearchResults();
     if (result.state !== "valid") {
@@ -3391,13 +3415,16 @@
       if (preferred) selectGroup(preferred.id);
     }
     if (result.state === "none") {
-      if (notice) notice.hidden = true;
+      if (notice) {
+        notice.hidden = true;
+        notice.textContent = "";
+      }
       return true;
     }
     if (result.state === "invalid") {
       if (notice) {
         notice.hidden = false;
-        notice.textContent = "团体链接无效或未收录，已保留默认档案视图。";
+        notice.textContent = "团体链接无效或未收录，可在图中选择团体。";
       }
       return true;
     }
@@ -3409,13 +3436,8 @@
     renderRegionTree();
     renderRegionChips();
     applyScope(group.isActive ? "active" : "all");
+    state.linkedGroup = group;
     selectGroup(group.id, { focus: true });
-    if (notice) {
-      notice.hidden = false;
-      notice.textContent = group.isActive
-        ? `已定位 ${group.name}。`
-        : `已定位 ${group.name}。筛选已切换为图中的全部 ${data.groups.length} 条档案。`;
-    }
     return true;
   }
 

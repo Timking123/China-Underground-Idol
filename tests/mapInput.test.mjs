@@ -304,6 +304,123 @@ function mountOverview(mode) {
   return zoomed;
 }
 
+function mountLinkedMap() {
+  const nodes = new Map();
+  const get = (key) => {
+    if (key === "#map-loading-help") return null;
+    if (!nodes.has(key)) nodes.set(key, { ...element(), style: {}, value: "" });
+    return nodes.get(key);
+  };
+  const records = [
+    {
+      id: "g001",
+      name: "甲",
+      isActive: true,
+      regionPlacement: { province: "甲地" },
+    },
+    {
+      id: "g002",
+      name: "乙",
+      isActive: false,
+      regionPlacement: { province: "乙地" },
+    },
+  ];
+  const window = {
+    ...element(),
+    IDOL_MAP_DATA: { groups: records, world },
+    IDOL_SITE: {
+      parseGroupLink: () => window.link,
+      renderGroupEvents() {},
+    },
+    location: { search: "" },
+    matchMedia: () => ({ ...element(), matches: false }),
+    link: { state: "valid", groupId: "g002" },
+  };
+  const document = { ...element(), querySelector: get, createElement: element };
+  const frames = [];
+  // 仅替换与定位无关的绘图和详情内容，保留真实筛选、换团、重置和历史监听。
+  vm.runInNewContext(
+    script.replace(
+      "  configureWorld();",
+      `
+      configureWorld();
+      renderNodes = () => data.groups.forEach(group => nodeElements.set(group.id, document.createElement("g")));
+      renderBands = renderAxes = renderRegionTree = renderRegionChips = focusGroup = () => {};
+      updateDetails = group => elements.detailName.textContent = group.name;
+      resetDetailFields = () => elements.detailName.textContent = "";
+      window.map = { state, elements, applyFilters, regionKey };
+    `,
+    ),
+    { window, document, requestAnimationFrame: (fn) => frames.push(fn) },
+  );
+  for (const frame of frames) frame();
+  return { window, get, ...window.map };
+}
+
+test("风格图深链定位跟随筛选与换团，重置和历史返回不残留失效提示", () => {
+  const { window, get, state, elements, applyFilters, regionKey } =
+    mountLinkedMap();
+  const status = get("#group-link-status");
+  const reset = () => get("#reset-filters").emit("click");
+  const back = (link) => {
+    window.link = link;
+    window.emit("popstate");
+  };
+  const select = (id) =>
+    elements.svg.emit("click", {
+      target: { closest: () => ({ dataset: { id } }) },
+    });
+  const target = { state: "valid", groupId: "g002" };
+  function located() {
+    assert.equal(elements.detailName.textContent, "乙");
+    assert.equal(status.hidden, false);
+    assert.match(status.textContent, /已定位 乙。.*全部 2 条档案/u);
+  }
+  function cleared() {
+    assert.equal(status.hidden, true);
+    assert.equal(status.textContent, "");
+  }
+
+  located();
+  reset();
+  assert.equal(elements.detailName.textContent, "甲");
+  assert.equal(state.scope, "active");
+  cleared();
+  back(target);
+  located();
+  select("g002");
+  located();
+  state.selectedProvinces.add(regionKey("乙地"));
+  applyFilters();
+  assert.equal(state.visibleGroups.size, 1);
+  assert.equal(status.textContent, "已定位 乙。");
+  state.selectedProvinces.clear();
+  applyFilters();
+  located();
+  select("g001");
+  assert.equal(elements.detailName.textContent, "甲");
+  cleared();
+  select("g002");
+  cleared();
+
+  back(target);
+  state.selectedProvinces.add("不存在");
+  applyFilters();
+  assert.equal(state.selectedId, null);
+  cleared();
+  back({ state: "invalid" });
+  assert.equal(status.hidden, false);
+  assert.match(status.textContent, /团体链接无效/u);
+  reset();
+  assert.match(status.textContent, /团体链接无效/u);
+  back({ state: "none" });
+  cleared();
+  back({ state: "valid", groupId: "g001" });
+  assert.equal(status.textContent, "已定位 甲。");
+  back(target);
+  located();
+});
+
 test("所有图位在首帧前挂齐，原生居中与实测宽高的首次缩放和历史返回一致", () => {
   const observed = mountOverview("observed");
   assert.equal(mountOverview("early"), observed);
