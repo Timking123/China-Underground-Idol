@@ -1,6 +1,6 @@
 {
   "schemaVersion": "idol-events-v1",
-  "updatedAt": "2026-12-25T17:55:10.239Z",
+  "updatedAt": "2026-12-27T19:00:56.741Z",
   "coverage": "partial",
   "events": [
     {
@@ -6171,8 +6171,8 @@
       "venue": "Riff",
       "address": "长沙市岳麓区保利时光汇5F",
       "opensAt": null,
-      "startsAt": null,
-      "endsAt": null,
+      "startsAt": "14:00",
+      "endsAt": "15:30",
       "status": "scheduled",
       "performers": [
         {
@@ -6187,9 +6187,16 @@
           "publisher": "透明教室与平行女孩",
           "observedAt": "2026-12-25T16:31:15.974Z",
           "kind": "official"
+        },
+        {
+          "url": "https://www.showstart.com/event/318970",
+          "label": "秀动演出时间",
+          "publisher": "秀动",
+          "observedAt": "2026-12-27T18:57:12.000Z",
+          "kind": "ticketing"
         }
       ],
-      "notes": "公告列出 14:00，未单独标注入场和开演时刻。",
+      "notes": "秀动列出的计划演出时间为 14:00–15:30，入场时间待核实。实际散场时间可能调整。",
       "poster": null
     },
     {

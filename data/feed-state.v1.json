@@ -6259,10 +6259,10 @@
     },
     {
       "uid": "e-weibo-5378643833914693@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "cb02d067ce1d09ec5ad63d16d2979d86a6cd4a35f128130a61c170bffe89d520",
+      "modifiedAt": "2026-12-27T19:00:56.759Z",
+      "fingerprint": "a9afb180778c68b517507e51548f201c75375a390eebbe23a2ba8e60afff4e13",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378643833914693",
@@ -6273,8 +6273,8 @@
           "venue": "Riff",
           "address": "长沙市岳麓区保利时光汇5F",
           "opensAt": null,
-          "startsAt": null,
-          "endsAt": null,
+          "startsAt": "14:00",
+          "endsAt": "15:30",
           "status": "scheduled",
           "performers": [
             {
@@ -6289,21 +6289,28 @@
               "publisher": "透明教室与平行女孩",
               "observedAt": "2026-12-25T16:31:15.974Z",
               "kind": "official"
+            },
+            {
+              "url": "https://www.showstart.com/event/318970",
+              "label": "秀动演出时间",
+              "publisher": "秀动",
+              "observedAt": "2026-12-27T18:57:12.000Z",
+              "kind": "ticketing"
             }
           ],
-          "notes": "公告列出 14:00，未单独标注入场和开演时刻。",
+          "notes": "秀动列出的计划演出时间为 14:00–15:30，入场时间待核实。实际散场时间可能调整。",
           "poster": null
         },
         "verification": {
-          "outcome": "partial",
+          "outcome": "verified",
           "fields": {
             "date": "verified",
             "status": "verified",
             "venue": "verified",
             "address": "verified",
             "opensAt": "unverified",
-            "startsAt": "unverified",
-            "endsAt": "unverified"
+            "startsAt": "verified",
+            "endsAt": "verified"
           }
         },
         "withdrawn": false

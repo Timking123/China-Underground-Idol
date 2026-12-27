@@ -3117,6 +3117,68 @@
           "observedAt": "2026-12-25T16:31:15.974Z"
         }
       ]
+    },
+    {
+      "id": "e-weibo-5378643833914693:1:a9afb180778c",
+      "eventId": "e-weibo-5378643833914693",
+      "title": "透明教室自习课 第21堂·角与邹斑斑生日Party",
+      "kind": "changed",
+      "recordedAt": "2026-12-27T19:00:56.759Z",
+      "sequence": 1,
+      "reason": "据秀动补全长沙透明教室 1 月 2 日专场的开演和计划结束时间。",
+      "beforeHash": "cb02d067ce1d09ec5ad63d16d2979d86a6cd4a35f128130a61c170bffe89d520",
+      "afterHash": "a9afb180778c68b517507e51548f201c75375a390eebbe23a2ba8e60afff4e13",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "长沙",
+          "label": "长沙"
+        },
+        {
+          "type": "group",
+          "id": "g342",
+          "label": "透明教室与平行女孩"
+        }
+      ],
+      "changes": [
+        {
+          "field": "startsAt",
+          "before": "null",
+          "after": "\"14:00\""
+        },
+        {
+          "field": "endsAt",
+          "before": "null",
+          "after": "\"15:30\""
+        },
+        {
+          "field": "sources",
+          "before": "[{\"kind\":\"official\",\"label\":\"演出公告原文\",\"observedAt\":\"2026-12-25T16:31:15.974Z\",\"publisher\":\"透明教室与平行女孩\",\"url\":\"https://weibo.com/detail/5378643833914693\"}]",
+          "after": "[{\"kind\":\"official\",\"label\":\"演出公告原文\",\"observedAt\":\"2026-12-25T16:31:15.974Z\",\"publisher\":\"透明教室与平行女孩\",\"url\":\"https://weibo.com/detail/5378643833914693\"},{\"kind\":\"ticketing\",\"label\":\"秀动演出时间\",\"observedAt\":\"2026-12-27T18:57:12.000Z\",\"publisher\":\"秀动\",\"url\":\"https://www.showstart.com/event/318970\"}]"
+        },
+        {
+          "field": "notes",
+          "before": "\"公告列出 14:00，未单独标注入场和开演时刻。\"",
+          "after": "\"秀动列出的计划演出时间为 14:00–15:30，入场时间待核实。实际散场时间可能调整。\""
+        },
+        {
+          "field": "verification",
+          "before": "{\"fields\":{\"address\":\"verified\",\"date\":\"verified\",\"endsAt\":\"unverified\",\"opensAt\":\"unverified\",\"startsAt\":\"unverified\",\"status\":\"verified\",\"venue\":\"verified\"},\"outcome\":\"partial\"}",
+          "after": "{\"fields\":{\"address\":\"verified\",\"date\":\"verified\",\"endsAt\":\"verified\",\"opensAt\":\"unverified\",\"startsAt\":\"verified\",\"status\":\"verified\",\"venue\":\"verified\"},\"outcome\":\"verified\"}"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 透明教室与平行女孩",
+          "url": "https://weibo.com/detail/5378643833914693",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        },
+        {
+          "label": "秀动演出时间 · 秀动",
+          "url": "https://www.showstart.com/event/318970",
+          "observedAt": "2026-12-27T18:57:12.000Z"
+        }
+      ]
     }
   ]
 }

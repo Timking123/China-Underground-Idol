@@ -1,6 +1,6 @@
 {
   "schemaVersion": "idol-event-verifications-v1",
-  "updatedAt": "2026-12-25T17:55:10.239Z",
+  "updatedAt": "2026-12-27T19:00:56.741Z",
   "coverage": "partial",
   "records": [
     {
@@ -4244,21 +4244,21 @@
         "venue": "Riff",
         "address": "长沙市岳麓区保利时光汇5F",
         "opensAt": null,
-        "startsAt": null,
-        "endsAt": null
+        "startsAt": "14:00",
+        "endsAt": "15:30"
       },
-      "checkedAt": "2026-12-25T17:55:10.239Z",
-      "verifiedAt": "2026-12-25T16:31:15.974Z",
-      "outcome": "partial",
-      "summary": "已核对举办日期。整场开演时间待确认。",
+      "checkedAt": "2026-12-27T18:57:12.000Z",
+      "verifiedAt": "2026-12-27T18:57:12.000Z",
+      "outcome": "verified",
+      "summary": "已核对日期、场地及整场演出时段。入场时间待核实。",
       "fields": {
         "date": "verified",
         "status": "verified",
         "venue": "verified",
         "address": "verified",
         "opensAt": "unverified",
-        "startsAt": "unverified",
-        "endsAt": "unverified"
+        "startsAt": "verified",
+        "endsAt": "verified"
       },
       "evidence": [
         {
@@ -4269,9 +4269,35 @@
           "result": "read",
           "fields": ["date", "status", "venue", "address"],
           "note": "已核对透明教室与平行女孩发布的本场预告。"
+        },
+        {
+          "url": "https://www.showstart.com/event/318970",
+          "publisher": "秀动",
+          "role": "ticketing",
+          "observedAt": "2026-12-27T18:57:12.000Z",
+          "result": "read",
+          "fields": ["startsAt", "endsAt"],
+          "note": "票务页标注整场演出时间为 14:00–15:30，未单列入场时间。"
         }
       ],
-      "changes": []
+      "changes": [
+        {
+          "field": "startsAt",
+          "previous": null,
+          "current": "14:00",
+          "observedAt": "2026-12-27T18:57:12.000Z",
+          "sourceUrl": "https://www.showstart.com/event/318970",
+          "reason": "据票务页补全整场开演时间。"
+        },
+        {
+          "field": "endsAt",
+          "previous": null,
+          "current": "15:30",
+          "observedAt": "2026-12-27T18:57:12.000Z",
+          "sourceUrl": "https://www.showstart.com/event/318970",
+          "reason": "据票务页补全计划结束时间。"
+        }
+      ]
     },
     {
       "eventId": "e-weibo-5378638586839515",
