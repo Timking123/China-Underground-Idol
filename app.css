@@ -325,8 +325,6 @@ input:focus-visible,
 .search-result {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto;
-  /* 混排团名和官号优先用本机中文界面字体，避免每段长说明反复寻找后备字形。 */
-  font-family: "Microsoft YaHei UI", var(--font-body);
   gap: 10px;
   align-items: center;
   width: 100%;
@@ -1986,8 +1984,6 @@ input:focus-visible,
   }
 
   .chart-frame {
-    /* 搜索列表覆盖图表时复用已有图层，不重绘下方数百个图位。 */
-    transform: translateZ(0);
     max-width: 100%;
     height: auto;
     aspect-ratio: 2;
