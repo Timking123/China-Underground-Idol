@@ -719,6 +719,60 @@ test("同帧滚轮只绘制一次，保留各步锚点、限幅、反向缩放�
   assert.equal(mobile.svg.viewBox, original);
 });
 
+function mobileSearch() {
+  const { elements, selected } = setup({ compact: true, records: groups });
+  const { searchInput: input, searchResults: list } = elements;
+  input.focus = () => {};
+  list.hidden = true;
+  list.querySelectorAll = () => list.children.map((row) => row.children[0]);
+  input.value = "梦";
+  input.emit("input");
+  const rows = list.querySelectorAll();
+  assert.equal(rows.length, 10);
+  rows.forEach((row, index) => {
+    row.scrollIntoView = () => {
+      list.scrollTop = index * 56;
+    };
+  });
+  return { input, list, selected, rows };
+}
+
+test("手机搜索滚到末项后补空格，复用同序结果并让回车选择的首项可见", () => {
+  const { input, list, selected, rows } = mobileSearch();
+  input.emit("keydown", { key: "ArrowUp", preventDefault() {} });
+  assert.equal(input["aria-activedescendant"], rows.at(-1).id);
+  assert.ok(list.scrollTop > 0);
+  input.value += " ";
+  input.emit("input");
+  assert.ok(list.querySelectorAll().every((row, i) => row === rows[i]));
+  assert.equal(list.scrollTop, 0);
+  assert.equal(input["aria-activedescendant"], rows[0].id);
+  input.emit("keydown", { key: "Enter", preventDefault() {} });
+  assert.deepEqual(selected, [rows[0].id.slice("search-option-".length)]);
+});
+
+test("组字期间由输入法处理方向、确认和取消，提交后可正常选团", () => {
+  for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
+    const { input, list, selected, rows } = mobileSearch();
+    for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
+      input.emit("keydown", {
+        key,
+        ...composition,
+        preventDefault: () => assert.fail("组字按键被拦截：" + key),
+      });
+      assert.equal(list.hidden, false);
+      assert.equal(input["aria-activedescendant"], rows[0].id);
+      assert.deepEqual(selected, []);
+    }
+    input.emit("compositionend");
+    input.emit("input");
+    for (const key of ["ArrowDown", "Enter"])
+      input.emit("keydown", { key, preventDefault() {} });
+    assert.deepEqual(selected, [rows[1].id.slice("search-option-".length)]);
+    assert.equal(list.hidden, true);
+  }
+});
+
 test("连续输入复用同团头像，重排后指针和键盘均按新位置选择，关闭后允许重试", () => {
   const records = [
     { ...group, id: "g001", name: "梦甲", sourceOrder: 1 },

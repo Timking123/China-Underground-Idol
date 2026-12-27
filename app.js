@@ -2710,6 +2710,9 @@
       return;
     }
 
+    // 复用结果行时仍会重新选中首项。在更新行之前将已展开的列表归顶。
+    if (open && !elements.searchResults.hidden)
+      elements.searchResults.scrollTop = 0;
     state.searchMatches = searchGroups(trimmedQuery);
     state.activeSearchIndex = state.searchMatches.length > 0 ? 0 : -1;
 
@@ -3291,6 +3294,8 @@
         renderSearchResults(elements.searchInput.value);
     });
     elements.searchInput.addEventListener("keydown", (event) => {
+      // 部分输入法在确认组字时已取消 isComposing，但仍发送 229。
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setActiveSearchIndex(state.activeSearchIndex + 1);
