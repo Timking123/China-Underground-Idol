@@ -80,7 +80,9 @@ export function mountGroupsPage(): void {
   const results = required("groups-results");
   const count = required("groups-count");
   // 慢网时可能已用键盘走到静态入口。只在该链接即将被替换时接续焦点。
-  const archiveFocused = results.querySelector(".groups-loading a:focus");
+  const archiveFocused = document.activeElement?.matches(
+    "#groups-results .groups-loading a",
+  );
   results.setAttribute("aria-busy", "false");
   if (!result.valid) {
     count.textContent = "资料加载失败";

@@ -2461,6 +2461,50 @@ for (const operation of ["确认", "移除"]) {
   });
 }
 
+for (const fromOtherTab of [true, false]) {
+  test(`排队移除唯一可分享场次后，${fromOtherTab ? "另一页面加入" : "确认改期"}使分享重新可用时不再报空`, async () => {
+    const { api, window, board, node, preferences } = await reviewPage();
+    const stable = snapshot(shenzhen, version);
+    const old = snapshot({ ...target, date: "2026-12-28" }, version - 1);
+    window.localStorage.setItem(
+      TRIPS_KEY,
+      fromOtherTab ? encode(stable) : encode(stable, old),
+    );
+    api.mountTripReview([target, shenzhen], preferences);
+    const pending = controllableLocks(window);
+    const status = node("trip-status");
+    board.querySelector("#trip-output-text").parentElement.hidden = false;
+    const remove = board.all().find((el) => el.dataset.tripId === shenzhen.id);
+    remove.click();
+    if (fromOtherTab) remove.click();
+    else
+      board
+        .all()
+        .find((el) => el.dataset.confirmTrip === target.id)
+        .click();
+    pending[0].grant();
+    assert.match(status.textContent, /没有可输出/);
+    if (fromOtherTab) {
+      window.localStorage.setItem(TRIPS_KEY, encode(snapshot(target, version)));
+      window.dispatchEvent(
+        Object.assign(new Event("pageshow"), { persisted: true }),
+      );
+      pending[1].reject(Error("迟到"));
+      await nextTask();
+    } else {
+      pending[1].grant();
+      assert.match(status.textContent, /已确认本场变化/);
+    }
+    assert.match(status.textContent, /已取消准备去/);
+    assert.doesNotMatch(status.textContent, /未写入|没有可输出/);
+    assert.match(status.textContent, /重新核对/);
+    assert.ok(
+      board.querySelector("#trip-output-text").value.includes(target.title),
+    );
+    assert.equal(api.tripPending(), false);
+  });
+}
+
 test("同批复核已确认、受保护或移除失败时，按操作区分拒锁，保留分享核对", async () => {
   for (const outcome of ["重复", "受保护", "移除"]) {
     const { api, window, board, node, preferences, document } =

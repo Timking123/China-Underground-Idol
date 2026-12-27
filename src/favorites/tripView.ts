@@ -510,6 +510,7 @@ export function mountTripReview(
   >();
   let restoring = false;
   let foldedResult = "";
+  const changedOutput = "行程已变化，请重新核对后再复制、分享或打印。";
   let pendingNotice = "";
   function resetResults() {
     results.clear();
@@ -643,7 +644,7 @@ export function mountTripReview(
       ? watchEventClock(originalEnds, render)
       : undefined;
     required("trip-count").textContent = trips.length + " 场";
-    outputNotice("");
+    let notice = "";
     const storage = required("trip-storage");
     storage.textContent = tripStorageMessage(store, !trips.length);
     storage.classList.toggle("trip-warning", mode !== "persistent");
@@ -662,7 +663,7 @@ export function mountTripReview(
       );
     if (priority.length) board.append(importantChanges(priority));
     if (!rows.length) {
-      if (readingOutput) outputNotice(emptyOutput);
+      if (readingOutput) notice = emptyOutput;
       board.append(
         element(
           "p",
@@ -708,10 +709,13 @@ export function mountTripReview(
       const output = tripCard(rows, verification, now);
       const controls = tripOutput(output, current, expanded);
       board.append(controls);
+      // 同批操作或跨页同步可能先清空再恢复可分享场次。只播报当前输出状态。
+      if (output.items.length && pendingNotice === emptyOutput)
+        notice = changedOutput;
       if (previous && readingOutput) {
-        if (!output.items.length) outputNotice(emptyOutput);
+        if (!output.items.length) notice = emptyOutput;
         else if (previous.value !== output.text) {
-          outputNotice("行程已变化，请重新核对后再复制、分享或打印。");
+          notice = changedOutput;
         } else if (expanded) {
           const next = controls.querySelector("textarea");
           if (next) {
@@ -759,6 +763,7 @@ export function mountTripReview(
         board.append(section);
       }
     }
+    outputNotice(notice);
     mountTripButtons(board, events ?? []);
     board.setAttribute("aria-busy", "false");
     if (tripPending()) busy(true);
