@@ -170,6 +170,29 @@ export function followButton(
   return button;
 }
 
+// 同一对象可能同时出现在多张卡片上。写入仍按锁的顺序执行，回执只跟随最后一次意图。
+type FollowIntent = { type: FollowType; id: string; requested: boolean };
+const pendingFollows = new Map<string, FollowIntent>();
+const followErrors = new WeakMap<
+  HTMLElement,
+  FollowIntent & { message: string }
+>();
+
+function syncFollowReceipts(store: PreferenceStore, status: HTMLElement) {
+  // 另一标签页已完成同一操作时，迟到的拒绝不能再覆盖新的结果。
+  for (const [key, intent] of pendingFollows) {
+    if (store.has(intent.type, intent.id) === intent.requested)
+      pendingFollows.delete(key);
+  }
+  const failed = followErrors.get(status);
+  if (!failed) return;
+  if (status.textContent !== failed.message) followErrors.delete(status);
+  else if (store.has(failed.type, failed.id) === failed.requested) {
+    followErrors.delete(status);
+    status.textContent = storageMessage();
+  }
+}
+
 /** A 可直接输出 data-follow-type / data-follow-id，再在渲染完成后调用本函数。 */
 export function bindFollowButtons(root: ParentNode = document): () => void {
   const store = getPreferences();
@@ -184,6 +207,7 @@ export function bindFollowButtons(root: ParentNode = document): () => void {
     (document.querySelector("main") ?? document.body).append(status);
   }
   const update = () => {
+    if (status) syncFollowReceipts(store, status);
     root
       .querySelectorAll<HTMLButtonElement>(
         "button[data-follow-type][data-follow-id]",
@@ -203,21 +227,36 @@ export function bindFollowButtons(root: ParentNode = document): () => void {
         button.addEventListener("click", () => {
           const id = button.dataset.followId ?? "";
           const requested = button.getAttribute("aria-pressed") !== "true";
-          editLocal(() => {
-            const result = store.toggle(type, id, requested);
-            if (status)
-              status.textContent = `${result.message} ${storageMessage()}`;
-            const parent = button.parentElement;
-            if (!parent) return;
-            document.querySelector("[data-local-follow-notice]")?.remove();
-            if (store.read().storage !== "persistent") {
-              const notice = document.createElement("span");
-              notice.className = "trip-feedback";
-              notice.dataset.localFollowNotice = "";
-              notice.textContent = storageMessage();
-              button.after(notice);
-            }
-          });
+          const key = type + ":" + id;
+          const intent = { type, id, requested };
+          pendingFollows.set(key, intent);
+          editLocal(
+            () => {
+              const result = store.toggle(type, id, requested);
+              if (status)
+                status.textContent = `${result.message} ${storageMessage()}`;
+              const parent = button.parentElement;
+              if (!parent) return;
+              document.querySelector("[data-local-follow-notice]")?.remove();
+              if (store.read().storage !== "persistent") {
+                const notice = document.createElement("span");
+                notice.className = "trip-feedback";
+                notice.dataset.localFollowNotice = "";
+                notice.textContent = storageMessage();
+                button.after(notice);
+              }
+            },
+            PREFERENCES_KEY,
+            (error) => {
+              if (pendingFollows.get(key) !== intent) return;
+              pendingFollows.delete(key);
+              if (!error || !status) return;
+              const message = error + " " + storageMessage();
+              followErrors.set(status, { ...intent, message });
+              status.textContent = message;
+              status.scrollIntoView({ block: "nearest" });
+            },
+          );
         });
       });
   };

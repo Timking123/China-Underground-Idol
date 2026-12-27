@@ -1875,6 +1875,69 @@ for (const complete of [false, true]) {
   });
 }
 
+test("关注回执按对象更新，迟到的拒绝不覆盖移除，跨页已完成时撤下旧错误", async () => {
+  const { api, document, window } = await reviewPage();
+  const pending = [];
+  window.navigator = {
+    locks: {
+      request(key, run) {
+        assert.equal(key, PREFERENCES_KEY);
+        const { promise, resolve, reject } = Promise.withResolvers();
+        pending.push({ grant: () => resolve(run()), reject });
+        return promise;
+      },
+    },
+  };
+  let raw = null;
+  const store = createPreferences(
+    { group: ["g001", "g002"], city: [], event: [] },
+    {
+      getItem: () => raw,
+      setItem: (_key, value) => {
+        raw = value;
+      },
+    },
+  );
+  window.idolPreferences = store;
+  const first = api.followButton("group", "g001", "甲");
+  const second = api.followButton("group", "g002", "乙");
+  api.bindFollowButtons({ querySelectorAll: () => [first, second] });
+  const status = document.getElementById("favorites-storage");
+  status.scrollIntoView = () => {};
+  first.click();
+  first.click();
+  pending[1].grant();
+  first.click();
+  pending[2].grant();
+  assert.equal(first.getAttribute("aria-pressed"), "false");
+  const latest = status.textContent;
+  pending[0].reject(Error("迟到"));
+  await nextTask();
+  assert.equal(status.textContent, latest);
+  assert.deepEqual(JSON.parse(raw).group, []);
+  first.click();
+  pending[3].reject(Error("拒绝"));
+  await nextTask();
+  assert.match(status.textContent, /未写入/);
+  const remote = (id) => {
+    raw = JSON.stringify({ ...JSON.parse(raw), group: [id] });
+    store.refresh();
+  };
+  remote("g002");
+  assert.match(status.textContent, /未写入/);
+  remote("g001");
+  assert.equal(first.getAttribute("aria-pressed"), "true");
+  assert.doesNotMatch(status.textContent, /未写入/);
+  assert.match(status.textContent, /此浏览器/);
+  second.click();
+  remote("g002");
+  remote("g001");
+  pending[4].reject(Error("跨页已变更"));
+  await nextTask();
+  assert.doesNotMatch(status.textContent, /未写入/);
+  assert.deepEqual(JSON.parse(raw).group, ["g001"]);
+});
+
 test("跨页关注先固定点击意图，取得同源写入权后合并新关注，不反向切换", async () => {
   const { api, document, window } = await reviewPage();
   const pending = holdLocalWrites(window);
