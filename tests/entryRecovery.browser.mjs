@@ -383,6 +383,13 @@ async function checkDelayedEntry(browser, files) {
     [origin + "/events.html", "skip", ".skip-link"],
     [origin + "/discover.html", "skip", ".skip-link"],
     [origin + "/discover.html", "search", "#discover-query"],
+    [origin + "/groups.html", "group-ready", "#groups-heading"],
+    [
+      origin + "/groups.html",
+      "group-failed",
+      '#groups-results a[href="groups/index.html"]',
+    ],
+    [origin + "/groups.html", "group-nav", ".skip-link"],
   ]) {
     const context = await browser.newContext({
       serviceWorkers: "block",
@@ -399,6 +406,8 @@ async function checkDelayedEntry(browser, files) {
           return route.abort();
         const script = pathname.endsWith(".js");
         if (script) await gate.promise;
+        if (action === "group-failed" && pathname === "/assets/groups-data.js")
+          return route.abort();
         await route.fulfill({
           contentType:
             (script
@@ -412,6 +421,21 @@ async function checkDelayedEntry(browser, files) {
       const p = await context.newPage();
       p.setDefaultTimeout(6000);
       await p.goto(url, { waitUntil: "commit" });
+      if (action.startsWith("group-")) {
+        const link = p.locator(".groups-loading a");
+        await link.waitFor();
+        const before = action === "group-nav" ? p.locator(".skip-link") : link;
+        await before.focus();
+        assert.equal(
+          await before.evaluate((el) => document.activeElement === el),
+          true,
+        );
+        gate.resolve();
+        await p.waitForLoadState("load");
+        await link.waitFor({ state: "detached" });
+        assert.equal(await p.locator(focus + ":focus").count(), 1, action);
+        continue;
+      }
       await p.locator("main > .site-fallback").waitFor();
       const top = () =>
         p
@@ -459,6 +483,10 @@ export async function runEntryRecovery(browser) {
     "styles/preferences.css",
     "assets/events.js",
     "assets/discover.js",
+    "groups.html",
+    "styles/groups.css",
+    "assets/groups-data.js",
+    "assets/groups.js",
     "assets/metrics.js",
   ])
     files.set("/" + name, await readFile(new URL(name, root)));

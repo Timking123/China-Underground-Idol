@@ -79,6 +79,8 @@ export function mountGroupsPage(): void {
   const result = readCatalog();
   const results = required("groups-results");
   const count = required("groups-count");
+  // 慢网时可能已用键盘走到静态入口。只在该链接即将被替换时接续焦点。
+  const archiveFocused = results.querySelector(".groups-loading a:focus");
   results.setAttribute("aria-busy", "false");
   if (!result.valid) {
     count.textContent = "资料加载失败";
@@ -87,7 +89,9 @@ export function mountGroupsPage(): void {
       "暂时无法读取团体资料",
       "资料文件缺失或未通过校验，请稍后重试。这不表示没有收录团体。",
     );
-    results.append(link("打开静态团体目录", "groups/index.html"));
+    const directory = link("打开静态团体目录", "groups/index.html");
+    results.append(directory);
+    if (archiveFocused) directory.focus();
     return;
   }
   const catalog: GroupCatalog = result.data;
@@ -430,6 +434,7 @@ export function mountGroupsPage(): void {
   window.addEventListener("pagehide", savePosition);
   window.addEventListener("popstate", restore);
   restore();
+  if (archiveFocused) required("groups-heading").focus();
 }
 
 if (typeof document !== "undefined" && document.getElementById("groups-app"))
