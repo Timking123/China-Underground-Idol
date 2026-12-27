@@ -857,3 +857,60 @@
     transform: none;
   }
 }
+
+/* 仅在演出页匹配归档和加载状态，避免无关页面输入时反复检查整棵子树。 */
+.events-verification-intro:has(#events-verification-summary[hidden]) {
+  padding-block: 0;
+}
+
+.events-verification-intro:has(#events-verification-summary[hidden])
+  .events-verification-title {
+  display: none;
+}
+
+.events-results:has(#events-archive:not([hidden]))
+  .events-results-top
+  > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.events-results:has(#events-archive:not([hidden])) .events-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-block: 12px 20px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent-hot);
+}
+
+.events-results:has(#events-archive:not([hidden])) .events-empty :is(a, p) {
+  margin: 0;
+}
+
+@media screen {
+  .events-page:has(main > .site-fallback:not([hidden])) > .entry-archive-skip {
+    display: block;
+  }
+  .events-page:has(main > .site-fallback:not([hidden]))
+    > .entry-archive-skip
+    + .skip-link {
+    display: none;
+  }
+  #events-app > .site-fallback {
+    margin-top: 8px;
+  }
+  .events-shell
+    > main:has(> .site-fallback:not([hidden])):has(#events-result-status > a) {
+    min-height: calc(100svh - 160px);
+  }
+  .events-shell
+    > main:has(#events-result-status > a)
+    > .site-fallback:not([hidden])
+    ~ :is(.events-verification-intro, .events-filters, .events-results) {
+    display: none;
+  }
+}

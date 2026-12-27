@@ -58,6 +58,7 @@ function setup({
   preview = "thumb.webp",
   detail320 = false,
   reduced = true,
+  records = [group],
 } = {}) {
   const captures = new Set();
   const frames = new Map();
@@ -75,7 +76,7 @@ function setup({
     }
   };
   const window = Object.assign(element(), {
-    IDOL_MAP_DATA: { groups: [group], world, detail320 },
+    IDOL_MAP_DATA: { groups: records, world, detail320 },
     IDOL_SITE: { mapThumbnail: () => preview },
     matchMedia: (query) => ({
       ...element(),
@@ -716,6 +717,47 @@ test("同帧滚轮只绘制一次，保留各步锚点、限幅、反向缩放�
   mobile.elements.zoomFit.emit("click");
   assert.equal(mobile.frames.size, 0);
   assert.equal(mobile.svg.viewBox, original);
+});
+
+test("连续输入复用同团头像，重排后指针和键盘均按新位置选择，关闭后允许重试", () => {
+  const records = [
+    { ...group, id: "g001", name: "梦甲", sourceOrder: 1 },
+    { ...group, id: "g002", name: "梦乙", sourceOrder: 2 },
+  ];
+  const { elements, selected } = setup({ records });
+  const { searchInput: input, searchResults: results } = elements;
+  input.focus = () => {};
+  results.querySelectorAll = () =>
+    results.children.map((row) => row.children[0]);
+  function query(value) {
+    input.value = value;
+    input.emit("input");
+    return results.querySelectorAll();
+  }
+  const [first, second] = query("梦");
+  first.scrollIntoView = second.scrollIntoView = () => {};
+  const image = second.children[0].children[0];
+  image.emit("error");
+  assert.equal(query("梦乙")[0], second);
+  assert.equal(second.children[0].children[0], image);
+  assert.equal(image.src, group.weiboAvatarPath || group.avatarPath);
+  assert.equal(input["aria-activedescendant"], "search-option-g002");
+  second.emit("click");
+  assert.deepEqual(selected, ["g002"]);
+  const [a, b] = query("梦");
+  assert.notEqual(b, second);
+  assert.equal(b.children[0].children[0].src, "thumb.webp");
+  a.scrollIntoView = b.scrollIntoView = () => {};
+  b.emit("pointermove");
+  assert.equal(b["aria-selected"], "true");
+  query("梦 ");
+  assert.equal(a["aria-selected"], "true");
+  assert.equal(b["aria-selected"], "false");
+  for (const key of ["ArrowDown", "Enter"])
+    input.emit("keydown", { key, preventDefault() {} });
+  assert.deepEqual(selected, ["g002", "g002"]);
+  assert.equal(results.hidden, true);
+  assert.equal(input["aria-activedescendant"], undefined);
 });
 
 test("搜索缩略图失败保留原图，原图也失败才改用首字；详情和搜索去重直辖市", () => {

@@ -157,7 +157,25 @@ function recoveryModule(catalog, ids) {
     JSON.stringify(recovery)
   )
     throw new Error("团档回退资料无法无损还原");
-  return `export default (${restoreRecovery.toString()})(__PREFERENCE_INDEX__.group,${data});`;
+  return `const data = ${data};
+    export const names = data.columns.name;
+    export default (${restoreRecovery.toString()})(__PREFERENCE_INDEX__.group,data);`;
+}
+
+// 同版团档已包含全部团名。只替换与目录逐字相同的署名，别名、未绑定和不同键序均保留原记录。
+function eventModule(dataset, slots) {
+  for (const event of dataset.events) {
+    event.performers = event.performers.map(
+      (performer) => slots.get(JSON.stringify(performer)) ?? performer,
+    );
+  }
+  return `import { names } from "../../.build/group-recovery.json";
+    const data = ${JSON.stringify(dataset)};
+    for (const event of data.events) {
+      event.performers = event.performers.map(p => typeof p === "number"
+        ? { groupId: __PREFERENCE_INDEX__.group[p], name: names[p] } : p);
+    }
+    export default data;`;
 }
 
 function select(index, keys) {
@@ -207,6 +225,12 @@ export function groupDetailOptions(options, catalog, dataset, calendar) {
     ),
   };
   const recovery = recoveryModule(catalog, preferences.group);
+  const slots = new Map(
+    catalog.groups.map(({ id, name }, i) => [
+      JSON.stringify({ groupId: id, name }),
+      i,
+    ]),
+  );
   const original = JSON.stringify(dataset);
   const expected = Object.entries(define);
   const plugin = {
@@ -231,11 +255,11 @@ export function groupDetailOptions(options, catalog, dataset, calendar) {
               data.events = data.events.filter((event) =>
                 eventIds.has(event.id),
               );
-            } else {
-              data.records = data.records.filter((record) =>
-                eventIds.has(record.eventId),
-              );
+              return { loader: "js", contents: eventModule(data, slots) };
             }
+            data.records = data.records.filter((record) =>
+              eventIds.has(record.eventId),
+            );
             return { ...result, contents: JSON.stringify(data) };
           });
         },

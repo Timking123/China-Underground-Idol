@@ -174,38 +174,6 @@ footer a {
   font-size: 13px;
 }
 
-.events-verification-intro:has(#events-verification-summary[hidden]) {
-  padding-block: 0;
-}
-
-.events-verification-intro:has(#events-verification-summary[hidden])
-  .events-verification-title {
-  display: none;
-}
-
-.events-results:has(#events-archive:not([hidden]))
-  .events-results-top
-  > div:first-child {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.events-results:has(#events-archive:not([hidden])) .events-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-block: 12px 20px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--accent-hot);
-}
-
-.events-results:has(#events-archive:not([hidden])) .events-empty :is(a, p) {
-  margin: 0;
-}
-
 #events-archive .events-entry {
   padding-block: 14px;
 }
@@ -389,61 +357,8 @@ footer .icp-link {
 }
 @media screen {
   /* 混合缓存下，旧脚本若已移走帮助区，保留当前聚焦的链接直到用户离开。 */
-  .entry-archive-skip:focus,
-  :is(.events-page, .discover-page):has(main > .site-fallback:not([hidden]))
-    > .entry-archive-skip {
+  .entry-archive-skip:focus {
     display: block;
-  }
-  :is(.events-page, .discover-page):has(main > .site-fallback:not([hidden]))
-    > .entry-archive-skip
-    + .skip-link {
-    display: none;
-  }
-  #events-app > .site-fallback {
-    margin-top: 8px;
-  }
-  :is(.events-shell, .discover-shell)
-    > main:has(> .site-fallback:not([hidden])):has(
-      :is(#events-result-status, #discover-event-status) > a
-    ) {
-    min-height: calc(100svh - 160px);
-  }
-  :is(.events-shell, .discover-shell)
-    > main:has(:is(#events-result-status, #discover-event-status) > a)
-    > .site-fallback:not([hidden])
-    ~ :is(
-      .events-verification-intro,
-      .events-filters,
-      .events-results,
-      .discover-cities,
-      .discover-guide
-    ) {
-    display: none;
-  }
-  /* 保留原生搜团入口。只匹配待收起的区域，避免地图搜索时重算整张图。 */
-  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
-    :is(
-      .discover-events,
-      .discover-groups > .discover-section-heading,
-      #discover-group-status,
-      #discover-feature,
-      #discover-group-list,
-      .discover-city-jump
-    ) {
-    display: none;
-  }
-  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
-    .discover-events-jump {
-    visibility: hidden;
-  }
-  /* 搜索在加载前后保持同一栏，预留空间不应随列表切换到另一侧。 */
-  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
-    :is(.discover-groups, .discover-content) {
-    display: contents;
-  }
-  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
-    .discover-search {
-    grid-column: 2;
   }
 }
 

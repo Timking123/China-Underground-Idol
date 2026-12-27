@@ -205,6 +205,7 @@
   const regionCatalogs = new Map([["any", allRegionCatalog]]);
   let regionCatalog = allRegionCatalog;
   let searchIndex;
+  let searchRows = new Map();
 
   function svgElement(tagName, attributes = {}) {
     const element = document.createElementNS(SVG_NS, tagName);
@@ -2711,17 +2712,24 @@
 
     state.searchMatches = searchGroups(trimmedQuery);
     state.activeSearchIndex = state.searchMatches.length > 0 ? 0 : -1;
-    elements.searchResults.replaceChildren();
 
     if (state.searchMatches.length === 0) {
+      searchRows.clear();
       const item = document.createElement("li");
       item.className = "empty-result";
       item.setAttribute("role", "option");
       item.setAttribute("aria-disabled", "true");
       item.textContent = "当前显示范围与地域中没有匹配团体";
-      elements.searchResults.append(item);
+      elements.searchResults.replaceChildren(item);
     } else {
-      state.searchMatches.forEach((group, index) => {
+      // 只保留当前十条以内的结果。连续输入时复用同一团的按钮、图片和回退状态。
+      const nextRows = new Map();
+      state.searchMatches.forEach((group) => {
+        const existing = searchRows.get(group);
+        if (existing) {
+          nextRows.set(group, existing);
+          return;
+        }
         const item = document.createElement("li");
         const button = document.createElement("button");
         button.type = "button";
@@ -2729,10 +2737,6 @@
         button.tabIndex = -1;
         button.id = `search-option-${group.id}`;
         button.setAttribute("role", "option");
-        button.setAttribute(
-          "aria-selected",
-          String(index === state.activeSearchIndex),
-        );
         item.setAttribute("role", "presentation");
 
         const avatar = document.createElement("span");
@@ -2741,6 +2745,7 @@
         if (avatarPath) {
           const image = document.createElement("img");
           image.alt = "";
+          image.decoding = "async";
           const preview = window.IDOL_SITE?.mapThumbnail?.(avatarPath);
           image.addEventListener("error", () => {
             if (image.getAttribute("src") !== avatarPath) {
@@ -2768,13 +2773,26 @@
         meta.className = "result-meta";
         meta.textContent = followersLabel(group);
         button.append(avatar, copy, meta);
-        button.addEventListener("pointermove", () =>
-          setActiveSearchIndex(index),
+        // 同一团在下一次搜索中的次序可能变化，不能捕获旧下标。
+        button.addEventListener("pointermove", () => {
+          const index = state.searchMatches.indexOf(group);
+          if (index >= 0 && index !== state.activeSearchIndex)
+            setActiveSearchIndex(index);
+        });
+        button.addEventListener("click", () =>
+          chooseSearchResult(state.searchMatches.indexOf(group)),
         );
-        button.addEventListener("click", () => chooseSearchResult(index));
         item.append(button);
-        elements.searchResults.append(item);
+        nextRows.set(group, item);
       });
+      searchRows = nextRows;
+      const rows = [...searchRows.values()];
+      const current = elements.searchResults.children;
+      if (
+        current.length !== rows.length ||
+        rows.some((row, i) => row !== current[i])
+      )
+        elements.searchResults.replaceChildren(...rows);
     }
 
     elements.searchResults.hidden = !open;
@@ -2790,6 +2808,7 @@
   }
 
   function closeSearchResults() {
+    searchRows.clear();
     state.searchMatches = [];
     state.activeSearchIndex = -1;
     elements.searchResults.hidden = true;
@@ -2812,7 +2831,8 @@
     elements.searchInput.removeAttribute("aria-activedescendant");
     buttons.forEach((button, index) => {
       const selected = index === state.activeSearchIndex;
-      button.setAttribute("aria-selected", String(selected));
+      if (button.getAttribute("aria-selected") !== String(selected))
+        button.setAttribute("aria-selected", String(selected));
       if (selected) {
         elements.searchInput.setAttribute("aria-activedescendant", button.id);
         if (scroll) button.scrollIntoView({ block: "nearest" });

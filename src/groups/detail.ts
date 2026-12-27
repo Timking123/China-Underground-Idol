@@ -641,7 +641,21 @@ async function openGroup() {
   }
   const root = required("group-main");
   let checked: CheckedEvents | undefined;
-  const checkEvents = () => (checked ??= validateEventDataset(eventData, ids));
+  // 发布入口的整批演出已经过同版四源校验。首屏只需复核本团的完整子集，
+  // 清单跨标签同步仍使用原始演出表，开发入口也仍逐条校验。
+  const checkEvents = () => {
+    if (checked) return checked;
+    const source =
+      typeof __GROUP_EVENT_FIELDS__ === "string"
+        ? {
+            ...eventData,
+            events: eventData.events.filter((event) =>
+              event.performers.some((p) => p.groupId === id),
+            ),
+          }
+        : eventData;
+    return (checked = validateEventDataset(source, ids));
+  };
   const request =
     window.location.protocol === "file:"
       ? undefined
