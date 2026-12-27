@@ -20,8 +20,16 @@ test("完全禁用脚本时，静态目录和浏览器刷新指引可用，不�
       /<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/giu,
       "",
     );
-    const head = direct.split('<div class="' + page + '-shell">')[0];
-    const help = head.match(/<aside\b[^>]*>[\s\S]*?<\/aside>/u)?.[0] ?? "";
+    // 静态入口与增强后的列表共用主栏，脚本未启动时仍先读到指引。
+    const main = direct.match(/<main\b[^>]*>([\s\S]*?)<\/main>/u)?.[1] ?? "";
+    const outlet = page === "events" ? "events-list" : "discover-agenda";
+    const boundary = main.indexOf('id="' + outlet + '"');
+    assert.ok(boundary > 0);
+    const help =
+      main.slice(0, boundary).match(/<aside\b[^>]*>[\s\S]*?<\/aside>/u)?.[0] ??
+      "";
+    assert.equal(direct.split('id="' + page + '-loading-help"').length, 2);
+    assert.match(help.split(">")[0], /class="site-fallback"/u);
     assert.ok(help.includes('id="' + page + '-loading-help"'));
     assert.match(help, /公告原文/u);
     assert.match(help, /href="events\/index\.html"/u);
@@ -34,7 +42,7 @@ test("完全禁用脚本时，静态目录和浏览器刷新指引可用，不�
     );
     assert.match(
       help,
-      /<span data-entry-hint>用浏览器刷新本页，[^<]+<\/span>/u,
+      /<span data-entry-hint\s*>\s*用浏览器刷新本页，[^<]+<\/span\s*>/u,
     );
     assert.doesNotMatch(help, /href="(?:#|)"/u);
     assert.doesNotMatch(
