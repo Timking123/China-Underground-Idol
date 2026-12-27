@@ -493,6 +493,51 @@ test("中途加入又退出的关注团仍提示，恢复出演后只留历史�
   assert.equal(aggregate(returned).important.length, 0);
 });
 
+test("关注变化以首次有值为准，初次补录不报，后来提前、换馆和恢复均有依据", () => {
+  const filled = event({ startsAt: "19:40", venue: "甲馆" });
+  const known = revise(initial(), dataset([filled]));
+  assert.equal(groupFollowing(known.history.entries).important.length, 0);
+  const moved = revise(
+    known,
+    dataset([event({ startsAt: "18:00", venue: "乙馆" })]),
+    { recordedAt: "2026-09-19T04:00:00Z" },
+  );
+  const grouped = groupFollowing(moved.history.entries);
+  assert.deepEqual(grouped.important[0].messages, [
+    "开演时间提前 · 19:40 → 18:00",
+    "换馆 · 甲馆 → 乙馆",
+  ]);
+  const back = revise(moved, dataset([filled]), {
+    recordedAt: "2026-09-19T05:00:00Z",
+  });
+  assert.equal(groupFollowing(back.history.entries).important.length, 0);
+});
+
+test("退出按稳定团号归并，返场更名、异团后来同名和同次改绑分别处理", () => {
+  const a = { groupId: "g001", name: "甲团" },
+    b = { groupId: "g002", name: "乙团" };
+  const rename = { ...a, name: "新甲团" },
+    rebound = { ...b, name: a.name };
+  const collect = (...changes) => {
+    let rev = initial(dataset([event({ performers: [a] })]));
+    for (const [i, performers] of changes.entries())
+      rev = revise(rev, dataset([event({ performers })]), {
+        recordedAt: "2026-09-19T0" + (3 + i) + ":00:00Z",
+      });
+    return groupFollowing(rev.history.entries).important.flatMap(
+      (row) => row.messages,
+    );
+  };
+  assert.deepEqual(collect([], [rename]), []);
+  const retired = collect([], [rename], []);
+  assert.equal(retired.length, 1);
+  assert.match(retired[0], /阵容移除 · 新甲团/u);
+  const different = collect([b], [rebound]);
+  assert.equal(different.length, 1);
+  assert.match(different[0], /阵容移除 · 甲团/u);
+  assert.deepEqual(collect([rebound]), []);
+});
+
 test("固定目录严格命名、空范围也有订阅、不允许路径注入", () => {
   const state = initial(dataset([])).state;
   const manifest = buildFeedManifest(

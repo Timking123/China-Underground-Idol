@@ -236,13 +236,16 @@ test("选场先比较清单里同日的前后两场，不跳过待核时间，�
     /分钟/u,
   );
   const result = api.comparisons(middle, rows, index);
-  assert.deepEqual(
-    result.map((item) => item.other.id),
-    [first.id, second.id],
+  const neighbors = result.filter((item) =>
+    /^(?:上一场|下一场)/u.test(item.text),
   );
-  assert.match(result[0].text, /上一场.*跨区.*40 分钟/u);
-  assert.match(result[1].text, /下一场.*前场结束时间待核/u);
-  assert.doesNotMatch(result[1].text, /分钟/u);
+  assert.deepEqual(
+    neighbors.map((item) => item.other.id),
+    [second.id, first.id],
+  );
+  assert.match(neighbors[1].text, /上一场.*跨区.*40 分钟/u);
+  assert.match(neighbors[0].text, /下一场.*前场结束时间待核/u);
+  assert.doesNotMatch(neighbors[0].text, /分钟/u);
   assert.deepEqual(
     api.comparisons(middle, review([...saved, middle]), index),
     result,
@@ -253,7 +256,10 @@ test("选场先比较清单里同日的前后两场，不跳过待核时间，�
     review([...saved.slice(2), missing, second]),
     index,
   );
-  assert.match(more.at(-1).text, /同日.*开演时间待核/u);
+  assert.match(
+    more.find((item) => item.other.id === missing.id).text,
+    /同日.*开演时间待核/u,
+  );
   const blocked = new Set([first.id]);
   const ignored = [
     first,
@@ -301,6 +307,20 @@ test("选场只在匹配且已核的时段上给间隔，跨城、开演相同�
   ])
     assert.doesNotMatch(compare({}, field), /分钟/u);
   assert.match(compare({ endsAt: second.startsAt }), /没有换场间隔/u);
+  for (const field of ["date", "status"]) {
+    const notice = field === "date" ? "日期待核" : "举行安排待核";
+    for (const [time, risk] of [
+      [second.startsAt, "没有换场间隔"],
+      ["19:00", "重叠"],
+    ]) {
+      const text = compare({ endsAt: time }, field);
+      assert.ok(
+        text.includes(notice) && text.indexOf(notice) < text.indexOf(risk),
+        text,
+      );
+      assert.doesNotMatch(text, /分钟/u);
+    }
+  }
   assert.match(compare({ endsAt: "19:00" }), /重叠/u);
   assert.match(
     compare({ startsAt: second.startsAt, endsAt: "19:00" }),
@@ -308,6 +328,27 @@ test("选场只在匹配且已核的时段上给间隔，跨城、开演相同�
   );
   assert.match(compare({ city: "北京", province: "北京" }), /跨城.*核对交通/u);
   assert.match(compare({ venue: second.venue }), /同名场馆.*跨区/u);
+  for (const prefix of [
+    "上海",
+    "上海市",
+    "上海 / ",
+    "上海市　",
+    "上海市、上海市",
+  ]) {
+    const same = compare({
+      venue: second.venue,
+      address: prefix + second.address,
+    });
+    assert.doesNotMatch(same, /跨区|地址不同/u);
+  }
+  assert.doesNotMatch(
+    compare({ address: "上海黄浦区南京西路新世界城12楼" }),
+    /跨区/u,
+  );
+  assert.match(
+    compare({ address: "上海市黄浦区南京西路新世界城12楼" }),
+    /跨区/u,
+  );
   assert.doesNotMatch(compare({ address: "春日小区一号楼" }), /跨区/u);
   assert.match(compare({}, "endsAt"), /前场结束时间待核/u);
   assert.match(compare({}, undefined, { venue: "旧馆" }), /行程有变化/u);
@@ -322,6 +363,47 @@ test("选场只在匹配且已核的时段上给间隔，跨城、开演相同�
       .sameDayPlan([api.snapshot(started)], [started], after, 0, new Set())
       .has(first.date),
   );
+});
+
+test("同日中间短场留出25分钟，仍优先显示更早的长场重叠和非邻场开演待核风险", () => {
+  const a = { ...first, startsAt: "14:30", endsAt: "18:30" };
+  const b = { ...first, id: "e-short", startsAt: "15:30", endsAt: "17:00" };
+  const c = { ...second, startsAt: "17:25" };
+  const early = {
+    ...first,
+    id: "e-unchecked",
+    startsAt: "14:15",
+    endsAt: "14:25",
+  };
+  const missing = { ...early, id: "e-missing", startsAt: null, endsAt: null };
+  const safe = { ...early, id: "e-safe" };
+  const plan = [safe, early, missing, a, b];
+  const index = new Map(
+    [...plan, c].map((e) => [
+      e.id,
+      {
+        ...records.get(first.id),
+        eventId: e.id,
+        snapshot: api.eventVerificationSnapshot(e),
+        fields: {
+          ...records.get(first.id).fields,
+          ...(e === early ? { startsAt: "unverified" } : {}),
+        },
+      },
+    ]),
+  );
+  const compare = (rows) => api.comparisons(c, review(rows), index);
+  const result = compare(plan);
+  assert.equal(result.length, 4);
+  assert.equal(result[0].other.id, a.id);
+  assert.match(result[0].text, /重叠/u);
+  for (const row of [early, missing])
+    assert.match(
+      result.find((item) => item.other.id === row.id).text,
+      /开演时间待核/u,
+    );
+  assert.match(result.at(-1).text, /上一场.*25 分钟/u);
+  assert.deepEqual(compare([...plan, c]), result);
 });
 
 test("已核实同日跨馆才生成两端明确的路线，地址和场馆用参数传递", () => {

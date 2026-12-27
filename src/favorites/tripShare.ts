@@ -128,10 +128,32 @@ export function transferBetween(
       normalizeRegionName(a.province) !== normalizeRegionName(b.province))
   )
     return;
+  const comparison = compareAddresses(a, b);
+  if (!comparison || comparison.sameName || comparison.sameAddress) return;
+  const params = new URLSearchParams({
+    origin: start.city + " " + start.address + " " + start.name,
+    destination: end.city + " " + end.address + " " + end.name,
+    region: start.city,
+    mode: "transit",
+    output: "html",
+    src: "chikaidol.cn",
+  });
+  return {
+    caption: a.endsAt + " 结束 → " + b.startsAt + " 开演 · " + end.name,
+    fromId: a.id,
+    places: `从${start.name}到${end.city} ${end.name}（${end.address}）`,
+    route: "https://api.map.baidu.com/direction?" + params,
+    destination: end.url,
+  };
+}
+
+/** 两端已按主档核准为同城。选场和行程共用省市前缀、数字分隔及疑似同址规则。 */
+export function compareAddresses(a: EventRecord, b: EventRecord) {
+  if (!a.city || !a.venue || !b.venue || !a.address || !b.address) return;
   const key = (s: string) =>
     s.normalize("NFKC").replace(/\s/g, "").toLowerCase();
   // 两端共用已知且一致的行政区，仅用于比较。地址中的明示省市有矛盾时不指路。
-  const city = key(normalizeRegionName(start.city));
+  const city = key(normalizeRegionName(a.city));
   const province = key(normalizeRegionName(a.province || b.province || ""));
   const addressForms = (address: string) => {
     // 省市之间的标点不区分地点。数字之间保留分隔，避免把 1-2 号当成 12 号。
@@ -144,7 +166,9 @@ export function transferBetween(
     );
     const forms = new Set([value]);
     let roadTail = "";
+    let ambiguous = false;
     const strip = (prefix: string, abbreviated = false) => {
+      ambiguous ||= abbreviated;
       const rest = value.slice(prefix.length);
       // 「合肥东路」可能是完整路名，也可能是「合肥」加「东路」。仅一端可采用后一种解释。
       if (
@@ -185,34 +209,22 @@ export function transferBetween(
       )
     )
       return;
-    return { forms, roadTail };
+    return { forms, roadTail, value, ambiguous };
   };
-  const from = addressForms(start.address),
-    to = addressForms(end.address);
+  const from = addressForms(a.address),
+    to = addressForms(b.address);
+  if (!from || !to) return;
   // 只靠两段截短的路名相同，不能把「合肥路一号」和「安徽路一号」当成同址。
-  if (
-    key(start.name) === key(end.name) ||
-    !from ||
-    !to ||
+  const sameAddress =
     [...from.forms].some((form) => to.forms.has(form)) ||
     from.forms.has(to.roadTail) ||
-    to.forms.has(from.roadTail)
-  )
-    return;
-  const params = new URLSearchParams({
-    origin: start.city + " " + start.address + " " + start.name,
-    destination: end.city + " " + end.address + " " + end.name,
-    region: start.city,
-    mode: "transit",
-    output: "html",
-    src: "chikaidol.cn",
-  });
+    to.forms.has(from.roadTail);
   return {
-    caption: a.endsAt + " 结束 → " + b.startsAt + " 开演 · " + end.name,
-    fromId: a.id,
-    places: `从${start.name}到${end.city} ${end.name}（${end.address}）`,
-    route: "https://api.map.baidu.com/direction?" + params,
-    destination: end.url,
+    sameName: key(a.venue) === key(b.venue),
+    sameAddress,
+    ambiguous: from.ambiguous || to.ambiguous,
+    from: from.value,
+    to: to.value,
   };
 }
 

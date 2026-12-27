@@ -1,4 +1,5 @@
-import { lineupChangeMessages } from "../events/revisions.ts";
+import { lineupRevision } from "../events/revisions.ts";
+import type { EventRecord } from "../events/model.ts";
 import {
   formatUpdateValue,
   updateFieldLabel,
@@ -23,24 +24,21 @@ function present(value: string | null) {
   return value !== null && value !== "null" && value !== '""';
 }
 
-// 同团可能在中间版本加入再退出。仅保留当时确实移除、到最后一版仍未恢复的项目。
-function removedPerformers(history: UpdateEntry[], current: string | null) {
-  const removed = new Set<string>();
-  for (const entry of history) {
+// 同次改绑由阵容差异判定。跨版返场按既有团号撤销旧退出记录，同名异团不能代替返场。
+function removedPerformers(history: UpdateEntry[]) {
+  const key = (p: EventRecord["performers"][number]) =>
+    p.groupId ? "id:" + p.groupId : "name:" + p.name;
+  const removed = new Map<string, string>();
+  for (let i = history.length - 1; i >= 0; i--) {
+    const entry = history[i];
     const change = entry.changes.find((item) => item.field === "performers");
     if (!change) continue;
-    const previous = lineupChangeMessages(change).filter((line) =>
-      line.startsWith("阵容移除"),
-    );
-    if (!previous.length) continue;
-    const remaining =
-      change.after === current
-        ? previous
-        : lineupChangeMessages({ ...change, after: current });
-    for (const line of previous)
-      if (remaining.includes(line)) removed.add(line);
+    const diff = lineupRevision(change);
+    for (const performer of diff.after) removed.delete(key(performer));
+    for (const { performer, message } of diff.removed)
+      removed.set(key(performer), message);
   }
-  return removed;
+  return removed.values();
 }
 
 // 对比最早可见的修订前值和最后值，撤回的变更留在原始记录。补来源不能冲掉改场。
@@ -51,7 +49,9 @@ function summarize(history: UpdateEntry[]): FollowingEvent {
   for (const entry of history) {
     for (const change of entry.changes) {
       const existing = net.get(change.field);
-      if (existing) existing.before = change.before;
+      // 倒序回溯到首次已知值，不能把空白补录当提前，也不能让空白吞掉补录后的变化。
+      if (existing)
+        existing.before = present(change.before) ? change.before : change.after;
       else net.set(change.field, { ...change });
     }
   }
@@ -98,7 +98,7 @@ function summarize(history: UpdateEntry[]): FollowingEvent {
   }
   if (lineup) {
     try {
-      messages.push(...removedPerformers(history, lineup.after));
+      messages.push(...removedPerformers(history));
     } catch {
       messages.push("阵容变更待核，请查看修订原文");
     }

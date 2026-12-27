@@ -1,4 +1,3 @@
-import { normalizeRegionName } from "../catalog/model";
 import { element, link } from "../groups/dom";
 import {
   compareTimes,
@@ -8,7 +7,7 @@ import {
   tripOrder,
   type TripReview,
 } from "../favorites/tripPlan";
-import { verifiedVenue } from "../favorites/tripShare";
+import { compareAddresses, verifiedVenue } from "../favorites/tripShare";
 import type { Trip } from "../preferences/trips";
 import { eventHasEnded, preferredEventSource } from "./facts";
 import type { EventRecord } from "./model";
@@ -21,14 +20,7 @@ import {
 type Records = ReadonlyMap<string, EventVerificationRecord>;
 
 // 只认已核地址起首的明示行政区。商圈、场馆名和相似路名都不能证明跨区。
-function district(event: EventRecord) {
-  let value = event.address!.normalize("NFKC").replace(/\s+/gu, "");
-  const city = normalizeRegionName(event.city!);
-  if (event.province && normalizeRegionName(event.province) !== city) {
-    const prefix = normalizeRegionName(event.province) + "省";
-    if (value.startsWith(prefix)) value = value.slice(prefix.length);
-  }
-  if (value.startsWith(city + "市")) value = value.slice(city.length + 1);
+function district(value: string) {
   const name = value.match(/^([\p{Script=Han}]{1,7}?)区/u)?.[1];
   return name &&
     !/[省市区县路街道镇乡村巷号馆]|(?:小|校|园|景|社|片|商)$/u.test(name)
@@ -43,13 +35,16 @@ function places(a: EventRecord, b: EventRecord, records: Records) {
     !buildVenueNavigationUrl(b, records.get(b.id))
   )
     return "场馆或地址待核";
-  const from = district(a),
-    to = district(b);
-  if (from && to && from !== to)
-    return a.venue === b.venue ? "同名场馆 · 跨区" : "跨区";
-  if (a.venue === b.venue && a.address !== b.address)
-    return "同名场馆 · 地址不同";
-  return a.venue === b.venue ? "同一场馆" : "换馆";
+  const address = compareAddresses(a, b);
+  if (!address) return "请核对场馆和地址";
+  const { sameName, sameAddress, ambiguous } = address;
+  if (sameAddress)
+    return sameName ? "同名场馆 · 请核对入口" : "疑似同址 · 请核对场馆";
+  if (ambiguous) return "请核对场馆和地址";
+  const from = district(address.from),
+    to = district(address.to);
+  if (from && to && from !== to) return sameName ? "同名场馆 · 跨区" : "跨区";
+  return sameName ? "同名场馆 · 地址不同" : "换馆";
 }
 
 function checkedStart(event: EventRecord, records: Records) {
@@ -66,31 +61,52 @@ function interval(
   pending: boolean,
 ) {
   const risk = compareTimes(comparisonSlot(a), comparisonSlot(b));
-  if (a.status !== "scheduled" || b.status !== "scheduled")
-    return "举行安排待确认";
+  const uncertain: string[] = [];
+  const checked = (field: "date" | "status") =>
+    [a, b].every(
+      (event) =>
+        eventFieldLabel(event, records.get(event.id), field) === event[field],
+    );
+  if (!checked("date")) uncertain.push("日期待核");
+  if (
+    a.status !== "scheduled" ||
+    b.status !== "scheduled" ||
+    !checked("status")
+  )
+    uncertain.push("举行安排待核");
+  // 即使日期或举行状态仍待核，也提示按现有资料可见的冲突。不能给出确定的可用分钟数。
+  const warning = (text: string, priority = 1) => ({
+    text: [...uncertain, text].filter(Boolean).join(" · "),
+    priority,
+  });
   if (
     !a.startsAt ||
     !b.startsAt ||
     !checkedStart(a, records) ||
     !checkedStart(b, records)
   )
-    return "开演时间待核，无法判断先后";
-  if (a.startsAt === b.startsAt && risk) return risk.text;
+    return warning("开演时间待核，无法判断先后");
+  const conflict = (text: string) =>
+    warning((uncertain.length ? "按收录时段，" : "") + text, 0);
+  if (a.startsAt === b.startsAt && risk) return conflict(risk.text);
   if (!a.endsAt || eventFieldLabel(a, records.get(a.id), "endsAt") !== a.endsAt)
-    return "前场结束时间待核";
+    return warning("前场结束时间待核");
   if (a.startsAt >= a.endsAt || (b.endsAt && b.startsAt >= b.endsAt))
-    return "时段待核";
-  if (a.endsAt === b.startsAt) return "前场结束即开演，没有换场间隔";
-  if (risk) return risk.priority === 2 ? "请核对交通，未计路程" : risk.text;
-  if (pending) return "行程有变化，请先核对";
+    return warning("时段待核");
+  if (a.endsAt === b.startsAt) return conflict("前场结束即开演，没有换场间隔");
+  if (risk?.priority === 0) return conflict(risk.text);
+  if (uncertain.length) return warning("");
+  if (risk) return warning("请核对交通，未计路程", 2);
+  if (pending) return warning("行程有变化，请先核对");
   if (!verifiedVenue(a, records) || !verifiedVenue(b, records))
-    return "时间或地点待核";
+    return warning("时间或地点待核", 3);
   const minutes = (time: string) =>
     Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-  return (
+  return warning(
     "前场结束到后场开演相隔 " +
-    (minutes(b.startsAt) - minutes(a.endsAt)) +
-    " 分钟，未计交通和入场"
+      (minutes(b.startsAt) - minutes(a.endsAt)) +
+      " 分钟，未计交通和入场",
+    3,
   );
 }
 
@@ -127,37 +143,45 @@ export function comparisons(
   const next = day.findIndex((row) => tripOrder(candidate, row.event!) <= 0);
   const at = next < 0 ? day.length : next;
   const saved = day[at]?.saved.id === candidate.id ? day[at] : undefined;
-  const neighbors = [day[at - 1], day[at + (saved ? 1 : 0)]].filter(Boolean);
-  // 待定场排在有开演时刻的场次后面，不能因已选的前后两场有时刻而漏报它。
-  const unknown = day.find((row) => row !== saved && !row.event!.startsAt);
-  if (unknown && !neighbors.includes(unknown)) neighbors.push(unknown);
-  return neighbors.map((row) => {
-    const other = row.event!;
-    const [a, b] =
-      tripOrder(candidate, other) < 0 ? [candidate, other] : [other, candidate];
-    const pending = !!(row.changes.length || saved?.changes.length);
-    const timing = interval(a, b, records, pending);
-    const label =
-      !checkedStart(a, records) ||
-      !checkedStart(b, records) ||
-      a.startsAt === b.startsAt
-        ? "同日"
-        : other === a
-          ? "上一场"
-          : "下一场";
-    return {
-      other,
-      pending,
-      text:
-        label +
-        " · " +
-        (other.venue ?? other.title) +
-        " · " +
-        places(a, b, records) +
-        " · " +
-        timing,
-    };
-  });
+  const previous = day[at - 1],
+    following = day[at + (saved ? 1 : 0)];
+  // 邻场用于核对间隔。较早开演的长场、缺时或待核场也可能冲突，逐场核查并优先展示。
+  return day
+    .flatMap((row) => {
+      if (row === saved) return [];
+      const other = row.event!;
+      const [a, b] =
+        tripOrder(candidate, other) < 0
+          ? [candidate, other]
+          : [other, candidate];
+      const pending = !!(row.changes.length || saved?.changes.length);
+      const timing = interval(a, b, records, pending);
+      const adjacent = row === previous || row === following;
+      if (!adjacent && timing.priority === 3) return [];
+      const label =
+        !adjacent ||
+        !checkedStart(a, records) ||
+        !checkedStart(b, records) ||
+        a.startsAt === b.startsAt
+          ? "同日"
+          : other === a
+            ? "上一场"
+            : "下一场";
+      return {
+        other,
+        pending,
+        priority: timing.priority,
+        text:
+          label +
+          " · " +
+          (other.venue ?? other.title) +
+          " · " +
+          places(a, b, records) +
+          " · " +
+          timing.text,
+      };
+    })
+    .sort((a, b) => a.priority - b.priority);
 }
 
 function endpoint(

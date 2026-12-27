@@ -344,13 +344,14 @@ function readLineup(value: string | null): Performer[] {
   return rows;
 }
 
-export function lineupMessages(
+function compareLineup(
   before: readonly Performer[],
   after: readonly Performer[],
-): string[] {
+) {
   // 先匹配稳定 ID，再核对同名异档。不能把错绑、更名或单纯缺席推断成退演。
   const remaining = [...after];
   const changes: string[] = [];
+  const removed: { performer: Performer; message: string }[] = [];
   const unmatched: Performer[] = [];
   for (const old of before) {
     const position = remaining.findIndex((p) =>
@@ -367,9 +368,12 @@ export function lineupMessages(
   }
   for (const old of unmatched) {
     const position = remaining.findIndex((p) => p.name === old.name);
-    if (position < 0)
-      changes.push("阵容移除 · " + old.name + "（仅涉及该团，原因见修订说明）");
-    else {
+    if (position < 0) {
+      const message =
+        "阵容移除 · " + old.name + "（仅涉及该团，原因见修订说明）";
+      changes.push(message);
+      removed.push({ performer: old, message });
+    } else {
       const [current] = remaining.splice(position, 1);
       changes.push(
         "档案关联更正 · " +
@@ -383,11 +387,22 @@ export function lineupMessages(
     }
   }
   for (const item of remaining) changes.push("阵容新增 · " + item.name);
-  return changes;
+  return { messages: changes, removed, after };
+}
+
+export function lineupMessages(
+  before: readonly Performer[],
+  after: readonly Performer[],
+): string[] {
+  return compareLineup(before, after).messages;
+}
+
+export function lineupRevision(change: UpdateChange) {
+  return compareLineup(readLineup(change.before), readLineup(change.after));
 }
 
 export function lineupChangeMessages(change: UpdateChange): string[] {
-  return lineupMessages(readLineup(change.before), readLineup(change.after));
+  return lineupRevision(change).messages;
 }
 
 const important = [
