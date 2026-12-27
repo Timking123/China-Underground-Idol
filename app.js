@@ -2676,17 +2676,15 @@
       });
     }
     const selected = groupsById.get(state.selectedId);
-    if (selected && !groupIsVisible(selected)) {
+    if (selected ? !groupIsVisible(selected) : state.emptyFilterSelection) {
       const replacement = hasSearchQuery
         ? state.searchMatches[0]
         : data.groups.find(groupIsVisible);
-      if (replacement) selectGroup(replacement.id);
-      else clearFilteredSelection();
-    } else if (!selected && state.emptyFilterSelection) {
-      const replacement = hasSearchQuery
-        ? state.searchMatches[0]
-        : data.groups.find(groupIsVisible);
-      if (replacement) selectGroup(replacement.id);
+      if (replacement) {
+        selectGroup(replacement.id);
+        // 只在筛选自动换团时校正视口，不抢控件焦点，也不重置手动缩放。
+        revealKeyboardTarget(replacement);
+      } else if (selected) clearFilteredSelection();
     }
     syncGroupLinkStatus();
   }

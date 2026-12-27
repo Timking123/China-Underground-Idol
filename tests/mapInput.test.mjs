@@ -753,3 +753,43 @@ test("搜索缩略图失败保留原图，原图也失败才改用首字；详�
     );
   }
 });
+
+test("风格图筛选或重置替换到远处的团时，在保留缩放的同时将新目标移入视口", () => {
+  for (const [width, height] of [
+    [390, 220],
+    [800, 400],
+  ]) {
+    for (const reset of [false, true]) {
+      const { state, records, get, elements, applyFilters, regionKey } =
+        mountLinkedMap();
+      elements.svg.getBoundingClientRect = () => ({
+        width,
+        height,
+        left: 0,
+        top: 0,
+      });
+      const [a, b] = records;
+      Object.assign(a, { x: 170, y: 135 });
+      Object.assign(b, { x: world.width - 200, y: world.height - 150 });
+      const span = { width: 600, height: (600 * height) / width };
+      state.view = { x: b.x - 300, y: b.y - span.height / 2, ...span };
+      state.fitted = false;
+      if (reset) get("#reset-filters").emit("click");
+      else {
+        state.selectedProvinces.add(regionKey("甲地"));
+        applyFilters();
+      }
+      assert.equal(state.selectedId, a.id);
+      assert.equal(state.visibleGroups.size, 1);
+      assert.equal(state.view.width, span.width);
+      const v = state.view;
+      assert.ok(
+        a.x >= v.x &&
+          a.x <= v.x + v.width &&
+          a.y >= v.y &&
+          a.y <= v.y + v.height,
+        "筛选后选中团应落在屏幕内",
+      );
+    }
+  }
+});

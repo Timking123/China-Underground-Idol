@@ -4,6 +4,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** 使用独立浏览器上下文，既不读取也不清空用户浏览器收藏。 */
+// 跨标签互斥写入在浏览器调度后完成，等待当前控件的回执再核对后续操作。
+const waitPressed = (button, value = true) =>
+  button
+    .and(button.page().locator('[aria-pressed="' + value + '"]'))
+    .waitFor({ state: "attached", timeout: 5000 });
+
 export async function runBrowserChecks(
   browser,
   { base = "http://127.0.0.1:4192", output = "reports/city-upgrade-b" } = {},
@@ -68,11 +74,16 @@ export async function runBrowserChecks(
       "浏览器返回恢复近期范围",
     );
     await page.locator("#city-actions button").click();
+    await waitPressed(page.locator("#city-actions button"));
     await page.locator("#city-groups button").first().click();
+    await waitPressed(page.locator("#city-groups button").first());
     await page
       .locator("#city-upcoming button[data-follow-type=event]")
       .first()
       .click();
+    await waitPressed(
+      page.locator("#city-upcoming button[data-follow-type=event]").first(),
+    );
     check(
       (await page
         .locator("#city-actions button")
@@ -118,6 +129,9 @@ export async function runBrowserChecks(
       "键盘焦点可见",
     );
     await page.keyboard.press("Enter");
+    await page
+      .locator("#favorites-cities button")
+      .waitFor({ state: "detached" });
     check(
       (await page.locator("#favorites-count").innerText()).startsWith("2 /"),
       "键盘移除关注",
@@ -142,6 +156,7 @@ export async function runBrowserChecks(
     );
     await page.locator("#favorites-clear").click();
     await page.locator("#favorites-confirm-yes").click();
+    await page.locator("#favorites-empty").waitFor();
     check(
       await page.locator("#favorites-empty").isVisible(),
       "确认清空进入空态",
@@ -228,6 +243,13 @@ export async function runBrowserChecks(
     await page.goto(`${base}/discover.html`);
     await page.locator("#discover-active-city").selectOption("深圳");
     await page.getByRole("button", { name: "记住选择" }).click();
+    await page.waitForFunction(
+      () =>
+        JSON.parse(window.localStorage.getItem("idol.preferences.v1") || "{}")
+          .activeCity === "深圳",
+      null,
+      { timeout: 5000 },
+    );
     await page.reload();
     check(
       (await page.locator("#discover-active-city").inputValue()) === "深圳",
@@ -261,10 +283,12 @@ export async function runBrowserChecks(
       "减少动画设置生效",
     );
     await page.locator("#city-actions button").click();
+    await waitPressed(page.locator("#city-actions button"));
     await page.goto(`${base}/favorites.html`);
     check(await noOverflow(), "关注375无横向溢出");
     await screenshot("favorites-375.png");
     await page.locator("#favorites-cities button").press("Enter");
+    await page.locator("#favorites-empty").waitFor();
     check(
       (await page.locator("#favorites-empty").isVisible()) &&
         (await page
@@ -285,6 +309,7 @@ export async function runBrowserChecks(
     await screenshot("favorites-corrupt-375.png");
     await page.goto(`${base}/city.html?city=深圳`);
     await page.locator("#city-actions button").click();
+    await waitPressed(page.locator("#city-actions button"));
     check(
       (await page.evaluate(() =>
         window.localStorage.getItem("idol.preferences.v1"),
@@ -318,6 +343,7 @@ export async function runBrowserChecks(
       "团体状态标签与关注按钮有独立间距",
     );
     await first.click();
+    await waitPressed(first);
     check(
       (await first.getAttribute("aria-pressed")) === "true",
       "团体卡关注操作",
@@ -335,6 +361,7 @@ export async function runBrowserChecks(
         return window.localStorage.getItem(key);
       }, target);
       await first.click();
+      await waitPressed(first, target);
       check(
         (await first.getAttribute("aria-pressed")) === String(target) &&
           (await page.evaluate(() =>
@@ -349,6 +376,7 @@ export async function runBrowserChecks(
       .locator("#groups-results button[data-follow-type=group]")
       .first();
     await next.click();
+    await waitPressed(next);
     check(
       (await next.getAttribute("aria-pressed")) === "true",
       "翻页后关注按钮重新绑定",
@@ -386,6 +414,7 @@ export async function runBrowserChecks(
     const p = await disabled.newPage();
     await p.goto(`${base}/city.html?city=深圳`);
     await p.locator("#city-actions button").click();
+    await waitPressed(p.locator("#city-actions button"));
     check(
       (await p.locator("#city-actions button").getAttribute("aria-pressed")) ===
         "true",

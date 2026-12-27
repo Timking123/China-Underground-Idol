@@ -388,6 +388,8 @@ footer .icp-link {
   transform: translateY(-150%);
 }
 @media screen {
+  /* 混合缓存下，旧脚本若已移走帮助区，保留当前聚焦的链接直到用户离开。 */
+  .entry-archive-skip:focus,
   :is(.events-page, .discover-page):has(main > .site-fallback:not([hidden]))
     > .entry-archive-skip {
     display: block;

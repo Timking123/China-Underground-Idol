@@ -7,6 +7,11 @@ import { PREFERENCES_KEY } from "../src/preferences/model.ts";
 
 const asset = (name) => readFile(new URL("../" + name, import.meta.url));
 const origin = "https://radar.invalid";
+// 跨标签互斥写入在浏览器调度后完成，等待当前控件的回执再核对后续操作。
+const waitPressed = (button, value = true) =>
+  button
+    .and(button.page().locator('[aria-pressed="' + value + '"]'))
+    .waitFor({ state: "attached", timeout: 5000 });
 const pages = ["events", "discover", "city", "favorites", "group"];
 const files = new Set([
   ...pages.map((name) => name + ".html"),
@@ -73,6 +78,7 @@ async function checkAgendaStart(p, go, use, trip) {
     const remove = actions.first();
     assert.equal(await remove.getAttribute("aria-pressed"), "true", path);
     await use(remove);
+    await remove.waitFor({ state: "hidden" });
     await checkActions(true);
     assert.equal(await p.locator(".trip-feedback:focus").count(), 1, path);
     assert.equal(
@@ -398,6 +404,7 @@ export async function runRadarChecks(browser, read = asset) {
           assert.match(await card.textContent(), /已到原定开演时间/);
           assert.equal(await saved.getAttribute("aria-pressed"), "true");
           await use(saved);
+          await saved.waitFor({ state: "hidden" });
           assert.ok(await saved.isHidden());
           await p.clock.setFixedTime(new Date("2026-12-26T05:59:00Z"));
           await p.reload();
@@ -410,6 +417,7 @@ export async function runRadarChecks(browser, read = asset) {
               return true;
             }),
           );
+          await saved.waitFor({ state: "hidden" });
           assert.match(
             await card.locator(".trip-feedback").textContent(),
             /已到原定开演时间/,
@@ -423,6 +431,7 @@ export async function runRadarChecks(browser, read = asset) {
           );
           assert.equal(await pending.getAttribute("aria-pressed"), "true");
           await use(pending);
+          await pending.waitFor({ state: "hidden" });
           assert.ok(await pending.isHidden());
           await p.clock.setFixedTime(new Date("2026-12-26T02:00:00Z"));
           await p.evaluate(
@@ -535,21 +544,25 @@ export async function runRadarChecks(browser, read = asset) {
       await go("group.html?group=g032");
       const trip = p.locator("#group-events button[data-trip-id]").first();
       await use(trip);
+      await waitPressed(trip);
       assert.equal(await trip.getAttribute("aria-pressed"), "true");
       const id = await trip.getAttribute("data-trip-id");
       await go("events.html?period=all#" + id);
       const exact = p.locator("#" + id + " button[data-trip-id]");
       assert.equal(await exact.getAttribute("aria-pressed"), "true");
       await use(exact);
+      await waitPressed(exact, false);
       assert.equal(await exact.getAttribute("aria-pressed"), "false");
       if (width === 1440) await checkAgendaStart(p, go, use, trips.trips[0]);
       await go("discover.html?denied");
       assert.equal(await only.count(), 0);
       const follow = p.locator('button[data-follow-type="group"]').first();
       await use(follow);
+      await waitPressed(follow);
       await use(only);
       assert.equal(await only.getAttribute("aria-pressed"), "true");
       await use(follow);
+      await only.waitFor({ state: "detached" });
       assert.equal(await only.count(), 0);
       assert.equal(
         await p.evaluate(() => window.history.state?.followedOnly),
