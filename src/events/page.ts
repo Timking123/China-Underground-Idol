@@ -422,8 +422,6 @@ export function eventEntry(
   const summary = changeSummary(event, verification, revision);
   if (summary.childElementCount) body.append(summary);
   body.append(title, badges);
-  if (verification)
-    body.append(element("p", verificationTimes(verification), "events-meta"));
   const facts = element("dl", "", "events-facts");
   facts.setAttribute(
     "aria-label",
@@ -462,6 +460,8 @@ export function eventEntry(
     facts.append(block);
   }
   body.append(facts);
+  if (verification)
+    body.append(element("p", verificationTimes(verification), "events-meta"));
   const performers = element("div", "", "events-performers");
   performers.append(element("span", "收录阵容"));
   if (!event.performers.length)
@@ -972,7 +972,8 @@ export function mountEventsPage(
       !invalidScope && !radar.only && !serializeFilters(filters);
     resetButton.hidden = isDefault && !query.value && !from.value && !to.value;
     required("events-empty-reset").hidden = isDefault;
-    required("events-active-filters").textContent = [
+    const activeFilters = required("events-active-filters");
+    activeFilters.textContent = [
       radar.only ? "只看关注团体" : "",
       filters.q ? `关键词：${filters.q}` : "",
       filters.from === filters.to
@@ -988,6 +989,11 @@ export function mountEventsPage(
     ]
       .filter(Boolean)
       .join(" · ");
+    // 单城名称已在选择框中，含日期、团体或跨地区筛选时再保留完整摘要。
+    activeFilters.hidden =
+      filters.city.length === 1 &&
+      activeFilters.textContent === cityShortcut.value &&
+      cityShortcut.value === filters.city[0];
   };
   const updateShortcut = (at: Date) => {
     if (!shortcut) return;

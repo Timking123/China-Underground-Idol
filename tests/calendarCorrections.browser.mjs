@@ -1005,6 +1005,39 @@ export async function runCalendarChecks(
     );
     await at("#events-empty-reset").click();
     check((await at("#events-list article").count()) > 0, "主动清除后恢复近期");
+    // 上一张长阵容卡失焦时，不应从实测高度退回估高，否则松开鼠标会点到别处。
+    const earlier = "#e-weibo-5379725620413475-hall8";
+    const later = "#e-weibo-5379725620413475-hall5";
+    await go("?city=上海&period=all" + earlier);
+    const saveEarlier = at(earlier + " button[data-trip-id]");
+    await saveEarlier.click();
+    const compare = at(later + " .events-comparison");
+    await compare.waitFor({ state: "attached" });
+    await at(later + " button[data-trip-id]").scrollIntoViewIfNeeded();
+    await compare.locator("summary").click();
+    check(
+      (await compare.locator("details").evaluate((node) => node.open)) &&
+        (await compare.innerText()).includes("跨区") &&
+        (await compare.innerText()).includes("前场结束时间待核"),
+      "窄屏长列表跨卡点击一次就能展开两馆对照",
+    );
+    await saveEarlier.click();
+    await compare.waitFor({ state: "detached" });
+    await go("?city=上海");
+    const hint = at(".events-verification-help summary");
+    const top = (await hint.boundingBox()).y;
+    await hint.click();
+    check(
+      Math.abs((await hint.boundingBox()).y - top) < 1 && (await fits()),
+      "核验说明展开时入口留在原位",
+    );
+    await hint.click();
+    await at(".events-jump").click();
+    check(
+      new URL(page.url()).hash === "#events-heading" &&
+        (await at("#events-city-shortcut").inputValue()) === "上海",
+      "直达日程保留单城选择",
+    );
     await go("?period=all");
     const group = at("#events-group");
     const allIds = await page.evaluate(() =>

@@ -47,8 +47,10 @@
 .events-verification-intro p {
   margin: 4px 0;
 }
-.events-verification-title {
+.events-verification-intro .events-jump {
+  margin-inline-end: 14px;
   font-weight: 700;
+  color: var(--accent-hot);
 }
 .events-verification-help summary {
   cursor: pointer;
@@ -347,9 +349,9 @@
 /* 短列表和打印保持完整排版。长列表保留所有场次、页内查找和键盘顺序，屏外先估高，浏览后沿用实测值。 */
 @media screen {
   @supports (contain-intrinsic-block-size: auto 1px) {
-    /* 前三场直接排版，键盘焦点和已在空闲时排好的场次不再退回估高。 */
+    /* 焦点移动时让浏览器保留上一张卡的实测高度，避免松开指针前列表跳动。 */
     #events-list:has(> :nth-child(12))
-      > .events-entry:nth-child(n + 4):not(:focus-within, .events-prepared) {
+      > .events-entry:nth-child(n + 4):not(.events-prepared) {
       content-visibility: auto;
       contain-intrinsic-block-size: auto var(--events-entry-height, 475px);
     }
@@ -705,14 +707,30 @@
   }
   .events-verification-intro {
     font-size: 14px;
-    padding: 8px 12px;
-    margin-bottom: 12px;
+    position: relative;
+    padding: 0 10px 6px;
+    margin: 0 0 10px;
+  }
+  .events-verification-intro p {
+    margin: 0;
+  }
+  /* 核验说明与日程入口同排，展开后开关仍停在原处。 */
+  .events-verification-intro > p:first-child {
+    padding-right: 6em;
+  }
+  .events-verification-intro .events-jump {
+    margin-inline-end: 10px;
   }
   .events-verification-intro:has(#events-verification-summary[hidden]) {
     padding-block: 0;
   }
   .events-verification-help summary {
+    position: absolute;
+    top: 0;
+    right: 10px;
     font-size: 14px;
+    min-height: 44px;
+    max-width: 6em;
     padding-block: 10px;
   }
   .events-search {
@@ -727,9 +745,25 @@
   .events-filter-fields {
     gap: 12px;
   }
+  .events-results {
+    margin-top: 14px;
+  }
   .events-results-top {
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
+  }
+  .events-results-top > div:first-child {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  #events-result-status {
+    margin: 0;
+    font-size: 14px;
+  }
+  .events-ics-hint {
+    margin: 6px 0;
   }
   #events-calendar[hidden] + .events-list-caption:has(+ #events-list:empty) {
     display: none;
@@ -804,13 +838,13 @@
     font-size: 16px;
   }
   .events-code {
-    margin: 0 0 6px;
+    display: none;
   }
   .events-header {
-    padding: 10px 0 12px;
+    padding: 10px 0;
   }
   .events-list-caption {
-    margin: 10px 0;
+    margin: 6px 0;
     font-size: 13px;
   }
   .events-detail-body {
@@ -861,11 +895,6 @@
 /* 仅在演出页匹配归档和加载状态，避免无关页面输入时反复检查整棵子树。 */
 .events-verification-intro:has(#events-verification-summary[hidden]) {
   padding-block: 0;
-}
-
-.events-verification-intro:has(#events-verification-summary[hidden])
-  .events-verification-title {
-  display: none;
 }
 
 .events-results:has(#events-archive:not([hidden]))
