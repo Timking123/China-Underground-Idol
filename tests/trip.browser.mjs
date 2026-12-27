@@ -107,6 +107,16 @@ export async function runTripChecks(
     const item = (id) => page.locator("#trip-" + id);
     const action = (id) =>
       page.locator('#favorites-events [data-trip-id="' + id + '"]');
+    // 键盘和点击只提交操作意图。等写入后的界面结果，再读取清单或离开当前页。
+    const remove = async (card) => {
+      await card.locator("button[data-trip-id]").click();
+      await card.waitFor({ state: "detached" });
+    };
+    const clearFollows = async () => {
+      await page.locator("#favorites-clear").click();
+      await page.locator("#favorites-confirm-yes").click();
+      await page.locator("#favorites-empty").waitFor();
+    };
     const state = () =>
       page.evaluate((k) => window.localStorage.getItem(k), key);
     const follow = () =>
@@ -143,6 +153,7 @@ export async function runTripChecks(
       "历史关注不自动转为行程",
     );
     await action(shenzhen).press("Enter");
+    await item(shenzhen).waitFor();
     check(
       (await item(shenzhen).isVisible()) &&
         (await item(shenzhen).innerText()).includes("12:00"),
@@ -173,6 +184,7 @@ export async function runTripChecks(
       return { checks, errors };
     }
     await action(guangzhou).click();
+    await item(guangzhou).waitFor();
     await go();
     check(
       (await item(shenzhen).innerText()).includes("已知时段重叠"),
@@ -236,6 +248,7 @@ export async function runTripChecks(
     }
     await page.locator(".trip-priority a").click();
     await item(shenzhen).locator("[data-confirm-trip]").click();
+    await item(shenzhen).locator(".trip-diff").waitFor({ state: "detached" });
     await go();
     check(
       !(await page.locator(".trip-diff").count()),
@@ -278,26 +291,29 @@ export async function runTripChecks(
     );
     await page.locator("#trip-backup-status").getByText(/无效/).waitFor();
     check((await state()) === before, "含标签备份原子拒绝");
-    await item(shenzhen).locator("button[data-trip-id]").click();
+    await remove(item(shenzhen));
     check(
       !(await item(shenzhen).count()) &&
         (await action(shenzhen).getAttribute("aria-pressed")) === "false",
       "取消标记同步多处按钮",
     );
     const afterRemoval = await state();
-    const confirmImport = (mode) =>
-      page.locator('[data-trip-restore="' + mode + '"]').click();
+    const confirmImport = async (mode, result = /已恢复 1 场/) => {
+      await page.locator('[data-trip-restore="' + mode + '"]').click();
+      // 预览收起时写入可能仍在排队，等本次合并、取消或拒绝的回执。
+      await page.locator("#trip-backup-status").getByText(result).waitFor();
+    };
     await upload(data);
-    await confirmImport("cancel");
+    await confirmImport("cancel", /已取消恢复/);
     check((await state()) === afterRemoval, "取消恢复预览不写清单");
     // 建立预览后另一标签移除原有场次，确认不能把它偷偷恢复。
     await upload(data);
     await page.locator(".trip-preview").waitFor();
     const other = await context.newPage();
     await other.goto(base + "favorites.html");
-    await other.locator("#trip-" + guangzhou + " button[data-trip-id]").click();
+    await remove(other.locator("#trip-" + guangzhou));
     await page.locator("#trip-" + guangzhou).waitFor({ state: "detached" });
-    await confirmImport("all");
+    await confirmImport("all", /重新选择备份/);
     check(
       !JSON.parse(await state()).trips.length &&
         (await page.locator("#trip-backup-status").innerText()).includes(
@@ -333,10 +349,6 @@ export async function runTripChecks(
     );
     await capture("restore", page);
     await confirmImport("known");
-    await page
-      .locator("#trip-backup-status")
-      .getByText(/已恢复 1 场/)
-      .waitFor();
     check(
       (await page.locator(".trip-item").count()) === 2,
       "只恢复旧版可核对场次，重复场次不复制",
@@ -351,16 +363,15 @@ export async function runTripChecks(
         JSON.parse(await state()).trips.length === 3,
       "未知记录完整保留，隔离显示且没有失效链接",
     );
-    await item("e-unknown").locator("button[data-trip-id]").click();
-    await item(shenzhen).locator("button[data-trip-id]").click();
+    await remove(item("e-unknown"));
+    await remove(item(shenzhen));
     await upload(data);
     await confirmImport("all");
     check(
       (await page.locator(".trip-item").count()) === 2,
       "新版本的实际下载文件可重新合并恢复",
     );
-    await page.locator("#favorites-clear").click();
-    await page.locator("#favorites-confirm-yes").click();
+    await clearFollows();
     check(
       (await page.locator("#favorites-empty").isVisible()) &&
         (await page.locator(".trip-item").count()) === 2 &&
@@ -385,6 +396,7 @@ export async function runTripChecks(
       window.tripModule.mountTripButtons(holder);
     }, shenzhen);
     await page.locator("#cards button").first().click();
+    await item(shenzhen).waitFor({ state: "detached" });
     check(
       (await page.locator('#cards button[aria-pressed="false"]').count()) ===
         2 && !(await item(shenzhen).count()),
@@ -392,7 +404,7 @@ export async function runTripChecks(
     );
     const peer = await context.newPage();
     await peer.goto(base + "favorites.html");
-    await peer.locator("#trip-" + guangzhou + " button[data-trip-id]").click();
+    await remove(peer.locator("#trip-" + guangzhou));
     await page.locator(".trip-item").waitFor({ state: "detached" });
     check(
       JSON.parse(await state()).trips.length === 0,
@@ -567,7 +579,7 @@ export async function runTripChecks(
       "确认取消只更新该场基线，仍保留取消标记",
     );
     const previous = stale.locator("#trip-" + shenzhen);
-    await previous.locator("button[data-trip-id]").click();
+    await remove(previous);
     await item(shenzhen).waitFor({ state: "detached" });
     const removed = await state();
     await stale.locator("#trip-backup-link").click();
@@ -601,7 +613,8 @@ export async function runTripChecks(
         data.toString() === before,
       "旧版混合备份只恢复待核实的未知场次，原文件和冲突保护仍在",
     );
-    await stale.locator("#trip-e-unknown button[data-trip-id]").click();
+    await item("e-unknown").waitFor();
+    await remove(stale.locator("#trip-e-unknown"));
     await item("e-unknown").waitFor({ state: "detached" });
     // 新页可以正常导入，旧页再次收到与旧主档相同的快照也必须保留冲突。
     await page.locator("#trip-backup-link").click();
@@ -662,6 +675,7 @@ export async function runTripChecks(
     );
     await go();
     await action(shenzhen).click();
+    await item(shenzhen).waitFor();
     check(
       (await state()) === "未识别的旧版本" &&
         (await page.locator("#trip-storage").innerText()).includes(
@@ -679,6 +693,7 @@ export async function runTripChecks(
     }, key);
     await go();
     await action(shenzhen).click();
+    await item(shenzhen).waitFor();
     check(
       (await state()) === null &&
         (await item(shenzhen).isVisible()) &&
@@ -690,8 +705,7 @@ export async function runTripChecks(
     );
     check(await fits(), "320 暂存反馈与本页导出无溢出");
     await capture("readonly", page);
-    await page.locator("#favorites-clear").click();
-    await page.locator("#favorites-confirm-yes").click();
+    await clearFollows();
     const pending = page.waitForEvent("download");
     await page.locator("#trip-temporary button").click();
     const temp = await readFile(await (await pending).path(), "utf8");
@@ -719,6 +733,7 @@ export async function runTripChecks(
     await page
       .locator('#discover-agenda [data-trip-id="' + shenzhen + '"]')
       .click();
+    await page.locator("#trip-temporary").waitFor();
     await page.locator("#discover-active-city").selectOption("广州");
     await page.locator("#trip-temporary summary").click();
     check(
@@ -754,6 +769,7 @@ export async function runTripChecks(
       [key, savedBeforeAdvance, preferences],
     );
     await clockPage.reload();
+    await clockPage.locator('#trip-board[aria-busy="false"]').waitFor();
     const elapsed = (id) =>
       clockPage.locator('[data-trip-group="ended"] #trip-' + id);
     const upcoming = (id) =>
@@ -816,7 +832,7 @@ export async function runTripChecks(
         )) === savedBeforeAdvance,
       "旧时段独有的结束点只移除对应提醒，清单保持原样",
     );
-    await elapsed(shenzhen).locator("button[data-trip-id]").click();
+    await remove(elapsed(shenzhen));
     check(
       !(await clockPage
         .locator('#favorites-events [data-trip-id="' + shenzhen + '"]:visible')
