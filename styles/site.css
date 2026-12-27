@@ -420,11 +420,14 @@ footer .icp-link {
     ) {
     display: none;
   }
-  /* 即使脚本没能打开，原生 GET 搜索仍可提交到团体页。 */
+  /* 保留原生搜团入口。只匹配待收起的区域，避免地图搜索时重算整张图。 */
   .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
     :is(
       .discover-events,
-      .discover-groups > :not(.discover-search),
+      .discover-groups > .discover-section-heading,
+      #discover-group-status,
+      #discover-feature,
+      #discover-group-list,
       .discover-city-jump
     ) {
     display: none;

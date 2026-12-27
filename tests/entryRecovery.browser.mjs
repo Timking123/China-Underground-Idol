@@ -559,6 +559,16 @@ export async function runEntryRecovery(browser) {
           assert.equal(await page.locator("#events-query").isVisible(), false);
         } else {
           assert.equal(await page.locator("#discover-query").isVisible(), true);
+          // 静态入口保留原生搜索，其余区域不应短暂露出空列表或重复标题。
+          if (await page.locator("#discover-event-status > a").count()) {
+            const otherSections = await page
+              .locator(".discover-groups > :not(.discover-search)")
+              .evaluateAll((items) =>
+                items.map((item) => globalThis.getComputedStyle(item).display),
+              );
+            assert.ok(otherSections.length >= 4);
+            assert.ok(otherSections.every((display) => display === "none"));
+          }
           assert.equal(
             await page.locator(".discover-search").getAttribute("action"),
             "groups.html",
