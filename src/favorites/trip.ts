@@ -14,6 +14,12 @@ import {
 
 type Button = HTMLButtonElement;
 type Binding = { event: EventRecord | undefined; note?: HTMLElement };
+type GroupIntent = {
+  requested: boolean;
+  issued: number;
+  reported: number;
+  error?: HTMLElement;
+};
 declare global {
   interface Window {
     idolTripState?: {
@@ -22,6 +28,7 @@ declare global {
       pending?: number;
       busy?: (value: boolean, error?: string) => void;
       receipt?: { notice: string };
+      groupIntents?: Map<string, GroupIntent>;
     };
   }
 }
@@ -43,7 +50,14 @@ function checkedEvents(): readonly EventRecord[] {
   return fallback;
 }
 
-export function tripStorageMessage(store: TripStore): string {
+export function tripStorageMessage(store: TripStore, empty = false): string {
+  if (empty && store.mode() !== "persistent")
+    return (
+      (store.mode() === "protected"
+        ? "原清单损坏或版本不兼容，已保留原数据。"
+        : "浏览器无法保存。") +
+      "本页暂存清单为空，可能与本机保存的清单不同，刷新后仍可能看到原记录。"
+    );
   switch (store.mode()) {
     case "memory":
       return "浏览器无法保存，准备去仅暂存于当前页面。请在离开或刷新前导出备份。";
@@ -75,9 +89,10 @@ export function editTrip(
   if (state.pending === 1) state.busy?.(true);
   editLocal(action, TRIPS_KEY, (error) => {
     state.pending = (state.pending ?? 1) - 1;
-    state.busy?.(!!state.pending, error);
+    // 专属回执（备份、团档）自行接收错误，行程板仍须结束这一笔等待。
+    state.busy?.(!!state.pending, onError ? undefined : error);
+    if (error && onError) return onError(error);
     if (error && !state.busy) {
-      if (onError) return onError(error);
       const status =
         document.getElementById("trip-status") ??
         document.getElementById("follow-status");
@@ -105,23 +120,39 @@ export function withTripNotice(action: () => ReturnType<TripStore["remove"]>) {
   }
 }
 
-// 团档可能由慢网预览换成完整页面。按场次在重绘区外报错，不占用关注回执。
-function groupTripError(group: HTMLElement, id: string, message?: string) {
-  const key = "group-trip-error-" + id;
-  let status = document.getElementById(key);
-  if (!message) {
-    status?.remove();
-    return;
+// 预览换版时按钮会被替换。每场只保留未达成的目标和已报告的最新请求序号。
+function groupTripReporter(
+  group: HTMLElement,
+  id: string,
+  requested: boolean,
+  title: string,
+) {
+  const intents = (window.idolTripState!.groupIntents ??= new Map<
+    string,
+    GroupIntent
+  >());
+  let intent = intents.get(id);
+  if (!intent || intent.requested !== requested) {
+    intent?.error?.remove();
+    intent = { requested, issued: 0, reported: 0 };
+    intents.set(id, intent);
   }
-  if (!status) {
-    status = document.createElement("p");
-    status.id = key;
-    status.className = "follow-status";
-    status.setAttribute("role", "status");
-    group.after(status);
-  }
-  status.textContent = message;
-  status.scrollIntoView({ block: "nearest" });
+  const order = ++intent.issued;
+  return (message: string) => {
+    if (intents.get(id) !== intent || order < intent.reported) return;
+    intent.reported = order;
+    if (!intent.error) {
+      const status = document.createElement("p");
+      status.id = "group-trip-error-" + id;
+      status.className = "follow-status";
+      status.setAttribute("role", "status");
+      group.after(status);
+      intent.error = status;
+    }
+    intent.error.textContent = title + " · " + message;
+    intent.error.scrollIntoView({ block: "nearest" });
+    return intent.error;
+  };
 }
 
 export function downloadTrips(store: TripStore): void {
@@ -173,18 +204,32 @@ function paint(button: Button, binding: Binding, store: TripStore) {
 }
 
 /** 放在筛选结果的重绘范围之外，跨页前始终可以导出当页记录。 */
-function showTemporaryTrips(store: TripStore) {
+function showTemporaryTrips(store: TripStore, removed = false) {
   const id = "trip-temporary";
   let panel = document.getElementById(id);
-  const trips = store.mode() === "persistent" ? [] : store.read().trips;
-  if (!trips.length) {
+  if (store.mode() === "persistent") {
     panel?.remove();
     return;
   }
+  const trips = store.read().trips;
+  if (!trips.length && !panel && !removed) return;
   if (!panel) {
     panel = document.createElement("aside");
     panel.id = id;
     panel.setAttribute("aria-label", "本页暂存的准备去");
+    const nav = document.querySelector("body > .site-nav");
+    if (nav) nav.after(panel);
+    else document.body.prepend(panel);
+  }
+  // 最后一场移除失败时，本页已空而磁盘可能仍有原件。保留说明，不导出不可恢复的空文件。
+  if (!trips.length) {
+    const warning = document.createElement("p");
+    warning.setAttribute("role", "status");
+    warning.textContent = tripStorageMessage(store, true);
+    panel.replaceChildren(warning);
+    return;
+  }
+  if (!panel.querySelector("button")) {
     const message = document.createElement("p");
     message.textContent =
       tripStorageMessage(store) + " 备份含行程，请妥善保管。";
@@ -197,6 +242,8 @@ function showTemporaryTrips(store: TripStore) {
     backup.type = "button";
     backup.textContent = "导出当页清单";
     backup.addEventListener("click", () => {
+      if (document.getElementById(id)?.querySelector("button") !== backup)
+        return;
       if (tripPending()) {
         message.textContent = "行程还在保存，请稍后再导出当页清单。";
         return;
@@ -205,10 +252,7 @@ function showTemporaryTrips(store: TripStore) {
         tripStorageMessage(store) + " 备份含行程，请妥善保管。";
       downloadTrips(store);
     });
-    panel.append(message, details, backup);
-    const nav = document.querySelector("body > .site-nav");
-    if (nav) nav.after(panel);
-    else document.body.prepend(panel);
+    panel.replaceChildren(message, details, backup);
   }
   panel.querySelector("summary")!.textContent =
     "本页暂存 · " + trips.length + " 场";
@@ -235,6 +279,14 @@ export function getTripStore(): TripStore {
   const bindings = new WeakMap<Button, Binding>();
   window.idolTripState = { store, bindings };
   store.subscribe(() => {
+    // 本页、其他标签或缓存返回达成目标后就销毁整批请求。再次反向操作也不会复活旧错误。
+    const intents = window.idolTripState?.groupIntents;
+    if (intents)
+      for (const [id, intent] of intents)
+        if (store.has(id) === intent.requested) {
+          intent.error?.remove();
+          intents.delete(id);
+        }
     showTemporaryTrips(store);
     document.querySelectorAll<Button>(selector).forEach((button) => {
       const binding = bindings.get(button);
@@ -328,20 +380,10 @@ export function mountTripButtons(
         const inReview = button.closest("#trip-board") !== null;
         const record = current.event;
         const group = button.closest<HTMLElement>("#group-main");
-        let started = false;
         const onError = group
-          ? (error: string) => {
-              // 较早请求的拒绝通知可能晚于同场下一笔成功；不得重新挂出失效的失败提示。
-              if (started || store.has(id) === remove)
-                groupTripError(
-                  group,
-                  id,
-                  (record?.title ?? id) + " · " + error,
-                );
-            }
+          ? groupTripReporter(group, id, !remove, record?.title ?? id)
           : undefined;
         editTrip(() => {
-          started = true;
           const focused = document.activeElement === button;
           // 点击后排队期间可能跨过开演点，使用写入时的时间复核。
           const now = new Date();
@@ -353,8 +395,22 @@ export function mountTripButtons(
                 ? { ok: false, message: notice }
                 : store.add(record!, now);
           const result = inReview ? withTripNotice(update) : update();
-          if (group && result.ok) groupTripError(group, id);
           if (!remove && !result.ok) paint(button, current, store);
+          if (!result.ok && onError) {
+            const warning = onError(result.message);
+            if (warning && focused && button.hidden) {
+              warning.tabIndex = -1;
+              warning.focus({ preventScroll: true });
+            }
+            return;
+          }
+          if (
+            remove &&
+            result.ok &&
+            store.mode() !== "persistent" &&
+            !document.getElementById("trip-temporary")
+          )
+            showTemporaryTrips(store, true);
           const status = document.getElementById("trip-status");
           if (status && inReview) {
             // 已开演按钮被同步禁用时，浏览器可能先把焦点退回正文。
@@ -373,7 +429,7 @@ export function mountTripButtons(
               result.message +
               (store.mode() === "persistent"
                 ? ""
-                : " " + tripStorageMessage(store));
+                : " " + tripStorageMessage(store, !store.read().trips.length));
             if (!result.ok || store.mode() !== "persistent")
               status.scrollIntoView({ block: "nearest" });
             return;
@@ -383,6 +439,8 @@ export function mountTripButtons(
           note.className = "trip-feedback";
           note.setAttribute("role", "status");
           button.after(note);
+          const panel = document.getElementById("trip-temporary");
+          const empty = !!panel && !panel.querySelector("button");
           note.textContent =
             result.message +
             " " +
@@ -390,16 +448,16 @@ export function mountTripButtons(
               ? result.ok && !remove
                 ? "仅保存在本机。"
                 : ""
-              : tripStorageMessage(store));
+              : tripStorageMessage(store, empty));
           if (store.mode() === "persistent" && result.ok && !remove) {
             const link = document.createElement("a");
             link.href = status ? "#trips" : "favorites.html#trips";
             link.textContent = "查看清单";
             note.append(" ", link);
-          } else if (document.getElementById("trip-temporary")) {
+          } else if (panel) {
             const link = document.createElement("a");
             link.href = "#trip-temporary";
-            link.textContent = "查看与导出";
+            link.textContent = empty ? "查看暂存状态" : "查看与导出";
             note.append(" ", link);
           }
           if (focused && button.hidden && button.isConnected) {

@@ -481,11 +481,22 @@ export function mountTripReview(
   const feedback = required("trip-backup-status");
   const emptyBackup = "本机清单已同步，当前「准备去」为空，未下载备份。";
   const emptyOutput = "行程已变化，当前没有可输出的场次。";
+  // 恢复等待期间仍可单独操作行程。另一笔失败属于行程区，恢复重绘时要保留。
+  let restoring: { tripError?: string } | undefined;
+  // 若恢复先完成，仅在同一批写入期间保留其输出提醒，供稍后的行程错误合并播报。
+  let pendingNotice = "";
   // 行程操作合并成一次播报。跨页刷新和另有回执区的备份恢复直接提示。
   function outputNotice(message: string) {
     const receipt = window.idolTripState?.receipt;
-    if (receipt) receipt.notice = message;
-    else required("trip-status").textContent = message;
+    pendingNotice = restoring && !receipt ? message : "";
+    if (receipt) {
+      receipt.notice = message;
+      if (restoring) restoring.tripError = undefined;
+    } else {
+      const status = required("trip-status");
+      const text = [restoring?.tripError, message].filter(Boolean).join(" ");
+      if (status.textContent !== text) status.textContent = text;
+    }
   }
   let stopOriginalClock: (() => void) | undefined;
   // 仅旧版延期复核和备份恢复需要按编号查原主档。
@@ -560,7 +571,7 @@ export function mountTripReview(
     required("trip-count").textContent = trips.length + " 场";
     outputNotice("");
     const storage = required("trip-storage");
-    storage.textContent = tripStorageMessage(store);
+    storage.textContent = tripStorageMessage(store, !trips.length);
     storage.classList.toggle("trip-warning", mode !== "persistent");
     backup.disabled = !trips.length || tripPending();
     if (trips.length && feedback.textContent === emptyBackup)
@@ -700,10 +711,7 @@ export function mountTripReview(
   const saving = "正在保存行程，请稍候。";
   // 展开的备份面板已有自己的实时回执区，行程区只补面板不可见时的提示。
   function backupProgressVisible() {
-    return (
-      feedback.textContent === saving &&
-      required<HTMLDetailsElement>("trip-backup").open
-    );
+    return restoring && required<HTMLDetailsElement>("trip-backup").open;
   }
   function showSaving() {
     const status = required("trip-status");
@@ -734,13 +742,12 @@ export function mountTripReview(
     }
     // 备份回执只随下一次选文件更新。后续行程操作不能抹掉恢复失败及分享内容变化提醒。
     const status = required("trip-status");
-    if (error && !backupProgressVisible()) status.textContent = error;
-    else if (value && (!waiting || !status.textContent)) showSaving();
+    if (error) {
+      if (restoring) restoring.tripError = error;
+      status.textContent = [error, pendingNotice].filter(Boolean).join(" ");
+    } else if (value && (!waiting || !status.textContent)) showSaving();
     else if (!value && status.textContent === saving) status.textContent = "";
-    if (error && (!feedback.textContent || feedback.textContent === saving))
-      feedback.textContent = error;
-    else if (!value && feedback.textContent === saving)
-      feedback.textContent = "";
+    if (!value) pendingNotice = "";
     waiting = value;
   }
   window.idolTripState!.busy = busy;
@@ -865,7 +872,12 @@ export function mountTripReview(
             ? "已取消恢复，清单未更改。"
             : "版本冲突，清单未更改。请保留原备份，刷新后核对。";
         else {
+          restoring = {};
           feedback.textContent = saving;
+          const finish = (message: string) => {
+            restoring = undefined;
+            if (readId === pendingRead) feedback.textContent = message;
+          };
           editTrip(() => {
             const result = store.restore(
               raw,
@@ -873,10 +885,8 @@ export function mountTripReview(
               selection,
               selection === "legacy" ? legacyIds : previewIds,
             );
-            if (readId === pendingRead)
-              feedback.textContent =
-                result.message + " " + tripStorageMessage(store);
-          });
+            finish(result.message + " " + tripStorageMessage(store));
+          }, finish);
         }
         dismiss();
         if (restore.disabled) {

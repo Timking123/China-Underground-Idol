@@ -1764,36 +1764,74 @@ test("关注和行程排队中途转暂存时，后点的反向操作不能越�
     }
 });
 
+function controllableLocks(window) {
+  const pending = [];
+  window.navigator = {
+    locks: {
+      request(key, run) {
+        const { promise, resolve, reject } = Promise.withResolvers();
+        pending.push({ grant: () => resolve(run()), reject });
+        return promise;
+      },
+    },
+  };
+  return pending;
+}
+
 async function groupTripPage(complete = false) {
-  const { api, document, window } = await reviewPage();
+  const { api, document, window, downloads } = await reviewPage();
   const root = document.createElement("main");
   root.id = "group-main";
   const shows = ["g001", "g002"].map((id) => syntheticShow({ id, name: id }));
-  const buttons = shows.map((show) => {
-    const button = document.createElement("button");
-    button.dataset.tripId = show.id;
-    button.after = () => {};
-    root.append(button);
-    return button;
-  });
+  function render() {
+    root.replaceChildren();
+    const buttons = shows.map((show) => {
+      const button = document.createElement("button");
+      button.dataset.tripId = show.id;
+      button.after = () => {};
+      root.append(button);
+      return button;
+    });
+    api.mountTripButtons(root, shows);
+    return buttons;
+  }
   const follow = document.createElement("p");
   follow.textContent = "关注仅保存在此浏览器";
   follow.scrollIntoView = () => {};
   const notices = new Set();
+  let temporary;
+  document.querySelector = () => null;
+  document.body.prepend = (panel) => {
+    temporary = panel;
+    panel.remove = () => {
+      temporary = undefined;
+    };
+  };
   document.getElementById = (id) =>
     id === root.id
       ? root
-      : complete && id === "follow-status"
-        ? follow
-        : ([...notices].find((notice) => notice.id === id) ?? null);
+      : id === "trip-temporary"
+        ? (temporary ?? null)
+        : complete && id === "follow-status"
+          ? follow
+          : ([...notices].find((notice) => notice.id === id) ?? null);
   document.querySelectorAll = (selector) => root.querySelectorAll(selector);
   root.after = (node) => {
     notices.add(node);
     node.scrollIntoView = () => {};
     node.remove = () => notices.delete(node);
   };
-  api.mountTripButtons(root, shows);
-  return { buttons, window, notices, follow, shows };
+  return {
+    buttons: render(),
+    window,
+    notices,
+    follow,
+    shows,
+    render,
+    api,
+    document,
+    downloads,
+  };
 }
 
 test("团档仅显示保留场次且无关注提示区时，拒锁仍报告未写入，重试成功后撤掉错误", async () => {
@@ -1831,16 +1869,7 @@ for (const complete of [false, true]) {
       follow,
       shows,
     } = await groupTripPage(complete);
-    const pending = [];
-    window.navigator = {
-      locks: {
-        request(key, run) {
-          const { promise, resolve, reject } = Promise.withResolvers();
-          pending.push({ grant: () => resolve(run()), reject });
-          return promise;
-        },
-      },
-    };
+    const pending = controllableLocks(window);
     const displayed = () =>
       [...notices, follow].map((item) => item.textContent).join(" ");
     a.click();
@@ -1937,6 +1966,144 @@ test("关注回执按对象更新，迟到的拒绝不覆盖移除，跨页已�
   assert.doesNotMatch(status.textContent, /未写入/);
   assert.deepEqual(JSON.parse(raw).group, ["g001"]);
 });
+
+test("团档同场加入成功又移除后，首笔迟到的拒锁不能重现", async () => {
+  const {
+    buttons: [a],
+    render,
+    window,
+    notices,
+  } = await groupTripPage();
+  const pending = controllableLocks(window);
+  a.click();
+  const [next] = render();
+  next.click();
+  pending[1].grant();
+  next.click();
+  pending[2].grant();
+  pending[0].reject(Error("拒绝"));
+  await nextTask();
+  assert.equal(next.getAttribute("aria-pressed"), "false");
+  assert.equal(
+    JSON.parse(window.localStorage.getItem(TRIPS_KEY)).trips.length,
+    0,
+  );
+  assert.equal(notices.size, 0);
+});
+
+for (const type of ["storage", "pageshow"]) {
+  test(`团档拒锁后通过 ${type} 同步同场成功结果，保留另一场的错误`, async () => {
+    const {
+      buttons: [a, b],
+      window,
+      notices,
+      shows,
+    } = await groupTripPage(true);
+    const pending = controllableLocks(window);
+    a.click();
+    b.click();
+    for (const request of pending) request.reject(Error("拒绝"));
+    await nextTask();
+    assert.equal(notices.size, 2);
+    const newValue = encode(snapshot(shows[0], version));
+    window.localStorage.setItem(TRIPS_KEY, newValue);
+    window.dispatchEvent(
+      Object.assign(new Event(type), {
+        persisted: true,
+        key: TRIPS_KEY,
+        storageArea: window.localStorage,
+        oldValue: null,
+        newValue,
+      }),
+    );
+    assert.equal(a.getAttribute("aria-pressed"), "true");
+    assert.equal(notices.size, 1);
+    assert.ok([...notices][0].textContent.includes(shows[1].title));
+  });
+}
+
+test("团档预览排队时换版，500 场上限提示替换拒锁，保留原件且零写入", async () => {
+  const {
+    buttons: [a],
+    window,
+    api,
+    notices,
+    shows,
+    render,
+  } = await groupTripPage();
+  const full = encode(
+    ...Array.from({ length: 500 }, (_, i) =>
+      snapshot({ ...shows[0], id: "e-full-" + i }, version),
+    ),
+  );
+  window.localStorage.setItem(TRIPS_KEY, full);
+  api.getTripStore().refresh();
+  let writes = 0;
+  window.localStorage.setItem = () => {
+    writes++;
+  };
+  const pending = controllableLocks(window);
+  a.click();
+  pending[0].reject(Error("拒绝"));
+  await nextTask();
+  assert.match([...notices][0].textContent, /未写入/);
+  a.click();
+  const [next] = render();
+  pending[1].grant();
+  assert.equal(writes, 0);
+  assert.equal(window.localStorage.getItem(TRIPS_KEY), full);
+  assert.equal(api.getTripStore().read().trips.length, 500);
+  assert.equal(next.getAttribute("aria-pressed"), "false");
+  assert.equal(notices.size, 1);
+  assert.match([...notices][0].textContent, /最多保存 500 场/);
+  assert.doesNotMatch([...notices][0].textContent, /拒绝|未写入/);
+});
+
+for (const failure of ["getItem", "setItem"]) {
+  test(`团档移除最后一场遇到 ${failure} 失败，换版后保留空暂存说明，再加入可导出`, async () => {
+    const {
+      buttons: [a],
+      window,
+      document,
+      api,
+      shows,
+      render,
+      downloads,
+    } = await groupTripPage();
+    const raw = encode(snapshot(shows[0], version));
+    window.localStorage.setItem(TRIPS_KEY, raw);
+    api.getTripStore().refresh();
+    const read = window.localStorage.getItem;
+    const pending = controllableLocks(window);
+    a.click();
+    const [next] = render();
+    window.localStorage[failure] = () => {
+      throw Error("受限");
+    };
+    pending[0].grant();
+    assert.equal(next.getAttribute("aria-pressed"), "false");
+    assert.equal(read(TRIPS_KEY), raw);
+    const panel = () => document.getElementById("trip-temporary");
+    assert.match(panel()?.textContent ?? "", /本页.*空.*刷新.*原记录/);
+    assert.ok(!panel().querySelector("button"));
+    assert.equal(api.getTripStore().backupForDownload(), null);
+    next.click();
+    const exportButton = panel().querySelector("button");
+    assert.match(exportButton.textContent, /导出/);
+    assert.doesNotMatch(panel().textContent, /暂存清单为空/);
+    assert.ok(panel().textContent.includes(shows[0].title));
+    exportButton.click();
+    assert.equal(
+      JSON.parse(await downloads[0].text()).trips[0].id,
+      shows[0].id,
+    );
+    next.click();
+    assert.ok(!panel().querySelector("button"));
+    exportButton.click();
+    assert.equal(downloads.length, 1);
+    assert.equal(read(TRIPS_KEY), raw);
+  });
+}
 
 test("跨页关注先固定点击意图，取得同源写入权后合并新关注，不反向切换", async () => {
   const { api, document, window } = await reviewPage();
@@ -2062,6 +2229,64 @@ test("仅无锁接口时保留单页写入，拒绝时保留原件，回调异�
   assert.equal(window.idolPreferences.has("group", "g001"), true);
 });
 
+for (const rejected of ["移除", "恢复"]) {
+  for (const failureFirst of [true, false]) {
+    test(`备份恢复与行程移除交错，${rejected}${failureFirst ? "先" : "后"}拒锁时两处回执各归其主`, async () => {
+      const { api, window, node, board, preferences } = await reviewPage();
+      window.localStorage.setItem(
+        TRIPS_KEY,
+        encode(snapshot(shenzhen, version)),
+      );
+      api.mountTripReview([target, shenzhen], preferences);
+      const pending = controllableLocks(window);
+      const status = node("trip-status");
+      const feedback = node("trip-backup-status");
+      node("trip-backup").open = true;
+      board.querySelector("#trip-output-text").parentElement.hidden = false;
+      const input = node("trip-import");
+      const bytes = new TextEncoder().encode(encode(snapshot(target, version)));
+      async function startRestore() {
+        input.files = [
+          { size: bytes.length, arrayBuffer: async () => bytes.buffer },
+        ];
+        input.dispatchEvent(new Event("change"));
+        await nextTask();
+        feedback.previous
+          .querySelectorAll("button")
+          .find((b) => b.dataset.tripRestore === "all")
+          .click();
+      }
+      await startRestore();
+      board.querySelector("button[data-trip-id]").click();
+      assert.equal(pending.length, 2);
+      const fail = pending[rejected === "移除" ? 1 : 0];
+      const success = pending[rejected === "移除" ? 0 : 1];
+      if (!failureFirst) success.grant();
+      fail.reject(Error("拒绝"));
+      await nextTask();
+      if (failureFirst && rejected === "移除") {
+        assert.match(feedback.textContent, /正在保存/);
+        assert.match(status.textContent, /未写入/);
+      }
+      if (failureFirst) success.grant();
+      if (rejected === "移除") {
+        assert.match(feedback.textContent, /已恢复 1 场/);
+        assert.match(status.textContent, /未写入.*重新核对/);
+        assert.equal(api.getTripStore().read().trips.length, 2);
+      } else {
+        assert.match(feedback.textContent, /未写入/);
+        assert.match(status.textContent, /已取消准备去/);
+        assert.equal(api.getTripStore().read().trips.length, 0);
+        await startRestore();
+        pending[2].grant();
+        assert.match(feedback.textContent, /已恢复 1 场/);
+        assert.doesNotMatch(feedback.textContent, /未写入/);
+      }
+      assert.equal(api.tripPending(), false);
+    });
+  }
+}
+
 test("恢复排队期间不导出旧清单、不误报取消，成功后才可再次选文件和分享", async () => {
   const { api, window, node, board, preferences, downloads } =
     await reviewPage();
@@ -2141,7 +2366,8 @@ test("多笔排队全部结束才可输出，申请失败或异步回调失败�
   await nextTask();
   assert.equal(actions, 0);
   assert.equal(backup.disabled, false);
-  assert.match(node("trip-backup-status").textContent, /未写入/);
+  assert.match(node("trip-status").textContent, /未写入/);
+  assert.equal(node("trip-backup-status").textContent, "");
   window.navigator.locks.request = async (key, run) => run();
   api.editTrip(() => {
     actions++;
