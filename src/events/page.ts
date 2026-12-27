@@ -3,6 +3,7 @@ import rawVerificationDataset from "../../data/event-verifications.v1.json";
 import rawUpdates from "../../data/updates.v1.json";
 import rawState from "../../data/feed-state.v1.json";
 import { fieldLabels } from "../content/correction";
+import { showComparisons } from "./comparison";
 import { enableEntryReload } from "../site/entryReload";
 import {
   eventNotePreview,
@@ -883,6 +884,16 @@ export function mountEventsPage(
   );
   const dataTime = Date.parse(dataset.updatedAt);
   let stale = staleTripIds(dataset.events, dataTime);
+  const compareTrips = (at: Date) =>
+    showComparisons(
+      root,
+      dataset.events,
+      verificationById,
+      tripStore.read().trips,
+      at,
+      dataTime,
+      stale,
+    );
   const readNewer = () => (revisions ? tripStore.newerSnapshots() : []);
   let newer = readNewer();
   const newerScope = (at: Date) =>
@@ -1307,6 +1318,7 @@ export function mountEventsPage(
       `最近归档 · ${preview.length} 场`;
     unbindFollowButtons = bindFollowButtons(root);
     mountTripButtons(root, dataset.events);
+    compareTrips(at);
     const verificationStatus = document.getElementById(
       "events-verification-summary",
     );
@@ -1376,6 +1388,9 @@ export function mountEventsPage(
       (node) => node.closest("article")!.id,
     ),
     corrections: [...root.querySelectorAll(".events-corrections[open]")].map(
+      (node) => node.closest("article")!.id,
+    ),
+    comparisons: [...root.querySelectorAll(".events-comparison details[open]")].map(
       (node) => node.closest("article")!.id,
     ),
     notes: [...root.querySelectorAll(".events-change details[open]")].map(
@@ -1491,6 +1506,11 @@ export function mountEventsPage(
           menu.open = true;
           menu.dispatchEvent(new Event("toggle"));
         }
+      }
+      for (const id of previous.comparisons ?? []) {
+        const details = document.getElementById(id)
+          ?.querySelector<HTMLDetailsElement>(".events-comparison details");
+        if (details) details.open = true;
       }
       for (const id of previous.notes ?? []) {
         const notes = document
@@ -1839,13 +1859,18 @@ export function mountEventsPage(
     // 休眠恢复时，先核对本机已确认的新安排，再按同一时刻判断是否需要更新日期。
     // 刚因版本变化重绘过的页面已经换过边界，不必再重建一遍。
     const resume = () => {
+      tripStore.sync();
       const at = readNow();
       checkConflicts(at);
       refreshIfElapsed(at);
     };
     watchEventClock(dataset.events, resume, resume);
   }
-  tripStore.subscribe(checkConflicts);
+  tripStore.subscribe(() => {
+    const at = readNow();
+    checkConflicts(at);
+    compareTrips(at);
+  });
   jump.addEventListener("click", () => {
     const expected = jumpTarget;
     if (!expected) return;

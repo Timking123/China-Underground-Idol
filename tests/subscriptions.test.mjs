@@ -14,6 +14,7 @@ import {
   validateFeedState,
 } from "../src/subscriptions/model.ts";
 import { buildCalendarIcs } from "../src/events/model.ts";
+import { groupFollowing } from "../src/updates/following.ts";
 import {
   distinctUpdateSources,
   formatUpdateValue,
@@ -391,6 +392,105 @@ test("移城与换阵容仍向原订阅提供修订，关注按前后范围并�
     ).length,
     0,
   );
+});
+
+test("关注更新逐场归并旧归属与多次修订，补出处不冲掉提前、换馆、取消与退出，新增独立", () => {
+  const old = event({ startsAt: "19:40", venue: "甲馆" });
+  const moved = {
+    ...old,
+    city: "广州",
+    startsAt: "18:00",
+    venue: "乙馆",
+    performers: [],
+  };
+  const added = event({ id: "e-test-two" });
+  const one = revise(initial(dataset([old])), dataset([moved, added]));
+  const two = revise(one, dataset([{ ...moved, status: "cancelled" }, added]), {
+    recordedAt: "2026-09-19T04:00:00.000Z",
+  });
+  const latest = revise(
+    two,
+    dataset([
+      {
+        ...moved,
+        status: "cancelled",
+        sources: [{ ...moved.sources[0], label: "补充原文" }],
+      },
+      added,
+    ]),
+    { recordedAt: "2026-09-19T05:00:00.000Z" },
+  );
+  const entries = selectUpdates(
+    latest.history,
+    { groups: ["g001"], cities: ["深圳"], events: [old.id] },
+    true,
+  );
+  const before = structuredClone(entries);
+  const result = groupFollowing(entries);
+  assert.equal(result.important.length, 1);
+  assert.equal(result.added.length, 1);
+  assert.equal(result.other.length, 0);
+  assert.deepEqual(
+    result.important[0].history.map((row) => row.sequence),
+    [3, 2, 1],
+  );
+  const text = result.important[0].messages.join(" ");
+  for (const expected of [
+    "整场已取消",
+    "换馆 · 甲馆 → 乙馆",
+    "开演时间提前 · 19:40 → 18:00",
+    "阵容移除 · 测试团",
+  ])
+    assert.ok(text.includes(expected), text);
+  assert.deepEqual(entries, before);
+  const restored = revise(latest, dataset([old, added]), {
+    recordedAt: "2026-09-19T06:00:00.000Z",
+  });
+  assert.equal(groupFollowing(restored.history.entries).important.length, 0);
+});
+
+test("关注更新不把改绑、更名、撤下、补录或次日早场误报成退演、取消、换馆或提前", () => {
+  const old = event({ startsAt: "19:40" });
+  const base = initial(dataset([old]));
+  for (const next of [
+    [],
+    [event({ ...old, venue: "新补地点" })],
+    [event({ ...old, performers: [{ name: "测试团", groupId: "g002" }] })],
+    [event({ ...old, performers: [{ name: "新团名", groupId: "g001" }] })],
+  ]) {
+    const grouped = groupFollowing(revise(base, dataset(next)).history.entries);
+    assert.equal(grouped.important.length, 0);
+    assert.equal(grouped.other.length, 1);
+  }
+  const changed = revise(
+    base,
+    dataset([{ ...old, date: "2027-01-01", startsAt: "09:00" }]),
+  );
+  assert.doesNotMatch(
+    groupFollowing(changed.history.entries).important[0].messages.join(" "),
+    /提前/u,
+  );
+});
+
+test("中途加入又退出的关注团仍提示，恢复出演后只留历史差异", () => {
+  const extra = event({
+    performers: [...event().performers, { name: "中途加入", groupId: "g002" }],
+  });
+  const joined = revise(initial(), dataset([extra]));
+  const removed = revise(joined, dataset(), {
+    recordedAt: "2026-09-19T04:00:00.000Z",
+  });
+  const followed = { groups: ["g002"], cities: [], events: [] };
+  const aggregate = (revision) =>
+    groupFollowing(selectUpdates(revision.history, followed, true));
+  assert.match(
+    aggregate(removed).important[0].messages[0],
+    /阵容移除 · 中途加入/u,
+  );
+  const returned = revise(removed, dataset([extra]), {
+    recordedAt: "2026-09-19T05:00:00.000Z",
+  });
+  assert.equal(aggregate(returned).important.length, 0);
 });
 
 test("固定目录严格命名、空范围也有订阅、不允许路径注入", () => {

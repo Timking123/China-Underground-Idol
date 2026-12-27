@@ -69,7 +69,7 @@ export function tripCard(
   };
 }
 
-function venue(event: EventRecord, records: Records) {
+export function verifiedVenue(event: EventRecord, records: Records) {
   const record = records.get(event.id);
   if (
     !record?.verifiedAt ||
@@ -116,8 +116,8 @@ export function transferBetween(
     a.endsAt >= b.startsAt
   )
     return;
-  const start = venue(a, records),
-    end = venue(b, records);
+  const start = verifiedVenue(a, records),
+    end = verifiedVenue(b, records);
   if (
     !start ||
     !end ||

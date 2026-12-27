@@ -12,6 +12,7 @@ const compiled = await build({
     resolveDir: process.cwd(),
     contents: `export * from "./src/discover/radar";
       export * from "./src/favorites/tripShare";
+      export * from "./src/events/comparison";
       export {createPreferences} from "./src/preferences/model";
       export {eventVerificationSnapshot, validateEventVerificationDataset} from "./src/events/verification";
       export {snapshot} from "./src/preferences/trips";
@@ -216,6 +217,111 @@ test("后退、前进和页面缓存恢复按团号集合核对，恢复前是�
         radar.restore();
         assert.equal(radar.changedBeforeExport(), false);
       }
+});
+
+test("选场先比较清单里同日的前后两场，不跳过待核时间，不用两次开演的时差", () => {
+  const early = { ...first, id: "e-early", startsAt: "11:00", endsAt: "12:00" };
+  const late = { ...second, id: "e-late", startsAt: "21:00" };
+  const middle = { ...second, id: "e-mid", startsAt: "16:00", endsAt: null };
+  const saved = [second, early, late, first];
+  const rows = review(saved);
+  const index = new Map(records).set(middle.id, {
+    ...records.get(second.id),
+    eventId: middle.id,
+    snapshot: api.eventVerificationSnapshot(middle),
+  });
+  const mismatched = new Map(index).set(middle.id, records.get(second.id));
+  assert.doesNotMatch(
+    api.comparisons(middle, rows, mismatched)[0].text,
+    /分钟/u,
+  );
+  const result = api.comparisons(middle, rows, index);
+  assert.deepEqual(
+    result.map((item) => item.other.id),
+    [first.id, second.id],
+  );
+  assert.match(result[0].text, /上一场.*跨区.*40 分钟/u);
+  assert.match(result[1].text, /下一场.*前场结束时间待核/u);
+  assert.doesNotMatch(result[1].text, /分钟/u);
+  assert.deepEqual(
+    api.comparisons(middle, review([...saved, middle]), index),
+    result,
+  );
+  const missing = { ...early, startsAt: null, endsAt: null };
+  const more = api.comparisons(
+    middle,
+    review([...saved.slice(2), missing, second]),
+    index,
+  );
+  assert.match(more.at(-1).text, /同日.*开演时间待核/u);
+  const blocked = new Set([first.id]);
+  const ignored = [
+    first,
+    { ...early, status: "postponed" },
+    { ...late, status: "cancelled" },
+  ];
+  assert.equal(
+    api.sameDayPlan(
+      ignored.map((e) => api.snapshot(e)),
+      ignored,
+      now,
+      0,
+      blocked,
+    ).size,
+    0,
+  );
+});
+
+test("选场只在匹配且已核的时段上给间隔，跨城、开演相同、零间隔、重叠及已到场次各自处理", () => {
+  const compare = (patch = {}, field, change = {}) => {
+    const prior = { ...first, ...patch };
+    const record = records.get(first.id);
+    const checked = new Map(records).set(first.id, {
+      ...record,
+      snapshot: api.eventVerificationSnapshot(prior),
+      fields: { ...record.fields, ...(field ? { [field]: "unverified" } : {}) },
+    });
+    const rows = api.sameDayPlan(
+      [api.snapshot({ ...prior, ...change })],
+      [prior],
+      now,
+      0,
+      new Set(),
+    );
+    return api.comparisons(second, rows.get(first.date), checked)[0].text;
+  };
+  assert.match(compare(), /190 分钟/u);
+  for (const field of [
+    "endsAt",
+    "startsAt",
+    "address",
+    "date",
+    "status",
+    "venue",
+  ])
+    assert.doesNotMatch(compare({}, field), /分钟/u);
+  assert.match(compare({ endsAt: second.startsAt }), /没有换场间隔/u);
+  assert.match(compare({ endsAt: "19:00" }), /重叠/u);
+  assert.match(
+    compare({ startsAt: second.startsAt, endsAt: "19:00" }),
+    /开演时间相同/u,
+  );
+  assert.match(compare({ city: "北京", province: "北京" }), /跨城.*核对交通/u);
+  assert.match(compare({ venue: second.venue }), /同名场馆.*跨区/u);
+  assert.doesNotMatch(compare({ address: "春日小区一号楼" }), /跨区/u);
+  assert.match(compare({}, "endsAt"), /前场结束时间待核/u);
+  assert.match(compare({}, undefined, { venue: "旧馆" }), /行程有变化/u);
+  const started = { ...first, endsAt: null };
+  const after = new Date("2026-12-26T15:20:00+08:00");
+  assert.equal(
+    api.sameDayPlan([api.snapshot(first)], [first], after, 0, new Set()).size,
+    0,
+  );
+  assert.ok(
+    api
+      .sameDayPlan([api.snapshot(started)], [started], after, 0, new Set())
+      .has(first.date),
+  );
 });
 
 test("已核实同日跨馆才生成两端明确的路线，地址和场馆用参数传递", () => {

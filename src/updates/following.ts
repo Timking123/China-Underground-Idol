@@ -1,0 +1,132 @@
+import { lineupChangeMessages } from "../events/revisions.ts";
+import {
+  formatUpdateValue,
+  updateFieldLabel,
+  type UpdateChange,
+  type UpdateEntry,
+} from "./model.ts";
+
+export const categories = {
+  important: "重要变更",
+  added: "新增收录",
+  other: "其他修订",
+};
+export type Category = keyof typeof categories;
+export interface FollowingEvent {
+  latest: UpdateEntry;
+  history: UpdateEntry[];
+  category: Category;
+  messages: string[];
+}
+
+function present(value: string | null) {
+  return value !== null && value !== "null" && value !== '""';
+}
+
+// 同团可能在中间版本加入再退出。仅保留当时确实移除、到最后一版仍未恢复的项目。
+function removedPerformers(history: UpdateEntry[], current: string | null) {
+  const removed = new Set<string>();
+  for (const entry of history) {
+    const change = entry.changes.find((item) => item.field === "performers");
+    if (!change) continue;
+    const previous = lineupChangeMessages(change).filter((line) =>
+      line.startsWith("阵容移除"),
+    );
+    if (!previous.length) continue;
+    const remaining =
+      change.after === current
+        ? previous
+        : lineupChangeMessages({ ...change, after: current });
+    for (const line of previous)
+      if (remaining.includes(line)) removed.add(line);
+  }
+  return removed;
+}
+
+// 对比最早可见的修订前值和最后值，撤回的变更留在原始记录。补来源不能冲掉改场。
+function summarize(history: UpdateEntry[]): FollowingEvent {
+  const latest = history[0];
+  const messages: string[] = [];
+  const net = new Map<string, UpdateChange>();
+  for (const entry of history) {
+    for (const change of entry.changes) {
+      const existing = net.get(change.field);
+      if (existing) existing.before = change.before;
+      else net.set(change.field, { ...change });
+    }
+  }
+  const currentStatus = net.get("status")?.after;
+  const lineup = net.get("performers");
+  for (const [field, change] of net)
+    if (change.before === change.after) net.delete(field);
+  if (latest.kind === "withdrawn")
+    return {
+      latest,
+      history,
+      category: "other",
+      messages: ["资料已撤下，不能据此认定整场取消"],
+    };
+
+  if (currentStatus === '"cancelled"')
+    messages.push("整场已取消，请勿按原安排出发");
+  else if (currentStatus === '"postponed"')
+    messages.push("已延期，请等待重新定档");
+  else if (currentStatus && net.has("status"))
+    messages.push("举行安排变更 · " + formatUpdateValue(currentStatus));
+  const date = net.get("date");
+  for (const name of [
+    "date",
+    "opensAt",
+    "startsAt",
+    "endsAt",
+    "city",
+    "venue",
+    "address",
+  ]) {
+    const change = net.get(name);
+    if (!change || !present(change.before) || !present(change.after)) continue;
+    const before = formatUpdateValue(change.before),
+      after = formatUpdateValue(change.after);
+    // 跨日只看日期先后。不把改到次日的上午说成提前，也不把补录称为换馆。
+    const earlier =
+      (name === "date" || (!date && name.endsWith("At"))) && after < before;
+    const label =
+      name === "venue"
+        ? "换馆"
+        : updateFieldLabel(name) + (earlier ? "提前" : "变更");
+    messages.push(label + " · " + before + " → " + after);
+  }
+  if (lineup) {
+    try {
+      messages.push(...removedPerformers(history, lineup.after));
+    } catch {
+      messages.push("阵容变更待核，请查看修订原文");
+    }
+  }
+  const category = messages.length
+    ? "important"
+    : history.length === 1 && latest.kind === "added"
+      ? "added"
+      : "other";
+  return { latest, history, category, messages };
+}
+
+/** 输入为已按关注范围筛选的修订。按场次而非关注命中数计数，历史不标为未读。 */
+export function groupFollowing(entries: readonly UpdateEntry[]) {
+  const grouped = new Map<string, UpdateEntry[]>();
+  for (const entry of entries) {
+    const revisions = grouped.get(entry.eventId) ?? [];
+    revisions.push(entry);
+    grouped.set(entry.eventId, revisions);
+  }
+  const result: Record<Category, FollowingEvent[]> = {
+    important: [],
+    added: [],
+    other: [],
+  };
+  for (const history of grouped.values()) {
+    const event = summarize(history.sort((a, b) => b.sequence - a.sequence));
+    result[event.category].push(event);
+  }
+  return result;
+}

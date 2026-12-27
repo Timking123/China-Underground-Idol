@@ -147,7 +147,12 @@ export function tripGroup(event: EventRecord | undefined, now: Date): Group {
 }
 
 // 每场只规范化一次，避免同日两两比较时反复处理地名。展示仍沿用原始记录。
-function comparisonSlot({ startsAt, endsAt, city, province }: EventRecord) {
+export function comparisonSlot({
+  startsAt,
+  endsAt,
+  city,
+  province,
+}: EventRecord) {
   return {
     startsAt,
     endsAt,
@@ -157,7 +162,17 @@ function comparisonSlot({ startsAt, endsAt, city, province }: EventRecord) {
 }
 type ComparisonSlot = ReturnType<typeof comparisonSlot>;
 
-function compareTimes(first: ComparisonSlot, second: ComparisonSlot) {
+export function crossCity(first: ComparisonSlot, second: ComparisonSlot) {
+  // 同名城市只有双方都标明省份且确实不同时才提示跨城，不从省份推断缺失的城市。
+  return !!(
+    first.city &&
+    second.city &&
+    (first.city !== second.city ||
+      (first.province && second.province && first.province !== second.province))
+  );
+}
+
+export function compareTimes(first: ComparisonSlot, second: ComparisonSlot) {
   if (!first.startsAt || !second.startsAt)
     return { priority: 1, text: "开演时间不全，无法判断是否冲突" };
   if (first.startsAt === second.startsAt)
@@ -166,13 +181,7 @@ function compareTimes(first: ComparisonSlot, second: ComparisonSlot) {
     return { priority: 1, text: "前场结束时间未知，无法判断是否冲突" };
   if (first.endsAt > second.startsAt)
     return { priority: 0, text: "已知时段重叠" };
-  // 同名城市只有双方都标明省份且确实不同时才提示跨城，不从省份推断缺失的城市。
-  if (
-    first.city &&
-    second.city &&
-    (first.city !== second.city ||
-      (first.province && second.province && first.province !== second.province))
-  )
+  if (crossCity(first, second))
     return { priority: 2, text: "跨城，未计路程，请核对交通" };
   return null;
 }
@@ -191,8 +200,13 @@ function timeLabel(event: EventRecord): string {
 }
 
 function compareRows(a: TripReview, b: TripReview): number {
-  const x = a.event ?? a.saved;
-  const y = b.event ?? b.saved;
+  return tripOrder(a.event ?? a.saved, b.event ?? b.saved);
+}
+
+export function tripOrder(
+  x: Pick<Trip, "date" | "startsAt" | "id">,
+  y: Pick<Trip, "date" | "startsAt" | "id">,
+): number {
   return (
     x.date.localeCompare(y.date) ||
     (x.startsAt ?? "99:99").localeCompare(y.startsAt ?? "99:99") ||
@@ -232,7 +246,7 @@ function scheduleWarning(
     : "日期已提前，新日期已过，结束时间未知。请勿按原安排出发。";
 }
 
-export function reviewTrips(
+export function orderedTripRows(
   trips: readonly Trip[],
   events: readonly EventRecord[],
   followed: readonly string[],
@@ -264,7 +278,11 @@ export function reviewTrips(
       conflicts: [],
     };
   });
-  rows.sort(compareRows);
+  return rows.sort(compareRows);
+}
+
+export function reviewTrips(...args: Parameters<typeof orderedTripRows>) {
+  const rows = orderedTripRows(...args);
   const active = rows.flatMap((row) =>
     row.event?.status === "scheduled" && row.group !== "ended"
       ? [

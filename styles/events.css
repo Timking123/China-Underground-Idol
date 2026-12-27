@@ -474,6 +474,36 @@
 .events-primary-source a {
   font-weight: 600;
 }
+.events-comparison {
+  margin-block: 8px;
+  padding: 12px 16px 0;
+  border-inline-start: 3px solid var(--accent-hot);
+  background: var(--accent-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.events-comparison strong {
+  display: block;
+  line-height: 1.65;
+}
+.events-comparison :is(summary, a) {
+  padding-block: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--accent-hot);
+}
+.events-comparison a {
+  display: inline-block;
+  margin-inline-end: 16px;
+}
+.events-comparison details > div {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-strong);
+}
+.events-comparison p {
+  margin: 3px 0;
+  color: var(--text-soft);
+}
 .events-badges {
   align-items: center;
 }

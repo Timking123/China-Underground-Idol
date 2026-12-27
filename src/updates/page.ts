@@ -3,6 +3,13 @@ import rawUpdates from "../../data/updates.v1.json";
 import { eventUrl } from "../discover/model";
 import { lineupChangeMessages } from "../events/revisions";
 import { getPreferences, storageMessage } from "../preferences/browser";
+import { parseTrips, TRIPS_KEY } from "../preferences/trips";
+import {
+  categories,
+  groupFollowing,
+  type Category,
+  type FollowingEvent,
+} from "./following";
 import {
   distinctUpdateSources,
   formatUpdateValue,
@@ -11,6 +18,7 @@ import {
   updateFieldLabel,
   validateUpdates,
   type UpdateEntry,
+  type FollowSelection,
 } from "./model";
 
 function node<K extends keyof HTMLElementTagNameMap>(
@@ -29,8 +37,14 @@ function element<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 
-function renderEntry(entry: UpdateEntry, withdrawn: boolean): HTMLLIElement {
+function renderEntry(
+  entry: UpdateEntry,
+  withdrawn: boolean,
+  group?: FollowingEvent,
+  followed?: FollowSelection,
+): HTMLLIElement {
   const row = node("li", "", "updates-entry");
+  row.dataset.eventId = entry.eventId;
   const time = node(
     "time",
     beijingLabel(Date.parse(entry.recordedAt), "minute"),
@@ -47,7 +61,12 @@ function renderEntry(entry: UpdateEntry, withdrawn: boolean): HTMLLIElement {
   content.append(
     node(
       "span",
-      `${kinds[entry.kind]} · 第 ${entry.sequence} 次修订`,
+      group
+        ? categories[group.category] +
+            " · " +
+            group.history.length +
+            " 条相关记录"
+        : `${kinds[entry.kind]} · 第 ${entry.sequence} 次修订`,
       "updates-kind",
     ),
   );
@@ -60,18 +79,66 @@ function renderEntry(entry: UpdateEntry, withdrawn: boolean): HTMLLIElement {
   }
   content.append(
     title,
+    ...(group?.messages ?? []).map((text) => node("p", text, "updates-impact")),
     node("p", entry.reason),
-    node("p", entry.scopes.map((scope) => scope.label).join(" · ")),
   );
-  const details = node("details");
-  details.append(node("summary", `查看 ${entry.changes.length} 项差异与来源`));
-  const expand = () => {
-    if (!details.open) return;
-    appendDetails(details, entry);
-    details.removeEventListener("toggle", expand);
-  };
-  details.addEventListener("toggle", expand);
-  content.append(details);
+  if (group && followed) {
+    const matches = entry.scopes
+      .filter((scope) =>
+        (scope.type === "group" ? followed.groups : followed.cities).includes(
+          scope.id,
+        ),
+      )
+      .map((scope) => scope.label);
+    if (followed.events.includes(entry.eventId)) matches.unshift("本场");
+    content.append(
+      node(
+        "p",
+        "关联关注 · " +
+          matches.slice(0, 3).join("、") +
+          (matches.length > 3 ? " 等 " + matches.length + " 项" : ""),
+      ),
+    );
+    const review = node("a", "到行程核对这场演出 →", "updates-review");
+    review.href = "favorites.html#trip-" + entry.eventId;
+    review.setAttribute("aria-label", review.textContent + " · " + entry.title);
+    review.hidden = true;
+    content.append(review);
+  } else
+    content.append(
+      node("p", entry.scopes.map((scope) => scope.label).join(" · ")),
+    );
+  for (const revision of group?.history ?? [entry]) {
+    const details = node("details");
+    const when = group
+      ? beijingLabel(Date.parse(revision.recordedAt), "minute") +
+        " · " +
+        kinds[revision.kind] +
+        " · 第 " +
+        revision.sequence +
+        " 版 · "
+      : "";
+    details.append(
+      node("summary", when + `查看 ${revision.changes.length} 项差异与来源`),
+    );
+    const expand = () => {
+      if (!details.open) return;
+      if (group)
+        details.append(
+          node("p", revision.reason),
+          node(
+            "p",
+            "历次关联范围 · " +
+              revision.scopes.map((scope) => scope.label).join(" · "),
+            "feeds-muted",
+          ),
+        );
+      appendDetails(details, revision);
+      details.removeEventListener("toggle", expand);
+    };
+    details.addEventListener("toggle", expand);
+    content.append(details);
+  }
   row.append(time, content);
   return row;
 }
@@ -145,36 +212,114 @@ function start(): void {
       new URLSearchParams(window.location.search).get("following") === "1";
     const list = element("updates-list");
     const more = element("updates-more");
+    const filters = node("div", "", "updates-categories");
+    filters.setAttribute("role", "group");
+    filters.setAttribute("aria-label", "按关注场次的修订类型筛选");
+    const buttons = new Map<Category, HTMLButtonElement>();
+    let category: Category = "important";
+    for (const key of Object.keys(categories) as Category[]) {
+      const button = node("button");
+      button.type = "button";
+      button.addEventListener("click", () => {
+        category = key;
+        render();
+      });
+      buttons.set(key, button);
+      filters.append(button);
+    }
+    element("updates-controls").after(filters);
     let entries: UpdateEntry[] = [];
+    let groups: FollowingEvent[] | undefined;
+    let followed: FollowSelection;
+    const syncTrips = () => {
+      let warning = "";
+      const saved = new Set<string>();
+      if (following.checked) {
+        try {
+          const raw = window.localStorage.getItem(TRIPS_KEY);
+          const trips = raw === null ? [] : parseTrips(raw);
+          if (trips) for (const trip of trips) saved.add(trip.id);
+          else warning = " 行程版本不兼容或数据损坏，请到「我的」核对。";
+        } catch {
+          warning = " 无法读取本机行程。";
+        }
+        for (const button of list.querySelectorAll<HTMLAnchorElement>(
+          ".updates-review",
+        )) {
+          const hasTrip = saved.has(button.closest("li")!.dataset.eventId!);
+          if (!hasTrip && button === document.activeElement)
+            following.focus({ preventScroll: true });
+          button.hidden = !hasTrip;
+        }
+      }
+      element("updates-storage").textContent = storageMessage() + warning;
+    };
     const appendPage = (): void => {
       const offset = list.childElementCount;
       list.append(
         ...entries
           .slice(offset, offset + 20)
-          .map((entry) => renderEntry(entry, unavailable.has(entry.eventId))),
+          .map((entry, index) =>
+            renderEntry(
+              entry,
+              unavailable.has(entry.eventId),
+              groups?.[offset + index],
+              followed,
+            ),
+          ),
       );
       more.hidden = entries.length <= list.childElementCount;
+      syncTrips();
     };
     const render = (): void => {
       const prefs = store.read();
-      entries = selectUpdates(
-        data,
-        { groups: prefs.group, cities: prefs.city, events: prefs.event },
-        following.checked,
-      );
+      followed = {
+        groups: prefs.group,
+        cities: prefs.city,
+        events: prefs.event,
+      };
+      const selected = selectUpdates(data, followed, following.checked);
+      filters.hidden = !following.checked || !selected.length;
+      const grouped = following.checked ? groupFollowing(selected) : undefined;
+      groups = grouped?.[category];
+      entries = groups ? groups.map((item) => item.latest) : selected;
+      if (grouped)
+        for (const [key, button] of buttons) {
+          button.setAttribute("aria-pressed", String(key === category));
+          button.replaceChildren(
+            categories[key],
+            node("span", grouped[key].length + " 场"),
+          );
+        }
+      if (
+        list.contains(document.activeElement) ||
+        (filters.hidden && filters.contains(document.activeElement))
+      )
+        following.focus({ preventScroll: true });
       list.replaceChildren();
       appendPage();
       element("updates-empty").hidden = entries.length !== 0;
       element("updates-empty-heading").textContent =
-        following.checked && data.entries.length
-          ? "关注范围内尚无新修订"
-          : "尚无可追溯的新修订";
+        grouped && selected.length
+          ? "暂无" + categories[category]
+          : following.checked && data.entries.length
+            ? "关注范围内尚无新修订"
+            : "尚无可追溯的新修订";
       element("updates-empty-copy").textContent =
-        following.checked && data.entries.length
-          ? "关注团体、城市或演出后，相关变化会汇集在这里。也可以取消筛选查看全部记录。"
-          : "更新记录从本次启用开始保留。已有资料不补记为刚刚新增，有真实变更后才会显示在这里。";
-      status.textContent = `${entries.length} 条${following.checked ? "相关" : ""}修订 · 从 ${beijingLabel(Date.parse(data.initializedAt), "minute")} 开始记录`;
-      element("updates-storage").textContent = storageMessage();
+        grouped && selected.length
+          ? "可切换上方分类查看其他记录。新增收录与取消、改期、换馆等变更分开显示。"
+          : following.checked && data.entries.length
+            ? "关注团体、城市或演出后，相关变化会汇集在这里。也可以取消筛选查看全部记录。"
+            : "更新记录从本次启用开始保留。已有资料不补记为刚刚新增，有真实变更后才会显示在这里。";
+      status.textContent = groups
+        ? categories[category] +
+          " " +
+          groups.length +
+          " 场 · 含历史修订，同场合并。行程变化需在「我的」手动确认。"
+        : entries.length +
+          " 条修订 · 从 " +
+          beijingLabel(Date.parse(data.initializedAt), "minute") +
+          " 开始记录";
       const url = new URL(window.location.href);
       url.search = following.checked ? "?following=1" : "";
       try {
@@ -183,9 +328,18 @@ function start(): void {
         /* 受限 file 上下文仍可筛选。 */
       }
     };
-    following.addEventListener("change", render);
+    following.addEventListener("change", () => {
+      category = "important";
+      render();
+    });
     more.addEventListener("click", appendPage);
     store.subscribe(render);
+    window.addEventListener("storage", (event) => {
+      if (event.key === TRIPS_KEY) syncTrips();
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) store.refresh();
+    });
     element("updates-controls").hidden = false;
     render();
   } catch {
