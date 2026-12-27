@@ -1,3 +1,122 @@
+:root {
+  color-scheme: dark;
+  --canvas: #0b0c0e;
+  --canvas: oklch(0.125 0.008 25);
+  --surface-1: #101114;
+  --surface-1: oklch(0.155 0.009 25);
+  --surface-2: #17181c;
+  --surface-2: oklch(0.19 0.01 25);
+  --surface-3: #1d1f24;
+  --surface-3: oklch(0.225 0.012 25);
+  --text: #ece8e7;
+  --text: oklch(0.92 0.012 25);
+  --text-soft: #c4bdbc;
+  --text-soft: oklch(0.78 0.014 25);
+  --muted: #938c8f;
+  --muted: oklch(0.64 0.015 25);
+  --dim: #9a9295;
+  --dim: oklch(0.67 0.014 25);
+  --accent: #e24343;
+  --accent: oklch(0.625 0.205 27);
+  --accent-hot: #ff6464;
+  --accent-hot: oklch(0.72 0.19 27);
+  --accent-soft: rgba(226, 67, 67, 0.14);
+  --accent-soft: oklch(0.625 0.205 27 / 0.14);
+  --line-soft: rgba(255, 255, 255, 0.055);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --focus: oklch(0.78 0.15 27);
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --font-mono: Consolas, "Cascadia Mono", monospace;
+  --font-display:
+    "Bahnschrift Condensed", "Arial Narrow", "Microsoft YaHei UI", sans-serif;
+  --font-body:
+    "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--canvas);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+button,
+input,
+a {
+  font: inherit;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+button {
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+.idol-node:focus-visible .node-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  transform: translateY(-150%);
+  padding: 10px 14px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-hot);
+  color: var(--canvas);
+  text-decoration: none;
+  transition-property: transform;
+  transition-duration: 140ms;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
 .site-nav {
   display: flex;
   flex-wrap: wrap;
@@ -140,17 +259,6 @@ footer a {
   text-align: left;
 }
 
-.discover-page .discover-visual {
-  max-height: clamp(192px, 100svh - 530px, 380px);
-  grid-template-rows: minmax(0, 1fr);
-}
-
-@media (max-width: 700px) {
-  .discover-page .discover-visual {
-    max-height: clamp(164px, 100svh - 620px, 320px);
-  }
-}
-
 .city-page :is(.city-header, .city-section) {
   padding-block: 16px;
 }
@@ -172,21 +280,6 @@ footer a {
   margin-bottom: 4px;
   color: var(--text-soft);
   font-size: 13px;
-}
-
-#events-archive .events-entry {
-  padding-block: 14px;
-}
-
-#events-archive .events-help {
-  margin: 4px 0 12px;
-}
-
-.events-page .events-header {
-  padding-block: 8px 12px;
-}
-.events-page .events-code {
-  margin-block: 4px 8px;
 }
 
 @media (max-width: 680px) {
@@ -222,6 +315,15 @@ footer a {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
   .site-nav a {
     transition: none;
   }
@@ -339,8 +441,7 @@ footer .icp-link {
   color: var(--accent-hot);
 }
 
-/* 标题不随静态入口的移除而移动。只在两页仍有原始档案链接时收起空控件，
-   部分加载和旧脚本仍可显示独立成功的列表、错误原因和重试按钮。 */
+/* 静态档案入口仅在加载期间或保有焦点时显示。 */
 .entry-archive-skip {
   display: none;
   position: fixed;
@@ -404,7 +505,7 @@ footer .icp-link {
   min-width: 44px;
   justify-content: center;
 }
-.map-departures a:nth-child(n + 5) {
+.app-shell .map-departures a:nth-child(n + 5) {
   color: var(--text-soft);
 }
 @media (max-width: 680px) {

@@ -914,3 +914,18 @@
     display: none;
   }
 }
+
+#events-archive .events-entry {
+  padding-block: 14px;
+}
+
+#events-archive .events-help {
+  margin: 4px 0 12px;
+}
+
+.events-page .events-header {
+  padding-block: 8px 12px;
+}
+.events-page .events-code {
+  margin-block: 4px 8px;
+}

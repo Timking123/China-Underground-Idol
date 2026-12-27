@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { publicFiles } from "../scripts/siteManifest.mjs";
 
 const [script, html, css, dataset] = await Promise.all(
   ["app.js", "index.html", "app.css", "data.js"].map((name) =>
@@ -11,6 +12,47 @@ const [script, html, css, dataset] = await Promise.all(
 );
 const source = { window: {} };
 vm.runInNewContext(dataset, source);
+
+test("公共样式保留键盘与减弱动效，只有风格图再请求图表样式", async () => {
+  const read = (file) =>
+    readFile(new URL("../" + file, import.meta.url), "utf8");
+  const shared = await read("styles/site.css");
+  for (const selector of [
+    ":root {",
+    "[hidden] {",
+    ".sr-only {",
+    ".skip-link:focus {",
+    "a:focus-visible",
+    "prefers-reduced-motion: reduce",
+    "transition-duration: 0.01ms !important",
+  ])
+    assert.ok(shared.includes(selector), selector);
+  assert.doesNotMatch(css, /^:root \{/mu);
+  assert.ok(css.includes(".search-result {"));
+  // app.css 后加载时，末两项仍应覆盖快捷入口统一的前景色。
+  assert.match(
+    shared,
+    /\.app-shell \.map-departures a:nth-child\(n \+ 5\)\s*\{[^}]*color:\s*var\(--text-soft\)/u,
+  );
+  const version = html.match(/href="(styles\/site\.css\?v=[\w-]+)"/u)?.[1];
+  assert.ok(version);
+  for (const name of publicFiles.filter((file) => file.endsWith(".html"))) {
+    const page = await read(name);
+    const links = [
+      ...page.matchAll(/<link rel="stylesheet" href="([^"]+)"/gu),
+    ].map((m) => m[1]);
+    assert.equal(links.filter((href) => href === version).length, 1, name);
+    const charts = links.filter((href) => /^app\.css(?:\?|$)/u.test(href));
+    assert.equal(charts.length, name === "index.html" ? 1 : 0, name);
+    if (charts.length) {
+      assert.match(charts[0], /^app\.css\?v=[\w-]+$/u);
+      assert.ok(links.indexOf(charts[0]) > links.indexOf(version));
+    }
+  }
+  const template = await read("scripts/prerender.mjs");
+  assert.ok(template.includes('href="../' + version + '"'));
+  assert.ok(!template.includes('href="../app.css'));
+});
 
 // 只截断首次绘图，执行页面自身的索引、筛选和手势逻辑，不给公开脚本添加测试接口。
 function setup(groups = source.window.IDOL_MAP_DATA.groups) {
