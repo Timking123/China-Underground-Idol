@@ -227,8 +227,11 @@ function mountOverview(mode) {
   const window = {
     ...element(),
     IDOL_MAP_DATA: { ...source.window.IDOL_MAP_DATA, groups: records },
-    IDOL_SITE: { parseGroupLink: () => ({ state: "none" }) },
-    location: { search: "" },
+    IDOL_SITE: {
+      parseGroupLink: (search) =>
+        search ? { state: "valid", groupId: records[0].id } : { state: "none" },
+    },
+    location: { search: `?group=${records[0].id}`, hash: "" },
     matchMedia: () => ({ ...element(), matches: true }),
   };
   const parent = {};
@@ -299,6 +302,10 @@ function mountOverview(mode) {
     assert.equal(disconnected, true);
     assert.equal(views.at(-1), zoomed);
   }
+  window.location.hash = "#map-heading";
+  window.emit("popstate");
+  assert.equal(views.at(-1), zoomed);
+  window.location.search = "";
   window.emit("popstate");
   assert.equal(views.at(-1), "-120 -280 6440 3220");
   return zoomed;
@@ -329,12 +336,17 @@ function mountLinkedMap() {
     ...element(),
     IDOL_MAP_DATA: { groups: records, world },
     IDOL_SITE: {
-      parseGroupLink: () => window.link,
+      parseGroupLink(search) {
+        if (!search) return { state: "none" };
+        const record = records.find(({ id }) => search === `?group=${id}`);
+        return record
+          ? { state: "valid", groupId: record.id }
+          : { state: "invalid" };
+      },
       renderGroupEvents() {},
     },
-    location: { search: "" },
+    location: { search: "?group=g002", hash: "" },
     matchMedia: () => ({ ...element(), matches: false }),
-    link: { state: "valid", groupId: "g002" },
   };
   const document = { ...element(), querySelector: get, createElement: element };
   const frames = [];
@@ -354,23 +366,23 @@ function mountLinkedMap() {
     { window, document, requestAnimationFrame: (fn) => frames.push(fn) },
   );
   for (const frame of frames) frame();
-  return { window, get, ...window.map };
+  const navigate = (search, hash = "") => {
+    Object.assign(window.location, { search, hash });
+    window.emit("popstate");
+  };
+  return { navigate, records, get, ...window.map };
 }
 
 test("风格图深链定位跟随筛选与换团，重置和历史返回不残留失效提示", () => {
-  const { window, get, state, elements, applyFilters, regionKey } =
+  const { navigate, get, state, elements, applyFilters, regionKey } =
     mountLinkedMap();
   const status = get("#group-link-status");
   const reset = () => get("#reset-filters").emit("click");
-  const back = (link) => {
-    window.link = link;
-    window.emit("popstate");
-  };
   const select = (id) =>
     elements.svg.emit("click", {
       target: { closest: () => ({ dataset: { id } }) },
     });
-  const target = { state: "valid", groupId: "g002" };
+  const target = "?group=g002";
   function located() {
     assert.equal(elements.detailName.textContent, "乙");
     assert.equal(status.hidden, false);
@@ -386,7 +398,11 @@ test("风格图深链定位跟随筛选与换团，重置和历史返回不残�
   assert.equal(elements.detailName.textContent, "甲");
   assert.equal(state.scope, "active");
   cleared();
-  back(target);
+  navigate(target, "#map-heading");
+  assert.equal(state.scope, "active");
+  cleared();
+  navigate("");
+  navigate(target);
   located();
   select("g002");
   located();
@@ -403,22 +419,59 @@ test("风格图深链定位跟随筛选与换团，重置和历史返回不残�
   select("g002");
   cleared();
 
-  back(target);
+  navigate("");
+  navigate(target);
   state.selectedProvinces.add("不存在");
   applyFilters();
   assert.equal(state.selectedId, null);
   cleared();
-  back({ state: "invalid" });
+  const invalid = "?group=g001&group=g002";
+  navigate(invalid);
   assert.equal(status.hidden, false);
   assert.match(status.textContent, /团体链接无效/u);
   reset();
+  elements.searchInput.value = "甲";
+  elements.clearSearch.hidden = false;
+  navigate(invalid, "#map-heading");
+  assert.equal(elements.searchInput.value, "甲");
+  assert.equal(elements.clearSearch.hidden, false);
   assert.match(status.textContent, /团体链接无效/u);
-  back({ state: "none" });
+  navigate("");
+  assert.equal(elements.searchInput.value, "");
+  assert.equal(elements.clearSearch.hidden, true);
   cleared();
-  back({ state: "valid", groupId: "g001" });
+  navigate("?group=g001");
   assert.equal(status.textContent, "已定位 甲。");
-  back(target);
+  navigate(target);
   located();
+});
+
+test("风格图深链定位后键盘换团，锚点往返保留当前选择和搜索，查询往返重新定位", () => {
+  const { records, get, state, elements, navigate } = mountLinkedMap();
+  const status = get("#group-link-status");
+  state.searchMatches = [records[0]];
+  elements.searchInput.focus = () => {};
+  for (const key of ["ArrowDown", "Enter"])
+    elements.searchInput.emit("keydown", { key, preventDefault() {} });
+  for (const hash of ["#map-heading", "", "#map-heading"]) {
+    navigate("?group=g002", hash);
+    assert.equal(elements.detailName.textContent, "甲");
+    assert.equal(elements.searchInput.value, "甲");
+    assert.equal(elements.clearSearch.hidden, false);
+    assert.equal(state.scope, "all");
+    assert.equal(status.hidden, true);
+  }
+  navigate("?group=g001", "#map-heading");
+  assert.equal(elements.searchInput.value, "");
+  assert.equal(elements.clearSearch.hidden, true);
+  assert.equal(status.textContent, "已定位 甲。");
+  assert.equal(state.scope, "active");
+  navigate("?group=g002");
+  assert.equal(elements.detailName.textContent, "乙");
+  assert.match(status.textContent, /已定位 乙。.*全部 2 条档案/u);
+  navigate("");
+  assert.equal(state.scope, "active");
+  assert.equal(status.hidden, true);
 });
 
 test("所有图位在首帧前挂齐，原生居中与实测宽高的首次缩放和历史返回一致", () => {

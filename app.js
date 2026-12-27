@@ -2785,6 +2785,12 @@
     else elements.searchInput.removeAttribute("aria-activedescendant");
   }
 
+  function resetSearch() {
+    elements.searchInput.value = "";
+    elements.clearSearch.hidden = true;
+    closeSearchResults();
+  }
+
   function closeSearchResults() {
     state.searchMatches = [];
     state.activeSearchIndex = -1;
@@ -3281,9 +3287,7 @@
       }
     });
     document.querySelector("#reset-filters")?.addEventListener("click", () => {
-      elements.searchInput.value = "";
-      elements.clearSearch.hidden = true;
-      closeSearchResults();
+      resetSearch();
       setRegionPopover(false);
       state.selectedProvinces.clear();
       state.selectedCities.clear();
@@ -3293,9 +3297,7 @@
       applyRegionScope("any");
     });
     elements.clearSearch.addEventListener("click", () => {
-      elements.searchInput.value = "";
-      elements.clearSearch.hidden = true;
-      closeSearchResults();
+      resetSearch();
       elements.searchInput.focus();
     });
     elements.regionFilterToggle.addEventListener("click", () => {
@@ -3399,8 +3401,7 @@
     if (!result) return false;
     const notice = elements.groupLinkStatus;
     state.linkedGroup = null;
-    elements.searchInput.value = "";
-    closeSearchResults();
+    resetSearch();
     if (result.state !== "valid") {
       state.selectedProvinces.clear();
       state.selectedCities.clear();
@@ -3465,5 +3466,12 @@
       data.groups.find((group) => group.isActive);
     if (preferred) selectGroup(preferred.id);
   });
-  window.addEventListener("popstate", () => applyGroupDeepLink());
+  // 页内跳转也会触发 popstate，只有查询变化才重新定位并清空手动筛选。
+  let lastSearch = window.location.search;
+  window.addEventListener("popstate", () => {
+    const { search } = window.location;
+    if (search === lastSearch) return;
+    lastSearch = search;
+    applyGroupDeepLink();
+  });
 })();
