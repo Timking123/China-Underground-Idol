@@ -194,7 +194,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
   className = "",
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
-  node.textContent = text;
+  if (text) node.textContent = text;
   if (className) node.className = className;
   return node;
 }
@@ -1914,6 +1914,32 @@ function showEventRecovery(help: HTMLElement | null): void {
   enableEntryReload(help);
 }
 
+// 移动端长列表先保证首屏。只在空闲帧逐张排好随后几场，用户开始阅读或设备忙即停止。
+function prepareNearbyEntries(): void {
+  const list = document.getElementById("events-list");
+  if (
+    !list ||
+    list.childElementCount < 12 ||
+    typeof window.requestIdleCallback !== "function" ||
+    !window.matchMedia?.("(max-width: 520px)").matches
+  ) return;
+  let index = 3;
+  const schedule = () =>
+    window.requestAnimationFrame(() => window.requestIdleCallback(prepare));
+  const prepare = (idle: IdleDeadline) => {
+    if (
+      window.scrollY ||
+      document.hidden ||
+      !list.isConnected ||
+      list.childElementCount < 12 ||
+      idle.timeRemaining() < 6
+    ) return;
+    list.children[index++]?.classList.add("events-prepared");
+    if (index < 8) schedule();
+  };
+  schedule();
+}
+
 function boot(groups: GroupReference[] | null): void {
   const loadingHelp = document.getElementById("events-loading-help");
   try {
@@ -1928,6 +1954,9 @@ function boot(groups: GroupReference[] | null): void {
       validation.data.events,
     );
     // 挂载时会同步定位深链。先让静态入口退出布局，避免定位后再移除导致偏移。
+    const previousFocus = document.activeElement;
+    const wasReadingHelp = loadingHelp?.contains?.(previousFocus);
+    const wasSkipping = previousFocus?.matches?.(".entry-archive-skip");
     if (loadingHelp) loadingHelp.hidden = true;
     mountEventsPage(
       validation.data,
@@ -1936,6 +1965,15 @@ function boot(groups: GroupReference[] | null): void {
       verification.valid ? verification.data : undefined,
     );
     loadingHelp?.remove();
+    // 如果深链已把焦点交给具体场次，不再跳回列表标题。
+    if (
+      document.activeElement === document.body ||
+      document.activeElement === previousFocus
+    ) {
+      if (wasSkipping) document.querySelector<HTMLElement>(".skip-link")?.focus();
+      else if (wasReadingHelp) document.getElementById("events-heading")?.focus();
+    }
+    prepareNearbyEntries();
   } catch {
     showEventRecovery(loadingHelp);
     const status = document.getElementById("events-result-status");

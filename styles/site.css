@@ -371,6 +371,77 @@ footer .icp-link {
   color: var(--accent-hot);
 }
 
+/* 标题不随静态入口的移除而移动。只在两页仍有原始档案链接时收起空控件，
+   部分加载和旧脚本仍可显示独立成功的列表、错误原因和重试按钮。 */
+.entry-archive-skip {
+  display: none;
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-hot);
+  color: var(--canvas);
+}
+.entry-archive-skip:not(:focus) {
+  transform: translateY(-150%);
+}
+@media screen {
+  :is(.events-page, .discover-page):has(main > .site-fallback:not([hidden]))
+    > .entry-archive-skip {
+    display: block;
+  }
+  :is(.events-page, .discover-page):has(main > .site-fallback:not([hidden]))
+    > .entry-archive-skip
+    + .skip-link {
+    display: none;
+  }
+  #events-app > .site-fallback {
+    margin-top: 8px;
+  }
+  :is(.events-shell, .discover-shell)
+    > main:has(> .site-fallback:not([hidden])):has(
+      :is(#events-result-status, #discover-event-status) > a
+    ) {
+    min-height: calc(100svh - 160px);
+  }
+  :is(.events-shell, .discover-shell)
+    > main:has(:is(#events-result-status, #discover-event-status) > a)
+    > .site-fallback:not([hidden])
+    ~ :is(
+      .events-verification-intro,
+      .events-filters,
+      .events-results,
+      .discover-cities,
+      .discover-guide
+    ) {
+    display: none;
+  }
+  /* 即使脚本没能打开，原生 GET 搜索仍可提交到团体页。 */
+  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
+    :is(
+      .discover-events,
+      .discover-groups > :not(.discover-search),
+      .discover-city-jump
+    ) {
+    display: none;
+  }
+  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
+    .discover-events-jump {
+    visibility: hidden;
+  }
+  /* 搜索在加载前后保持同一栏，预留空间不应随列表切换到另一侧。 */
+  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
+    :is(.discover-groups, .discover-content) {
+    display: contents;
+  }
+  .discover-shell:has(main > .site-fallback):has(#discover-event-status > a)
+    .discover-search {
+    grid-column: 2;
+  }
+}
+
 /* 只有脚本真正画出图位后才展示交互控件。旧图表脚本也能恢复。 */
 #map-loading-help {
   margin: 0;

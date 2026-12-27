@@ -376,6 +376,76 @@ async function checkMapRecovery(browser) {
   }
 }
 
+// 先呈现静态入口，再放行实际脚本；兼顾正在读档案、深链和正在打字三种情况。
+async function checkDelayedEntry(browser, files) {
+  for (const [url, action, focus] of [
+    [urls[0], "help", new URL(urls[0]).hash],
+    [origin + "/events.html", "skip", ".skip-link"],
+    [origin + "/discover.html", "skip", ".skip-link"],
+    [origin + "/discover.html", "search", "#discover-query"],
+  ]) {
+    const context = await browser.newContext({
+      serviceWorkers: "block",
+      locale: "zh-CN",
+      reducedMotion: "reduce",
+      viewport: { width: 1440, height: 900 },
+    });
+    const gate = Promise.withResolvers();
+    try {
+      await context.route("**/*", async (route) => {
+        const req = route.request();
+        const { origin: host, pathname } = new URL(req.url());
+        if (host !== origin || !files.has(pathname) || req.method() !== "GET")
+          return route.abort();
+        const script = pathname.endsWith(".js");
+        if (script) await gate.promise;
+        await route.fulfill({
+          contentType:
+            (script
+              ? "application/javascript"
+              : pathname.endsWith(".css")
+                ? "text/css"
+                : "text/html") + "; charset=utf-8",
+          body: files.get(pathname),
+        });
+      });
+      const p = await context.newPage();
+      p.setDefaultTimeout(6000);
+      await p.goto(url, { waitUntil: "commit" });
+      await p.locator("main > .site-fallback").waitFor();
+      const top = () =>
+        p
+          .locator("h1")
+          .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+      const y = await top();
+      await p.keyboard.press("Tab");
+      assert.equal(
+        await p.locator(".entry-archive-skip:focus").count(),
+        1,
+        url,
+      );
+      if (action === "help")
+        await p.locator(".site-fallback a").first().focus();
+      if (action === "search") await p.locator("#discover-query").fill("深圳");
+      gate.resolve();
+      await p.waitForLoadState("load");
+      await p.locator("main > .site-fallback").waitFor({ state: "detached" });
+      assert.equal(p.url(), url);
+      assert.ok(Math.abs((await top()) - y) <= 1, "静态入口不应推挤标题");
+      assert.equal(
+        await p.locator(focus + ":focus").count(),
+        1,
+        action + " " + url,
+      );
+      if (action === "search")
+        assert.equal(await p.locator("#discover-query").inputValue(), "深圳");
+    } finally {
+      gate.resolve();
+      await context.close();
+    }
+  }
+}
+
 export async function runEntryRecovery(browser) {
   await checkMapRecovery(browser);
   const files = new Map();
@@ -392,6 +462,7 @@ export async function runEntryRecovery(browser) {
     "assets/metrics.js",
   ])
     files.set("/" + name, await readFile(new URL(name, root)));
+  await checkDelayedEntry(browser, files);
   for (const mode of ["disabled", "blocked", "retry", "independent"]) {
     const independent = mode === "independent";
     const canRetry = mode === "retry" || independent;
@@ -448,6 +519,32 @@ export async function runEntryRecovery(browser) {
         await page.goto(url);
         const help = page.locator(".site-fallback");
         await help.locator('a[href="events/index.html"]').waitFor();
+        assert.equal(await page.locator("main > .site-fallback").count(), 1);
+        assert.equal(
+          await page.locator(".entry-archive-skip").isVisible(),
+          true,
+        );
+        const headerY = await page
+          .locator("h1")
+          .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+        if (url === urls[0]) {
+          assert.equal(await page.locator("#events-query").isVisible(), false);
+        } else {
+          assert.equal(await page.locator("#discover-query").isVisible(), true);
+          assert.equal(
+            await page.locator(".discover-search").getAttribute("action"),
+            "groups.html",
+          );
+          if (independent)
+            assert.equal(
+              await page.locator("#discover-event-status").isVisible(),
+              true,
+            );
+        }
+        assert.equal(
+          await page.locator(".entry-archive-skip").getAttribute("href"),
+          "events/index.html",
+        );
         await help.locator('a[href="groups/index.html"]').waitFor();
         assert.equal(documents, before + 1);
         assert.equal(page.url(), url);
@@ -478,6 +575,23 @@ export async function runEntryRecovery(browser) {
             page.keyboard.press("Enter"),
           ]);
           await help.waitFor({ state: "detached" });
+          assert.equal(
+            await page.locator(".entry-archive-skip").isVisible(),
+            false,
+          );
+          assert.equal(
+            await page
+              .locator(".skip-link:not(.entry-archive-skip)")
+              .isVisible(),
+            true,
+          );
+          const loadedY = await page
+            .locator("h1")
+            .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+          assert.ok(
+            Math.abs(headerY - loadedY) <= 1,
+            "重试前后标题位置应保持稳定",
+          );
         } else await page.reload();
         assert.equal(page.url(), url);
         assert.equal(documents, before + 2);

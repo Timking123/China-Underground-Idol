@@ -21,6 +21,9 @@
     <script src="assets/metrics.js" defer></script>
   </head>
   <body class="events-page">
+    <a class="entry-archive-skip" href="events/index.html"
+      >直接打开演出静态档案</a
+    >
     <a class="skip-link" href="#events-heading">跳至活动日程</a>
     <nav class="site-nav" aria-label="主导航">
       <a href="discover.html">发现</a>
@@ -41,19 +44,6 @@
         </div>
       </details>
     </nav>
-    <aside
-      id="events-loading-help"
-      class="site-fallback"
-      aria-label="日历未显示时"
-    >
-      日历未显示？可在演出档案选场次，查看已收录的公告原文。<br />
-      <a href="events/index.html">演出静态档案</a>
-      <a href="groups/index.html">团体静态档案</a>
-      <a href="guide.html">观演指南</a>
-      <button type="button" data-entry-reload hidden>重试当前页</button>
-      <span data-entry-hint>用浏览器刷新本页，可保留链接中的筛选和场次。</span>
-      <noscript><br />筛选和下载日历需要启用 JavaScript。</noscript>
-    </aside>
     <div class="events-shell">
       <header class="events-header">
         <p class="events-code">CN-IDOL / EVENT ARCHIVE</p>
@@ -62,6 +52,21 @@
       </header>
 
       <main id="events-app">
+        <aside
+          id="events-loading-help"
+          class="site-fallback"
+          aria-label="日历未显示时"
+        >
+          查场次、看公告原文，也可以直接打开静态档案。<br />
+          <a href="events/index.html">演出静态档案</a>
+          <a href="groups/index.html">团体静态档案</a>
+          <a href="guide.html">观演指南</a>
+          <button type="button" data-entry-reload hidden>重试当前页</button>
+          <span data-entry-hint
+            >用浏览器刷新本页，可保留链接中的筛选和场次。</span
+          >
+          <noscript><br />筛选和下载日历需要启用 JavaScript。</noscript>
+        </aside>
         <aside class="events-verification-intro" aria-label="资料核验说明">
           <p>
             <span class="events-verification-title">出发前核对安排　</span>

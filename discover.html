@@ -21,6 +21,9 @@
     <script src="assets/metrics.js" defer></script>
   </head>
   <body class="discover-page">
+    <a class="entry-archive-skip" href="events/index.html"
+      >直接打开演出静态档案</a
+    >
     <a class="skip-link" href="#discover-events-heading">跳至演出与团体</a>
     <nav class="site-nav" aria-label="主导航">
       <a href="discover.html" aria-current="page">发现</a>
@@ -41,21 +44,6 @@
         </div>
       </details>
     </nav>
-    <aside
-      id="discover-loading-help"
-      class="site-fallback"
-      aria-label="列表未显示时"
-    >
-      列表未显示？可在演出档案选场次，查看已收录的公告原文。<br />
-      <a href="events/index.html">演出静态档案</a>
-      <a href="groups/index.html">团体静态档案</a>
-      <a href="guide.html">观演指南</a>
-      <button type="button" class="discover-link" data-entry-reload hidden>
-        重试当前页
-      </button>
-      <span data-entry-hint>用浏览器刷新本页，可保留链接中的筛选和位置。</span>
-      <noscript><br />按城市筛选和本机清单需要启用 JavaScript。</noscript>
-    </aside>
     <div class="discover-shell">
       <header class="discover-header">
         <div>
@@ -72,6 +60,23 @@
         >
       </header>
       <main>
+        <aside
+          id="discover-loading-help"
+          class="site-fallback"
+          aria-label="列表未显示时"
+        >
+          查场次、看公告原文，也可以直接打开静态档案。<br />
+          <a href="events/index.html">演出静态档案</a>
+          <a href="groups/index.html">团体静态档案</a>
+          <a href="guide.html">观演指南</a>
+          <button type="button" class="discover-link" data-entry-reload hidden>
+            重试当前页
+          </button>
+          <span data-entry-hint
+            >用浏览器刷新本页，可保留链接中的筛选和位置。</span
+          >
+          <noscript><br />按城市筛选和本机清单需要启用 JavaScript。</noscript>
+        </aside>
         <div class="discover-quick" id="discover-quick" hidden>
           <form id="discover-city-preference" class="discover-city-preference">
             <label for="discover-active-city">城市</label>

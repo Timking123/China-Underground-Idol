@@ -928,11 +928,16 @@ function start(input: DiscoveryCatalog): void {
   });
   if (render()) {
     const help = document.getElementById("discover-loading-help");
-    if (help?.contains(document.activeElement))
-      document
-        .getElementById("discover-events-heading")
-        ?.focus({ preventScroll: true });
+    const wasSkipping = document.activeElement?.matches?.(
+      ".entry-archive-skip",
+    );
+    const wasReadingHelp = help?.contains(document.activeElement);
     help?.remove();
+    if (wasSkipping) document.querySelector<HTMLElement>(".skip-link")?.focus();
+    else if (wasReadingHelp)
+      document.getElementById("discover-events-heading")?.focus();
+    else if (document.activeElement?.id === "discover-query")
+      document.activeElement.scrollIntoView({ block: "nearest" });
   }
 }
 

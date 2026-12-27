@@ -347,7 +347,9 @@
 /* 短列表和打印保持完整排版。长列表保留所有场次、页内查找和键盘顺序，屏外先估高，浏览后沿用实测值。 */
 @media screen {
   @supports (contain-intrinsic-block-size: auto 1px) {
-    #events-list:has(> :nth-child(12)) > .events-entry:not(:focus-within) {
+    /* 前三场直接排版，键盘焦点和已在空闲时排好的场次不再退回估高。 */
+    #events-list:has(> :nth-child(12))
+      > .events-entry:nth-child(n + 4):not(:focus-within, .events-prepared) {
       content-visibility: auto;
       contain-intrinsic-block-size: auto var(--events-entry-height, 475px);
     }
@@ -490,8 +492,6 @@
   grid-column: span 2;
 }
 .events-facts dt {
-  display: flex;
-  align-items: center;
   padding-block: 4px;
   font-size: 14px;
   color: var(--text-soft);
