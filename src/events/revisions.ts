@@ -21,6 +21,11 @@ import {
   type FeedState,
 } from "../subscriptions/model.ts";
 
+/** 只消除排版差异，保留场馆编号、分隔符和原始展示文字。 */
+export function placeKey(value: string) {
+  return value.normalize("NFKC").replace(/\s/g, "").toLowerCase();
+}
+
 export interface EventChangeSummary {
   sequence: number;
   recordedAt: string;

@@ -1,4 +1,4 @@
-import { lineupRevision } from "../events/revisions.ts";
+import { lineupRevision, placeKey } from "../events/revisions.ts";
 import type { EventRecord } from "../events/model.ts";
 import {
   formatUpdateValue,
@@ -55,7 +55,18 @@ function summarize(history: UpdateEntry[]): FollowingEvent {
       else net.set(change.field, { ...change });
     }
   }
-  const currentStatus = net.get("status")?.after;
+  let currentStatus = net.get("status")?.after;
+  // 首次收录可能已经延期或取消。只取明确的状态，后续修订优先。
+  const initial = net.get("record")?.after;
+  if (currentStatus === undefined && initial) {
+    try {
+      const row = JSON.parse(initial) as { status?: unknown } | null;
+      if (row?.status === "postponed" || row?.status === "cancelled")
+        currentStatus = JSON.stringify(row.status);
+    } catch {
+      // 早期记录可能没有结构化快照，保留原始差异。
+    }
+  }
   const lineup = net.get("performers");
   for (const [field, change] of net)
     if (change.before === change.after) net.delete(field);
@@ -84,9 +95,18 @@ function summarize(history: UpdateEntry[]): FollowingEvent {
     "address",
   ]) {
     const change = net.get(name);
-    if (!change || !present(change.before) || !present(change.after)) continue;
+    if (!change || !present(change.before)) continue;
+    if (!present(change.after)) {
+      messages.push(updateFieldLabel(name) + "待核，请勿沿用原安排");
+      continue;
+    }
     const before = formatUpdateValue(change.before),
       after = formatUpdateValue(change.after);
+    if (
+      (name === "venue" || name === "city" || name === "address") &&
+      placeKey(before) === placeKey(after)
+    )
+      continue;
     // 跨日只看日期先后。不把改到次日的上午说成提前，也不把补录称为换馆。
     const earlier =
       (name === "date" || (!date && name.endsWith("At"))) && after < before;

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { publicFiles } from "../scripts/siteManifest.mjs";
+import { readingFallback } from "../scripts/prerender.mjs";
 
 const [script, html, css, dataset] = await Promise.all(
   ["app.js", "index.html", "app.css", "data.js"].map((name) =>
@@ -38,6 +39,8 @@ test("公共样式保留键盘与减弱动效，只有风格图再请求图表�
   assert.ok(version);
   for (const name of publicFiles.filter((file) => file.endsWith(".html"))) {
     const page = await read(name);
+    assert.equal(page.split(readingFallback).length, 2, name);
+    assert.ok(page.indexOf(readingFallback) < page.indexOf(version), name);
     const links = [
       ...page.matchAll(/<link rel="stylesheet" href="([^"]+)"/gu),
     ].map((m) => m[1]);
@@ -52,6 +55,12 @@ test("公共样式保留键盘与减弱动效，只有风格图再请求图表�
   const template = await read("scripts/prerender.mjs");
   assert.ok(template.includes('href="../' + version + '"'));
   assert.ok(!template.includes('href="../app.css'));
+  assert.ok(template.includes("${readingFallback}<link"));
+  assert.match(readingFallback, /@layer reading\{/u);
+  assert.match(readingFallback, /\.skip-link:focus/u);
+  assert.match(readingFallback, /:focus-visible/u);
+  assert.match(readingFallback, /--canvas:/u);
+  assert.ok(readingFallback.includes("[hidden]{display:none!important}"));
 });
 
 // 只截断首次绘图，执行页面自身的索引、筛选和手势逻辑，不给公开脚本添加测试接口。

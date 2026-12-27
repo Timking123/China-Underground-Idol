@@ -472,6 +472,47 @@ test("关注更新不把改绑、更名、撤下、补录或次日早场误报�
   );
 });
 
+test("场馆的大小写、空格和全半角只记修订，馆号变更和撤回时间须提醒", () => {
+  const first = event({
+    venue: "Riff １号馆",
+    address: "深圳市 A 区 ２ 层",
+    startsAt: "18:00",
+  });
+  const base = initial(dataset([first]));
+  const summary = (patch) =>
+    groupFollowing(
+      revise(base, dataset([{ ...first, ...patch }])).history.entries,
+    );
+  const formatOnly = summary({
+    venue: "ＲＩＦＦ1号馆",
+    address: "深圳市a区2层",
+  });
+  assert.equal(formatOnly.important.length, 0);
+  assert.equal(formatOnly.other[0].history.length, 1);
+  assert.match(
+    summary({ venue: "Riff 2号馆" }).important[0].messages[0],
+    /换馆/u,
+  );
+  assert.match(
+    summary({ startsAt: null }).important[0].messages[0],
+    /开演时间待核/u,
+  );
+});
+
+test("首次收录即已取消或延期的场次优先提示实际状态", () => {
+  const base = initial(dataset());
+  for (const [status, message] of [
+    ["cancelled", "已取消"],
+    ["postponed", "已延期"],
+  ]) {
+    const added = event({ id: "e-test-two", status });
+    const rev = revise(base, dataset([event(), added]));
+    const grouped = groupFollowing(rev.history.entries);
+    assert.equal(grouped.added.length, 0);
+    assert.ok(grouped.important[0].messages[0].includes(message));
+  }
+});
+
 test("中途加入又退出的关注团仍提示，恢复出演后只留历史差异", () => {
   const extra = event({
     performers: [...event().performers, { name: "中途加入", groupId: "g002" }],

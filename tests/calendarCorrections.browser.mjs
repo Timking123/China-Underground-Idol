@@ -1235,6 +1235,20 @@ export async function runCalendarChecks(
         (await fits()),
       "更新页同名换绑显示前后 ID，手机可读",
     );
+    await binding.locator("summary").focus();
+    check(
+      await binding.locator("summary").evaluate((origin) => {
+        window.dispatchEvent(
+          new window.PageTransitionEvent("pageshow", { persisted: true }),
+        );
+        return (
+          origin.isConnected &&
+          origin.closest("details").open &&
+          document.activeElement === origin
+        );
+      }),
+      "返回更新页保留原节点、展开的差异和键盘焦点",
+    );
     await capture("updates-320");
     // 旧链接首次进入时仍在近期列表靠后。重载后同一卡片移到前面的链接区或归档预览。
     for (const [id, area, after] of [

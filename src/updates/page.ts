@@ -333,7 +333,20 @@ function start(): void {
       render();
     });
     more.addEventListener("click", appendPage);
-    store.subscribe(render);
+    // 从详情页返回时浏览器会恢复阅读位置。关注范围没有改变就保留原节点、分页和焦点。
+    store.subscribe((prefs) => {
+      const same = (a: readonly string[], b: readonly string[]) =>
+        a.length === b.length && a.every((id) => b.includes(id));
+      if (
+        following.checked !== Boolean(groups) ||
+        (following.checked &&
+          (!same(prefs.group, followed.groups) ||
+            !same(prefs.city, followed.cities) ||
+            !same(prefs.event, followed.events)))
+      )
+        render();
+      else syncTrips();
+    });
     window.addEventListener("storage", (event) => {
       if (event.key === TRIPS_KEY) syncTrips();
     });

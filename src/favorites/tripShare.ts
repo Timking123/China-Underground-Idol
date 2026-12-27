@@ -1,5 +1,6 @@
 import { normalizeRegionName } from "../catalog/model";
 import { eventHasEnded } from "../events/facts";
+import { placeKey } from "../events/revisions";
 import type { EventRecord } from "../events/model";
 import {
   buildVenueNavigationUrl,
@@ -150,8 +151,7 @@ export function transferBetween(
 /** 两端已按主档核准为同城。选场和行程共用省市前缀、数字分隔及疑似同址规则。 */
 export function compareAddresses(a: EventRecord, b: EventRecord) {
   if (!a.city || !a.venue || !b.venue || !a.address || !b.address) return;
-  const key = (s: string) =>
-    s.normalize("NFKC").replace(/\s/g, "").toLowerCase();
+  const key = placeKey;
   // 两端共用已知且一致的行政区，仅用于比较。地址中的明示省市有矛盾时不指路。
   const city = key(normalizeRegionName(a.city));
   const province = key(normalizeRegionName(a.province || b.province || ""));
