@@ -714,8 +714,8 @@
   .events-verification-intro p {
     margin: 0;
   }
-  /* 核验说明与日程入口同排，展开后开关仍停在原处。 */
-  .events-verification-intro > p:first-child {
+  /* 新版短标题与日程入口同排。旧页面的长标题留在文档流内，避免盖住核验信息。 */
+  .events-verification-intro > p:first-child:has(.events-jump) {
     padding-right: 6em;
   }
   .events-verification-intro .events-jump {
@@ -724,7 +724,9 @@
   .events-verification-intro:has(#events-verification-summary[hidden]) {
     padding-block: 0;
   }
-  .events-verification-help summary {
+  .events-verification-intro:has(.events-jump)
+    .events-verification-help
+    summary {
     position: absolute;
     top: 0;
     right: 10px;

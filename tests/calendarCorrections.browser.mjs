@@ -1025,6 +1025,29 @@ export async function runCalendarChecks(
     await compare.waitFor({ state: "detached" });
     await go("?city=上海");
     const hint = at(".events-verification-help summary");
+    // 更新时缓存的旧页面没有日程锚点，旧版长标题须独占一行。
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ ...viewport, width: 375 });
+    const legacyFits = await hint.evaluate((summary) => {
+      const jump = document.querySelector(".events-jump");
+      const stats = document.querySelector("#events-verification-summary");
+      const title = summary.textContent;
+      const parent = jump.parentElement;
+      try {
+        jump.remove();
+        summary.textContent = "核验口径与日历订阅";
+        return (
+          stats.getBoundingClientRect().height > 0 &&
+          summary.getBoundingClientRect().top >=
+            stats.getBoundingClientRect().bottom
+        );
+      } finally {
+        summary.textContent = title;
+        parent.prepend(jump);
+      }
+    });
+    check(legacyFits, "375px 旧版核验标题不遮挡统计信息");
+    await page.setViewportSize(viewport);
     const top = (await hint.boundingBox()).y;
     await hint.click();
     check(
