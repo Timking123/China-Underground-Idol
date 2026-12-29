@@ -1679,7 +1679,7 @@
     ],
     "regional": {
       "schemaVersion": "idol-regional-review-v1",
-      "reviewedAt": "2026-12-29T12:53:00.540Z",
+      "reviewedAt": "2026-12-29T14:03:24.015Z",
       "edits": [
         {
           "id": "g112",
@@ -2993,7 +2993,9 @@
           "city": "广州市",
           "state": null,
           "aliases": [
-            "風鈴祈願"
+            "風鈴祈願",
+            "风铃星愿",
+            "風鈴星願"
           ],
           "restoreProfile": false,
           "evidence": [
@@ -3012,6 +3014,10 @@
             {
               "url": "https://www.huayinjie.com/groups?solo=include&debutCity=%E5%B9%BF%E5%B7%9E&status=ACTIVE&sort=updated&direction=desc&page=2",
               "note": "花音街按出道城市广州筛选时收录风铃祈愿。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5326823042843101.html",
+              "note": "7 月 31 日的团体账号署名为风铃祈愿，认证名使用「风铃星愿」。两种写法归入同一份档案。"
             }
           ]
         },
@@ -3603,7 +3609,7 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/media/4023572564",
-              "note": "官号自述广州女子团，已发初披露回顾及广州场次。"
+              "note": "官号自述为广州女子地下偶像团体，发布过初披露预告，随后转发了舞台照片。"
             },
             {
               "url": "https://www.huayinjie.com/groups/cmwzwdsvk000u01mzzzesgmg1",
@@ -9654,6 +9660,410 @@
             {
               "url": "https://www.huayinjie.com/groups/cmtl470uo06mh01pf3413i27b",
               "note": "花音街的广州团体资料也列有该团，状态标为已解散。"
+            }
+          ]
+        },
+        {
+          "id": "g689",
+          "name": "KuroDiamond",
+          "province": "广东省",
+          "city": null,
+          "state": "check",
+          "aliases": [
+            "Kuro Diamond",
+            "KURO_DIAMOND"
+          ],
+          "profileUrl": "https://weibo.com/u/7970885659",
+          "handle": "@KURO_DIAMOND_official",
+          "previousId": null,
+          "followers": 4030,
+          "capturedAt": "2026-12-29T13:44:19.327Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7970885659",
+              "note": "组合自述来自潮汕，未指明常驻城市。官号有普宁首演回顾，也公布过潮州和汕头的演出安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5129796952262081.html",
+              "note": "团体回顾普宁的首演。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5167056538567994.html",
+              "note": "团体预告 2025 年 6 月 21 日的潮州首场演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5265971543545231.html",
+              "note": "2026 年 2 月 22 日汕头场的出席公告。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5265933088065729.html",
+              "note": "汕头主办方 IDOL TONIC 同场名单列出该团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5281173749111988.html",
+              "note": "3 月 27 日面向潮汕招募成员。未核实下半年活动情况。"
+            }
+          ]
+        },
+        {
+          "id": "g690",
+          "name": "ChuChuDoki！",
+          "province": "广东省",
+          "city": "汕头市",
+          "state": "paused",
+          "aliases": [
+            "ChuChuDoki",
+            "Chu Chu Doki"
+          ],
+          "profileUrl": "https://weibo.com/u/7876284481",
+          "handle": "@ChuChuDoki_official",
+          "previousId": null,
+          "followers": 518,
+          "capturedAt": "2026-12-29T13:44:20.668Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7876284481",
+              "note": "官号简介列出汕头、广州两地。按现有资料归入汕头，广州另列为跨城活动地。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5196053559384131.html",
+              "note": "组合回顾在汕头主办的演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5266987431500950.html",
+              "note": "官号公布 2026 年 2 月 22 日汕头场排期。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5322485201638397.html",
+              "note": "7 月公布广州萤火虫动漫嘉年华演出安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5328966162321576.html",
+              "note": "8 月 6 日公告自 2026 年 9 月 6 日起无限期休止活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5337739251680568.html",
+              "note": "8 月 30 日再次预告休止前的厦门场。"
+            }
+          ],
+          "alsoIn": "广州市"
+        },
+        {
+          "id": "g691",
+          "name": "Devi Lapin",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "DeviLapin"
+          ],
+          "profileUrl": "https://weibo.com/u/7846672144",
+          "handle": "@DeviLapin",
+          "previousId": null,
+          "followers": 1965,
+          "capturedAt": "2026-12-29T13:56:17.580Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7846672144",
+              "note": "团体微博使用 DeviLapin 连写。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5316250089820889.html",
+              "note": "7 月 4、5 日广州中大店和喜邻里排期。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5318532419299831.html",
+              "note": "7 月 11、12 日广州排期。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5321356621121825.html",
+              "note": "7 月 18、19 日广州排期。主要活动地按连续排期记录。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5318069628179991.html",
+              "note": "识偶偶像事务所于 2026 年 7 月 7 日发布公告，原体制在 7 月 26 日后结束。"
+            }
+          ]
+        },
+        {
+          "id": "g692",
+          "name": "うチュー平行線",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "うチュー💞平行線",
+            "うチュー♡平行線",
+            "宇宙平行線",
+            "宇宙平行线"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.hk01.com/數碼生活/991793/元宵節觀塘日本偶像祭-嘉賓9時間1500円跟fans扮kiss合照超震撼",
+              "note": "香港媒体将其介绍为 Maid Planet 的偶像组合。"
+            },
+            {
+              "url": "https://www.artiant.hk/article/90",
+              "note": "香港主办列为本地偶像团体。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/idol-fever-2025/",
+              "note": "2025 年 3 月香港场名单。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/中秋菲花2025/",
+              "note": "2025 年 10 月再次单独列名。近期状态待核。"
+            }
+          ]
+        },
+        {
+          "id": "g693",
+          "name": "ABLAZE",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.hk01.com/數碼生活/991793/元宵節觀塘日本偶像祭-嘉賓9時間1500円跟fans扮kiss合照超震撼",
+              "note": "本地活动报道将 ABLAZE 介绍为香港日系摇滚女团。"
+            },
+            {
+              "url": "https://www.hk01.com/數碼生活/995279/香港偶像-元宵節大感謝祭現場直擊-50多位港日idol美少女圖輯",
+              "note": "2024 年 2 月香港元宵节大感谢祭现场图文记录该团。"
+            }
+          ]
+        },
+        {
+          "id": "g694",
+          "name": "3ternal Project",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "3ternalProject"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.cosgale.org/3ternal-1st-live/",
+              "note": "演出介绍明确为香港日系偶像组合，团名与所属事务所分开记录。"
+            },
+            {
+              "url": "https://ticketdive.com/event/NILHK_0914",
+              "note": "2024 年 9 月的香港演出名单。"
+            },
+            {
+              "url": "https://www.artiant.hk/article/90",
+              "note": "香港活动主办方将其列为本地偶像团体。"
+            }
+          ]
+        },
+        {
+          "id": "g695",
+          "name": "ラズベリー♡モンスター",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "ラズベリー❤︎モンスター",
+            "ラズベリーモンスター"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://acgevent.com/archives/16292",
+              "note": "2024 年 7 月的香港场报道列出该团。"
+            },
+            {
+              "url": "https://arcana-project.com/contents/856355",
+              "note": "澳门场参演名单明确标注来自香港。澳门是演出城市。"
+            }
+          ]
+        },
+        {
+          "id": "g696",
+          "name": "Zero Zero",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "ZeroZero"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://chumtoto.jp/information/1018/",
+              "note": "2025 年 10 月 Joy∞Stage 阵容逐团标注，Zero Zero 列为香港。"
+            },
+            {
+              "url": "https://prtimes.jp/main/html/rd/p/000000009.000167011.html",
+              "note": "2026 年 1 月的 TIF 阵容。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-05",
+              "note": "5 月 31 日排期为组合一周年及 Last Live。未核到后续状态公告。"
+            },
+            {
+              "url": "https://www.instagram.com/p/DXHHcypkZV_/",
+              "note": "同场活动海报核对组合及演出名称。"
+            }
+          ]
+        },
+        {
+          "id": "g697",
+          "name": "#51NK",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "Sink"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.hk01.com/%E6%95%B8%E7%A2%BC%E7%94%9F%E6%B4%BB/1012896/culture-polygon-%E7%AB%8B%E6%B4%BE%E7%B6%9C%E8%97%9D%E7%A5%AD%E6%B8%AF%E6%97%A5%E5%81%B6%E5%83%8Fshow-5-15%E6%BC%94%E5%87%BA%E7%89%A9%E8%B2%A9%E6%99%82%E9%96%93%E5%85%AC%E9%96%8B",
+              "note": "香港媒体介绍这是由不同团体成员组成的特别组合，读作 Sink。"
+            },
+            {
+              "url": "https://ticketdive.com/event/hkif2024-summer",
+              "note": "2024 年 6 月香港偶像祭独立列名。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/中秋菲花2025/",
+              "note": "2025 年 10 月香港演出名单再次单列。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/元旦fever-2026/",
+              "note": "2026 年元旦的演出名单仍列有该组合。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-03",
+              "note": "3 月 1 日有 Last Live 排期，暂按历史组合收录。"
+            }
+          ]
+        },
+        {
+          "id": "g698",
+          "name": "不思議の軌跡",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "不思议轨迹",
+            "不思議軌跡",
+            "不思议の轨迹",
+            "不思议的轨迹"
+          ],
+          "profileUrl": "https://weibo.com/u/7397390117",
+          "handle": "@不思议轨迹-地下偶像",
+          "previousId": null,
+          "followers": 53,
+          "capturedAt": "2026-12-29T13:59:56.420Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7397390117",
+              "note": "组合公开账号使用简体中文名「不思议轨迹」。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5068745187789281.html",
+              "note": "团体回顾首次远征，写作「不思议の轨迹」。"
+            },
+            {
+              "url": "https://www.bilibili.com/video/BV1ivpnzbENz/",
+              "note": "2025 年 9 月 7 日广州场录像第 9 段标为香港组合。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/元旦fever-2026/",
+              "note": "2026 年元旦香港演出名单。"
+            },
+            {
+              "url": "https://ticketdive.com/event/taletale0307",
+              "note": "3 月 7 日香港演出再次列名。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5298583118024638.html",
+              "note": "珠海主办方已说明 5 月 17 日的邀约取消，未计入当地出场记录。"
+            }
+          ]
+        },
+        {
+          "id": "g699",
+          "name": "Dystopia",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "disbanded",
+          "aliases": [],
+          "profileUrl": "https://weibo.com/u/7267164351",
+          "handle": "@Dystopia_Official",
+          "previousId": null,
+          "followers": 2051,
+          "capturedAt": "2026-12-29T13:59:56.111Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7267164351",
+              "note": "官号自述为香港地下偶像团体。"
+            },
+            {
+              "url": "https://www.bilibili.com/video/BV1ivpnzbENz/",
+              "note": "2025 年 9 月广州场演出目录也标为香港。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5246016714706517.html",
+              "note": "官号公布 2026 年 2 月 28 日的解散公演 LastMiles。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5272077277857777.html",
+              "note": "3 月 2 日团体回顾中将活动期记为 2024 年 2 月 25 日至 2026 年 2 月 28 日。"
+            }
+          ]
+        },
+        {
+          "id": "g700",
+          "name": "Marionette",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5178575856600138.html",
+              "note": "香港组合 INFERNAL 的联合生诞演出公告将 Marionette 列为嘉宾。"
+            },
+            {
+              "url": "https://www.bilibili.com/video/BV1ivpnzbENz/",
+              "note": "2025 年 9 月 7 日广州场录像目录第 6 段将其标为香港组合。仅收录历史演出。"
             }
           ]
         }

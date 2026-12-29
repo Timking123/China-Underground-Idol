@@ -325,7 +325,7 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
     await readFile(new URL("data/公开补充复核.json", root), "utf8"),
   ).current;
   assert.equal(original.groups.length, 399);
-  assert.equal(first.groups.length, 685);
+  assert.equal(first.groups.length, 697);
   assert.deepEqual(
     idsOf(first.groups),
     idsOf([

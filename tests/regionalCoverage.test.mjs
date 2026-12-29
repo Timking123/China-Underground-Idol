@@ -72,16 +72,54 @@ test("深圳六团按名与惯用写法各自命中，筹备与已披露预告�
     assert.equal(get(id).isActive, false);
   }
 });
+test("补查潮汕及香港演出，归属、原体制及跨城记录不虚增在演数", () => {
+  for (const [q, id] of [
+    ["风铃星愿", "g174"],
+    ["Kuro Diamond", "g689"],
+    ["ChuChuDoki", "g690"],
+    ["DeviLapin", "g691"],
+    ["宇宙平行线", "g692"],
+    ["ラズベリーモンスター", "g695"],
+    ["#51NK", "g697"],
+    ["不思议轨迹", "g698"],
+    ["Dystopia_Official", "g699"],
+  ])
+    assert.deepEqual(matches(q), [id], q);
+  assert.equal(get("g689").activity.city, null);
+  assert.equal(get("g690").status, "暂停活动");
+  assert.equal(get("g691").status, "原体制已结束");
+  assert.equal(get("g699").status, "已解散");
+  assert.equal(get("g698").activity.city, "香港");
+  assert.equal(get("g698").officialUrl, "https://weibo.com/u/7397390117");
+  assert.ok(
+    groups
+      .filter(
+        (g) => Number(g.id.slice(1)) >= 689 && Number(g.id.slice(1)) <= 700,
+      )
+      .every((g) => !g.isActive),
+  );
+  assert.ok(
+    m
+      .otherLocalGroups(groups, { ...all, city: ["广州市"] })
+      .some((g) => g.id === "g690"),
+  );
+  assert.ok(
+    !m
+      .otherLocalGroups(groups, { ...all, city: ["珠海市"] })
+      .some((g) => g.id === "g698"),
+  );
+});
+
 test("省市、湾区和跨城单列，地址栏往返不增减本地团数", () => {
   const expected = {
-    广东全省: [154, 90],
+    广东全省: [157, 90],
     深圳: [21, 10],
-    广州: [124, 77],
+    广州: [125, 77],
     珠海: [4, 2],
-    香港: [112, 79],
+    香港: [121, 79],
     澳门: [2, 2],
-    粤港澳: [268, 171],
-    大湾区: [265, 170],
+    粤港澳: [280, 171],
+    大湾区: [275, 170],
   };
   const presets = m.directoryShortcuts(groups);
   assert.equal(presets.length, Object.keys(expected).length);

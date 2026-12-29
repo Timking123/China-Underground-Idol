@@ -5089,6 +5089,90 @@
       "label": "水葬の放課後",
       "path": "feeds/v1/groups/g687.ics",
       "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g689",
+      "label": "KuroDiamond",
+      "path": "feeds/v1/groups/g689.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g690",
+      "label": "ChuChuDoki！",
+      "path": "feeds/v1/groups/g690.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g691",
+      "label": "Devi Lapin",
+      "path": "feeds/v1/groups/g691.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g692",
+      "label": "うチュー平行線",
+      "path": "feeds/v1/groups/g692.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g693",
+      "label": "ABLAZE",
+      "path": "feeds/v1/groups/g693.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g694",
+      "label": "3ternal Project",
+      "path": "feeds/v1/groups/g694.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g695",
+      "label": "ラズベリー♡モンスター",
+      "path": "feeds/v1/groups/g695.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g696",
+      "label": "Zero Zero",
+      "path": "feeds/v1/groups/g696.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g697",
+      "label": "#51NK",
+      "path": "feeds/v1/groups/g697.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g698",
+      "label": "不思議の軌跡",
+      "path": "feeds/v1/groups/g698.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g699",
+      "label": "Dystopia",
+      "path": "feeds/v1/groups/g699.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g700",
+      "label": "Marionette",
+      "path": "feeds/v1/groups/g700.ics",
+      "eventCount": 0
     }
   ]
 }

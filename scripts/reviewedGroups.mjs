@@ -97,7 +97,7 @@ export function reviewedDirectory(groups, review, mode, now = new Date()) {
       review?.revisions?.length >= 31 &&
         review?.additions?.length >= 86 &&
         review?.regional?.edits?.length >= 52 &&
-        review?.regional?.newGroups?.length >= 200,
+        review?.regional?.newGroups?.length >= 212,
       "缺少本轮复核记录",
     );
   if (review === undefined) return { groups, changes: [] };

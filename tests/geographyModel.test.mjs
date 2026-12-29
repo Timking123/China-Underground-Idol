@@ -59,9 +59,9 @@ test("真数据默认活动城市：541团中427团可定位，其余114团保�
 
 test("全部与建团口径保持既有档案城市，不从活动城市补齐建团城市", () => {
   for (const [status, regionRole, total, located, unlocated] of [
-    ["all", "activity", 685, 556, 129],
+    ["all", "activity", 697, 567, 130],
     ["active", "founding", 541, 107, 434],
-    ["all", "founding", 685, 114, 571],
+    ["all", "founding", 697, 114, 583],
   ]) {
     const result = model.buildGeographyModel(
       catalog.groups,
