@@ -37,14 +37,14 @@ const group = (id, overrides = {}) => ({
 const city = (name) =>
   model.GEOGRAPHY_DATA.cities.find((item) => item.name === name);
 
-test("真数据默认活动城市：429团中280团可定位，其余149团保留未定位", () => {
+test("真数据默认活动城市：541团中427团可定位，其余114团保留未定位", () => {
   const result = model.buildGeographyModel(catalog.groups, filters());
-  assert.equal(result.groups.length, 429);
-  assert.equal(result.nationwideUniqueGroupCount, 429);
-  assert.equal(result.locatedUniqueGroupCount, 280);
-  assert.equal(result.locationOccurrenceCount, 280);
-  assert.equal(result.cityGroups.length, 30);
-  assert.equal(result.unlocatedGroups.length, 149);
+  assert.equal(result.groups.length, 541);
+  assert.equal(result.nationwideUniqueGroupCount, 541);
+  assert.equal(result.locatedUniqueGroupCount, 427);
+  assert.equal(result.locationOccurrenceCount, 427);
+  assert.equal(result.cityGroups.length, 33);
+  assert.equal(result.unlocatedGroups.length, 114);
   assert.ok(
     result.unlocatedGroups.every((item) => item.reason === "missing-city"),
   );
@@ -53,15 +53,15 @@ test("真数据默认活动城市：429团中280团可定位，其余149团保�
       ...result.cityGroups.flatMap((item) => item.groups.map((g) => g.id)),
       ...result.unlocatedGroups.map(({ group: g }) => g.id),
     ]).size,
-    429,
+    541,
   );
 });
 
 test("全部与建团口径保持既有档案城市，不从活动城市补齐建团城市", () => {
   for (const [status, regionRole, total, located, unlocated] of [
-    ["all", "activity", 485, 315, 170],
-    ["active", "founding", 429, 107, 322],
-    ["all", "founding", 485, 114, 371],
+    ["all", "activity", 685, 556, 129],
+    ["active", "founding", 541, 107, 434],
+    ["all", "founding", 685, 114, 571],
   ]) {
     const result = model.buildGeographyModel(
       catalog.groups,
@@ -128,7 +128,7 @@ test("零项、未收录省市和无匹配搜索保留全量省市选择字典",
     assert.deepEqual(result.cityGroups, []);
     assert.deepEqual(result.unlocatedGroups, []);
     assert.equal(result.provinces.length, 34);
-    assert.equal(result.cities.length, 44);
+    assert.equal(result.cities.length, 62);
   }
 });
 
@@ -285,7 +285,7 @@ test("离线字典通过验证，关键数据错误有明确失败结果", () =>
   assert.equal(model.validateGeographyData(null).valid, false);
 });
 
-test("44座城市坐标逐项对应保存的GeoNames原始记录，当前有城市的团体全部能匹配", async () => {
+test("62座城市坐标逐项对应保存的GeoNames原始记录，当前有城市的团体全部能匹配", async () => {
   const rows = (
     await readFile(
       new URL("data/geography/geonames-selected.tsv", root),
@@ -295,7 +295,7 @@ test("44座城市坐标逐项对应保存的GeoNames原始记录，当前有城�
     .trim()
     .split("\n")
     .map((line) => line.split("\t"));
-  assert.equal(rows.length, 44);
+  assert.equal(rows.length, 62);
   const byId = new Map(rows.map((row) => [row[0], row]));
   for (const point of model.GEOGRAPHY_DATA.cities) {
     const row = byId.get(point.sourceId.replace("geonames:", ""));

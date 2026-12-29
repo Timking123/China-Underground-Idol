@@ -316,7 +316,19 @@ test("真实全国投影保留四大片区，各自可点，所有团体只计�
     });
     const distance = renderer.clusterDistance(projection.scale(), 1);
     const clusters = renderer.clusterScreenCities(points, distance);
-    const regions = ["上海市", "北京市", "广州市", "成都市"];
+    // 聚合点按同簇已定位团数最多的城市定位，港澳补录后港深广仍应各自可查。
+    const bay = ["广州市", "深圳市", "珠海市", "香港", "澳门"];
+    const bayPoints = points.filter((p) => bay.includes(p.entry.city.name));
+    assert.equal(bayPoints.length, bay.length);
+    const anchor = bayPoints.reduce((best, p) =>
+      p.entry.count > best.entry.count ? p : best,
+    );
+    const south = clusters.find((item) => item.cities.includes(anchor.entry));
+    assert.ok(
+      bayPoints.every((p) => south.cities.includes(p.entry)),
+      String(width),
+    );
+    const regions = ["上海市", "北京市", anchor.entry.city.name, "成都市"];
     for (const name of regions) {
       const center = points.find((point) => point.entry.city.name === name);
       const cluster = clusters.find((item) =>
@@ -337,9 +349,9 @@ test("真实全国投影保留四大片区，各自可点，所有团体只计�
         if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 40);
     assert.equal(
       clusters.reduce((sum, c) => sum + c.count, 0),
-      280,
+      427,
     );
-    assert.equal(new Set(clusters.flatMap((c) => c.cities)).size, 30);
+    assert.equal(new Set(clusters.flatMap((c) => c.cities)).size, 33);
     if (width === 356) {
       assert.ok(distance < 56);
       const atMax = renderer.clusterDistance(projection.scale(), 32);

@@ -3179,6 +3179,722 @@
           "observedAt": "2026-12-27T18:57:12.000Z"
         }
       ]
+    },
+    {
+      "id": "e-weibo-5378638465993485:1:41dc95b30505",
+      "eventId": "e-weibo-5378638465993485",
+      "title": "Shikisai & Summer Fes. 绪濑Nao & 箱箱Hako 生日SP",
+      "kind": "changed",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 1,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": "924f635d32f85afa27005663198e1e114c51bc1b539adee95a833a55b08e672c",
+      "afterHash": "41dc95b3050582e1a960efab7ce5bd03607263ba51fd1b8e7520e84c0f287c46",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "广州",
+          "label": "广州"
+        },
+        {
+          "type": "group",
+          "id": "g111",
+          "label": "娜娜捏口俱乐部"
+        },
+        {
+          "type": "group",
+          "id": "g112",
+          "label": "终焉蓝星"
+        },
+        {
+          "type": "group",
+          "id": "g120",
+          "label": "山海誓约"
+        },
+        {
+          "type": "group",
+          "id": "g124",
+          "label": "BlankPoker"
+        },
+        {
+          "type": "group",
+          "id": "g126",
+          "label": "永昼Eternal"
+        },
+        {
+          "type": "group",
+          "id": "g127",
+          "label": "Diamond%"
+        },
+        {
+          "type": "group",
+          "id": "g128",
+          "label": "Purelee"
+        },
+        {
+          "type": "group",
+          "id": "g129",
+          "label": "ReaLume"
+        },
+        {
+          "type": "group",
+          "id": "g130",
+          "label": "Re:Comi!"
+        },
+        {
+          "type": "group",
+          "id": "g131",
+          "label": "Rever"
+        },
+        {
+          "type": "group",
+          "id": "g132",
+          "label": "ReHeart"
+        },
+        {
+          "type": "group",
+          "id": "g138",
+          "label": "Cascade"
+        },
+        {
+          "type": "group",
+          "id": "g141",
+          "label": "青苔法则"
+        },
+        {
+          "type": "group",
+          "id": "g159",
+          "label": "宫灯百合"
+        },
+        {
+          "type": "group",
+          "id": "g162",
+          "label": "BoopyBite"
+        },
+        {
+          "type": "group",
+          "id": "g164",
+          "label": "LAMENTIS"
+        },
+        {
+          "type": "group",
+          "id": "g165",
+          "label": "Fuwafuwa夢"
+        },
+        {
+          "type": "group",
+          "id": "g166",
+          "label": "虚影Shadow"
+        },
+        {
+          "type": "group",
+          "id": "g224",
+          "label": "NeonNight"
+        },
+        {
+          "type": "group",
+          "id": "g497",
+          "label": "GLACIER"
+        },
+        {
+          "type": "group",
+          "id": "g507",
+          "label": "Solstella"
+        },
+        {
+          "type": "group",
+          "id": "g531",
+          "label": "WINTER SOLSTICE"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g166\",\"name\":\"虚影Shadow\"},{\"groupId\":null,\"name\":\"Solstella\"},{\"groupId\":null,\"name\":\"Diamond%\"},{\"groupId\":\"g164\",\"name\":\"LAMENTIS\"},{\"groupId\":null,\"name\":\"GLACIER\"},{\"groupId\":null,\"name\":\"终焉蓝星\"},{\"groupId\":\"g131\",\"name\":\"Rever\"},{\"groupId\":\"g132\",\"name\":\"ReHeart\"},{\"groupId\":null,\"name\":\"Re:Comi!\"},{\"groupId\":\"g129\",\"name\":\"ReaLume\"},{\"groupId\":\"g224\",\"name\":\"NeonNight\"},{\"groupId\":\"g165\",\"name\":\"Fuwafuwa夢\"},{\"groupId\":\"g141\",\"name\":\"青苔法则\"},{\"groupId\":\"g128\",\"name\":\"Purelee\"},{\"groupId\":\"g162\",\"name\":\"BoopyBite\"},{\"groupId\":\"g124\",\"name\":\"BlankPoker\"},{\"groupId\":null,\"name\":\"宫灯百合\"},{\"groupId\":\"g138\",\"name\":\"Cascade\"},{\"groupId\":\"g111\",\"name\":\"娜娜捏口俱乐部\"},{\"groupId\":\"g126\",\"name\":\"永昼Eternal\"},{\"groupId\":\"g120\",\"name\":\"山海誓约\"},{\"groupId\":null,\"name\":\"WINTER SOLSTICE\"}]",
+          "after": "[{\"groupId\":\"g166\",\"name\":\"虚影Shadow\"},{\"groupId\":\"g507\",\"name\":\"Solstella\"},{\"groupId\":\"g127\",\"name\":\"Diamond%\"},{\"groupId\":\"g164\",\"name\":\"LAMENTIS\"},{\"groupId\":\"g497\",\"name\":\"GLACIER\"},{\"groupId\":\"g112\",\"name\":\"终焉蓝星\"},{\"groupId\":\"g131\",\"name\":\"Rever\"},{\"groupId\":\"g132\",\"name\":\"ReHeart\"},{\"groupId\":\"g130\",\"name\":\"Re:Comi!\"},{\"groupId\":\"g129\",\"name\":\"ReaLume\"},{\"groupId\":\"g224\",\"name\":\"NeonNight\"},{\"groupId\":\"g165\",\"name\":\"Fuwafuwa夢\"},{\"groupId\":\"g141\",\"name\":\"青苔法则\"},{\"groupId\":\"g128\",\"name\":\"Purelee\"},{\"groupId\":\"g162\",\"name\":\"BoopyBite\"},{\"groupId\":\"g124\",\"name\":\"BlankPoker\"},{\"groupId\":\"g159\",\"name\":\"宫灯百合\"},{\"groupId\":\"g138\",\"name\":\"Cascade\"},{\"groupId\":\"g111\",\"name\":\"娜娜捏口俱乐部\"},{\"groupId\":\"g126\",\"name\":\"永昼Eternal\"},{\"groupId\":\"g120\",\"name\":\"山海誓约\"},{\"groupId\":\"g531\",\"name\":\"WINTER SOLSTICE\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · Kaleido偶像事务所",
+          "url": "https://weibo.com/detail/5378638465993485",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        },
+        {
+          "label": "演出公告原文 · 夏至Official",
+          "url": "https://weibo.com/detail/5378638648182250",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5378638586839515:1:7425c8efd3c9",
+      "eventId": "e-weibo-5378638586839515",
+      "title": "幻夜之猫·伊猫Eneko 2026生诞祭",
+      "kind": "changed",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 1,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": "a0fa2ddd7f6f02da1efe04d763fc2a16a9d25787ebc5e3bb4b78690c3ae31e8b",
+      "afterHash": "7425c8efd3c94c50d6fddf49bfdc190030cf888110cd4ff84a02cd2812dc20a5",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "广州",
+          "label": "广州"
+        },
+        {
+          "type": "group",
+          "id": "g112",
+          "label": "终焉藍星"
+        },
+        {
+          "type": "group",
+          "id": "g120",
+          "label": "山海誓约"
+        },
+        {
+          "type": "group",
+          "id": "g124",
+          "label": "BlankPoker"
+        },
+        {
+          "type": "group",
+          "id": "g128",
+          "label": "Purelee"
+        },
+        {
+          "type": "group",
+          "id": "g129",
+          "label": "ReaLume"
+        },
+        {
+          "type": "group",
+          "id": "g130",
+          "label": "Re:Comi!"
+        },
+        {
+          "type": "group",
+          "id": "g131",
+          "label": "Rever"
+        },
+        {
+          "type": "group",
+          "id": "g132",
+          "label": "ReHeart"
+        },
+        {
+          "type": "group",
+          "id": "g144",
+          "label": "恋时青空"
+        },
+        {
+          "type": "group",
+          "id": "g162",
+          "label": "BoopyBite"
+        },
+        {
+          "type": "group",
+          "id": "g165",
+          "label": "Fuwafuwa夢"
+        },
+        {
+          "type": "group",
+          "id": "g224",
+          "label": "NeonNight"
+        },
+        {
+          "type": "group",
+          "id": "g419",
+          "label": "無理GENOME"
+        },
+        {
+          "type": "group",
+          "id": "g496",
+          "label": "Kawa!!um"
+        },
+        {
+          "type": "group",
+          "id": "g507",
+          "label": "Solstella"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g144\",\"name\":\"恋时青空\"},{\"groupId\":null,\"name\":\"Solstella\"},{\"groupId\":\"g419\",\"name\":\"無理GENOME\"},{\"groupId\":null,\"name\":\"终焉藍星\"},{\"groupId\":\"g165\",\"name\":\"Fuwafuwa夢\"},{\"groupId\":\"g128\",\"name\":\"Purelee\"},{\"groupId\":\"g224\",\"name\":\"NeonNight\"},{\"groupId\":\"g132\",\"name\":\"ReHeart\"},{\"groupId\":\"g162\",\"name\":\"BoopyBite\"},{\"groupId\":\"g120\",\"name\":\"山海誓约\"},{\"groupId\":null,\"name\":\"Kawa!!um\"},{\"groupId\":null,\"name\":\"Re:Comi!\"},{\"groupId\":\"g131\",\"name\":\"Rever\"},{\"groupId\":\"g129\",\"name\":\"ReaLume\"},{\"groupId\":\"g124\",\"name\":\"BlankPoker\"}]",
+          "after": "[{\"groupId\":\"g144\",\"name\":\"恋时青空\"},{\"groupId\":\"g507\",\"name\":\"Solstella\"},{\"groupId\":\"g419\",\"name\":\"無理GENOME\"},{\"groupId\":\"g112\",\"name\":\"终焉藍星\"},{\"groupId\":\"g165\",\"name\":\"Fuwafuwa夢\"},{\"groupId\":\"g128\",\"name\":\"Purelee\"},{\"groupId\":\"g224\",\"name\":\"NeonNight\"},{\"groupId\":\"g132\",\"name\":\"ReHeart\"},{\"groupId\":\"g162\",\"name\":\"BoopyBite\"},{\"groupId\":\"g120\",\"name\":\"山海誓约\"},{\"groupId\":\"g496\",\"name\":\"Kawa!!um\"},{\"groupId\":\"g130\",\"name\":\"Re:Comi!\"},{\"groupId\":\"g131\",\"name\":\"Rever\"},{\"groupId\":\"g129\",\"name\":\"ReaLume\"},{\"groupId\":\"g124\",\"name\":\"BlankPoker\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · ReComi_Official",
+          "url": "https://weibo.com/detail/5378638586839515",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5378886930272725:1:98e7394040cf",
+      "eventId": "e-weibo-5378886930272725",
+      "title": "MOMENTIA LAND",
+      "kind": "changed",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 1,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": "f151923038105e5d96fbd8bb8f599b025da272f6ce9203e041f63b7494ecadd9",
+      "afterHash": "98e7394040cf4f5ca19a374fbd4640bb0ca08d239989206a94922df3d420cb05",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "广州",
+          "label": "广州"
+        },
+        {
+          "type": "group",
+          "id": "g113",
+          "label": "恋音契约"
+        },
+        {
+          "type": "group",
+          "id": "g121",
+          "label": "YOURS"
+        },
+        {
+          "type": "group",
+          "id": "g136",
+          "label": "午前4时"
+        },
+        {
+          "type": "group",
+          "id": "g147",
+          "label": "胧月"
+        },
+        {
+          "type": "group",
+          "id": "g152",
+          "label": "Meltic"
+        },
+        {
+          "type": "group",
+          "id": "g160",
+          "label": "SeaFoam"
+        },
+        {
+          "type": "group",
+          "id": "g170",
+          "label": "SunnyPetit"
+        },
+        {
+          "type": "group",
+          "id": "g499",
+          "label": "MemoMelo"
+        },
+        {
+          "type": "group",
+          "id": "g512",
+          "label": "G-FO4CE"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g136\",\"name\":\"午前4时\"},{\"groupId\":\"g152\",\"name\":\"Meltic\"},{\"groupId\":\"g160\",\"name\":\"SeaFoam\"},{\"groupId\":\"g113\",\"name\":\"恋音契约\"},{\"groupId\":\"g121\",\"name\":\"YOURS\"},{\"groupId\":null,\"name\":\"G-FO4CE\"},{\"groupId\":\"g170\",\"name\":\"SunnyPetit\"},{\"groupId\":\"g147\",\"name\":\"胧月\"},{\"groupId\":null,\"name\":\"MemoMelo\"}]",
+          "after": "[{\"groupId\":\"g136\",\"name\":\"午前4时\"},{\"groupId\":\"g152\",\"name\":\"Meltic\"},{\"groupId\":\"g160\",\"name\":\"SeaFoam\"},{\"groupId\":\"g113\",\"name\":\"恋音契约\"},{\"groupId\":\"g121\",\"name\":\"YOURS\"},{\"groupId\":\"g512\",\"name\":\"G-FO4CE\"},{\"groupId\":\"g170\",\"name\":\"SunnyPetit\"},{\"groupId\":\"g147\",\"name\":\"胧月\"},{\"groupId\":\"g499\",\"name\":\"MemoMelo\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · MOMENTIA",
+          "url": "https://weibo.com/detail/5378886930272725",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379002155926484:1:ecc5384650e4",
+      "eventId": "e-weibo-5379002155926484",
+      "title": "绮丽偶像日K.F.C 深圳mini Vol.11",
+      "kind": "changed",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 1,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": "e740fcf03f4fe00221b10a2105903b43a9318273b7b7e96a03c8a16b9715886d",
+      "afterHash": "ecc5384650e4928cb57248c2203701201c3ad7a5c81613324fdecf9b3e8034f8",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "深圳",
+          "label": "深圳"
+        },
+        {
+          "type": "group",
+          "id": "g148",
+          "label": "白夜预言"
+        },
+        {
+          "type": "group",
+          "id": "g167",
+          "label": "天枢Polaris"
+        },
+        {
+          "type": "group",
+          "id": "g418",
+          "label": "时隙TIMESLOT"
+        },
+        {
+          "type": "group",
+          "id": "g491",
+          "label": "永续心跳"
+        },
+        {
+          "type": "group",
+          "id": "g498",
+          "label": "氧气种子"
+        },
+        {
+          "type": "group",
+          "id": "g503",
+          "label": "梦境放映部FILMi！"
+        },
+        {
+          "type": "group",
+          "id": "g505",
+          "label": "伊甸边界EdenVerge"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"卷卷\"},{\"groupId\":null,\"name\":\"伊甸边界EdenVerge\"},{\"groupId\":null,\"name\":\"梦境放映部FILMi！\"},{\"groupId\":\"g418\",\"name\":\"时隙TIMESLOT\"},{\"groupId\":null,\"name\":\"氧气种子\"},{\"groupId\":null,\"name\":\"永续心跳\"},{\"groupId\":\"g167\",\"name\":\"天枢Polaris\"},{\"groupId\":\"g148\",\"name\":\"白夜预言\"}]",
+          "after": "[{\"groupId\":null,\"name\":\"卷卷\"},{\"groupId\":\"g505\",\"name\":\"伊甸边界EdenVerge\"},{\"groupId\":\"g503\",\"name\":\"梦境放映部FILMi！\"},{\"groupId\":\"g418\",\"name\":\"时隙TIMESLOT\"},{\"groupId\":\"g498\",\"name\":\"氧气种子\"},{\"groupId\":\"g491\",\"name\":\"永续心跳\"},{\"groupId\":\"g167\",\"name\":\"天枢Polaris\"},{\"groupId\":\"g148\",\"name\":\"白夜预言\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5379002155926484",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379355875738079:1:29a55673f8a3",
+      "eventId": "e-weibo-5379355875738079",
+      "title": "Shikisai Vol.4",
+      "kind": "changed",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 1,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": "f5b69c46e1bd201d63b24f4d636fd5dffde3e3d21842a4620fd169bf4fb62430",
+      "afterHash": "29a55673f8a374155c6ac60a1bdc2a34f391496a9b85ca422998708e3d9b4673",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "广州",
+          "label": "广州"
+        },
+        {
+          "type": "group",
+          "id": "g112",
+          "label": "终焉蓝星"
+        },
+        {
+          "type": "group",
+          "id": "g138",
+          "label": "Cascade"
+        },
+        {
+          "type": "group",
+          "id": "g141",
+          "label": "青苔法则"
+        },
+        {
+          "type": "group",
+          "id": "g155",
+          "label": "Angelic"
+        },
+        {
+          "type": "group",
+          "id": "g166",
+          "label": "虚影Shadow"
+        },
+        {
+          "type": "group",
+          "id": "g174",
+          "label": "风铃祈愿"
+        },
+        {
+          "type": "group",
+          "id": "g497",
+          "label": "GLACIER"
+        },
+        {
+          "type": "group",
+          "id": "g504",
+          "label": "BatteriesON"
+        },
+        {
+          "type": "group",
+          "id": "g506",
+          "label": "KiraNeko"
+        },
+        {
+          "type": "group",
+          "id": "g508",
+          "label": "Anthemusic"
+        },
+        {
+          "type": "group",
+          "id": "g509",
+          "label": "MiracleTrip奇迹之旅"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g155\",\"name\":\"Angelic\"},{\"groupId\":null,\"name\":\"MiracleTrip奇迹之旅\"},{\"groupId\":null,\"name\":\"KiraNeko\"},{\"groupId\":\"g174\",\"name\":\"风铃祈愿\"},{\"groupId\":null,\"name\":\"Anthemusic\"},{\"groupId\":\"g166\",\"name\":\"虚影Shadow\"},{\"groupId\":null,\"name\":\"BatteriesON\"},{\"groupId\":\"g138\",\"name\":\"Cascade\"},{\"groupId\":null,\"name\":\"GLACIER\"},{\"groupId\":\"g141\",\"name\":\"青苔法则\"},{\"groupId\":null,\"name\":\"终焉蓝星\"}]",
+          "after": "[{\"groupId\":\"g155\",\"name\":\"Angelic\"},{\"groupId\":\"g509\",\"name\":\"MiracleTrip奇迹之旅\"},{\"groupId\":\"g506\",\"name\":\"KiraNeko\"},{\"groupId\":\"g174\",\"name\":\"风铃祈愿\"},{\"groupId\":\"g508\",\"name\":\"Anthemusic\"},{\"groupId\":\"g166\",\"name\":\"虚影Shadow\"},{\"groupId\":\"g504\",\"name\":\"BatteriesON\"},{\"groupId\":\"g138\",\"name\":\"Cascade\"},{\"groupId\":\"g497\",\"name\":\"GLACIER\"},{\"groupId\":\"g141\",\"name\":\"青苔法则\"},{\"groupId\":\"g112\",\"name\":\"终焉蓝星\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · Kaleido偶像事务所",
+          "url": "https://weibo.com/detail/5379355875738079",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379620166701777:1:9811e9bc30a3",
+      "eventId": "e-weibo-5379620166701777",
+      "title": "青空偶像纪 mini fes Vol.10",
+      "kind": "changed",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 1,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": "165c48dba14deb511588241a668a91b5ac2e41c80f1940f82036e1f9d58b2bc3",
+      "afterHash": "9811e9bc30a3e3767a726e60de87288fd78b762085399a981c641d18f394529e",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "深圳",
+          "label": "深圳"
+        },
+        {
+          "type": "group",
+          "id": "g148",
+          "label": "白夜预言"
+        },
+        {
+          "type": "group",
+          "id": "g173",
+          "label": "跃动青空"
+        },
+        {
+          "type": "group",
+          "id": "g488",
+          "label": "YoumyYoumy"
+        },
+        {
+          "type": "group",
+          "id": "g489",
+          "label": "虚像谬论_IF"
+        },
+        {
+          "type": "group",
+          "id": "g491",
+          "label": "永续心跳"
+        },
+        {
+          "type": "group",
+          "id": "g493",
+          "label": "双映夏"
+        },
+        {
+          "type": "group",
+          "id": "g498",
+          "label": "氧气种子"
+        },
+        {
+          "type": "group",
+          "id": "g530",
+          "label": "Lanikai"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"虚像谬论_IF\"},{\"groupId\":null,\"name\":\"永续心跳\"},{\"groupId\":null,\"name\":\"双映夏\"},{\"groupId\":null,\"name\":\"Lanikai\"},{\"groupId\":null,\"name\":\"YoumyYoumy\"},{\"groupId\":null,\"name\":\"氧气种子\"},{\"groupId\":\"g173\",\"name\":\"跃动青空\"},{\"groupId\":\"g148\",\"name\":\"白夜预言\"}]",
+          "after": "[{\"groupId\":\"g489\",\"name\":\"虚像谬论_IF\"},{\"groupId\":\"g491\",\"name\":\"永续心跳\"},{\"groupId\":\"g493\",\"name\":\"双映夏\"},{\"groupId\":\"g530\",\"name\":\"Lanikai\"},{\"groupId\":\"g488\",\"name\":\"YoumyYoumy\"},{\"groupId\":\"g498\",\"name\":\"氧气种子\"},{\"groupId\":\"g173\",\"name\":\"跃动青空\"},{\"groupId\":\"g148\",\"name\":\"白夜预言\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 跃动青空_AzuraJump_Official",
+          "url": "https://weibo.com/detail/5379620166701777",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379645660725811:1:b65854ff94d7",
+      "eventId": "e-weibo-5379645660725811",
+      "title": "绮丽偶像日广州 Vol.20",
+      "kind": "changed",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 1,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": "18075f4cd8f45b5348b098dfb15c378f47d9e8fda92a21e15145a0873f1fc1fa",
+      "afterHash": "b65854ff94d77bb322aa029f15dbd54e9fc388be36928a67977e31ccc8b2d30e",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "广州",
+          "label": "广州"
+        },
+        {
+          "type": "group",
+          "id": "g145",
+          "label": "迷光Mirast"
+        },
+        {
+          "type": "group",
+          "id": "g149",
+          "label": "绮幻人形KisMetis"
+        },
+        {
+          "type": "group",
+          "id": "g167",
+          "label": "天枢Polaris"
+        },
+        {
+          "type": "group",
+          "id": "g495",
+          "label": "Prismatic"
+        },
+        {
+          "type": "group",
+          "id": "g499",
+          "label": "Memomelo"
+        },
+        {
+          "type": "group",
+          "id": "g503",
+          "label": "梦境放映部FILMi!"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"梦境放映部FILMi!\"},{\"groupId\":\"g167\",\"name\":\"天枢Polaris\"},{\"groupId\":\"g145\",\"name\":\"迷光Mirast\"},{\"groupId\":null,\"name\":\"Prismatic\"},{\"groupId\":null,\"name\":\"Memomelo\"},{\"groupId\":\"g149\",\"name\":\"绮幻人形KisMetis\"}]",
+          "after": "[{\"groupId\":\"g503\",\"name\":\"梦境放映部FILMi!\"},{\"groupId\":\"g167\",\"name\":\"天枢Polaris\"},{\"groupId\":\"g145\",\"name\":\"迷光Mirast\"},{\"groupId\":\"g495\",\"name\":\"Prismatic\"},{\"groupId\":\"g499\",\"name\":\"Memomelo\"},{\"groupId\":\"g149\",\"name\":\"绮幻人形KisMetis\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5379645660725811",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5380336900902545:0:f1ba27848b96",
+      "eventId": "e-weibo-5380336900902545",
+      "title": "初光共振偶像见面会",
+      "kind": "added",
+      "recordedAt": "2026-12-29T12:16:16.581Z",
+      "sequence": 0,
+      "reason": "按主办名单补充已收录广深场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶像见面会。",
+      "beforeHash": null,
+      "afterHash": "f1ba27848b96535861c1eb771046a7c2a4f4f18fddc01ab1472f2747ad1dc23e",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "深圳",
+          "label": "深圳"
+        },
+        {
+          "type": "group",
+          "id": "g142",
+          "label": "UMINE"
+        },
+        {
+          "type": "group",
+          "id": "g148",
+          "label": "白夜预言"
+        },
+        {
+          "type": "group",
+          "id": "g153",
+          "label": "心象Nagare"
+        },
+        {
+          "type": "group",
+          "id": "g167",
+          "label": "天枢Polaris"
+        },
+        {
+          "type": "group",
+          "id": "g173",
+          "label": "跃动青空"
+        },
+        {
+          "type": "group",
+          "id": "g418",
+          "label": "时隙TIMESLOT"
+        },
+        {
+          "type": "group",
+          "id": "g487",
+          "label": "绘梦青空"
+        },
+        {
+          "type": "group",
+          "id": "g488",
+          "label": "YoumyYoumy"
+        },
+        {
+          "type": "group",
+          "id": "g489",
+          "label": "虚像谬论"
+        },
+        {
+          "type": "group",
+          "id": "g490",
+          "label": "绯奏花铃"
+        },
+        {
+          "type": "group",
+          "id": "g494",
+          "label": "ELEWINK"
+        },
+        {
+          "type": "group",
+          "id": "g502",
+          "label": "LuckySpell"
+        },
+        {
+          "type": "group",
+          "id": "g508",
+          "label": "Anthemusic"
+        }
+      ],
+      "changes": [
+        {
+          "field": "record",
+          "before": null,
+          "after": "{\"address\":\"深圳市福田区KK ONE 购物中心负一层B112a\",\"city\":\"深圳\",\"date\":\"2027-01-03\",\"endsAt\":null,\"id\":\"e-weibo-5380336900902545\",\"notes\":\"主办预告 15:20 开场，15:30 开演。终演时间尚未公布。\",\"opensAt\":\"15:20\",\"performers\":[{\"groupId\":\"g148\",\"name\":\"白夜预言\"},{\"groupId\":\"g173\",\"name\":\"跃动青空\"},{\"groupId\":\"g487\",\"name\":\"绘梦青空\"},{\"groupId\":\"g167\",\"name\":\"天枢Polaris\"},{\"groupId\":\"g488\",\"name\":\"YoumyYoumy\"},{\"groupId\":\"g494\",\"name\":\"ELEWINK\"},{\"groupId\":\"g489\",\"name\":\"虚像谬论\"},{\"groupId\":\"g153\",\"name\":\"心象Nagare\"},{\"groupId\":\"g502\",\"name\":\"LuckySpell\"},{\"groupId\":\"g418\",\"name\":\"时隙TIMESLOT\"},{\"groupId\":\"g490\",\"name\":\"绯奏花铃\"},{\"groupId\":\"g142\",\"name\":\"UMINE\"},{\"groupId\":\"g508\",\"name\":\"Anthemusic\"}],\"poster\":null,\"province\":\"广东\",\"sources\":[{\"kind\":\"organizer\",\"label\":\"主办方演出公告\",\"observedAt\":\"2026-12-29T12:03:29.189Z\",\"publisher\":\"初光共振Vol\",\"url\":\"https://www.sina.cn/news/detail/5380336900902545.html\"}],\"startsAt\":\"15:30\",\"status\":\"scheduled\",\"title\":\"初光共振偶像见面会\",\"venue\":\"HOU LIVE（下沙店）\"}"
+        }
+      ],
+      "sources": [
+        {
+          "label": "主办方演出公告 · 初光共振Vol",
+          "url": "https://www.sina.cn/news/detail/5380336900902545.html",
+          "observedAt": "2026-12-29T12:03:29.189Z"
+        }
+      ]
     }
   ]
 }

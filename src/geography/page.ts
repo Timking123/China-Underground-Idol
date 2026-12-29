@@ -530,7 +530,7 @@ export function startGeography(
     list.children[previous]?.querySelector("a")?.focus({ preventScroll: true });
   });
   required("geography-archive").textContent =
-    `历史基线 ${catalog.archiveDate} · 近况复核至 2026-12-26。活动城市根据公开资料整理，未核到具体城市的团体另行列出。`;
+    `历史基线 ${catalog.archiveDate} · 全国近况复核至 2026-12-26 · 粤港澳补录至 2026-12-29。按主要活动地统计，跨城团体只计一次。未核到具体城市的团体另列。`;
   const attribution = required("geography-attribution");
   attribution.replaceChildren(
     ...data.attribution.map((text) => element("p", text)),

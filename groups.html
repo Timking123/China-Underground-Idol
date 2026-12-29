@@ -9,7 +9,7 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="按团名、城市和编辑风格分类查找地下偶像团体，查看公开官号、资料来源与相关活动。"
+      content="查找全国地下偶像团体和粤港澳大湾区地偶。按深圳、广州、珠海、香港、澳门等主要活动地查看团名、别名、官号、活动状态和演出记录。"
     />
     <title>团体列表 · 地下偶像资料档案</title>
     <link rel="icon" href="data:," />
@@ -80,18 +80,30 @@
             />
             <button type="submit" class="groups-primary">查找</button>
           </div>
+          <div class="groups-quick">
+            <p id="groups-quick-caption">
+              主要活动地<span>点选查看全部状态</span>
+            </p>
+            <div
+              class="groups-quick-regions"
+              id="groups-quick-regions"
+              role="group"
+              aria-labelledby="groups-quick-caption"
+            ></div>
+            <label class="groups-status-picker">
+              <span class="sr-only">资料状态</span>
+              <select id="groups-status" name="status">
+                <option value="active">仅存续标记</option>
+                <option value="all">全部状态（含筹备、休止）</option>
+              </select>
+            </label>
+          </div>
           <details class="groups-filter-details" id="groups-advanced">
             <summary>
-              筛选条件
+              更多筛选
               <span id="groups-filter-summary">存续 · 主要活动城市</span>
             </summary>
             <div class="groups-selects">
-              <label
-                >资料状态<select id="groups-status" name="status">
-                  <option value="active">仅存续标记</option>
-                  <option value="all">全部，含历史团体</option>
-                </select></label
-              >
               <label
                 >地域口径<select id="groups-region-role" name="regionRole">
                   <option value="activity">主要活动城市</option>
@@ -132,6 +144,9 @@
             <h2 id="groups-results-title">团体列表</h2>
             <p id="groups-count" role="status">正在加载资料…</p>
           </div>
+          <p id="groups-area-note" hidden></p>
+          <details id="groups-other-cities" hidden></details>
+          <p id="groups-other-status" role="status" hidden></p>
           <div id="groups-results" class="groups-grid" aria-busy="true">
             <p class="groups-loading">
               若列表没有打开，可查看<a href="groups/index.html">团体静态档案</a

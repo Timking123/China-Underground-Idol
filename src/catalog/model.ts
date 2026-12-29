@@ -379,6 +379,10 @@ export function filterCatalogGroups(
   const provinces = new Set(filters.province.map(normalizeRegionName));
   const cities = new Set(filters.city.map(normalizeRegionName));
   const terms = normalizeSearch(filters.q).split(/\s+/u).filter(Boolean);
+  // 首页预览还忽略官号分隔符。整串仅允许在同一个名字内匹配。
+  const compact = (value: string) =>
+    normalizeSearch(value).replace(/[\s@·・_\-—–/\\()[\]【】（）.]+/g, "");
+  const token = compact(filters.q);
   const style = normalizeSearch(filters.style);
   return groups.filter((group) => {
     if (filters.status === "active" && !group.isActive) return false;
@@ -392,10 +396,15 @@ export function filterCatalogGroups(
         return false;
     }
     if (!terms.length) return true;
-    const names = normalizeSearch(
-      [group.name, group.handle, ...group.aliases].join(" "),
+    // 兼容同一名称的连写和分写，保留字段间隔，避免跨团名与别名拼出新词。
+    const fields = [group.name, group.handle, ...group.aliases];
+    const names = fields
+      .map((name) => normalizeSearch(name).replace(/\s+/gu, ""))
+      .join(" ");
+    return (
+      terms.every((term) => names.includes(term)) ||
+      (token.length > 0 && fields.some((name) => compact(name).includes(token)))
     );
-    return terms.every((term) => names.includes(term));
   });
 }
 

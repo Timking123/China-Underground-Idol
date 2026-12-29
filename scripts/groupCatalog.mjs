@@ -116,7 +116,8 @@ function project(group) {
   const style = group.editorialStyle;
   const officialUrl = group.retiredAccount
     ? null
-    : (review?.profile?.sourceUrl ??
+    : (group.verifiedGroupProfile ??
+      review?.profile?.sourceUrl ??
       (group.fieldEvidence?.profileIdentity?.state === "blocked"
         ? null
         : (group.profileUrl ?? null)));
@@ -141,7 +142,14 @@ function project(group) {
       : style?.epistemicStatus === "guess"
         ? "基于有限公开线索的编辑猜测，不能视为官宣音乐定位。"
         : "沿用已收录资料的编辑分类；不代表连续测量，也不等同于经严格核验的官宣音乐定位。";
-  const sources = [];
+  const sources = (group.regionalEvidence ?? []).map((item, index) => ({
+    label: index
+      ? "相关公开记录"
+      : group.directoryOnly
+        ? "收录依据"
+        : "粤港澳复核",
+    ...item,
+  }));
   if (group.reviewEvidence)
     sources.push({
       label: group.directoryOnly ? "收录依据" : "近况复核",
@@ -152,9 +160,13 @@ function project(group) {
       sources.push({ label, url, observedAt, note });
   };
   add(
-    review?.profile ? "已复核账号主页" : "已收录账号主页",
+    group.verifiedGroupProfile || review?.profile
+      ? "已复核账号主页"
+      : "已收录账号主页",
     officialUrl,
-    review?.profile?.observedAt ?? group.profileObservedAt ?? null,
+    group.verifiedGroupProfile
+      ? group.regionalEvidence[0].observedAt
+      : (review?.profile?.observedAt ?? group.profileObservedAt ?? null),
     review?.profile
       ? "账号范围与原组合的关系请参见补充复核说明。"
       : "资料时点的已收录主页；当前账号及团体状态仍以最新来源为准。",
@@ -213,7 +225,11 @@ function project(group) {
     name: group.name,
     handle: group.retiredAccount ? "原账号用途已变" : group.handle,
     aliases: [
-      ...new Set([...(review?.aliases ?? []), ...(group.priorLabels ?? [])]),
+      ...new Set([
+        ...(review?.aliases ?? []),
+        ...(group.priorLabels ?? []),
+        ...(group.regionalAliases ?? []),
+      ]),
     ].filter((v) => v !== group.name && v !== group.handle),
     status: group.status,
     isActive: group.isActive,
@@ -247,7 +263,10 @@ function project(group) {
           },
     sources: group.retiredAccount
       ? sources.filter(
-          (item) => item.label === "近况复核" || item.url === wikiUrl,
+          (item) =>
+            item.label === "近况复核" ||
+            item.label === "粤港澳复核" ||
+            item.url === wikiUrl,
         )
       : sources,
   };

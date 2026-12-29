@@ -1,0 +1,35 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:Prismatic · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379645660725811@idol-events.local
+DTSTAMP:20261229T121616Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261229T121616Z
+SEQUENCE:1
+DTSTART:20261227T045000Z
+SUMMARY:【计划举行】绮丽偶像日广州 Vol.20
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · 梦境放映部FILM
+ i!（未绑定 → g503）\n档案关联更正 · Prismatic（未绑定 
+ → g495）\n档案关联更正 · Memomelo（未绑定 → g499）\n修
+ 订说明 · 按主办名单补充已收录广深场次的团体档案关
+ 联，另收录 1 月 3 日深圳初光共振偶像见面会。\n优先核
+ 对原文：https://weibo.com/detail/5379645660725811\n中国当地时间 
+ UTC+8；部分收录，出发前请核对官宣。\n字段核验：已核
+ 实；不改变主档日程状态。\n入场：12:40\n收录阵容：梦
+ 境放映部FILMi!、天枢Polaris、迷光Mirast、Prismatic、Memomelo
+ 、绮幻人形KisMetis\n当前城市：广州；订阅保留曾归属范
+ 围以传达更正。\n这里列出部分参演阵容。\n演出公告原
+ 文（绮丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5379645660725811\n资料修订：2026-12-29
+ T12:16:16.581Z；序号 1
+LOCATION:广州 · SDLivehouse（南馆） · 海珠区南洲路154号侨
+ 建大厦2楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379645660725811
+END:VEVENT
+END:VCALENDAR

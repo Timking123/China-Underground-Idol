@@ -1,6 +1,6 @@
 {
   "schemaVersion": "idol-event-verifications-v1",
-  "updatedAt": "2026-12-27T19:00:56.741Z",
+  "updatedAt": "2026-12-29T12:16:16.581Z",
   "coverage": "partial",
   "records": [
     {
@@ -4476,6 +4476,53 @@
             "endsAt"
           ],
           "note": "票务页与主办详情均列出本场次，详细入口标注待核。"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "eventId": "e-weibo-5380336900902545",
+      "snapshot": {
+        "title": "初光共振偶像见面会",
+        "city": "深圳",
+        "province": "广东",
+        "date": "2027-01-03",
+        "status": "scheduled",
+        "venue": "HOU LIVE（下沙店）",
+        "address": "深圳市福田区KK ONE 购物中心负一层B112a",
+        "opensAt": "15:20",
+        "startsAt": "15:30",
+        "endsAt": null
+      },
+      "checkedAt": "2026-12-29T12:16:16.581Z",
+      "verifiedAt": "2026-12-29T12:03:29.189Z",
+      "outcome": "verified",
+      "summary": "主办方已公布下沙店地址、开场和开演时间。原文未列终演时间。",
+      "fields": {
+        "date": "verified",
+        "status": "verified",
+        "venue": "verified",
+        "address": "verified",
+        "opensAt": "verified",
+        "startsAt": "verified",
+        "endsAt": "unverified"
+      },
+      "evidence": [
+        {
+          "url": "https://www.sina.cn/news/detail/5380336900902545.html",
+          "publisher": "初光共振Vol",
+          "role": "organizer",
+          "observedAt": "2026-12-29T12:03:29.189Z",
+          "result": "read",
+          "fields": [
+            "date",
+            "status",
+            "venue",
+            "address",
+            "opensAt",
+            "startsAt"
+          ],
+          "note": "核对主办原文的日期、场馆地址、开场及整场开演时刻。"
         }
       ],
       "changes": []

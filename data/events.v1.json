@@ -1,6 +1,6 @@
 {
   "schemaVersion": "idol-events-v1",
-  "updatedAt": "2026-12-27T19:00:56.741Z",
+  "updatedAt": "2026-12-29T12:16:16.581Z",
   "coverage": "partial",
   "events": [
     {
@@ -4549,27 +4549,27 @@
       "status": "scheduled",
       "performers": [
         {
-          "groupId": null,
+          "groupId": "g489",
           "name": "虚像谬论_IF"
         },
         {
-          "groupId": null,
+          "groupId": "g491",
           "name": "永续心跳"
         },
         {
-          "groupId": null,
+          "groupId": "g493",
           "name": "双映夏"
         },
         {
-          "groupId": null,
+          "groupId": "g530",
           "name": "Lanikai"
         },
         {
-          "groupId": null,
+          "groupId": "g488",
           "name": "YoumyYoumy"
         },
         {
-          "groupId": null,
+          "groupId": "g498",
           "name": "氧气种子"
         },
         {
@@ -4607,7 +4607,7 @@
       "status": "scheduled",
       "performers": [
         {
-          "groupId": null,
+          "groupId": "g503",
           "name": "梦境放映部FILMi!"
         },
         {
@@ -4619,11 +4619,11 @@
           "name": "迷光Mirast"
         },
         {
-          "groupId": null,
+          "groupId": "g495",
           "name": "Prismatic"
         },
         {
-          "groupId": null,
+          "groupId": "g499",
           "name": "Memomelo"
         },
         {
@@ -4765,11 +4765,11 @@
           "name": "Angelic"
         },
         {
-          "groupId": null,
+          "groupId": "g509",
           "name": "MiracleTrip奇迹之旅"
         },
         {
-          "groupId": null,
+          "groupId": "g506",
           "name": "KiraNeko"
         },
         {
@@ -4777,7 +4777,7 @@
           "name": "风铃祈愿"
         },
         {
-          "groupId": null,
+          "groupId": "g508",
           "name": "Anthemusic"
         },
         {
@@ -4785,7 +4785,7 @@
           "name": "虚影Shadow"
         },
         {
-          "groupId": null,
+          "groupId": "g504",
           "name": "BatteriesON"
         },
         {
@@ -4793,7 +4793,7 @@
           "name": "Cascade"
         },
         {
-          "groupId": null,
+          "groupId": "g497",
           "name": "GLACIER"
         },
         {
@@ -4801,7 +4801,7 @@
           "name": "青苔法则"
         },
         {
-          "groupId": null,
+          "groupId": "g112",
           "name": "终焉蓝星"
         }
       ],
@@ -5549,11 +5549,11 @@
           "name": "卷卷"
         },
         {
-          "groupId": null,
+          "groupId": "g505",
           "name": "伊甸边界EdenVerge"
         },
         {
-          "groupId": null,
+          "groupId": "g503",
           "name": "梦境放映部FILMi！"
         },
         {
@@ -5561,11 +5561,11 @@
           "name": "时隙TIMESLOT"
         },
         {
-          "groupId": null,
+          "groupId": "g498",
           "name": "氧气种子"
         },
         {
-          "groupId": null,
+          "groupId": "g491",
           "name": "永续心跳"
         },
         {
@@ -5910,7 +5910,7 @@
           "name": "YOURS"
         },
         {
-          "groupId": null,
+          "groupId": "g512",
           "name": "G-FO4CE"
         },
         {
@@ -5922,7 +5922,7 @@
           "name": "胧月"
         },
         {
-          "groupId": null,
+          "groupId": "g499",
           "name": "MemoMelo"
         }
       ],
@@ -6059,11 +6059,11 @@
           "name": "虚影Shadow"
         },
         {
-          "groupId": null,
+          "groupId": "g507",
           "name": "Solstella"
         },
         {
-          "groupId": null,
+          "groupId": "g127",
           "name": "Diamond%"
         },
         {
@@ -6071,11 +6071,11 @@
           "name": "LAMENTIS"
         },
         {
-          "groupId": null,
+          "groupId": "g497",
           "name": "GLACIER"
         },
         {
-          "groupId": null,
+          "groupId": "g112",
           "name": "终焉蓝星"
         },
         {
@@ -6087,7 +6087,7 @@
           "name": "ReHeart"
         },
         {
-          "groupId": null,
+          "groupId": "g130",
           "name": "Re:Comi!"
         },
         {
@@ -6119,7 +6119,7 @@
           "name": "BlankPoker"
         },
         {
-          "groupId": null,
+          "groupId": "g159",
           "name": "宫灯百合"
         },
         {
@@ -6139,7 +6139,7 @@
           "name": "山海誓约"
         },
         {
-          "groupId": null,
+          "groupId": "g531",
           "name": "WINTER SOLSTICE"
         }
       ],
@@ -6217,7 +6217,7 @@
           "name": "恋时青空"
         },
         {
-          "groupId": null,
+          "groupId": "g507",
           "name": "Solstella"
         },
         {
@@ -6225,7 +6225,7 @@
           "name": "無理GENOME"
         },
         {
-          "groupId": null,
+          "groupId": "g112",
           "name": "终焉藍星"
         },
         {
@@ -6253,11 +6253,11 @@
           "name": "山海誓约"
         },
         {
-          "groupId": null,
+          "groupId": "g496",
           "name": "Kawa!!um"
         },
         {
-          "groupId": null,
+          "groupId": "g130",
           "name": "Re:Comi!"
         },
         {
@@ -6393,6 +6393,84 @@
         }
       ],
       "notes": "票务页与主办说明均指向朝阳区霄云路 35 号。楼栋标注有差异，出发前请向场馆确认入口。这里只列票务页明确标注的参演艺人。",
+      "poster": null
+    },
+    {
+      "id": "e-weibo-5380336900902545",
+      "title": "初光共振偶像见面会",
+      "date": "2027-01-03",
+      "province": "广东",
+      "city": "深圳",
+      "venue": "HOU LIVE（下沙店）",
+      "address": "深圳市福田区KK ONE 购物中心负一层B112a",
+      "opensAt": "15:20",
+      "startsAt": "15:30",
+      "endsAt": null,
+      "status": "scheduled",
+      "performers": [
+        {
+          "groupId": "g148",
+          "name": "白夜预言"
+        },
+        {
+          "groupId": "g173",
+          "name": "跃动青空"
+        },
+        {
+          "groupId": "g487",
+          "name": "绘梦青空"
+        },
+        {
+          "groupId": "g167",
+          "name": "天枢Polaris"
+        },
+        {
+          "groupId": "g488",
+          "name": "YoumyYoumy"
+        },
+        {
+          "groupId": "g494",
+          "name": "ELEWINK"
+        },
+        {
+          "groupId": "g489",
+          "name": "虚像谬论"
+        },
+        {
+          "groupId": "g153",
+          "name": "心象Nagare"
+        },
+        {
+          "groupId": "g502",
+          "name": "LuckySpell"
+        },
+        {
+          "groupId": "g418",
+          "name": "时隙TIMESLOT"
+        },
+        {
+          "groupId": "g490",
+          "name": "绯奏花铃"
+        },
+        {
+          "groupId": "g142",
+          "name": "UMINE"
+        },
+        {
+          "groupId": "g508",
+          "name": "Anthemusic"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.sina.cn/news/detail/5380336900902545.html",
+          "label": "主办方演出公告",
+          "publisher": "初光共振Vol",
+          "observedAt": "2026-12-29T12:03:29.189Z",
+          "kind": "organizer"
+        }
+      ],
+      "notes": "主办预告 15:20 开场，15:30 开演。终演时间尚未公布。",
       "poster": null
     }
   ]

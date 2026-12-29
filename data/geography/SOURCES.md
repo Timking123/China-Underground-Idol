@@ -4,13 +4,13 @@
 
 ## 城市示意坐标
 
-采用 [GeoNames 导出数据](https://www.geonames.org/export/)的 `cities15000.zip`，首批下载于 2026-09-16。2026-12-26 补录安阳、青岛和葫芦岛三个城市点，原 41 条摘录与坐标保持不变。其[原始说明](https://download.geonames.org/export/dump/readme.txt)明确坐标为 WGS84 十进制度，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，允许再分发及商业使用，需署名、链接许可并说明修改。
+采用 [GeoNames 导出数据](https://www.geonames.org/export/)的 `cities15000.zip`，首批下载于 2026-09-16。2026-12-26 补录安阳、青岛和葫芦岛三个城市点，原 41 条摘录与坐标保持不变。2026-12-29 用同一份 12 月数据补齐广东省其余 18 个地级市，保留原 44 条摘录。其[原始说明](https://download.geonames.org/export/dump/readme.txt)明确坐标为 WGS84 十进制度，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，允许再分发及商业使用，需署名、链接许可并说明修改。
 
 页面须保留“城市示意坐标：GeoNames，CC BY 4.0”，附 GeoNames 与许可链接，并说明已筛选、匹配中文名称和省份。来源按现状提供，不保证准确、及时或完整。
 
-`cities.v1.json` 包含 34 个省级地区和 44 座城市，覆盖目录中的活动地点、成立地点与部分参考城市。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
+`cities.v1.json` 包含 34 个省级地区和 62 座城市，覆盖目录中的活动地点、成立地点与部分参考城市。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
 
-`geonames-selected.tsv` 保留所选 44 条原始记录。`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
+`geonames-selected.tsv` 保留所选 62 条原始记录。`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
 
 省份中文名按本项目中国行政地域展示；GeoNames 的 country 分类不直接成为产品国家或地区分类。大陆城市同时核对中文全名/简称和省级 admin1 字段，避免把“长沙市”误匹配广东的长沙街道，或把“海口市”误匹配云南的海口镇。台北、香港、澳门分别用已核对的稳定城市记录 ID 关联台湾省、香港特别行政区、澳门特别行政区。
 

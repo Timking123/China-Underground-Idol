@@ -2,6 +2,7 @@ import { beijingLabel, eventHasEnded } from "../events/facts.ts";
 import {
   defaultCatalogFilters,
   filterCatalogGroups,
+  normalizeRegionName,
   parseCatalogFilters,
   serializeCatalogFilters,
   type CatalogFilters,
@@ -14,6 +15,68 @@ import type { EventRecord } from "../events/model";
 export const GROUPS_PAGE_SIZE = 24;
 export type GroupListSort = "archive" | "followers";
 const MAX_GROUP_LIST_SEARCH_LENGTH = 4096;
+
+export type GroupActivityShortcut = Pick<CatalogFilters, "province" | "city"> & {
+  label: string;
+};
+
+/** 快选只按主要活动地，广东全省与两个特别行政区各自独立。 */
+export const groupActivityShortcuts: GroupActivityShortcut[] = [
+  { label: "粤港澳", province: ["广东", "香港", "澳门"], city: [] },
+  { label: "广东全省", province: ["广东"], city: [] },
+  { label: "深圳", province: [], city: ["深圳"] },
+  { label: "广州", province: [], city: ["广州"] },
+  { label: "香港", province: ["香港"], city: [] },
+  { label: "澳门", province: ["澳门"], city: [] },
+];
+
+/** 只把确有归属的城市写进可分享链接。全省档案中城市未定或落在粤东等地的团，不计入大湾区。 */
+export function directoryShortcuts(groups:CatalogGroup[]):GroupActivityShortcut[] {
+  const present=new Set(groups.filter(g=>g.activity.province==="广东省"&&g.activity.city).map(g=>normalizeRegionName(g.activity.city!)));
+  const nine=["广州","深圳","珠海","佛山","惠州","东莞","中山","江门","肇庆"];
+  const city=nine.filter(value=>present.has(value));
+  const shortcuts=[...groupActivityShortcuts];
+  if (present.has("珠海"))shortcuts.splice(4,0,{label:"珠海",province:[],city:["珠海"]});
+  if(city.length && ["香港","澳门"].every(name=>groups.some(g=>g.activity.province&&normalizeRegionName(g.activity.province)===name)))shortcuts.splice(1,0,{label:"大湾区",province:["香港","澳门"],city});
+  return shortcuts;
+}
+
+/** 跨城记录只在查看单个活动城市时补充展示。不污染主列表、统计、分页与导出。 */
+export function otherLocalGroups(groups:CatalogGroup[],filters:CatalogFilters) {
+  if(filters.regionRole!=="activity" || filters.province.length || filters.city.length!==1)return [];
+  const city=normalizeRegionName(filters.city[0]);
+  const tag="跨城活动 · "+city+"市";
+  return filterCatalogGroups(groups.filter(g=>g.tags.includes(tag)&&g.activity.city && normalizeRegionName(g.activity.city)!==city),{...filters,city:[]});
+}
+
+export function matchesGroupShortcut(
+  filters: CatalogFilters,
+  shortcut: GroupActivityShortcut,
+): boolean {
+  return (
+    filters.regionRole === "activity" &&
+    (["province", "city"] as const).every(
+      (key) =>
+        shortcut[key].length === filters[key].length &&
+        filters[key].every((name) =>
+          shortcut[key].includes(normalizeRegionName(name)),
+        ),
+    )
+  );
+}
+
+export function applyGroupShortcut(
+  filters: CatalogFilters,
+  shortcut: GroupActivityShortcut,
+): CatalogFilters {
+  return {
+    ...filters,
+    regionRole: "activity",
+    status: "all",
+    province: [...shortcut.province],
+    city: [...shortcut.city],
+  };
+}
 
 /** 与共享查询合同的每类地区64项上限一致；拒绝提交时不改动草稿。 */
 export function groupFilterSelectionError(
@@ -126,7 +189,7 @@ function validateGroupAddress(
   };
 }
 
-/** 仅在存续结果为空时调用，保留搜索词、地域、风格和排序。 */
+/** 搜索时同时提示被存续筛选隐藏的其他状态，不替用户改动已应用条件。 */
 export function groupHistoryLink(
   filters: CatalogFilters,
   sort: GroupListSort,
@@ -139,9 +202,18 @@ export function groupHistoryLink(
     catalog,
   );
   if (!candidate.valid) return null;
-  const matches = filterCatalogGroups(catalog.groups, candidate.filters);
-  if (!matches.length || matches.some((group) => group.isActive)) return null;
-  return { href: `groups.html${candidate.search}`, count: matches.length };
+  const hidden = filterCatalogGroups(catalog.groups, candidate.filters).filter(
+    (group) => !group.isActive,
+  );
+  if (!hidden.length) return null;
+  return {
+    href: `groups.html${candidate.search}`,
+    count: hidden.length,
+    label:
+      hidden.length === 1
+        ? `${hidden[0].name} · ${hidden[0].status}`
+        : `${hidden.length} 份其他状态的匹配档案`,
+  };
 }
 
 /** 按已记录账号观察值排序，未知值置后；相同值保留原归档顺序。 */

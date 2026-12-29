@@ -115,7 +115,12 @@ test("城市坐标对应各自省级面，沿海概化误差不通过挪点掩�
       (feature) => feature.properties.provinceId === city.provinceId,
     );
     const position = [city.longitude, city.latitude];
-    if (city.id === "geonames-1790645") {
+    if (city.id === "geonames-1795940") {
+      // 汕头原始点距概化海岸约 0.00188 度。只核对北向 0.002 度以内的省面，不修改展示坐标。
+      assert.equal(city.provinceId, "cn-guangdong");
+      assert.deepEqual(position, [116.67876, 23.35489]);
+      assert.ok(contains(province, [position[0], position[1] + 0.002]));
+    } else if (city.id === "geonames-1790645") {
       // 厦门示意中心距源海岸约0.00257度；保留来源原值，验证约500米概化范围。
       assert.ok(
         [

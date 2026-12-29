@@ -1,0 +1,33 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:G-FO4CE · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378886930272725@idol-events.local
+DTSTAMP:20261229T121616Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261229T121616Z
+SEQUENCE:1
+DTSTART:20261226T090000Z
+SUMMARY:【计划举行】MOMENTIA LAND
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · G-FO4CE（未绑定
+  → g512）\n档案关联更正 · MemoMelo（未绑定 → g499）\n修
+ 订说明 · 按主办名单补充已收录广深场次的团体档案关
+ 联，另收录 1 月 3 日深圳初光共振偶像见面会。\n优先核
+ 对原文：https://weibo.com/detail/5378886930272725\n中国当地时间 
+ UTC+8；部分收录，出发前请核对官宣。\n字段核验：已核
+ 实；不改变主档日程状态。\n入场：16:40\n收录阵容：午
+ 前4时、Meltic、SeaFoam、恋音契约、YOURS、G-FO4CE、SunnyPetit
+ 、胧月、MemoMelo\n当前城市：广州；订阅保留曾归属范围
+ 以传达更正。\n公告标注 SD LiveHouse 南馆，完整地址请核
+ 对购票页。\n演出公告原文（MOMENTIA；观察于 2026-12-25T16:3
+ 1:15.974Z）：https://weibo.com/detail/5378886930272725\n资料修订：2
+ 026-12-29T12:16:16.581Z；序号 1
+LOCATION:广州 · SD LiveHouse 南馆
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378886930272725
+END:VEVENT
+END:VCALENDAR

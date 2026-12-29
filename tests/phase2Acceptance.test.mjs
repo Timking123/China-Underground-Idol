@@ -325,10 +325,14 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
     await readFile(new URL("data/公开补充复核.json", root), "utf8"),
   ).current;
   assert.equal(original.groups.length, 399);
-  assert.equal(first.groups.length, 485);
+  assert.equal(first.groups.length, 685);
   assert.deepEqual(
     idsOf(first.groups),
-    idsOf([...original.groups, ...current.additions]),
+    idsOf([
+      ...original.groups,
+      ...current.additions,
+      ...current.regional.newGroups,
+    ]),
   );
   assert.equal(JSON.stringify(first), JSON.stringify(second));
   assert.equal(
@@ -339,7 +343,27 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
   for (const source of original.groups) {
     const output = first.groups.find((item) => item.id === source.id);
     const change = current.revisions.find((g) => g.id === source.id);
-    if (change) {
+    const area = current.regional.edits.find((g) => g.id === source.id);
+    if (area) {
+      assert.equal(area.uid, String(source.weiboUid), source.id);
+      for (const evidence of area.evidence)
+        assert.ok(
+          output.sources.some(
+            (s) => s.url === evidence.url && s.note === evidence.note,
+          ),
+          source.id,
+        );
+    }
+    if (area?.state) {
+      const checked = {
+        lineupEnded: "原体制已结束",
+        paused: "暂停活动",
+        disbanded: "已解散",
+        check: "近况待核",
+      };
+      assert.equal(output.isActive, false, source.id);
+      assert.equal(output.status, checked[area.state], source.id);
+    } else if (change) {
       assert.equal(change.uid, String(source.weiboUid));
       assert.equal(
         output.isActive,
@@ -360,7 +384,10 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
         output[role],
         {
           province: source.regionPlacement?.[role]?.province ?? null,
-          city: source.regionPlacement?.[role]?.city ?? null,
+          city:
+            role === "activity" && area
+              ? area.city
+              : (source.regionPlacement?.[role]?.city ?? null),
         },
         `${source.id} ${role}`,
       );

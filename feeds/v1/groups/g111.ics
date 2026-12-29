@@ -5,27 +5,36 @@ CALSCALE:GREGORIAN
 X-WR-CALNAME:娜娜捏口俱乐部 · 地偶演出
 BEGIN:VEVENT
 UID:e-weibo-5378638465993485@idol-events.local
-DTSTAMP:20261225T181052Z
+DTSTAMP:20261229T121616Z
 CREATED:20261225T181052Z
-LAST-MODIFIED:20261225T181052Z
-SEQUENCE:0
+LAST-MODIFIED:20261229T121616Z
+SEQUENCE:1
 DTSTART:20261226T034000Z
 SUMMARY:【计划举行】Shikisai & Summer Fes. 绪濑Nao & 箱箱Hako 生
  日SP
 DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
- 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
- 段核验：已核实；不改变主档日程状态。\n入场：11:20\n
- 收录阵容：虚影Shadow、Solstella、Diamond%、LAMENTIS、GLACIER、
- 终焉蓝星、Rever、ReHeart、Re:Comi!、ReaLume、NeonNight、Fuwafuwa
- 夢、青苔法则、Purelee、BoopyBite、BlankPoker、宫灯百合、Cas
- cade、娜娜捏口俱乐部、永昼Eternal、山海誓约、WINTER SOLST
- ICE\n当前城市：广州；订阅保留曾归属范围以传达更正。
- \n两份预告中有一组嘉宾的拼写不同，阵容以当天公告为
- 准。 这里列出部分参演阵容。\n演出公告原文（Kaleido偶
- 像事务所；观察于 2026-12-25T16:31:15.974Z）：https://weibo.com/d
- etail/5378638465993485\n演出公告原文（夏至Official；观察于 20
- 26-12-25T16:31:15.974Z）：https://weibo.com/detail/5378638648182250\n资
- 料修订：2026-12-25T18:10:52.642Z；序号 0
+ 重要变化 · 第 1 次修订\n档案关联更正 · Solstella（未绑
+ 定 → g507）\n档案关联更正 · Diamond%（未绑定 → g127）\n
+ 档案关联更正 · GLACIER（未绑定 → g497）\n档案关联更正 
+ · 终焉蓝星（未绑定 → g112）\n档案关联更正 · Re:Comi!（
+ 未绑定 → g130）\n档案关联更正 · 宫灯百合（未绑定 → 
+ g159）\n档案关联更正 · WINTER SOLSTICE（未绑定 → g531）\n
+ 修订说明 · 按主办名单补充已收录广深场次的团体档案
+ 关联，另收录 1 月 3 日深圳初光共振偶像见面会。\n优先
+ 核对原文：https://weibo.com/detail/5378638465993485\n中国当地时
+ 间 UTC+8；部分收录，出发前请核对官宣。\n字段核验：已
+ 核实；不改变主档日程状态。\n入场：11:20\n收录阵容：
+ 虚影Shadow、Solstella、Diamond%、LAMENTIS、GLACIER、终焉蓝星、
+ Rever、ReHeart、Re:Comi!、ReaLume、NeonNight、Fuwafuwa夢、青苔法
+ 则、Purelee、BoopyBite、BlankPoker、宫灯百合、Cascade、娜娜
+ 捏口俱乐部、永昼Eternal、山海誓约、WINTER SOLSTICE\n当前
+ 城市：广州；订阅保留曾归属范围以传达更正。\n两份预
+ 告中有一组嘉宾的拼写不同，阵容以当天公告为准。 这
+ 里列出部分参演阵容。\n演出公告原文（Kaleido偶像事务
+ 所；观察于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/537
+ 8638465993485\n演出公告原文（夏至Official；观察于 2026-12-25T
+ 16:31:15.974Z）：https://weibo.com/detail/5378638648182250\n资料修订
+ ：2026-12-29T12:16:16.581Z；序号 1
 LOCATION:广州 · 粤發Live
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT

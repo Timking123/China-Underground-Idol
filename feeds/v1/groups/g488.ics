@@ -1,0 +1,63 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:YoumyYoumy · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379620166701777@idol-events.local
+DTSTAMP:20261229T121616Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261229T121616Z
+SEQUENCE:1
+DTSTART:20261227T040000Z
+DTEND:20261227T060000Z
+SUMMARY:【计划举行】青空偶像纪 mini fes Vol.10
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · 虚像谬论_IF（
+ 未绑定 → g489）\n档案关联更正 · 永续心跳（未绑定 → 
+ g491）\n档案关联更正 · 双映夏（未绑定 → g493）\n档案
+ 关联更正 · Lanikai（未绑定 → g530）\n档案关联更正 · You
+ myYoumy（未绑定 → g488）\n档案关联更正 · 氧气种子（未
+ 绑定 → g498）\n修订说明 · 按主办名单补充已收录广深
+ 场次的团体档案关联，另收录 1 月 3 日深圳初光共振偶
+ 像见面会。\n优先核对原文：https://weibo.com/detail/53796201667
+ 01777\n中国当地时间 UTC+8；部分收录，出发前请核对官宣
+ 。\n字段核验：已核实；不改变主档日程状态。\n入场：1
+ 1:45\n收录阵容：虚像谬论_IF、永续心跳、双映夏、Lanikai
+ 、YoumyYoumy、氧气种子、跃动青空、白夜预言\n当前城市
+ ：深圳；订阅保留曾归属范围以传达更正。\n舞台演出于
+  14:00 结束，随后安排场外特典。\n演出公告原文（跃动
+ 青空_AzuraJump_Official；观察于 2026-12-25T16:31:15.974Z）：https:
+ //weibo.com/detail/5379620166701777\n资料修订：2026-12-29T12:16:16.58
+ 1Z；序号 1
+LOCATION:深圳 · 九序音乐中心
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379620166701777
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5380336900902545@idol-events.local
+DTSTAMP:20261229T121616Z
+CREATED:20261229T121616Z
+LAST-MODIFIED:20261229T121616Z
+SEQUENCE:0
+DTSTART:20270103T073000Z
+SUMMARY:【计划举行】初光共振偶像见面会
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：已核实；不改变主档日程状态。\n入场：15:20\n
+ 收录阵容：白夜预言、跃动青空、绘梦青空、天枢Polaris
+ 、YoumyYoumy、ELEWINK、虚像谬论、心象Nagare、LuckySpell、时
+ 隙TIMESLOT、绯奏花铃、UMINE、Anthemusic\n当前城市：深圳；
+ 订阅保留曾归属范围以传达更正。\n主办预告 15:20 开场
+ ，15:30 开演。终演时间尚未公布。\n主办方演出公告（初
+ 光共振Vol；观察于 2026-12-29T12:03:29.189Z）：https://www.sina.cn
+ /news/detail/5380336900902545.html\n资料修订：2026-12-29T12:16:16.581
+ Z；序号 0
+LOCATION:深圳 · HOU LIVE（下沙店） · 深圳市福田区KK ONE 购
+ 物中心负一层B112a
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5380336900902545
+END:VEVENT
+END:VCALENDAR

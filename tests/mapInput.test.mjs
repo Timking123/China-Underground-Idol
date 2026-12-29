@@ -78,6 +78,8 @@ function setup({
   const window = Object.assign(element(), {
     IDOL_MAP_DATA: { groups: records, world, detail320 },
     IDOL_SITE: { mapThumbnail: () => preview },
+    // 此组用例只模拟离线原图交互，线上名录请求由 mapCatalogSearch 独立验证。
+    location: { protocol: "file:" },
     matchMedia: (query) => ({
       ...element(),
       matches: query.includes("reduce") ? reduced : compact,
@@ -104,6 +106,7 @@ function setup({
     {
       window,
       document,
+      URLSearchParams,
       performance: { now: () => 0 },
       requestAnimationFrame: schedule(frames),
       cancelAnimationFrame: (key) => frames.delete(key),
@@ -263,7 +266,12 @@ function mountOverview(mode) {
       "  configureWorld();",
       "  selectGroup = () => {}; configureWorld();",
     ),
-    { window, document, requestAnimationFrame: (fn) => frames.push(fn) },
+    {
+      window,
+      document,
+      URLSearchParams,
+      requestAnimationFrame: (fn) => frames.push(fn),
+    },
   );
   assert.deepEqual(
     reads,
@@ -364,7 +372,12 @@ function mountLinkedMap() {
       window.map = { state, elements, applyFilters, regionKey };
     `,
     ),
-    { window, document, requestAnimationFrame: (fn) => frames.push(fn) },
+    {
+      window,
+      document,
+      URLSearchParams,
+      requestAnimationFrame: (fn) => frames.push(fn),
+    },
   );
   for (const frame of frames) frame();
   const navigate = (search, hash = "") => {

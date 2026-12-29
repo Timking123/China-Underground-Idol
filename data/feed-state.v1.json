@@ -5864,10 +5864,10 @@
     },
     {
       "uid": "e-weibo-5378638465993485@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "924f635d32f85afa27005663198e1e114c51bc1b539adee95a833a55b08e672c",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "41dc95b3050582e1a960efab7ce5bd03607263ba51fd1b8e7520e84c0f287c46",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378638465993485",
@@ -5887,11 +5887,11 @@
               "name": "虚影Shadow"
             },
             {
-              "groupId": null,
+              "groupId": "g507",
               "name": "Solstella"
             },
             {
-              "groupId": null,
+              "groupId": "g127",
               "name": "Diamond%"
             },
             {
@@ -5899,11 +5899,11 @@
               "name": "LAMENTIS"
             },
             {
-              "groupId": null,
+              "groupId": "g497",
               "name": "GLACIER"
             },
             {
-              "groupId": null,
+              "groupId": "g112",
               "name": "终焉蓝星"
             },
             {
@@ -5915,7 +5915,7 @@
               "name": "ReHeart"
             },
             {
-              "groupId": null,
+              "groupId": "g130",
               "name": "Re:Comi!"
             },
             {
@@ -5947,7 +5947,7 @@
               "name": "BlankPoker"
             },
             {
-              "groupId": null,
+              "groupId": "g159",
               "name": "宫灯百合"
             },
             {
@@ -5967,7 +5967,7 @@
               "name": "山海誓约"
             },
             {
-              "groupId": null,
+              "groupId": "g531",
               "name": "WINTER SOLSTICE"
             }
           ],
@@ -6017,6 +6017,11 @@
         },
         {
           "type": "group",
+          "id": "g112",
+          "label": "终焉蓝星"
+        },
+        {
+          "type": "group",
           "id": "g120",
           "label": "山海誓约"
         },
@@ -6032,6 +6037,11 @@
         },
         {
           "type": "group",
+          "id": "g127",
+          "label": "Diamond%"
+        },
+        {
+          "type": "group",
           "id": "g128",
           "label": "Purelee"
         },
@@ -6039,6 +6049,11 @@
           "type": "group",
           "id": "g129",
           "label": "ReaLume"
+        },
+        {
+          "type": "group",
+          "id": "g130",
+          "label": "Re:Comi!"
         },
         {
           "type": "group",
@@ -6059,6 +6074,11 @@
           "type": "group",
           "id": "g141",
           "label": "青苔法则"
+        },
+        {
+          "type": "group",
+          "id": "g159",
+          "label": "宫灯百合"
         },
         {
           "type": "group",
@@ -6084,15 +6104,30 @@
           "type": "group",
           "id": "g224",
           "label": "NeonNight"
+        },
+        {
+          "type": "group",
+          "id": "g497",
+          "label": "GLACIER"
+        },
+        {
+          "type": "group",
+          "id": "g507",
+          "label": "Solstella"
+        },
+        {
+          "type": "group",
+          "id": "g531",
+          "label": "WINTER SOLSTICE"
         }
       ]
     },
     {
       "uid": "e-weibo-5378638586839515@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "a0fa2ddd7f6f02da1efe04d763fc2a16a9d25787ebc5e3bb4b78690c3ae31e8b",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "7425c8efd3c94c50d6fddf49bfdc190030cf888110cd4ff84a02cd2812dc20a5",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378638586839515",
@@ -6112,7 +6147,7 @@
               "name": "恋时青空"
             },
             {
-              "groupId": null,
+              "groupId": "g507",
               "name": "Solstella"
             },
             {
@@ -6120,7 +6155,7 @@
               "name": "無理GENOME"
             },
             {
-              "groupId": null,
+              "groupId": "g112",
               "name": "终焉藍星"
             },
             {
@@ -6148,11 +6183,11 @@
               "name": "山海誓约"
             },
             {
-              "groupId": null,
+              "groupId": "g496",
               "name": "Kawa!!um"
             },
             {
-              "groupId": null,
+              "groupId": "g130",
               "name": "Re:Comi!"
             },
             {
@@ -6202,6 +6237,11 @@
         },
         {
           "type": "group",
+          "id": "g112",
+          "label": "终焉藍星"
+        },
+        {
+          "type": "group",
           "id": "g120",
           "label": "山海誓约"
         },
@@ -6219,6 +6259,11 @@
           "type": "group",
           "id": "g129",
           "label": "ReaLume"
+        },
+        {
+          "type": "group",
+          "id": "g130",
+          "label": "Re:Comi!"
         },
         {
           "type": "group",
@@ -6254,6 +6299,16 @@
           "type": "group",
           "id": "g419",
           "label": "無理GENOME"
+        },
+        {
+          "type": "group",
+          "id": "g496",
+          "label": "Kawa!!um"
+        },
+        {
+          "type": "group",
+          "id": "g507",
+          "label": "Solstella"
         }
       ]
     },
@@ -6600,10 +6655,10 @@
     },
     {
       "uid": "e-weibo-5378886930272725@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "f151923038105e5d96fbd8bb8f599b025da272f6ce9203e041f63b7494ecadd9",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "98e7394040cf4f5ca19a374fbd4640bb0ca08d239989206a94922df3d420cb05",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378886930272725",
@@ -6639,7 +6694,7 @@
               "name": "YOURS"
             },
             {
-              "groupId": null,
+              "groupId": "g512",
               "name": "G-FO4CE"
             },
             {
@@ -6651,7 +6706,7 @@
               "name": "胧月"
             },
             {
-              "groupId": null,
+              "groupId": "g499",
               "name": "MemoMelo"
             }
           ],
@@ -6721,6 +6776,16 @@
           "type": "group",
           "id": "g170",
           "label": "SunnyPetit"
+        },
+        {
+          "type": "group",
+          "id": "g499",
+          "label": "MemoMelo"
+        },
+        {
+          "type": "group",
+          "id": "g512",
+          "label": "G-FO4CE"
         }
       ]
     },
@@ -7449,10 +7514,10 @@
     },
     {
       "uid": "e-weibo-5379002155926484@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "e740fcf03f4fe00221b10a2105903b43a9318273b7b7e96a03c8a16b9715886d",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "ecc5384650e4928cb57248c2203701201c3ad7a5c81613324fdecf9b3e8034f8",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379002155926484",
@@ -7472,11 +7537,11 @@
               "name": "卷卷"
             },
             {
-              "groupId": null,
+              "groupId": "g505",
               "name": "伊甸边界EdenVerge"
             },
             {
-              "groupId": null,
+              "groupId": "g503",
               "name": "梦境放映部FILMi！"
             },
             {
@@ -7484,11 +7549,11 @@
               "name": "时隙TIMESLOT"
             },
             {
-              "groupId": null,
+              "groupId": "g498",
               "name": "氧气种子"
             },
             {
-              "groupId": null,
+              "groupId": "g491",
               "name": "永续心跳"
             },
             {
@@ -7546,6 +7611,26 @@
           "type": "group",
           "id": "g418",
           "label": "时隙TIMESLOT"
+        },
+        {
+          "type": "group",
+          "id": "g491",
+          "label": "永续心跳"
+        },
+        {
+          "type": "group",
+          "id": "g498",
+          "label": "氧气种子"
+        },
+        {
+          "type": "group",
+          "id": "g503",
+          "label": "梦境放映部FILMi！"
+        },
+        {
+          "type": "group",
+          "id": "g505",
+          "label": "伊甸边界EdenVerge"
         }
       ]
     },
@@ -8745,10 +8830,10 @@
     },
     {
       "uid": "e-weibo-5379355875738079@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "f5b69c46e1bd201d63b24f4d636fd5dffde3e3d21842a4620fd169bf4fb62430",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "29a55673f8a374155c6ac60a1bdc2a34f391496a9b85ca422998708e3d9b4673",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379355875738079",
@@ -8768,11 +8853,11 @@
               "name": "Angelic"
             },
             {
-              "groupId": null,
+              "groupId": "g509",
               "name": "MiracleTrip奇迹之旅"
             },
             {
-              "groupId": null,
+              "groupId": "g506",
               "name": "KiraNeko"
             },
             {
@@ -8780,7 +8865,7 @@
               "name": "风铃祈愿"
             },
             {
-              "groupId": null,
+              "groupId": "g508",
               "name": "Anthemusic"
             },
             {
@@ -8788,7 +8873,7 @@
               "name": "虚影Shadow"
             },
             {
-              "groupId": null,
+              "groupId": "g504",
               "name": "BatteriesON"
             },
             {
@@ -8796,7 +8881,7 @@
               "name": "Cascade"
             },
             {
-              "groupId": null,
+              "groupId": "g497",
               "name": "GLACIER"
             },
             {
@@ -8804,7 +8889,7 @@
               "name": "青苔法则"
             },
             {
-              "groupId": null,
+              "groupId": "g112",
               "name": "终焉蓝星"
             }
           ],
@@ -8842,6 +8927,11 @@
         },
         {
           "type": "group",
+          "id": "g112",
+          "label": "终焉蓝星"
+        },
+        {
+          "type": "group",
           "id": "g138",
           "label": "Cascade"
         },
@@ -8864,6 +8954,31 @@
           "type": "group",
           "id": "g174",
           "label": "风铃祈愿"
+        },
+        {
+          "type": "group",
+          "id": "g497",
+          "label": "GLACIER"
+        },
+        {
+          "type": "group",
+          "id": "g504",
+          "label": "BatteriesON"
+        },
+        {
+          "type": "group",
+          "id": "g506",
+          "label": "KiraNeko"
+        },
+        {
+          "type": "group",
+          "id": "g508",
+          "label": "Anthemusic"
+        },
+        {
+          "type": "group",
+          "id": "g509",
+          "label": "MiracleTrip奇迹之旅"
         }
       ]
     },
@@ -9119,10 +9234,10 @@
     },
     {
       "uid": "e-weibo-5379620166701777@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "165c48dba14deb511588241a668a91b5ac2e41c80f1940f82036e1f9d58b2bc3",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "9811e9bc30a3e3767a726e60de87288fd78b762085399a981c641d18f394529e",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379620166701777",
@@ -9138,27 +9253,27 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g489",
               "name": "虚像谬论_IF"
             },
             {
-              "groupId": null,
+              "groupId": "g491",
               "name": "永续心跳"
             },
             {
-              "groupId": null,
+              "groupId": "g493",
               "name": "双映夏"
             },
             {
-              "groupId": null,
+              "groupId": "g530",
               "name": "Lanikai"
             },
             {
-              "groupId": null,
+              "groupId": "g488",
               "name": "YoumyYoumy"
             },
             {
-              "groupId": null,
+              "groupId": "g498",
               "name": "氧气种子"
             },
             {
@@ -9211,15 +9326,45 @@
           "type": "group",
           "id": "g173",
           "label": "跃动青空"
+        },
+        {
+          "type": "group",
+          "id": "g488",
+          "label": "YoumyYoumy"
+        },
+        {
+          "type": "group",
+          "id": "g489",
+          "label": "虚像谬论_IF"
+        },
+        {
+          "type": "group",
+          "id": "g491",
+          "label": "永续心跳"
+        },
+        {
+          "type": "group",
+          "id": "g493",
+          "label": "双映夏"
+        },
+        {
+          "type": "group",
+          "id": "g498",
+          "label": "氧气种子"
+        },
+        {
+          "type": "group",
+          "id": "g530",
+          "label": "Lanikai"
         }
       ]
     },
     {
       "uid": "e-weibo-5379645660725811@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "18075f4cd8f45b5348b098dfb15c378f47d9e8fda92a21e15145a0873f1fc1fa",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "b65854ff94d77bb322aa029f15dbd54e9fc388be36928a67977e31ccc8b2d30e",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379645660725811",
@@ -9235,7 +9380,7 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g503",
               "name": "梦境放映部FILMi!"
             },
             {
@@ -9247,11 +9392,11 @@
               "name": "迷光Mirast"
             },
             {
-              "groupId": null,
+              "groupId": "g495",
               "name": "Prismatic"
             },
             {
-              "groupId": null,
+              "groupId": "g499",
               "name": "Memomelo"
             },
             {
@@ -9305,6 +9450,21 @@
           "type": "group",
           "id": "g167",
           "label": "天枢Polaris"
+        },
+        {
+          "type": "group",
+          "id": "g495",
+          "label": "Prismatic"
+        },
+        {
+          "type": "group",
+          "id": "g499",
+          "label": "Memomelo"
+        },
+        {
+          "type": "group",
+          "id": "g503",
+          "label": "梦境放映部FILMi!"
         }
       ]
     },
@@ -11092,6 +11252,178 @@
           "type": "group",
           "id": "g468",
           "label": "江屿"
+        }
+      ]
+    },
+    {
+      "uid": "e-weibo-5380336900902545@idol-events.local",
+      "sequence": 0,
+      "createdAt": "2026-12-29T12:16:16.581Z",
+      "modifiedAt": "2026-12-29T12:16:16.581Z",
+      "fingerprint": "f1ba27848b96535861c1eb771046a7c2a4f4f18fddc01ab1472f2747ad1dc23e",
+      "snapshot": {
+        "event": {
+          "id": "e-weibo-5380336900902545",
+          "title": "初光共振偶像见面会",
+          "date": "2027-01-03",
+          "province": "广东",
+          "city": "深圳",
+          "venue": "HOU LIVE（下沙店）",
+          "address": "深圳市福田区KK ONE 购物中心负一层B112a",
+          "opensAt": "15:20",
+          "startsAt": "15:30",
+          "endsAt": null,
+          "status": "scheduled",
+          "performers": [
+            {
+              "groupId": "g148",
+              "name": "白夜预言"
+            },
+            {
+              "groupId": "g173",
+              "name": "跃动青空"
+            },
+            {
+              "groupId": "g487",
+              "name": "绘梦青空"
+            },
+            {
+              "groupId": "g167",
+              "name": "天枢Polaris"
+            },
+            {
+              "groupId": "g488",
+              "name": "YoumyYoumy"
+            },
+            {
+              "groupId": "g494",
+              "name": "ELEWINK"
+            },
+            {
+              "groupId": "g489",
+              "name": "虚像谬论"
+            },
+            {
+              "groupId": "g153",
+              "name": "心象Nagare"
+            },
+            {
+              "groupId": "g502",
+              "name": "LuckySpell"
+            },
+            {
+              "groupId": "g418",
+              "name": "时隙TIMESLOT"
+            },
+            {
+              "groupId": "g490",
+              "name": "绯奏花铃"
+            },
+            {
+              "groupId": "g142",
+              "name": "UMINE"
+            },
+            {
+              "groupId": "g508",
+              "name": "Anthemusic"
+            }
+          ],
+          "sources": [
+            {
+              "url": "https://www.sina.cn/news/detail/5380336900902545.html",
+              "label": "主办方演出公告",
+              "publisher": "初光共振Vol",
+              "observedAt": "2026-12-29T12:03:29.189Z",
+              "kind": "organizer"
+            }
+          ],
+          "notes": "主办预告 15:20 开场，15:30 开演。终演时间尚未公布。",
+          "poster": null
+        },
+        "verification": {
+          "outcome": "verified",
+          "fields": {
+            "date": "verified",
+            "status": "verified",
+            "venue": "verified",
+            "address": "verified",
+            "opensAt": "verified",
+            "startsAt": "verified",
+            "endsAt": "unverified"
+          }
+        },
+        "withdrawn": false
+      },
+      "scopes": [
+        {
+          "type": "city",
+          "id": "深圳",
+          "label": "深圳"
+        },
+        {
+          "type": "group",
+          "id": "g142",
+          "label": "UMINE"
+        },
+        {
+          "type": "group",
+          "id": "g148",
+          "label": "白夜预言"
+        },
+        {
+          "type": "group",
+          "id": "g153",
+          "label": "心象Nagare"
+        },
+        {
+          "type": "group",
+          "id": "g167",
+          "label": "天枢Polaris"
+        },
+        {
+          "type": "group",
+          "id": "g173",
+          "label": "跃动青空"
+        },
+        {
+          "type": "group",
+          "id": "g418",
+          "label": "时隙TIMESLOT"
+        },
+        {
+          "type": "group",
+          "id": "g487",
+          "label": "绘梦青空"
+        },
+        {
+          "type": "group",
+          "id": "g488",
+          "label": "YoumyYoumy"
+        },
+        {
+          "type": "group",
+          "id": "g489",
+          "label": "虚像谬论"
+        },
+        {
+          "type": "group",
+          "id": "g490",
+          "label": "绯奏花铃"
+        },
+        {
+          "type": "group",
+          "id": "g494",
+          "label": "ELEWINK"
+        },
+        {
+          "type": "group",
+          "id": "g502",
+          "label": "LuckySpell"
+        },
+        {
+          "type": "group",
+          "id": "g508",
+          "label": "Anthemusic"
         }
       ]
     },

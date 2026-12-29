@@ -10,15 +10,20 @@ import { readCatalog } from "../catalog/runtime";
 import { bindFollowButtons, followButton } from "../preferences/browser";
 import { element, imageBlock, link, required, showFailure } from "./dom";
 import {
+  applyGroupShortcut,
   describeRegion,
   describeStyle,
   displayDate,
   latestObservationDay,
+  directoryShortcuts,
+  otherLocalGroups,
   groupHistoryLink,
+  matchesGroupShortcut,
   paginateGroups,
   parseGroupListSearch,
   prepareGroupListSubmission,
   sortGroupList,
+  type GroupActivityShortcut,
   type GroupListSort,
 } from "./model";
 
@@ -100,6 +105,10 @@ export function mountGroupsPage(): void {
   const form = required<HTMLFormElement>("groups-filters");
   const query = required<HTMLInputElement>("groups-query");
   const status = required<HTMLSelectElement>("groups-status");
+  const quickRegions = required("groups-quick-regions");
+  const otherStatus = required("groups-other-status");
+  const related=required<HTMLDetailsElement>("groups-other-cities");
+  const regionInfo=required("groups-area-note");
   const role = required<HTMLSelectElement>("groups-region-role");
   const style = required<HTMLSelectElement>("groups-style");
   const sorting = required<HTMLSelectElement>("groups-sort");
@@ -194,6 +203,11 @@ export function mountGroupsPage(): void {
     role.value = filters.regionRole;
     style.value = filters.style;
     sorting.value = sort;
+    for (const { button, shortcut } of quickButtons)
+      button.setAttribute(
+        "aria-pressed",
+        String(matchesGroupShortcut(filters, shortcut)),
+      );
     // 同一口径的选项只建一次。勾选仍按本次校验后的条件回填，包括不同省份下的同名城市。
     if (regions.dataset.regionRole !== filters.regionRole)
       drawRegions(filters.regionRole);
@@ -227,18 +241,50 @@ export function mountGroupsPage(): void {
     count.textContent = `找到 ${visible.total} 条 · 共 ${catalog.groups.length} 条档案${sort === "followers" ? " · 按账号观察值排序，不代表现场人气" : ""}`;
     const roleText =
       filters.regionRole === "activity" ? "主要活动城市" : "建团城市";
-    const regionsText = [...filters.province, ...filters.city].join("、");
+    const regionsText = [...filters.province, ...filters.city]
+      .map(normalizeRegionName)
+      .join("、");
     required("groups-filter-summary").textContent =
-      `${filters.status === "active" ? "存续" : "含历史"} · ${roleText}${regionsText ? ` · ${regionsText}` : ""}${filters.style ? ` · ${filters.style}` : ""}`;
+      `${filters.status === "active" ? "仅存续" : "全部状态"} · ${roleText}${regionsText ? ` · ${regionsText}` : ""}${filters.style ? ` · ${filters.style}` : ""}`;
+    const preset=quickButtons.find(({shortcut})=>matchesGroupShortcut(filters,shortcut))?.shortcut.label;
+    const across=otherLocalGroups(catalog.groups,filters);
+    related.hidden=!across.length;
+    related.open=false;
+    related.replaceChildren();
+    if(across.length){
+      const place=normalizeRegionName(filters.city[0]);
+      const list=element("ul");
+      for(const group of across){
+        const item=element("li");
+        item.append(link(group.name,`group.html?group=${group.id}`),document.createTextNode(` · ${group.activity.city} · ${group.status}`));
+        list.append(item);
+      }
+      related.append(element("summary",`另有 ${across.length} 个跨城团体在${place}有活动记录`),element("p","以下团体按主要活动地归入其他城市，不重复计入本地团数。"),list);
+    }
+    const scope=preset==="大湾区"?"广东九市与港澳，未确定城市的广东团不计入。":preset==="粤港澳"?"广东全省及港澳，跨城团体只计一次。":"";
+    const active=matched.filter(g=>g.isActive).length;
+    const stats = visible.total && filters.status==="all" && (filters.city.length || filters.province.length) ? `其中 ${active} 个标记为存续，${visible.total-active} 个为其他状态。` : "";
+    regionInfo.textContent=scope+stats;
+    regionInfo.hidden=!regionInfo.textContent;
+    const history =
+      filters.q || !visible.total
+        ? groupHistoryLink(filters, sort, catalog)
+        : null;
+    otherStatus.replaceChildren();
+    otherStatus.hidden = !history || !visible.total;
+    if (history && visible.total)
+      otherStatus.append(link(`另有 ${history.label}，查看全部状态`, history.href));
     if (!visible.total) {
       const empty = element("section", "", "groups-empty");
-      const history = groupHistoryLink(filters, sort, catalog);
-      if (history)
+      if (history) {
+        const expand = link("查看全部状态", history.href);
+        expand.className = "groups-expand-status";
         empty.append(
-          element("h2", "没有符合条件的存续团体"),
-          link(`查看 ${history.count} 条匹配的历史档案`, history.href),
+          element("h2", history.label),
+          element("p", "当前仅显示标记为存续的团体。"),
+          expand,
         );
-      else
+      } else
         empty.append(
           element("h2", "没有符合条件的已收录团体"),
           element(
@@ -246,7 +292,7 @@ export function mountGroupsPage(): void {
             "这不代表当地没有团体。可以减少筛选条件，或补充可核实的官号资料。",
           ),
         );
-      const reset = element("button", "清除筛选", "groups-primary");
+      const reset = element("button", "清除筛选", history ? "" : "groups-primary");
       reset.type = "button";
       reset.addEventListener("click", () => {
         resetFilters();
@@ -302,6 +348,7 @@ export function mountGroupsPage(): void {
           ...state,
           groupsPage: page,
           groupsScroll: window.scrollY,
+          groupsOtherCitiesOpen: !related.hidden && related.open,
           groupsAdvanced: advanced.open,
           // 新口径在提交前只是草稿，不覆盖当前历史项中原口径的展开记录。
           groupsRegions:
@@ -330,7 +377,7 @@ export function mountGroupsPage(): void {
     remember(true);
   };
 
-  const applyFilters = (): void => {
+  const applyFilters = (shortcut?: GroupActivityShortcut): void => {
     const chosen = (kind: "province" | "city"): string[] => {
       // 跨省同名城市可能同时回填多个勾选框，按共享地址的地区口径计一次，仍交原值校验。
       const values = new Map<string, string>();
@@ -351,11 +398,12 @@ export function mountGroupsPage(): void {
     const candidateSort =
       sorting.value === "followers" ? "followers" : "archive";
     const prepared = prepareGroupListSubmission(
-      candidate,
+      shortcut ? applyGroupShortcut(candidate, shortcut) : candidate,
       candidateSort,
       catalog,
     );
     if (!prepared.valid) {
+      status.value = filters.status;
       setNotice(prepared.message);
       return;
     }
@@ -369,6 +417,15 @@ export function mountGroupsPage(): void {
     remember(true, prepared);
   };
 
+  const quickButtons = directoryShortcuts(catalog.groups).map((shortcut) => {
+    const button = element("button", shortcut.label);
+    button.type = "button";
+    button.addEventListener("click", () => applyFilters(shortcut));
+    quickRegions.append(button);
+    return { button, shortcut };
+  });
+  status.addEventListener("change", () => applyFilters());
+
   const restore = (): void => {
     const parsed = parseGroupListSearch(window.location.search, catalog);
     filters = parsed.filters;
@@ -379,6 +436,7 @@ export function mountGroupsPage(): void {
     advanced.open = state?.groupsAdvanced === true;
     setNotice(parsed.ignored ? "地址中含无效或不支持的条件，已安全忽略。" : "");
     render();
+    related.open=!related.hidden && state?.groupsOtherCitiesOpen===true;
     if (Number.isFinite(state?.groupsScroll) && state.groupsScroll >= 0)
       window.scrollTo({ top: state.groupsScroll, behavior: "instant" });
   };
@@ -413,6 +471,9 @@ export function mountGroupsPage(): void {
     subtree: true,
     attributes: true,
     attributeFilter: ["open"],
+  });
+  related.addEventListener("toggle",()=>{
+    if(related.open !== (window.history.state?.groupsOtherCitiesOpen===true))savePosition();
   });
   const movePage = (direction: number): void => {
     page += direction;

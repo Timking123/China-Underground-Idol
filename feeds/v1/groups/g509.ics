@@ -1,0 +1,38 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:MiracleTrip · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379355875738079@idol-events.local
+DTSTAMP:20261229T121616Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261229T121616Z
+SEQUENCE:1
+DTSTART;VALUE=DATE:20261227
+SUMMARY:【计划举行】Shikisai Vol.4（日期占位）
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · MiracleTrip奇迹
+ 之旅（未绑定 → g509）\n档案关联更正 · KiraNeko（未绑定
+  → g506）\n档案关联更正 · Anthemusic（未绑定 → g508）\n
+ 档案关联更正 · BatteriesON（未绑定 → g504）\n档案关联更
+ 正 · GLACIER（未绑定 → g497）\n档案关联更正 · 终焉蓝星
+ （未绑定 → g112）\n修订说明 · 按主办名单补充已收录
+ 广深场次的团体档案关联，另收录 1 月 3 日深圳初光共
+ 振偶像见面会。\n优先核对原文：https://weibo.com/detail/53793
+ 55875738079\n中国当地时间 UTC+8；部分收录，出发前请核对
+ 官宣。\n字段核验：部分核实；不改变主档日程状态。\n
+ 整场开演时刻未知；日历中的日期占位不表示全天演出
+ 。\n收录阵容：Angelic、MiracleTrip奇迹之旅、KiraNeko、风铃
+ 祈愿、Anthemusic、虚影Shadow、BatteriesON、Cascade、GLACIER、青
+ 苔法则、终焉蓝星\n当前城市：广州；订阅保留曾归属范
+ 围以传达更正。\n具体演出时段请查主办方排期。 这里
+ 列出部分参演阵容。\n演出公告原文（Kaleido偶像事务所
+ ；观察于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/537935
+ 5875738079\n资料修订：2026-12-29T12:16:16.581Z；序号 1
+LOCATION:广州 · 粤發Live
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379355875738079
+END:VEVENT
+END:VCALENDAR

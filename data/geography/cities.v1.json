@@ -569,6 +569,168 @@
       "latitude": 40.75243,
       "aliases": ["葫芦岛"],
       "sourceId": "geonames:2036662"
+    },
+    {
+      "id": "geonames-1790437",
+      "name": "珠海市",
+      "provinceId": "cn-guangdong",
+      "longitude": 113.56778,
+      "latitude": 22.27694,
+      "aliases": ["珠海"],
+      "sourceId": "geonames:1790437"
+    },
+    {
+      "id": "geonames-1811103",
+      "name": "佛山市",
+      "provinceId": "cn-guangdong",
+      "longitude": 113.13148,
+      "latitude": 23.02677,
+      "aliases": ["佛山"],
+      "sourceId": "geonames:1811103"
+    },
+    {
+      "id": "geonames-1806776",
+      "name": "惠州市",
+      "provinceId": "cn-guangdong",
+      "longitude": 114.41523,
+      "latitude": 23.11147,
+      "aliases": ["惠州"],
+      "sourceId": "geonames:1806776"
+    },
+    {
+      "id": "geonames-6986104",
+      "name": "中山市",
+      "provinceId": "cn-guangdong",
+      "longitude": 113.37912,
+      "latitude": 22.52306,
+      "aliases": ["中山"],
+      "sourceId": "geonames:6986104"
+    },
+    {
+      "id": "geonames-1806299",
+      "name": "江门市",
+      "provinceId": "cn-guangdong",
+      "longitude": 113.08333,
+      "latitude": 22.58333,
+      "aliases": ["江门"],
+      "sourceId": "geonames:1806299"
+    },
+    {
+      "id": "geonames-1784853",
+      "name": "肇庆市",
+      "provinceId": "cn-guangdong",
+      "longitude": 112.46091,
+      "latitude": 23.04893,
+      "aliases": ["肇庆"],
+      "sourceId": "geonames:1784853"
+    },
+    {
+      "id": "geonames-1795940",
+      "name": "汕头市",
+      "provinceId": "cn-guangdong",
+      "longitude": 116.67876,
+      "latitude": 23.35489,
+      "aliases": ["汕头"],
+      "sourceId": "geonames:1795940"
+    },
+    {
+      "id": "geonames-1795928",
+      "name": "汕尾市",
+      "provinceId": "cn-guangdong",
+      "longitude": 115.3475,
+      "latitude": 22.78199,
+      "aliases": ["汕尾"],
+      "sourceId": "geonames:1795928"
+    },
+    {
+      "id": "geonames-1800779",
+      "name": "梅州市",
+      "provinceId": "cn-guangdong",
+      "longitude": 116.11768,
+      "latitude": 24.28859,
+      "aliases": ["梅州"],
+      "sourceId": "geonames:1800779"
+    },
+    {
+      "id": "geonames-1815395",
+      "name": "潮州市",
+      "provinceId": "cn-guangdong",
+      "longitude": 116.62262,
+      "latitude": 23.65396,
+      "aliases": ["潮州"],
+      "sourceId": "geonames:1815395"
+    },
+    {
+      "id": "geonames-1797121",
+      "name": "揭阳市",
+      "provinceId": "cn-guangdong",
+      "longitude": 116.36581,
+      "latitude": 23.5418,
+      "aliases": ["揭阳"],
+      "sourceId": "geonames:1797121"
+    },
+    {
+      "id": "geonames-1795874",
+      "name": "韶关市",
+      "provinceId": "cn-guangdong",
+      "longitude": 113.58333,
+      "latitude": 24.8,
+      "aliases": ["韶关"],
+      "sourceId": "geonames:1795874"
+    },
+    {
+      "id": "geonames-1806408",
+      "name": "阳江市",
+      "provinceId": "cn-guangdong",
+      "longitude": 111.96272,
+      "latitude": 21.85563,
+      "aliases": ["阳江"],
+      "sourceId": "geonames:1806408"
+    },
+    {
+      "id": "geonames-1784990",
+      "name": "湛江市",
+      "provinceId": "cn-guangdong",
+      "longitude": 110.38749,
+      "latitude": 21.23391,
+      "aliases": ["湛江"],
+      "sourceId": "geonames:1784990"
+    },
+    {
+      "id": "geonames-1801180",
+      "name": "茂名市",
+      "provinceId": "cn-guangdong",
+      "longitude": 110.91364,
+      "latitude": 21.66625,
+      "aliases": ["茂名"],
+      "sourceId": "geonames:1801180"
+    },
+    {
+      "id": "geonames-1785725",
+      "name": "云浮市",
+      "provinceId": "cn-guangdong",
+      "longitude": 112.03809,
+      "latitude": 22.92787,
+      "aliases": ["云浮"],
+      "sourceId": "geonames:1785725"
+    },
+    {
+      "id": "geonames-1797945",
+      "name": "清远市",
+      "provinceId": "cn-guangdong",
+      "longitude": 113.03333,
+      "latitude": 23.7,
+      "aliases": ["清远"],
+      "sourceId": "geonames:1797945"
+    },
+    {
+      "id": "geonames-1786112",
+      "name": "河源市",
+      "provinceId": "cn-guangdong",
+      "longitude": 114.68333,
+      "latitude": 23.73333,
+      "aliases": ["河源"],
+      "sourceId": "geonames:1786112"
     }
   ],
   "attribution": [

@@ -77,16 +77,19 @@ test("完整保留399个稳定ID、375条历史存续与两个独立Lumina档案
   assert.deepEqual(ids(catalog.groups), [
     ...ids(source.groups),
     ...ids(current.additions),
+    ...ids(current.regional.newGroups),
   ]);
-  assert.equal(catalog.groups.length, 485);
+  assert.equal(current.regional.edits.length, 52);
+  assert.equal(current.regional.newGroups.length, 200);
+  assert.equal(catalog.groups.length, 685);
   assert.equal(
     model.filterCatalogGroups(catalog.groups, filters()).length,
-    429,
+    541,
   );
   assert.equal(
     model.filterCatalogGroups(catalog.groups, filters({ status: "all" }))
       .length,
-    485,
+    685,
   );
   assert.equal(known("g303").isActive, false);
   assert.equal(known("g123").isActive, false);
@@ -138,6 +141,30 @@ test("粉丝沿用已采用观察时间，其他来源与未知地区不变，�
   assert.equal(catalog.archiveDate, "2026-09-01");
   for (const group of catalog.groups) {
     const original = source.groups.find((item) => item.id === group.id);
+    const area = current.regional.edits.find((item) => item.id === group.id);
+    const entry = current.regional.newGroups.find(
+      (item) => item.id === group.id,
+    );
+    if (entry) {
+      assert.ok(
+        !original && !current.additions.some((item) => item.id === group.id),
+      );
+      assert.equal(group.officialUrl, entry.profileUrl);
+      assert.equal(group.followers?.observedAt ?? null, entry.capturedAt);
+      assert.equal(group.followers?.value ?? null, entry.followers);
+      assert.equal(group.styleState, "uncertain");
+      assert.deepEqual(group.founding, { province: null, city: null });
+      assert.deepEqual(group.activity, {
+        province: entry.province,
+        city: entry.city,
+      });
+      for (const item of entry.evidence)
+        assert.ok(
+          group.sources.some((s) => s.url === item.url && s.note === item.note),
+          entry.id,
+        );
+      continue;
+    }
     if (!original) {
       const extra = current.additions.find((item) => item.id === group.id);
       assert.ok(extra);
@@ -156,7 +183,10 @@ test("粉丝沿用已采用观察时间，其他来源与未知地区不变，�
     for (const role of ["founding", "activity"]) {
       assert.deepEqual(group[role], {
         province: original.regionPlacement[role].province,
-        city: original.regionPlacement[role].city,
+        city:
+          role === "activity" && area
+            ? area.city
+            : original.regionPlacement[role].city,
       });
     }
     const observed = observations.records.find(
@@ -243,7 +273,14 @@ test("头像沿用已采用小图、保留观察日期且不放开身份阻塞",
     assert.ok(g.sources.some((s) => s.label === "近况复核"));
     assert.ok(
       g.sources.every(
-        (s) => s.label === "近况复核" || (g.wikiUrl && s.url === g.wikiUrl),
+        (s) =>
+          s.label === "近况复核" ||
+          (g.wikiUrl && s.url === g.wikiUrl) ||
+          current.regional.edits.some(
+            (e) =>
+              e.id === id &&
+              e.evidence.some((a) => a.url === s.url && a.note === s.note),
+          ),
       ),
     );
   }
@@ -255,7 +292,19 @@ test("头像沿用已采用小图、保留观察日期且不放开身份阻塞",
     known("g057").sources.find((s) => s.label === "资料头像来源").observedAt,
     "2026-09-02T13:04:46.191Z",
   );
-  assert.equal(known("g153").officialUrl, null);
+  assert.equal(
+    source.groups.find((g) => g.id === "g153").fieldEvidence.profileIdentity
+      .state,
+    "blocked",
+  );
+  assert.equal(known("g153").officialUrl, "https://weibo.com/u/8447113873");
+  for (const g of source.groups.filter(
+    (g) =>
+      g.id !== "g153" &&
+      g.fieldEvidence?.profileIdentity?.state === "blocked" &&
+      !g.publicReview?.profile?.sourceUrl,
+  ))
+    assert.equal(known(g.id).officialUrl, null, g.id);
   assert.equal(known("g057").wikiUrl, null);
   for (const group of catalog.groups.filter((g) => g.visual))
     assert.match(group.visual.label, /未取得转载授权/u);
@@ -274,7 +323,7 @@ test("十二月复核只更新有证据的条目，不给新团虚构归档坐�
   );
   assert.equal(JSON.stringify(source.groups), before);
   assert.deepEqual(ids(map.groups), ids(source.groups));
-  assert.equal(map.groups.filter((g) => g.isActive).length, 357);
+  assert.equal(map.groups.filter((g) => g.isActive).length, 345);
   assert.deepEqual(ids(map.changes.filter((g) => g.status === "已解散")), [
     "g038",
     "g171",
@@ -282,6 +331,7 @@ test("十二月复核只更新有证据的条目，不给新团虚构归档坐�
     "g261",
     "g266",
     "g340",
+    "g172",
   ]);
   for (const id of ["g060", "g360"]) assert.equal(known(id).isActive, false);
   for (const r of current.additions) {
@@ -685,7 +735,7 @@ test("合法空列表与空值仍可辨别，十倍合成规模保留全部条�
   assert.equal(model.validateCatalog({ ...catalog, groups }).valid, true);
   assert.equal(
     model.filterCatalogGroups(groups, filters({ status: "all" })).length,
-    4850,
+    6850,
   );
 });
 

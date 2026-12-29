@@ -9,14 +9,14 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="探索中国地下偶像的风格、团体档案与演出日历。风格图保留 399 个历史图位，团体目录已扩充至 485 份，最新复核于 2026 年 12 月 26 日。"
+      content="探索中国地下偶像的风格、团体档案与演出日历。风格图保留 399 个历史图位，团体名录可按主要活动地查找广东、香港和澳门的团体。"
     />
     <link rel="icon" href="data:," />
     <title>中国地下偶像资料档案 · 演出与风格图</title>
     <!-- prettier-ignore -->
     <style data-reading>@layer reading{:root{color-scheme:dark;--canvas:#0b0c0e;--surface-1:#101114;--surface-2:#17181c;--surface-3:#1d1f24;--text:#ece8e7;--text-soft:#c4bdbc;--muted:#938c8f;--dim:#9a9295;--accent:#e24343;--accent-hot:#ff6464;--accent-soft:#e2434324;--line-soft:#ffffff0e;--line:#ffffff17;--line-strong:#ffffff29;--focus:#ff9292;--radius-xs:4px;--radius-sm:8px;--radius-md:12px;--radius-pill:999px;--font-mono:monospace;--font-display:sans-serif;--font-body:sans-serif}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:var(--text);background:var(--canvas);font-family:var(--font-body)}button,input,a{font:inherit}button,a{color:inherit}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.skip-link{position:fixed;z-index:100;top:8px;left:8px;background:var(--surface-3);transform:translateY(-150%)}.skip-link:focus{transform:none}:focus-visible{outline:2px solid var(--focus);outline-offset:3px}}</style>
     <link rel="stylesheet" href="styles/site.css?v=base3" />
-    <link rel="stylesheet" href="app.css?v=map3" />
+    <link rel="stylesheet" href="app.css?v=map4" />
     <script src="assets/metrics.js" defer></script>
   </head>
   <body>
@@ -47,6 +47,12 @@
         <a href="discover.html?when=today">今天</a>
         <a href="discover.html?when=weekend">本周末</a>
         <a href="favorites.html#trips">准备去清单</a>
+        <a
+          class="map-directory-link"
+          aria-label="粤港澳团体名录"
+          href="groups.html?status=all&amp;province=广东&amp;province=香港&amp;province=澳门"
+          >粤港澳团体名录</a
+        >
         <a href="groups.html">查团体名录</a>
         <a href="guide.html">看观演指南</a>
       </nav>
@@ -68,18 +74,24 @@
           <details class="map-help">
             <summary>横轴看粉丝量，纵轴看风格 · 读图说明</summary>
             <p class="map-instructions">
-              横轴为公开粉丝量；五个主带呈现宽口径编辑风格，轴外与未判定结论在同一横轴的分类带中独立归档。严格音乐定位仅在团体详情中展示。
+              横轴为归档时的公开粉丝量。五个主带呈现宽口径编辑风格，轴外与未判定结论在同一横轴的分类带中独立归档。严格音乐定位仅在团体详情中展示。
             </p>
           </details>
           <p class="freshness-line">
-            图位与图中粉丝量保留 2026-09-01 历史基线 · 近况复核至 2026-12-26 ·
-            <a href="groups.html?status=all">查看全部 485 份档案与最新关注数</a>
+            图位与图中粉丝量保留 2026-09-01 历史基线 · 全国近况复核至 2026-12-26
+            · 粤港澳补录至 2026-12-29 ·
+            <a href="groups.html?status=all">全部档案与最新关注数</a>
           </p>
         </div>
 
         <div class="topbar-controls">
           <div class="search-control">
-            <label class="sr-only" for="idol-search">模糊搜索团名或官号</label>
+            <label class="sr-only" for="idol-search"
+              >搜索团名、别名或官号</label
+            >
+            <span id="search-help" class="sr-only">
+              方向键和回车在图上选团，按 Tab 查看所有地区和状态的名录结果。
+            </span>
             <div class="search-box">
               <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="6.5"></circle>
@@ -88,12 +100,13 @@
               <input
                 id="idol-search"
                 type="search"
-                placeholder="搜索团名或官号"
+                placeholder="团名、别名或官号"
                 autocomplete="off"
                 maxlength="120"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-controls="search-results"
+                aria-describedby="search-help"
                 aria-expanded="false"
               />
               <button
@@ -106,13 +119,27 @@
                 ×
               </button>
             </div>
-            <ul
-              id="search-results"
-              class="search-results"
-              role="listbox"
-              aria-label="搜索结果"
-              hidden
-            ></ul>
+            <div id="search-panel" class="search-panel" hidden>
+              <div class="search-heading">图上定位 · 历史粉丝量</div>
+              <ul
+                id="search-results"
+                class="search-results"
+                role="listbox"
+                aria-label="当前筛选内的历史图位"
+                hidden
+              ></ul>
+              <div class="search-heading">
+                <span id="catalog-search-status" role="status"></span>
+                <a id="catalog-search-link" href="groups.html?status=all"
+                  >按原词查全部状态 ↗</a
+                >
+              </div>
+              <div
+                id="catalog-results"
+                aria-label="全站名录"
+                role="group"
+              ></div>
+            </div>
           </div>
 
           <div class="region-filter">
@@ -145,7 +172,8 @@
                 </div>
               </div>
               <p id="region-filter-help" class="region-filter-help">
-                先选地域口径；省份与城市可混选，结果按并集显示。
+                仅统计历史图位。省市可混选，按并集显示。
+                <a class="region-directory-link" hidden></a>
               </p>
               <fieldset class="region-scope-control">
                 <legend>城市口径</legend>
@@ -191,7 +219,7 @@
 
           <div class="scope-switch" aria-label="显示范围">
             <button type="button" data-scope="active" aria-pressed="true">
-              存续 <span id="scope-active-count">357</span>
+              存续 <span id="scope-active-count">—</span>
             </button>
             <button type="button" data-scope="all" aria-pressed="false">
               全部 <span id="scope-total-count">399</span>
@@ -244,6 +272,7 @@
             <span class="region-chips-label">已选条件</span>
             <div id="region-chips" class="region-chips"></div>
             <button id="clear-region-filter" type="button">清空地域</button>
+            <a class="region-directory-link" hidden></a>
           </div>
 
           <details class="site-evidence-details">
@@ -341,7 +370,7 @@
             >
               <title id="chart-title">中国地下偶像粉丝量与风格分布图</title>
               <desc id="chart-description">
-                圆形节点代表团体。越向右公开粉丝量越多；五个宽口径编辑风格主带中越向上越偏摇滚、越向下越偏王道。轴外编辑风格与未判定结论位于主带之外的分类带，分类带内部的纵向位置不表示程度。粉丝量未知的团体位于左侧独立区域。
+                圆形节点代表团体。越向右，归档时的公开粉丝量越多。五个宽口径编辑风格主带中越向上越偏摇滚、越向下越偏王道。轴外编辑风格与未判定结论位于主带之外的分类带，分类带内部的纵向位置不表示程度。粉丝量未知的团体位于左侧独立区域。
               </desc>
               <defs>
                 <pattern
@@ -465,7 +494,7 @@
 
           <dl class="detail-facts">
             <div>
-              <dt>公开粉丝量</dt>
+              <dt>历史粉丝量</dt>
               <dd id="detail-followers">—</dd>
             </div>
             <div>
@@ -713,7 +742,7 @@
         <p>
           <strong>口径：</strong><span id="method-total-count">399</span>
           个历史图位，按近期复核结果默认显示
-          <span id="method-active-count">357</span>
+          <span id="method-active-count">—</span>
           个在列团体。新增团体先在<a href="groups.html?status=all">团体目录</a
           >收录，待风格核实后再确定图位。短虚线外圈表示账号身份尚需核实。
         </p>
@@ -758,6 +787,6 @@
     >
     <template id="offline-map-source"><script src="data.js"></script></template>
     <script src="assets/site.js"></script>
-    <script src="app.js?v=map2"></script>
+    <script src="app.js?v=map3"></script>
   </body>
 </html>
