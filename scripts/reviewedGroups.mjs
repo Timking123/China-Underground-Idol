@@ -96,8 +96,8 @@ export function reviewedDirectory(groups, review, mode, now = new Date()) {
     check(
       review?.revisions?.length >= 31 &&
         review?.additions?.length >= 86 &&
-        review?.regional?.edits?.length >= 52 &&
-        review?.regional?.newGroups?.length >= 212,
+        review?.regional?.edits?.length >= 55 &&
+        review?.regional?.newGroups?.length >= 297,
       "缺少本轮复核记录",
     );
   if (review === undefined) return { groups, changes: [] };
@@ -359,9 +359,9 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
   const seen = new Set();
   const common = ["id", "city", "state", "aliases", "evidence"];
   const read = (row, fields, province) => {
-    const multi = Object.hasOwn(row ?? {}, "alsoIn");
+    const hasAlsoIn = Object.hasOwn(row ?? {}, "alsoIn");
     check(
-      keys(row, [...common, ...fields, ...(multi ? ["alsoIn"] : [])]) &&
+      keys(row, [...common, ...fields, ...(hasAlsoIn ? ["alsoIn"] : [])]) &&
         typeof row.id === "string" &&
         /^g[1-9]\d{2,7}$/u.test(row.id) &&
         !seen.has(row.id),
@@ -392,12 +392,19 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
       id,
     );
     // 跨城活动独立列明，保持团体仅计入一个主要城市。仅有客演记录不自动生成跨城标签。
-    if (multi)
+    const list = Array.isArray(row.alsoIn);
+    const otherCities = list ? [...row.alsoIn] : [row.alsoIn];
+    if (hasAlsoIn)
       check(
         city !== null &&
-          citiesByProvince.get(province).has(row.alsoIn) &&
-          row.alsoIn !== city &&
-          evidence.some((e) => e.note.includes(row.alsoIn.replace(/市$/u, ""))),
+          (!list || otherCities.length >= 2) &&
+          new Set(otherCities).size === otherCities.length &&
+          otherCities.every(
+            (other) =>
+              citiesByProvince.get(province).has(other) &&
+              other !== city &&
+              evidence.some((e) => e.note.includes(other.replace(/市$/u, ""))),
+          ),
         id,
       );
     const [status, isActive] = states.get(state) ?? [];
@@ -408,11 +415,13 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
         observedAt: regional.reviewedAt,
       })),
       regionalAliases: aliases,
-      ...(multi
+      ...(hasAlsoIn
         ? {
             secondaryTags: [
-              ...(byId.get(id)?.secondaryTags ?? []),
-              "跨城活动 · " + row.alsoIn,
+              ...new Set([
+                ...(byId.get(id)?.secondaryTags ?? []),
+                ...otherCities.map((other) => "跨城活动 · " + other),
+              ]),
             ],
           }
         : {}),

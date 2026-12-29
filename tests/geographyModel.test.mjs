@@ -37,12 +37,12 @@ const group = (id, overrides = {}) => ({
 const city = (name) =>
   model.GEOGRAPHY_DATA.cities.find((item) => item.name === name);
 
-test("真数据默认活动城市：541团中427团可定位，其余114团保留未定位", () => {
+test("真数据默认活动城市：562团中448团可定位，其余114团保留未定位", () => {
   const result = model.buildGeographyModel(catalog.groups, filters());
-  assert.equal(result.groups.length, 541);
-  assert.equal(result.nationwideUniqueGroupCount, 541);
-  assert.equal(result.locatedUniqueGroupCount, 427);
-  assert.equal(result.locationOccurrenceCount, 427);
+  assert.equal(result.groups.length, 562);
+  assert.equal(result.nationwideUniqueGroupCount, 562);
+  assert.equal(result.locatedUniqueGroupCount, 448);
+  assert.equal(result.locationOccurrenceCount, 448);
   assert.equal(result.cityGroups.length, 33);
   assert.equal(result.unlocatedGroups.length, 114);
   assert.ok(
@@ -53,15 +53,15 @@ test("真数据默认活动城市：541团中427团可定位，其余114团保�
       ...result.cityGroups.flatMap((item) => item.groups.map((g) => g.id)),
       ...result.unlocatedGroups.map(({ group: g }) => g.id),
     ]).size,
-    541,
+    562,
   );
 });
 
 test("全部与建团口径保持既有档案城市，不从活动城市补齐建团城市", () => {
   for (const [status, regionRole, total, located, unlocated] of [
-    ["all", "activity", 697, 567, 130],
-    ["active", "founding", 541, 107, 434],
-    ["all", "founding", 697, 114, 583],
+    ["all", "activity", 782, 655, 127],
+    ["active", "founding", 562, 107, 455],
+    ["all", "founding", 782, 114, 668],
   ]) {
     const result = model.buildGeographyModel(
       catalog.groups,

@@ -349,7 +349,7 @@ test("真实全国投影保留四大片区，各自可点，所有团体只计�
         if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 40);
     assert.equal(
       clusters.reduce((sum, c) => sum + c.count, 0),
-      427,
+      448,
     );
     assert.equal(new Set(clusters.flatMap((c) => c.cities)).size, 33);
     if (width === 356) {

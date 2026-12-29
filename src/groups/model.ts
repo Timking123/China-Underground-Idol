@@ -41,12 +41,39 @@ export function directoryShortcuts(groups:CatalogGroup[]):GroupActivityShortcut[
   return shortcuts;
 }
 
+/** 仅识别区域复核发布的同省跨城标签，表单和分享地址使用同一组选项。 */
+export function otherActivityCities(group: CatalogGroup): string[] {
+  if (!group.activity.city || !group.activity.province) return [];
+  const cities: string[] = [];
+  for (const tag of group.tags ?? []) {
+    const city = /^跨城活动 · (\p{Script=Han}{2,}市)$/u.exec(tag)?.[1];
+    if (
+      city &&
+      normalizeRegionName(city) !== normalizeRegionName(group.activity.city)
+    )
+      cities.push(city);
+  }
+  return cities;
+}
+
 /** 跨城记录只在查看单个活动城市时补充展示。不污染主列表、统计、分页与导出。 */
-export function otherLocalGroups(groups:CatalogGroup[],filters:CatalogFilters) {
-  if(filters.regionRole!=="activity" || filters.province.length || filters.city.length!==1)return [];
-  const city=normalizeRegionName(filters.city[0]);
-  const tag="跨城活动 · "+city+"市";
-  return filterCatalogGroups(groups.filter(g=>g.tags.includes(tag)&&g.activity.city && normalizeRegionName(g.activity.city)!==city),{...filters,city:[]});
+export function otherLocalGroups(
+  groups: CatalogGroup[],
+  filters: CatalogFilters,
+) {
+  if (
+    filters.regionRole !== "activity" ||
+    filters.province.length ||
+    filters.city.length !== 1
+  )
+    return [];
+  const city = normalizeRegionName(filters.city[0]);
+  return filterCatalogGroups(
+    groups.filter((g) =>
+      otherActivityCities(g).some((v) => normalizeRegionName(v) === city),
+    ),
+    { ...filters, city: [] },
+  );
 }
 
 export function matchesGroupShortcut(
@@ -114,7 +141,11 @@ export function parseGroupListSearch(search: string, catalog: GroupCatalog) {
   const sort: GroupListSort =
     validSort && values[0] === "followers" ? "followers" : "archive";
   params.delete("sort");
-  const parsed = parseCatalogFilters(params.toString(), catalog);
+  const parsed = parseCatalogFilters(
+    params.toString(),
+    catalog,
+    otherActivityCities,
+  );
   return { ...parsed, sort, ignored: parsed.ignored || !validSort };
 }
 
@@ -205,7 +236,17 @@ export function groupHistoryLink(
   const hidden = filterCatalogGroups(catalog.groups, candidate.filters).filter(
     (group) => !group.isActive,
   );
-  if (!hidden.length) return null;
+  if (!hidden.length) {
+    const other = otherLocalGroups(catalog.groups, candidate.filters).filter(
+      (group) => !group.isActive,
+    );
+    if (!other.length) return null;
+    return {
+      href: `groups.html${candidate.search}`,
+      count: other.length,
+      label: `${other.length} 份其他状态的跨城档案`,
+    };
+  }
   return {
     href: `groups.html${candidate.search}`,
     count: hidden.length,

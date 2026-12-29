@@ -325,7 +325,7 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
     await readFile(new URL("data/公开补充复核.json", root), "utf8"),
   ).current;
   assert.equal(original.groups.length, 399);
-  assert.equal(first.groups.length, 697);
+  assert.equal(first.groups.length, 782);
   assert.deepEqual(
     idsOf(first.groups),
     idsOf([
@@ -356,12 +356,13 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
     }
     if (area?.state) {
       const checked = {
+        ending: "已公告后续安排",
         lineupEnded: "原体制已结束",
         paused: "暂停活动",
         disbanded: "已解散",
         check: "近况待核",
       };
-      assert.equal(output.isActive, false, source.id);
+      assert.equal(output.isActive, area.state === "ending", source.id);
       assert.equal(output.status, checked[area.state], source.id);
     } else if (change) {
       assert.equal(change.uid, String(source.weiboUid));

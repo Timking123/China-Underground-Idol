@@ -1679,7 +1679,7 @@
     ],
     "regional": {
       "schemaVersion": "idol-regional-review-v1",
-      "reviewedAt": "2026-12-29T14:03:24.015Z",
+      "reviewedAt": "2026-12-29T19:04:33.777Z",
       "edits": [
         {
           "id": "g112",
@@ -1980,7 +1980,7 @@
           "id": "g125",
           "uid": "7864799082",
           "city": "广州市",
-          "state": "check",
+          "state": "paused",
           "aliases": [
             "极夜",
             "極夜",
@@ -1990,7 +1990,7 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/news/detail/5363433261762774.html",
-              "note": "官号公布了 11 月 14 日广州 Final Oneman。资料站标注暂停，尚未核到团方说明后续安排。"
+              "note": "官号公布了 2026 年 11 月 14 日广州 Final Oneman 的场次信息。"
             },
             {
               "url": "https://www.sina.cn/news/detail/5367048257674813.html",
@@ -2003,6 +2003,14 @@
             {
               "url": "https://idol.schoid.cn/idols/jiyey-nightfell",
               "note": "地偶情报馆团体目录将该组列在广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5329006414794464.html",
+              "note": "8 月 6 日，極夜发布了关于这次演出后续安排的通知。"
+            },
+            {
+              "url": "https://wx4.sinaimg.cn/middle/008AfTw6gy1ifu9znaxh5j30xx1184fn.jpg",
+              "note": "公告写明 11 月 14 日后暂停活动，直至新体制披露。"
             }
           ]
         },
@@ -2105,6 +2113,10 @@
             {
               "url": "https://www.huayinjie.com/groups?solo=include&debutCity=%E5%B9%BF%E5%B7%9E&status=ACTIVE&sort=updated&direction=desc&page=3",
               "note": "花音街按出道城市广州筛选时收录Rever。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5262542043616787.html",
+              "note": "2026 年 2 月 1 日广州场演出记录同时提及 Rever 和破碎梦境。旧组合的活动单独保留。"
             }
           ]
         },
@@ -2373,8 +2385,21 @@
             {
               "url": "https://www.huayinjie.com/groups?solo=include&debutCity=%E5%B9%BF%E5%B7%9E&status=ACTIVE&sort=updated&direction=desc&page=2",
               "note": "花音街按出道城市广州筛选时收录迷光MIRAST。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5286229757133425.html",
+              "note": "团方公布深圳宝安幻城俱乐部场次和上场时间。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5367739529300350.html",
+              "note": "后续深圳活动安排在九序音乐中心。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5372825827283366.html",
+              "note": "团方还公布了深圳福田 HOU LIVE 下沙店的见面会时段。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g146",
@@ -2481,8 +2506,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5293203477759457.html",
               "note": "团方一周年招募中明确来自东莞。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5248900441309925.html",
+              "note": "官号在活动后致谢深圳光盒世界主办方。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5319187803146014.html",
+              "note": "团方另公布了 2026 年 8 月 30 日深圳 HOU 的演出安排。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g152",
@@ -2563,7 +2597,19 @@
             {
               "url": "https://www.sina.cn/news/detail/5300290653782967.html",
               "note": "团体以汕头为本地活动点，另将广州场标为首次远征。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5154057599059465.html",
+              "note": "团方行程列出 2025 年 5 月 1 日揭阳、6 月 1 日普宁，及 2025 年 6 月和 2026 年 2 月、6 月、10 月的深圳场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5348232261534617.html",
+              "note": "团方公布 2026 年 10 月 4 日深圳福田 HOU LIVE 场次。"
             }
+          ],
+          "alsoIn": [
+            "深圳市",
+            "揭阳市"
           ]
         },
         {
@@ -2671,7 +2717,27 @@
             {
               "url": "https://www.sina.cn/news/detail/5254696113801173.html",
               "note": "官号自述来自东莞的地下偶像团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5313366914762073.html",
+              "note": "官号公布 6 月 28 日深圳 HOU LIVE 的演出安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5327606142733037.html",
+              "note": "8 月 2 日深圳青空偶像纪留有现场歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5309057405552575.html",
+              "note": "6 月 20 日另有广州易发西街演出安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5321074369889829.html",
+              "note": "7 月 19 日在广州萤火虫漫展的演出也有团方预告。"
             }
+          ],
+          "alsoIn": [
+            "深圳市",
+            "广州市"
           ]
         },
         {
@@ -2767,7 +2833,27 @@
             {
               "url": "https://idol.schoid.cn/idols/smoky-candy",
               "note": "地偶情报馆团体目录将该组列在广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5314834444847842.html",
+              "note": "团方在深圳发布 Saturday Candy 第十场本地拼盘阵容。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5352452553443875.html",
+              "note": "另有深圳毕业特别场的主题海报。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5322499208516533.html",
+              "note": "2026 年 7 月 19 日，团方回顾惠州场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5336594345364402.html",
+              "note": "9 月 6 日惠州惠城 VOX Livehouse 的联动名单列出该团参演成员。"
             }
+          ],
+          "alsoIn": [
+            "深圳市",
+            "惠州市"
           ]
         },
         {
@@ -2871,8 +2957,17 @@
             {
               "url": "https://www.huayinjie.com/groups?debutCity=%E5%B9%BF%E5%B7%9E",
               "note": "花音街按出道城市广州筛选时收录天枢Polaris。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5337672994521592.html",
+              "note": "官号记录深圳 HOU LIVE 外场特典安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5380405550911102.html",
+              "note": "12 月另在深圳次元小镇举行特典。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g168",
@@ -2914,6 +3009,10 @@
             {
               "url": "https://www.sina.cn/news/detail/5348129920255314.html",
               "note": "9 月的厂牌介绍把永续茶会列为深圳团。此处保留旧团资料，12 月的永续心跳另列。"
+            },
+            {
+              "url": "https://idol.schoid.cn/idols/yongxu-xintiao",
+              "note": "地偶情报馆将永续茶会列作永续心跳的前身。原团记录保留，当前官号及近况见永续心跳。"
             }
           ]
         },
@@ -2970,7 +3069,13 @@
           "uid": "7944774134",
           "city": "广州市",
           "state": "disbanded",
-          "aliases": [],
+          "aliases": [
+            "无限共鸣",
+            "無限共鳴",
+            "Infinite Resonance",
+            "InfiniteResonance",
+            "无限共鸣InfiniteResonance"
+          ],
           "restoreProfile": false,
           "evidence": [
             {
@@ -2984,6 +3089,18 @@
             {
               "url": "https://idol.schoid.cn/idols/boundless",
               "note": "地偶情报馆团体目录将该组列在广州。"
+            },
+            {
+              "url": "https://peachring.com/u/7944774134-%E6%97%A0%E9%99%90%E5%85%B1%E9%B8%A3InfiniteResonance/",
+              "note": "该账号的历史存档曾使用「无限共鸣 Infinite Resonance」。保留旧名用于检索，人员延续范围待核。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5246246085727863.html",
+              "note": "2025 年 12 月，厂牌将无限共鸣标为广州团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5153450976348058.html",
+              "note": "同年 4 月，广州喜邻里场次的预告使用旧名。"
             }
           ]
         },
@@ -3046,6 +3163,85 @@
               "note": "团体官号活动信息提及广州。"
             }
           ]
+        },
+        {
+          "id": "g121",
+          "uid": "6073121292",
+          "city": "广州市",
+          "state": "ending",
+          "aliases": [],
+          "restoreProfile": false,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/6073121292",
+              "note": "团方自述为广州流行摇滚偶像团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5371036074771521.html",
+              "note": "2026 年 11 月 30 日，Yours 发布解散公告。"
+            },
+            {
+              "url": "https://wx2.sinaimg.cn/middle/006D0chegy1ijjxzgm2ntj30wr1a0jw9.jpg",
+              "note": "公告写明 2027 年 1 月 15 日举办最后一场公演，四名成员毕业，团体当日终止活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5381530228885503.html",
+              "note": "12 月 29 日，官号发布了 1 月 15 日最后一场专场《624光年》的预告。"
+            }
+          ]
+        },
+        {
+          "id": "g124",
+          "uid": "7830798257",
+          "city": "广州市",
+          "state": "ending",
+          "aliases": [],
+          "restoreProfile": false,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7830798257",
+              "note": "团方标注活动地为广州，隶属夏至文化。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5366665954462851.html",
+              "note": "2026 年 11 月 18 日，团方发布有关现体制的通知。"
+            },
+            {
+              "url": "https://wx1.sinaimg.cn/middle/008xXelHgy1ij6hsajo13j33ob5737wi.jpg",
+              "note": "2027 年 1 月 24 日为现体制最后一场演出。之后团体暂停活动，直至新阵容公布。"
+            }
+          ]
+        },
+        {
+          "id": "g173",
+          "uid": "4050449755",
+          "city": "深圳市",
+          "state": null,
+          "aliases": [],
+          "restoreProfile": false,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/4050449755",
+              "note": "跃动青空在官方简介中明确常驻深圳。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5315839827902776.html",
+              "note": "2026 年 7 月，团方发布 6 月 28 日广州声音共和场演出全景。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5356805753671661.html",
+              "note": "团方将 10 月 30 日广州场称为新体制首趟远征。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5360010156049652.html",
+              "note": "10 月 31 日，团方转发广州场的现场照片。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5376742671781867.html",
+              "note": "12 月安排中同时列出深圳九序和广州 SD 场次。"
+            }
+          ],
+          "alsoIn": "广州市"
         }
       ],
       "newGroups": [
@@ -3231,6 +3427,10 @@
             {
               "url": "https://www.huayinjie.com/groups/cmy2dumx902ve01jmd0nxqny6",
               "note": "另有公开资料标注香港。名录按近期主要活动地列入深圳，成立地暂不确定。"
+            },
+            {
+              "url": "https://idol.schoid.cn/idols/yongxu-xintiao",
+              "note": "地偶情报馆记载前身为永续茶会。名录分列两段活动经历，微博账号仅关联到现在的永续心跳。"
             }
           ]
         },
@@ -3318,7 +3518,7 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/media/7989967359",
-              "note": "官号自述来自珠海，有12月27日深圳站预告。"
+              "note": "团方公开主页另有 2026 年 4 月 30 日广州喜邻里活动信息。"
             },
             {
               "url": "https://idol.schoid.cn/articles/zhuhai-first-idol-live",
@@ -3335,9 +3535,16 @@
             {
               "url": "https://www.sina.cn/news/detail/5380336900902545.html",
               "note": "初光共振Vol发布2027年1月3日深圳见面会预告，出演名单含@ELEWINK_Official。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5311605568964204.html",
+              "note": "团方同一份公告列出 6 月 20 日及 27 日广州场，28 日深圳场。"
             }
           ],
-          "alsoIn": "深圳市"
+          "alsoIn": [
+            "深圳市",
+            "广州市"
+          ]
         },
         {
           "id": "g495",
@@ -3550,7 +3757,7 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/media/9092339922",
-              "note": "官号自述珠海团，11月14日新体制披露指向珠海，另有多场深圳排期。"
+              "note": "官号自述为珠海团，有多次深圳行程。11 月 14 日原定的珠海拼盘取消，不能作为实演记录。"
             },
             {
               "url": "https://www.huayinjie.com/groups/cmv8u1x7c027301obqfurqgfi",
@@ -3563,7 +3770,27 @@
             {
               "url": "https://www.sina.cn/news/detail/5377197243895370.html",
               "note": "绮丽偶像日KileFestivalCity发布12月20日深圳场阵容，出演名单含Lucky Spell。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5307703522231094.html",
+              "note": "团方发布 6 月深圳 Sunday Candy 场的歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5343013333368955.html",
+              "note": "9 月 27 日安排在广州番禺易发西街演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5369268862720889.html",
+              "note": "11 月 28 日的广州场设在奥音空间。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5349711943836660.html",
+              "note": "官号于 10 月 2 日回顾 2026 年 10 月 1 日珠海 AS 的演出，并列出现场歌单。"
             }
+          ],
+          "alsoIn": [
+            "深圳市",
+            "广州市"
           ]
         },
         {
@@ -3798,8 +4025,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5377197243895370.html",
               "note": "绮丽偶像日KileFestivalCity发布12月20日深圳场阵容，出演名单含限时幻想。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5195198247996727.html",
+              "note": "2025 年 8 月 2 日，团方公布深圳南山 MAO Livehouse 演出时段。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5377219737164662.html",
+              "note": "官号另有 2026 年 12 月 20 日深圳出席安排。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g512",
@@ -3895,6 +4131,10 @@
             {
               "url": "https://idol.schoid.cn/idols/sixty-one-seconds-to-zero",
               "note": "资料标深圳，8月22日结束。"
+            },
+            {
+              "url": "https://www.sina.cn/media/9015388081",
+              "note": "深圳光盒世界主办方在 2025 年 11 月 15 日的联合场介绍中，将回声、Kaomoji、六十一秒归零和共鸣列为深圳本地团体。"
             }
           ]
         },
@@ -3918,6 +4158,10 @@
             {
               "url": "https://idol.schoid.cn/idols/kaomoji",
               "note": "资料标深圳并标注已停止活动。"
+            },
+            {
+              "url": "https://www.sina.cn/media/9015388081",
+              "note": "深圳光盒世界主办方在 2025 年 11 月 15 日的联合场介绍中，将回声、Kaomoji、六十一秒归零和共鸣列为深圳本地团体。"
             }
           ]
         },
@@ -3926,7 +4170,7 @@
           "name": "Nova Night",
           "province": "广东省",
           "city": "广州市",
-          "state": "check",
+          "state": "disbanded",
           "aliases": [
             "NovaNight"
           ],
@@ -3938,7 +4182,7 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/news/detail/5348129920255314.html",
-              "note": "厂牌在招募公告中将 Nova Night 列为广州团。近期状态的公开说法有出入，保留为待核。"
+              "note": "厂牌在招募公告中将 Nova Night 列为广州团。"
             },
             {
               "url": "https://www.sina.cn/media/7881892432",
@@ -3954,9 +4198,22 @@
             },
             {
               "url": "https://www.huayinjie.com/groups/cmx5g7dhq00yy01mzncxrg1d4",
-              "note": "花音街标活动中、活动地区广东，列12月6日深圳演出。两站状态冲突。"
+              "note": "花音街曾列出 12 月 6 日深圳演出，页面状态与团方后来的公告有差异。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5345631061409890.html",
+              "note": "9 月 21 日，团方回顾上一周的深圳活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5371769372542613.html",
+              "note": "12 月 2 日，团方发布了有关 NOVA NIGHT 的通知。"
+            },
+            {
+              "url": "https://wx3.sinaimg.cn/middle/008BpChigy1ijmsarrgt2j30oi0ommzy.jpg",
+              "note": "团方明确写明 2026 年 12 月 6 日活动结束后解散。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g518",
@@ -3978,8 +4235,17 @@
             {
               "url": "https://idol.schoid.cn/idols/yuyue-bingshi",
               "note": "资料列广州双人组合。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5172134449251824.html",
+              "note": "团方预告 2025 年 6 月 8 日在深圳活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5182143590303304.html",
+              "note": "6 月 29 日另有深圳场的演出时间表。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g519",
@@ -4034,8 +4300,17 @@
             {
               "url": "https://idol.schoid.cn/idols/gwidol",
               "note": "列广州团体，官号一致。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/4891263624813940.html",
+              "note": "2023 年 4 月 16 日，团方发布佛山格莱美汇的演出信息。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5181826680754462.html",
+              "note": "2025 年 6 月 29 日在佛山创意产业园有主题公演安排。"
             }
-          ]
+          ],
+          "alsoIn": "佛山市"
         },
         {
           "id": "g521",
@@ -4099,7 +4374,7 @@
           "name": "HIMAWARI",
           "province": "广东省",
           "city": "广州市",
-          "state": "historical",
+          "state": "lineupEnded",
           "aliases": [],
           "profileUrl": "https://weibo.com/u/7945596054",
           "handle": "@HIMAWARI_Official",
@@ -4114,6 +4389,14 @@
             {
               "url": "https://idol.schoid.cn/idols/himawari",
               "note": "标广州并注明暂停活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5340962446381083.html",
+              "note": "团方将 2026 年 9 月 13 日广州场《夏が過ぎたあと》定为现体制终了公演。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5342807447573566.html",
+              "note": "官号于当晚发布转场通知。之后的新阵容尚待核实。"
             }
           ]
         },
@@ -4187,13 +4470,14 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/media/8286884929",
-              "note": "官号自述广东原创团，见广州公演。"
+              "note": "团方自述为广东原创团，除广州公演外，官号留有 2026 年 1 月 1 日深圳世界之窗歌单及 1 月 17 日、3 月 21 日深圳 HOU LIVE 的活动信息。"
             },
             {
               "url": "https://idol.schoid.cn/idols/climaxx",
               "note": "资料列2026年6月27日停活、归广州。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g528",
@@ -4285,6 +4569,10 @@
             {
               "url": "https://www.anisnap.hk/articles/lvupacg-lv2-in-macau/",
               "note": "AniSnap 对 11 月 8 至 9 日 LVUP.ACG 澳门站的现场回顾将其列为澳门地下偶像女团，给出相同团号。"
+            },
+            {
+              "url": "https://anihk.com/blogs/guides/lvup-acg-macau-2026-guide",
+              "note": "ANIHK 演后回顾记录天堂的海为 2026 年 12 月 26 日澳门 LVUP.ACG 偶像舞台开场团。"
             }
           ]
         },
@@ -4368,8 +4656,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5334345887777518.html",
               "note": "8 月 22 日活动也在广州喜邻里。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5315176886701156.html",
+              "note": "团方公布 2026 年 7 月 4 日深圳九序音乐中心场次。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5326495126128589.html",
+              "note": "8 月 2 日另有同一深圳场地的出席信息。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g534",
@@ -4469,8 +4766,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5256871032390769.html",
               "note": "1 月 18 日发布终场歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5243905448609765.html",
+              "note": "官号发布 2025 年 12 月 14 日深圳演后歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5248234546012239.html",
+              "note": "12 月 26 日另有深圳福田 HOU LIVE 现场活动记录。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g538",
@@ -4748,7 +5054,7 @@
           "name": "神启Apotheosis",
           "province": "广东省",
           "city": "广州市",
-          "state": "lineupEnded",
+          "state": "preparing",
           "aliases": [
             "神启",
             "神启计划",
@@ -4778,6 +5084,14 @@
             {
               "url": "https://www.sina.cn/news/detail/5346019894364710.html",
               "note": "CODE-Z解码未知公布广州9月26日DOMI演出名单，列@神启Apotheosis_OFFICIAL。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5376441309200496.html",
+              "note": "12 月 15 日官号重启广州新体制招募。原阵容已经结束，尚未核到新阵容登台。"
+            },
+            {
+              "url": "https://wx4.sinaimg.cn/middle/00a1BpCsgy1ik1ommxbv3j30k00u70xb.jpg",
+              "note": "招募海报注明以广州为活动基地。"
             }
           ]
         },
@@ -4921,8 +5235,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5357231843312333.html",
               "note": "10月24日、25日列地王广场和喜邻里，两天均公布本团阵容。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5293691224983329.html",
+              "note": "团方预告 2026 年 5 月 4 日重返深圳。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5323613230071883.html",
+              "note": "现场歌单收录 7 月 12 日深圳汽泡音乐节演出。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g551",
@@ -5070,6 +5393,10 @@
             {
               "url": "https://www.sina.cn/news/detail/5380756169032654.html",
               "note": "官号确认当日特典会开始。"
+            },
+            {
+              "url": "https://wx2.sinaimg.cn/middle/009Us3vggy1ik5kb3pgp6j30s411igqh.jpg",
+              "note": "12 月的这份公告只涉及三名成员毕业，团体后续安排仍待核实。"
             }
           ]
         },
@@ -5304,11 +5631,7 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/media/8236587445",
-              "note": "官号简介自述为广东男子地下偶像，官介未细分城市。"
-            },
-            {
-              "url": "https://www.sina.cn/news/detail/5339878716082122.html",
-              "note": "早期公告以深圳男子地下偶像企划招募。"
+              "note": "官号自述为广东男子地下偶像团体，早期原文以深圳男子地下偶像企划招募。近期多场演出在广州。"
             },
             {
               "url": "https://www.sina.cn/news/detail/5377328590880869.html",
@@ -5321,8 +5644,13 @@
             {
               "url": "https://www.sina.cn/news/detail/5364042537633229.html",
               "note": "CODE-Z解码未知公布广州11月15日DOMI演出名单，列@Rumi7_Project。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5369894766908826.html",
+              "note": "团方另行公布首次深圳线下见面会。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g562",
@@ -5363,7 +5691,7 @@
           "name": "Kirakira",
           "province": "广东省",
           "city": "深圳市",
-          "state": "debut",
+          "state": "active",
           "aliases": [
             "Kirakira_Official"
           ],
@@ -5392,6 +5720,10 @@
             {
               "url": "https://www.sina.cn/news/detail/5378965331511733.html",
               "note": "官号确认周六参加，列出两名成员。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5381235699880666.html",
+              "note": "12 月 28 日，合作方在深圳见面会的回顾中致谢 Kirakira 出演，可确认已有线下活动。"
             }
           ],
           "alsoIn": "广州市"
@@ -5417,9 +5749,10 @@
             },
             {
               "url": "https://www.sina.cn/news/detail/5377166351273571.html",
-              "note": "Summer以广州、深圳两地名义招募地下偶像男团成员。"
+              "note": "团方的广州、深圳男团招募明确写出日常活动区域为广深两地，暂未确认正式登台日期。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g565",
@@ -6151,7 +6484,12 @@
           "province": "香港特别行政区",
           "city": "香港",
           "state": "active",
-          "aliases": [],
+          "aliases": [
+            "Yoruepi",
+            "夜瑠のエピファニー",
+            "YoruNoEpiphany",
+            "Yoruepi夜瑠_Official"
+          ],
           "profileUrl": "https://www.instagram.com/yoruepi/",
           "handle": "@yoruepi",
           "previousId": null,
@@ -6177,6 +6515,14 @@
             {
               "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3111247032807943182?locale=en",
               "note": "香港偶像祭年末场公开日历下半部列名。"
+            },
+            {
+              "url": "https://www.sina.cn/media/8008730763",
+              "note": "团体官号称其为香港女子偶像团体，简介中的 Instagram 与原有账号一致。"
+            },
+            {
+              "url": "https://www.youtube.com/channel/UCkFn7k9RZD8gkhSq5sx7k4A",
+              "note": "团体视频频道可按 Yoruepi 检索。"
             }
           ]
         },
@@ -6449,8 +6795,8 @@
           "aliases": [
             "フェザー"
           ],
-          "profileUrl": null,
-          "handle": null,
+          "profileUrl": "https://www.instagram.com/feather__info/",
+          "handle": "@feather__info",
           "previousId": null,
           "followers": null,
           "capturedAt": null,
@@ -6474,6 +6820,10 @@
             {
               "url": "https://hknikkei.com/?v=month&m=2026-04&ev=2026-04-04%7CFeather+2nd+Anniversary+%26+Final+Live%7C18%3A15",
               "note": "日程记录「Feather 2nd Anniversary & Final Live」，为两周年暨 Final Live 排期。"
+            },
+            {
+              "url": "https://timable.com/hk/en/event/67ab14307e5e0eb6672b6298/Pure%20Love%206%20%E5%89%8D%E5%A4%9C%E7%A5%AD",
+              "note": "2025 年 2 月 14 日香港 D2 Place「Pure Love 6 前夜祭」阵容中，FEATHER 对应的团体账号为 @feather__info。"
             }
           ]
         },
@@ -6726,8 +7076,8 @@
           "aliases": [
             "Denpa Ai"
           ],
-          "profileUrl": null,
-          "handle": null,
+          "profileUrl": "https://www.instagram.com/denpa_ai_info/",
+          "handle": "@denpa_ai_info",
           "previousId": null,
           "followers": null,
           "capturedAt": null,
@@ -6751,6 +7101,10 @@
             {
               "url": "https://lvup.hk/58365",
               "note": "LVUP 刊出的 TIF 亚洲巡演香港站首日阵容列出团名。"
+            },
+            {
+              "url": "https://timable.com/hk/en/event/67ab14307e5e0eb6672b6298/Pure%20Love%206%20%E5%89%8D%E5%A4%9C%E7%A5%AD",
+              "note": "2025 年 2 月 14 日香港 D2 Place「Pure Love 6 前夜祭」阵容中，Danpa Ai 对应的团体账号为 @denpa_ai_info。"
             }
           ]
         },
@@ -9267,8 +9621,8 @@
           "aliases": [
             "DisorderDoll"
           ],
-          "profileUrl": null,
-          "handle": null,
+          "profileUrl": "https://www.instagram.com/disorderdoll_idolinfo/",
+          "handle": "@disorderdoll_idolinfo",
           "previousId": null,
           "followers": null,
           "capturedAt": null,
@@ -9292,6 +9646,10 @@
             {
               "url": "https://www.instagram.com/p/DScEHhXAVRg/",
               "note": "一周年 One Man Live 海报列出 1 月 16 日、组合标志及四人照片。"
+            },
+            {
+              "url": "https://timable.com/hk/en/event/67ab14307e5e0eb6672b6298/Pure%20Love%206%20%E5%89%8D%E5%A4%9C%E7%A5%AD",
+              "note": "2025 年 2 月 14 日香港 D2 Place「Pure Love 6 前夜祭」阵容中，Disorderdoll 对应的团体账号为 @disorderdoll_idolinfo。"
             }
           ]
         },
@@ -9349,7 +9707,23 @@
             },
             {
               "url": "https://www.sina.cn/news/detail/5153131823366454.html",
-              "note": "同一运营方还公布了该团 2025 年 4 月的深圳演出。其后动态尚待核实。"
+              "note": "同一运营方还公布了该团 2025 年 4 月的深圳演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5160521797731412.html",
+              "note": "团方将 5 月 2 日的广州场称为远征。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5169052528150995.html",
+              "note": "5 月 24 日的漫展场次在深圳宝安。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5175719084950048.html",
+              "note": "6 月 9 日公布 6 月 15 日深圳大中华 BitCity 活动安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5177812648202110.html",
+              "note": "同日发布了特典会现场指引。之后的活动待核。"
             }
           ]
         },
@@ -9357,7 +9731,7 @@
           "id": "g678",
           "name": "物语碎片",
           "province": "广东省",
-          "city": null,
+          "city": "广州市",
           "state": "lineupEnded",
           "aliases": [
             "MONOKAKE",
@@ -9395,15 +9769,20 @@
             {
               "url": "https://space.bilibili.com/3546868514556621",
               "note": "组合的哔哩哔哩主页使用「物语碎片_Official」及 monogatari fragments。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5232841945778431.html",
+              "note": "官号长期行程表中，广州场最密集，深圳也有多个不同月份的演出，含 10 月 5 日、19 日和最终场。按活动频次归入广州。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g679",
           "name": "Roulette轮盘之约",
           "province": "广东省",
           "city": "广州市",
-          "state": "historical",
+          "state": "disbanded",
           "aliases": [
             "轮盘之约",
             "Roulette"
@@ -9421,15 +9800,28 @@
             {
               "url": "https://www.sina.cn/news/detail/5071363738175279.html",
               "note": "团体于 2024 年 8 月 25 日回顾 8 月 24、25 日深圳 STP IDOL LIVE 连续两场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5061226205553695.html",
+              "note": "官号另有深圳会展中心场次的现场歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5069848111482650.html",
+              "note": "2024 年 8 月 21 日，Roulette 官号发布重要通知。"
+            },
+            {
+              "url": "https://wx4.sinaimg.cn/middle/008EfK5igy1hsvluphmpuj31ww2pgqfx.jpg",
+              "note": "团体公告写明 2024 年 9 月 1 日解散。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g680",
           "name": "SingMoe醒梦",
           "province": "广东省",
           "city": "广州市",
-          "state": "historical",
+          "state": "disbanded",
           "aliases": [
             "SingMoe",
             "醒梦"
@@ -9458,7 +9850,7 @@
             },
             {
               "url": "https://www.sina.cn/news/detail/5132620072223177.html",
-              "note": "2025 年 2 月，官号回顾成员毕业场。此处仅记历史演出，不推定解散日期。"
+              "note": "2025 年 2 月，团方回顾成员毕业场。同期另有特典券退款公告。"
             }
           ]
         },
@@ -9493,10 +9885,12 @@
           "id": "g682",
           "name": "二十四進法",
           "province": "广东省",
-          "city": null,
+          "city": "广州市",
           "state": "disbanded",
           "aliases": [
-            "二十四进法"
+            "二十四进法",
+            "二十四进制",
+            "二十四進制"
           ],
           "profileUrl": "https://weibo.com/u/7907768630",
           "handle": "@二十四進法",
@@ -9515,6 +9909,22 @@
             {
               "url": "https://www.sina.cn/news/detail/5190954321449512.html",
               "note": "2025 年 7 月 21 日官号公布团体终止活动及解散。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5093750240185234.html",
+              "note": "2024 年 10 月，团方公布广州夏至偶像剧场排期。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5117890811921339.html",
+              "note": "2025 年元旦在广州音乐唐人馆活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5146959058043955.html",
+              "note": "3 月再参加广州站，按多次本地演出列入广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5097810686641057.html",
+              "note": "团方公开新体制公式照时注明又称「二十四进制」。"
             }
           ]
         },
@@ -9523,7 +9933,7 @@
           "name": "黑砾blackstone",
           "province": "广东省",
           "city": "广州市",
-          "state": "check",
+          "state": "paused",
           "aliases": [
             "黑砾",
             "Blackstone"
@@ -9548,7 +9958,19 @@
             },
             {
               "url": "https://www.huayinjie.com/groups/cmtl5g9p6076y01pfc5lv5u5e",
-              "note": "花音街将该团列在广州，并标注已解散。官号有收尾记录，团体的正式结束日期尚待核实。"
+              "note": "花音街将黑砾列在广州并标为解散，团方公告明确的是原体制结束。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5333309854057239.html",
+              "note": "2026 年 8 月 18 日，黑砾发布团体重要通知。"
+            },
+            {
+              "url": "https://wx3.sinaimg.cn/middle/008ZGmVogy1ig7iv7gxgzj30pi0wy447.jpg",
+              "note": "9 月专场后原体制解散，团体暂停所有活动，直至新体制披露。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5340571318616557.html",
+              "note": "9 月 7 日，团方发布演出结束后的订单处理说明。"
             }
           ]
         },
@@ -9667,7 +10089,7 @@
           "id": "g689",
           "name": "KuroDiamond",
           "province": "广东省",
-          "city": null,
+          "city": "汕头市",
           "state": "check",
           "aliases": [
             "Kuro Diamond",
@@ -9681,7 +10103,7 @@
           "evidence": [
             {
               "url": "https://www.sina.cn/media/7970885659",
-              "note": "组合自述来自潮汕，未指明常驻城市。官号有普宁首演回顾，也公布过潮州和汕头的演出安排。"
+              "note": "组合来自潮汕。按多次活动记录归入汕头，另有揭阳、广州等地场次。团方没有指定唯一常驻城市。"
             },
             {
               "url": "https://www.sina.cn/news/detail/5129796952262081.html",
@@ -9696,13 +10118,25 @@
               "note": "2026 年 2 月 22 日汕头场的出席公告。"
             },
             {
-              "url": "https://www.sina.cn/news/detail/5265933088065729.html",
-              "note": "汕头主办方 IDOL TONIC 同场名单列出该团。"
-            },
-            {
               "url": "https://www.sina.cn/news/detail/5281173749111988.html",
               "note": "3 月 27 日面向潮汕招募成员。未核实下半年活动情况。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5192782754874362.html",
+              "note": "2025 年 7 月，团方列出汕头龙湖区 MyLive 活动及特典时段。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5163439174714657.html",
+              "note": "同年 5 月的歌单记录了 1 日揭阳和 4 日广州两场。揭阳另有普宁首演，团方 8 月再次赴广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5202151662160777.html",
+              "note": "2025 年 8 月，团方将这次活动称作第二次广州远征。"
             }
+          ],
+          "alsoIn": [
+            "揭阳市",
+            "广州市"
           ]
         },
         {
@@ -9828,8 +10262,8 @@
           "city": "香港",
           "state": "historical",
           "aliases": [],
-          "profileUrl": null,
-          "handle": null,
+          "profileUrl": "https://www.facebook.com/ablaze.idol/",
+          "handle": "@ablaze.idol",
           "previousId": null,
           "followers": null,
           "capturedAt": null,
@@ -9840,7 +10274,7 @@
             },
             {
               "url": "https://www.hk01.com/數碼生活/995279/香港偶像-元宵節大感謝祭現場直擊-50多位港日idol美少女圖輯",
-              "note": "2024 年 2 月香港元宵节大感谢祭现场图文记录该团。"
+              "note": "香港01 于 2024 年 2 月报道元宵节大感谢祭现场，并列出 ABLAZE 的团体主页。"
             }
           ]
         },
@@ -10051,8 +10485,8 @@
           "city": "香港",
           "state": "historical",
           "aliases": [],
-          "profileUrl": null,
-          "handle": null,
+          "profileUrl": "https://www.instagram.com/marionette.__official/",
+          "handle": "@marionette.__official",
           "previousId": null,
           "followers": null,
           "capturedAt": null,
@@ -10064,6 +10498,2775 @@
             {
               "url": "https://www.bilibili.com/video/BV1ivpnzbENz/",
               "note": "2025 年 9 月 7 日广州场录像目录第 6 段将其标为香港组合。仅收录历史演出。"
+            },
+            {
+              "url": "https://timable.com/hk/en/event/67ab14307e5e0eb6672b6298/Pure%20Love%206%20%E5%89%8D%E5%A4%9C%E7%A5%AD",
+              "note": "2025 年 2 月 14 日香港 D2 Place「Pure Love 6 前夜祭」阵容中，Marionette 对应的团体账号为 @marionette.__official。"
+            }
+          ]
+        },
+        {
+          "id": "g701",
+          "name": "VTX 曜漩",
+          "province": "广东省",
+          "city": "深圳市",
+          "state": "active",
+          "aliases": [
+            "曜漩",
+            "VTX",
+            "VORTEX曜漩",
+            "VTX VORTEX",
+            "VTX_VORTEX曜漩"
+          ],
+          "profileUrl": "https://weibo.com/u/6428333421",
+          "handle": "@VTX_VORTEX曜漩",
+          "previousId": null,
+          "followers": 1869,
+          "capturedAt": "2026-12-29T17:51:55.642Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/6428333421",
+              "note": "团方自述为深圳男子地下偶像企划，简称 VTX。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5335906922005691.html",
+              "note": "团方公布 2026 年 8 月 29 日在深圳福田初披露。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5335586355547903.html",
+              "note": "演出表列出深圳多场活动，12 月 26 日一场在龙华。12 月上旬广州场标作远征。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5376500075334117.html",
+              "note": "DOMI 的 12 月 20 日深圳场阵容也列有曜漩。"
+            }
+          ]
+        },
+        {
+          "id": "g702",
+          "name": "橘子海盐 OranSalt",
+          "province": "广东省",
+          "city": "深圳市",
+          "state": "historical",
+          "aliases": [
+            "橘子海盐",
+            "OranSalt",
+            "橘子海盐OranSalt"
+          ],
+          "profileUrl": "https://weibo.com/u/7947858948",
+          "handle": "@橘子海盐OranSalt_Official",
+          "previousId": null,
+          "followers": 112,
+          "capturedAt": "2026-12-29T17:34:06.117Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5077194865117601.html",
+              "note": "团方在 2024 年 9 月介绍这支深圳自营的王道系地下偶像团体。"
+            },
+            {
+              "url": "https://www.bilibili.com/video/BV1gs6rYuEwa/",
+              "note": "2024 年 12 月 31 日深圳观澜湖跨年演出留有现场录像。"
+            }
+          ]
+        },
+        {
+          "id": "g703",
+          "name": "Re:sonate 共鸣",
+          "province": "广东省",
+          "city": "深圳市",
+          "state": "disbanded",
+          "aliases": [
+            "Re:sonate",
+            "Resonate共鸣",
+            "Re_sonate共鸣",
+            "共鸣小队",
+            "Re:sonate共鸣"
+          ],
+          "profileUrl": "https://weibo.com/u/7993328970",
+          "handle": "@Re_sonate共鸣",
+          "previousId": null,
+          "followers": 1836,
+          "capturedAt": "2026-12-29T17:26:41.649Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7993328970",
+              "note": "团方自述来自深圳，定位热血王道系。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5232631774187562.html",
+              "note": "2025 年 11 月 15 日的深圳联合场中，共鸣和回声分别演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5233819001291033.html",
+              "note": "11 月 17 日，团方宣布 Re:sonate 共鸣正式解散。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5211706428489938.html",
+              "note": "2025 年 9 月 21 日的演出地址为广州 MAO Livehouse。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5230113090175018.html",
+              "note": "11 月 8 日的活动安排在广州太古仓。"
+            },
+            {
+              "url": "https://www.sina.cn/media/9015388081",
+              "note": "深圳光盒世界主办方在 2025 年 11 月 15 日的联合场介绍中，将回声、Kaomoji、六十一秒归零和共鸣列为深圳本地团体。"
+            }
+          ],
+          "alsoIn": "广州市"
+        },
+        {
+          "id": "g704",
+          "name": "Re:Echo 回声",
+          "province": "广东省",
+          "city": "深圳市",
+          "state": "historical",
+          "aliases": [
+            "Re:Echo",
+            "Re_Echo回声",
+            "ReEcho回声",
+            "Re:Echo回声"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5232631774187562.html",
+              "note": "共鸣发布的深圳联合场信息收录了回声。"
+            },
+            {
+              "url": "https://wx2.sinaimg.cn/middle/008IXc0Ogy1i7awf9y5sjj31831qd1ky.jpg",
+              "note": "联合场海报将 Re:Echo 回声与 Re:sonate 共鸣列为两个独立团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5246707229263320.html",
+              "note": "2025 年 12 月 28 日深圳光盒世界的节目单标注为回声解散场。仅保留历史活动记录。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5246717054159911.html",
+              "note": "同场嘉宾转引团方关于最后一场演出的说明。"
+            },
+            {
+              "url": "https://www.sina.cn/media/9015388081",
+              "note": "深圳光盒世界主办方在 2025 年 11 月 15 日的联合场介绍中，将回声、Kaomoji、六十一秒归零和共鸣列为深圳本地团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5230703344094174.html",
+              "note": "2025 年 11 月 8 日，广州粤發的现场录像以 ReEcho 署名。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5228995358753477.html",
+              "note": "11 月 9 日广州池沼场的主办方也列出该团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5231129486428531.html",
+              "note": "现场记录可核对 9 日的团名和出席成员。"
+            }
+          ],
+          "alsoIn": "广州市"
+        },
+        {
+          "id": "g705",
+          "name": "UchuuHAIHAI",
+          "province": "广东省",
+          "city": "汕头市",
+          "state": "active",
+          "aliases": [
+            "呜啾嗨嗨",
+            "UchuuHAIHAI_Official",
+            "Uchuu HAIHAI"
+          ],
+          "profileUrl": "https://weibo.com/u/9193530831",
+          "handle": "@UchuuhaihaiOfficial",
+          "previousId": null,
+          "followers": 122,
+          "capturedAt": "2026-12-29T17:20:27.851Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5288770854981923.html",
+              "note": "团方以潮汕地偶团体身份介绍成员。按多次实演地点列入汕头。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5291714513208284.html",
+              "note": "2026 年 4 月 25 日，团方发布首演后记。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5335832719267971.html",
+              "note": "团方在 8 月发布汕头万达场演出信息。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5375049395340739.html",
+              "note": "12 月新成员和新衣装的披露演出定在汕头泰安合胜广场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5378203344704834.html",
+              "note": "团方公布 12 月 19 日汕头场的演出歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5379410183066936.html",
+              "note": "团方在演出分享中使用中文读法「呜啾嗨嗨」。"
+            }
+          ]
+        },
+        {
+          "id": "g706",
+          "name": "苹果Star",
+          "province": "广东省",
+          "city": "汕头市",
+          "state": "check",
+          "aliases": [
+            "苹果 Star",
+            "蘋果Star"
+          ],
+          "profileUrl": "https://weibo.com/u/7938238359",
+          "handle": "@苹果Star_official",
+          "previousId": null,
+          "followers": 1055,
+          "capturedAt": "2026-12-29T17:26:36.117Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5128278816063521.html",
+              "note": "团方自述成立于 2024 年 8 月，来自潮汕，列出汕头狮子城与万达广场的活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5128284411529991.html",
+              "note": "2025 年 2 月 9 日的舞台位于汕头金平万达广场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5201756070871229.html",
+              "note": "8 月 24 日苏宁场有两名成员出席。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5203477409566185.html",
+              "note": "同场团体 MAMOHOSHI 发布汕头苏宁演后记录，提到与苹果Star合影。"
+            }
+          ]
+        },
+        {
+          "id": "g707",
+          "name": "Eclipse Glow",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [
+            "EclipseGlow"
+          ],
+          "profileUrl": "https://weibo.com/u/4039657216",
+          "handle": "@EclipseGlow_Official",
+          "previousId": null,
+          "followers": 538,
+          "capturedAt": "2026-12-29T17:16:53.447Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5376469133689537.html",
+              "note": "夏至偶像事务所旗下企划，2026 年 12 月发布成员招募，写明以广州为核心，走日系摇滚路线。"
+            },
+            {
+              "url": "https://www.sina.cn/media/4039657216",
+              "note": "Eclipse Glow 团号简介标明夏至旗下团体。"
+            }
+          ]
+        },
+        {
+          "id": "g708",
+          "name": "透影少女",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [
+            "透け影少女",
+            "Sukekage Shojo",
+            "透け影少女 Sukekage Shojo"
+          ],
+          "profileUrl": "https://weibo.com/u/4049595637",
+          "handle": "@透影少女_official",
+          "previousId": null,
+          "followers": 384,
+          "capturedAt": "2026-12-29T17:20:30.073Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5354232406083602.html",
+              "note": "2026 年 10 月，团方以「透け影少女」之名在广州招募轻摇滚系一期成员。"
+            },
+            {
+              "url": "https://www.sina.cn/media/4049595637",
+              "note": "该招募账号使用中文名称「透影少女」。"
+            }
+          ]
+        },
+        {
+          "id": "g709",
+          "name": "NovaMoon",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [
+            "Nova Moon",
+            "NovaMoon_Project"
+          ],
+          "profileUrl": "https://weibo.com/u/8482954945",
+          "handle": "@NovaMoon_Project",
+          "previousId": null,
+          "followers": 732,
+          "capturedAt": "2026-12-29T17:20:28.963Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5355830766735164.html",
+              "note": "团方于 2026 年 10 月 19 日发布广州男子地下偶像企划重招信息。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5356573075444209.html",
+              "note": "10 月 21 日的团方公告说明企划重启，成员将重新选拔。"
+            }
+          ]
+        },
+        {
+          "id": "g710",
+          "name": "Bonbon 糖果屋",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [
+            "Bonbon糖果屋",
+            "糖果屋"
+          ],
+          "profileUrl": "https://weibo.com/u/6101491688",
+          "handle": "@Bonbon糖果屋_Official",
+          "previousId": null,
+          "followers": 47,
+          "capturedAt": "2026-12-29T17:34:03.674Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5334683828356433.html",
+              "note": "2026 年 8 月，广州 Dramatic 偶像事务所介绍旗下团体并启动招募。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5340308235357203.html",
+              "note": "9 月 7 日，团方更新了报名入口。"
+            }
+          ]
+        },
+        {
+          "id": "g711",
+          "name": "Oblivis",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [],
+          "profileUrl": "https://weibo.com/u/8476662766",
+          "handle": "@Oblivis_official",
+          "previousId": null,
+          "followers": 211,
+          "capturedAt": "2026-12-29T17:50:32.210Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5331898280972507.html",
+              "note": "2026 年 8 月 14 日，团方以 Oblivis 的名义在广州招募地下偶像男团成员。"
+            },
+            {
+              "url": "https://www.sina.cn/media/8476662766",
+              "note": "团体主页自述为持续招募中的广州男子地下偶像团体。"
+            }
+          ]
+        },
+        {
+          "id": "g712",
+          "name": "Rely",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [
+            "Rely Project"
+          ],
+          "profileUrl": "https://weibo.com/u/8431863328",
+          "handle": "@Rely_Project",
+          "previousId": null,
+          "followers": 553,
+          "capturedAt": "2026-12-29T17:50:33.557Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5366977109691215.html",
+              "note": "2026 年 11 月 19 日，Rely 在广州招募男子地下偶像团体成员。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5367038273126670.html",
+              "note": "同期发布了披露预告，尚待核对正式舞台。"
+            }
+          ]
+        },
+        {
+          "id": "g713",
+          "name": "APPROACH",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "check",
+          "aliases": [
+            "APPROACH_ENT"
+          ],
+          "profileUrl": "https://weibo.com/u/6321192761",
+          "handle": "@APPROACH_ENT",
+          "previousId": null,
+          "followers": 161,
+          "capturedAt": "2026-12-29T17:45:10.795Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5298973889008205.html",
+              "note": "2026 年 5 月以广州地下偶像团体名义开始招募，后续演出情况待核。"
+            },
+            {
+              "url": "https://www.sina.cn/media/6321192761",
+              "note": "官号简介注明广州男子地下偶像团体，并提供招募联系方式。"
+            }
+          ]
+        },
+        {
+          "id": "g714",
+          "name": "DETOUR",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "active",
+          "aliases": [],
+          "profileUrl": "https://weibo.com/u/8345472135",
+          "handle": "@DETOUR_Official",
+          "previousId": null,
+          "followers": 3001,
+          "capturedAt": "2026-12-29T17:34:02.527Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5372749769869226.html",
+              "note": "成员公开介绍 DETOUR 是来自广州的地下偶像团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5378715921942646.html",
+              "note": "2026 年 12 月，团方分享了第一次登台的演出后记。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5369956254355757.html",
+              "note": "团方行程表列出 1 月在广州粤發、SD 等场地的多次演出安排。"
+            }
+          ]
+        },
+        {
+          "id": "g715",
+          "name": "普渡",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [],
+          "profileUrl": "https://weibo.com/u/7891714636",
+          "handle": "@普渡_Official",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.bilibili.com/video/BV11K421b7P4/",
+              "note": "2024 年 3 月 2 日广州场留有首演录像。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5044842897605675.html",
+              "note": "团方发布广州 8 月 18 日演出行程。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5068120171484279.html",
+              "note": "团方发布毕业场须知。"
+            },
+            {
+              "url": "https://www.bilibili.com/video/BV13BLUz1E2A/",
+              "note": "广州毕业场留有现场录像。"
+            }
+          ]
+        },
+        {
+          "id": "g716",
+          "name": "失格NPC",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "失格 NPC"
+          ],
+          "profileUrl": "https://weibo.com/u/7837610338",
+          "handle": "@失格npc_Official",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/4995639801023031.html",
+              "note": "2024 年官号行程表记录了当期阵容及演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5050366064334524.html",
+              "note": "团方宣布当期成员在 2024 年 8 月 17 日广州场后全员毕业。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5067933323892584.html",
+              "note": "团方发布最后一场演出的现场须知。"
+            },
+            {
+              "url": "https://www.bilibili.com/video/BV166WoeLE5R/",
+              "note": "广州声音共和的末场演出录像列有团名和成员阵容。"
+            }
+          ]
+        },
+        {
+          "id": "g717",
+          "name": "IS学园",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "IS 学园",
+            "IS學園"
+          ],
+          "profileUrl": "https://weibo.com/u/7813960086",
+          "handle": "@IS学园_official",
+          "previousId": null,
+          "followers": 243,
+          "capturedAt": "2026-12-29T17:43:17.019Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5112635060127921.html",
+              "note": "团方发布广州 MAO Livehouse 演出信息。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5147743421989350.html",
+              "note": "2025 年的活动信息使用广州地偶标签。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5169296214590117.html",
+              "note": "团方将 2025 年 6 月 1 日一场标注为当时体制的最后一场。"
+            }
+          ]
+        },
+        {
+          "id": "g718",
+          "name": "灵昭少女",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "check",
+          "aliases": [
+            "靈昭少女"
+          ],
+          "profileUrl": "https://weibo.com/u/8213238177",
+          "handle": "@灵昭少女_official",
+          "previousId": null,
+          "followers": 113,
+          "capturedAt": "2026-12-29T17:43:15.576Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/8213238177",
+              "note": "团体简介明确写明来自广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5233633916882947.html",
+              "note": "团方公布 2025 年 11 月多场活动安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5238777497784525.html",
+              "note": "11 月 30 日，团方发布现场歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5237305637083334.html",
+              "note": "团方预告 2025 年 11 月最后一个周六赴深圳。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5240178764416117.html",
+              "note": "团方另预告 12 月 14 日深圳场。"
+            }
+          ],
+          "alsoIn": "深圳市"
+        },
+        {
+          "id": "g719",
+          "name": "星屑旋律 HoshiMelody",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "check",
+          "aliases": [
+            "星屑旋律",
+            "Hoshi Melody",
+            "HoshiMelody",
+            "HoshiMelody星屑旋律"
+          ],
+          "profileUrl": "https://weibo.com/u/9138913211",
+          "handle": "@HoshiMelody星屑旋律-Official",
+          "previousId": null,
+          "followers": 167,
+          "capturedAt": "2026-12-29T17:49:51.108Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5315232308136984.html",
+              "note": "团方列出成员及 2026 年 7 月上旬演出、广州联动活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5317142984786771.html",
+              "note": "官号公开 7 月 4 日初披露现场照片。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5322128670589577.html",
+              "note": "后续演出记录使用广州地偶、男地偶标签。"
+            }
+          ]
+        },
+        {
+          "id": "g720",
+          "name": "异界回响 Ethereal Echoes",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "check",
+          "aliases": [
+            "异界回响",
+            "異界回響",
+            "Ethereal Echoes",
+            "EtherealEchoes"
+          ],
+          "profileUrl": "https://weibo.com/u/7965022969",
+          "handle": "@EtherealEchoes_Project",
+          "previousId": null,
+          "followers": 581,
+          "capturedAt": "2026-12-29T17:46:42.519Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5265905636607822.html",
+              "note": "团方于 2026 年 2 月在广州招募地下偶像男团成员。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5290906343179665.html",
+              "note": "4 月 23 日发布 4 月 25 日的演出及特典时间。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5296420745120016.html",
+              "note": "5 月 8 日发布 5 月 10 日特典会安排及远征观众福利。"
+            }
+          ]
+        },
+        {
+          "id": "g721",
+          "name": "声骸 SANKAI",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "声骸",
+            "聲骸",
+            "SANKAI",
+            "声骸SANKAI"
+          ],
+          "profileUrl": "https://weibo.com/u/9020936054",
+          "handle": "@声骸SANKAI-Official",
+          "previousId": null,
+          "followers": 272,
+          "capturedAt": "2026-12-29T17:49:52.394Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5310132055706665.html",
+              "note": "团方行程表列出 2026 年夏季多场演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5315938530365489.html",
+              "note": "7 月 4 日广州海珠场主办公布参演阵容。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5331497830845402.html",
+              "note": "8 月 15 日参与科学城的 Good Night Fes。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5331135442718211.html",
+              "note": "团方公告写明原体制于 2026 年 8 月 16 日解散。"
+            }
+          ]
+        },
+        {
+          "id": "g722",
+          "name": "FLAME",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "active",
+          "aliases": [
+            "FLAME 广州分部",
+            "FLAME-Official",
+            "广州团FLAME"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5237610806253717.html",
+              "note": "Thunder 团队行程按分部列出成员，广州分部使用 FLAME 的团名。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5354786316619663.html",
+              "note": "2026 年 10 月，运营方单独发布广州团初披露首月的活动安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5357190551439217.html",
+              "note": "广州地王广场场次列出 FLAME 演出及特典会时段。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5357229739083649.html",
+              "note": "另一场广州活动也列明参演阵容与舞台时间。"
+            }
+          ]
+        },
+        {
+          "id": "g723",
+          "name": "YOND",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "check",
+          "aliases": [
+            "YOND_Official"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5318452270334210.html",
+              "note": "2026 年 7 月 11 日广州荔湾 DOMI 场阵容列有 YOND。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5325773481446463.html",
+              "note": "8 月 2 日，主办方再将该团列入广州海珠演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5331497830845402.html",
+              "note": "8 月 15 日广州科学城的 Good Night Fes 也有该团。按反复演出地点归档。"
+            }
+          ]
+        },
+        {
+          "id": "g724",
+          "name": "Argo Angels",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "historical",
+          "aliases": [
+            "ArgoAngels"
+          ],
+          "profileUrl": "https://weibo.com/u/6468257790",
+          "handle": "@ArgoAngels",
+          "previousId": null,
+          "followers": 1696,
+          "capturedAt": "2026-12-29T18:02:36.557Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/6468257790",
+              "note": "官号介绍为广州星鹿互娱旗下偶像女团。"
+            },
+            {
+              "url": "https://ototoy.jp/news/90674",
+              "note": "日本音乐媒体介绍了这支在广州活动的偶像组合。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/4420114788832111.html",
+              "note": "团方留有 2019 年 9 月的现场记录。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/4477346968732898.html",
+              "note": "2020 年 2 月 29 日，官号公布项目正式终止运营的决定。"
+            }
+          ]
+        },
+        {
+          "id": "g725",
+          "name": "时刻表 DiaRhythm",
+          "province": "广东省",
+          "city": "深圳市",
+          "state": "lineupEnded",
+          "aliases": [
+            "时刻表",
+            "時刻表",
+            "DiaRhythm",
+            "时刻表DiaRhythm",
+            "時刻表DiaRhythm"
+          ],
+          "profileUrl": "https://weibo.com/u/7944007682",
+          "handle": "@时刻表DiaRhythm_official",
+          "previousId": null,
+          "followers": 504,
+          "capturedAt": "2026-12-29T18:07:03.747Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5116235232839683.html",
+              "note": "团方在返深预告中称自己为深圳团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5084677407248370.html",
+              "note": "2024 年 10 月 4 日参加深圳超次元 ACG 室内音乐节。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5101663463408271.html",
+              "note": "团方公布 11 月 16 日魔境 LIVE 深圳站歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5116234062629879.html",
+              "note": "12 月 31 日的跨年演出在广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5121306204835607.html",
+              "note": "原体制最后两场分别是 2025 年 1 月 11 日广州 STP 和 1 月 12 日魔境 LIVE 深圳站。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5122419767903752.html",
+              "note": "1 月 13 日，团方发布旧体制末场合照与歌单。"
+            }
+          ],
+          "alsoIn": "广州市"
+        },
+        {
+          "id": "g726",
+          "name": "ash DESIRE",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "active",
+          "aliases": [
+            "ashDESIRE",
+            "ashDESIRE_Project"
+          ],
+          "profileUrl": "https://weibo.com/u/6895332638",
+          "handle": "@ashDESIRE_Project",
+          "previousId": null,
+          "followers": 868,
+          "capturedAt": "2026-12-29T17:58:31.493Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/6895332638",
+              "note": "企划官号自述为广州男子地下偶像组合。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5367782168593043.html",
+              "note": "2026 年 11 月 21 日，团方发布组团信息。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5379724411931600.html",
+              "note": "12 月 24 日的官号记录回顾了 19、20 日初披露。"
+            }
+          ]
+        },
+        {
+          "id": "g727",
+          "name": "LINK TO YOU",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "active",
+          "aliases": [
+            "LINKTOYOU",
+            "LINKTOYOU_Official"
+          ],
+          "profileUrl": "https://weibo.com/u/8334419303",
+          "handle": "@LINKTOYOU_Official",
+          "previousId": null,
+          "followers": 227,
+          "capturedAt": "2026-12-29T18:02:37.748Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/8334419303",
+              "note": "官号简介写明为广州男子偶像团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5377563258261351.html",
+              "note": "团方发布 2026 年 12 月 20 日初披露安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5376812612059725.html",
+              "note": "同日广州海珠 DOMI 场的主办名单列明 LINK TO YOU。"
+            }
+          ]
+        },
+        {
+          "id": "g728",
+          "name": "WRAITH · 幻影幽灵",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [
+            "幻影幽灵",
+            "幻影幽靈",
+            "WRAITH",
+            "WRAITH幻影幽灵"
+          ],
+          "profileUrl": "https://weibo.com/u/7991342352",
+          "handle": "@WRAITH_Official",
+          "previousId": null,
+          "followers": 239,
+          "capturedAt": "2026-12-29T17:58:27.942Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7991342352",
+              "note": "团方介绍来自广州，正在招募成员。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5352553865810384.html",
+              "note": "2026 年 10 月公开团名、男子偶像企划定位和招募信息。"
+            }
+          ]
+        },
+        {
+          "id": "g729",
+          "name": "因特联结 InterLink！",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "preparing",
+          "aliases": [
+            "因特联结",
+            "因特聯結",
+            "InterLink",
+            "InterLink!",
+            "因特联结InterLink"
+          ],
+          "profileUrl": "https://weibo.com/u/9058426800",
+          "handle": "@因特联结InterLink_official",
+          "previousId": null,
+          "followers": 79,
+          "capturedAt": "2026-12-29T17:58:29.051Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/9058426800",
+              "note": "团方自述为广州原创自营地下偶像女团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5336906487563270.html",
+              "note": "2026 年 8 月 28 日，团方在广州补招成员。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5337714457313747.html",
+              "note": "8 月 30 日另行启动研修生招募，首演时间待核。"
+            }
+          ]
+        },
+        {
+          "id": "g730",
+          "name": "未名行星",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "active",
+          "aliases": [],
+          "profileUrl": "https://weibo.com/u/7912906196",
+          "handle": "@未名行星",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7912906196",
+              "note": "男子偶像组合，周末在星光剧场公演。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5356189149300213.html",
+              "note": "团方公布 2026 年 10 月广州星光剧场主催。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5379636151192041.html",
+              "note": "团方于 12 月公布广州白云演出安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5380550395431491.html",
+              "note": "官号分享 2026 年最后一场公演的现场片段。"
+            }
+          ]
+        },
+        {
+          "id": "g731",
+          "name": "收到请回答 EchoMonster（广州）",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "收到请回答",
+            "收到請回答",
+            "收到请回答(GZ)",
+            "EchoMonster GZ",
+            "EchoMonster_GZ",
+            "收到请回答_EchoMonster_GZ"
+          ],
+          "profileUrl": "https://weibo.com/u/7918552070",
+          "handle": "@收到请回答_EchoMonster_GZ",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7918552070",
+              "note": "团方自述为 MTL 旗下广州偶像团体，本条仅记录广州组。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5067759111635037.html",
+              "note": "团方列出 2024 年 8 月广州多场演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5118791411574337.html",
+              "note": "广州组公布 MTL 广州场时段，原帖年份与星期有出入。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5127367829229406.html",
+              "note": "2025 年 1 月公告写明当时体制结束，计划在 3 至 4 月重启。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5133235535220525.html",
+              "note": "2 月 12 日团号发布广州 MTL 三周年演出预告。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5134323869550287.html",
+              "note": "2 月 15 日发布当天特典场地指引。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5153274551340057.html",
+              "note": "4 月账号还有两人出席通知，新阵容是否正式启动待核。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5103282928488327.html",
+              "note": "团方日程另列 1 月 5 日周日 MTL 广州新年场及 1 月 12 日深圳行程。"
+            }
+          ]
+        },
+        {
+          "id": "g732",
+          "name": "Shinkle 宙心",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "check",
+          "aliases": [
+            "Shinkle",
+            "宙心",
+            "Shinkle_宙心"
+          ],
+          "profileUrl": "https://weibo.com/u/7857284455",
+          "handle": "@Shinkle_宙心",
+          "previousId": null,
+          "followers": 4981,
+          "capturedAt": "2026-12-29T12:35:49.910Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7857284455",
+              "note": "团方介绍为绘星次元旗下偶像团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5184355536470116.html",
+              "note": "团方公布 2025 年 7 月 5 日广州粤發 Live 场次。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5211514390973708.html",
+              "note": "所属事务所将其列在广州招募团体中。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5240573952524844.html",
+              "note": "12 月广州粤發 Live 联合场的阵容再次列有该团。"
+            }
+          ]
+        },
+        {
+          "id": "g733",
+          "name": "不死鸟 Phoenix",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "不死鸟",
+            "不死鳥",
+            "不死鸟_Phoenix",
+            "神推Trainee",
+            "神推 Trainee",
+            "神推Egg",
+            "神推 Egg",
+            "神推Trainee_official"
+          ],
+          "profileUrl": "https://weibo.com/u/7527028055",
+          "handle": "@-不死鸟_Phoenix",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7527028055",
+              "note": "该账号沿用神推 Trainee 的团体简介，现用名为不死鸟 Phoenix。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5214077572088070.html",
+              "note": "2025 年 9 月，原账号发布神推 Egg 新体制介绍。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5234121443909207.html",
+              "note": "团方预告摇滚组于 2025 年 11 月 29 日在广州池沼 CHIZHAO LIVEHOUSE 出席。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5240573952524844.html",
+              "note": "12 月广州粤發 Live 联合场的阵容仍使用神推 Trainee 名称。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5301351812432191.html",
+              "note": "2026 年 5 月团方明确不死鸟的前身为神推 Egg，公布当期成员 6 月分批毕业。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5310575367426455.html",
+              "note": "团方发布 6 月 20 日毕业场安排。"
+            }
+          ]
+        },
+        {
+          "id": "g734",
+          "name": "灰质 GrayMatter",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "灰质",
+            "灰質",
+            "Gray Matter",
+            "GrayMatter",
+            "灰质GrayMatter"
+          ],
+          "profileUrl": "https://weibo.com/u/7933615709",
+          "handle": "@灰质GrayMatter_official",
+          "previousId": null,
+          "followers": 712,
+          "capturedAt": "2026-12-29T18:01:36.208Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5131442256347892.html",
+              "note": "团方自述为广州男子偶像团体，2024 年 12 月 28 日出道。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5249824666157756.html",
+              "note": "2025 年 12 月 31 日，团方发布毕业公告。"
+            },
+            {
+              "url": "https://wx2.sinaimg.cn/middle/008EUDRHgy1i8tp2eoyfyj319x1sxndp.jpg",
+              "note": "公告写明正式毕业日期为 2026 年 1 月 3 日。"
+            }
+          ]
+        },
+        {
+          "id": "g735",
+          "name": "晴空之翼 Cerulean",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "晴空之翼",
+            "Cerulean",
+            "晴空之翼Cerulean"
+          ],
+          "profileUrl": "https://weibo.com/u/7936416575",
+          "handle": "@晴空之翼Cerulean",
+          "previousId": null,
+          "followers": 501,
+          "capturedAt": "2026-12-29T18:01:37.621Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7936416575",
+              "note": "团方简介写明为广州的超元气偶像团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5102468702668099.html",
+              "note": "2024 年 11 月 24 日广州海珠场主办列明该团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5144392415839578.html",
+              "note": "团方宣布成员于 2025 年 3 月 23 日全员毕业。"
+            }
+          ]
+        },
+        {
+          "id": "g736",
+          "name": "ODDEYE",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "disbanded",
+          "aliases": [
+            "ODD EYE"
+          ],
+          "profileUrl": "https://weibo.com/u/7894108868",
+          "handle": "@ODDEYE_Official",
+          "previousId": null,
+          "followers": 189,
+          "capturedAt": "2026-12-29T18:01:38.994Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7894108868",
+              "note": "团方将账号简介更新为已解散。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5102468702668099.html",
+              "note": "2024 年 11 月 24 日广州场的主办方阵容列出该团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5104514836991645.html",
+              "note": "团方随后分享当场演出回顾。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5121327994507778.html",
+              "note": "2025 年 1 月，团方正式发布解散公告。"
+            },
+            {
+              "url": "https://wx1.sinaimg.cn/large/008CeSkAgy1hxfsln60tnj30o218rtew.jpg",
+              "note": "公告列明 1 月 11 日 My-Stage Vol.1.0 为最后一场，1 月 12 日起结束演出活动。"
+            }
+          ]
+        },
+        {
+          "id": "g737",
+          "name": "My-SoDa",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "My Soda",
+            "MySoDa"
+          ],
+          "profileUrl": "https://weibo.com/u/7764238948",
+          "handle": "@My-SoDa",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5095560296793516.html",
+              "note": "广州海珠 2024 年 11 月 3 日的场次列有 My-SoDa。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5153450976348058.html",
+              "note": "2025 年 4 月 12 日广州喜邻里场次再次列入阵容。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5208597025785102.html",
+              "note": "团方于 9 月 8 日回顾 9 月 7 日在广州的最终场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5190571410852051.html",
+              "note": "2025 年 7 月 20 日，团方记录深圳国际电玩节歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5197016839751751.html",
+              "note": "8 月 10 日另有深圳 BO Livehouse 的出席安排。"
+            }
+          ],
+          "alsoIn": "深圳市"
+        },
+        {
+          "id": "g738",
+          "name": "Karma",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "カルマ",
+            "カルマKarma"
+          ],
+          "profileUrl": "https://weibo.com/u/7872280307",
+          "handle": "@Karma-Official",
+          "previousId": null,
+          "followers": 6958,
+          "capturedAt": "2026-12-29T18:02:41.927Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5102468702668099.html",
+              "note": "2024 年 11 月 24 日广州海珠场主办阵容列有 Karma。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5202469958719323.html",
+              "note": "团方列出 2025 年 8 月下旬广州演出安排。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5214854387861945.html",
+              "note": "9 月 27 日的 Final Live 在广州永庆坊 MAO Livehouse 举行。"
+            }
+          ]
+        },
+        {
+          "id": "g739",
+          "name": "Rebels",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [],
+          "profileUrl": "https://weibo.com/u/3102795982",
+          "handle": "@Rebels_official",
+          "previousId": null,
+          "followers": 275,
+          "capturedAt": "2026-12-29T18:05:39.380Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5085707784163216.html",
+              "note": "摇滚风格偶像团体，2024 年 10 月发布广州演出歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5100710846794142.html",
+              "note": "团方公布广州海珠区南洲 SD Live House 场次。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5124484390715656.html",
+              "note": "2025 年 1 月继续参加广州站。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5131852327424519.html",
+              "note": "官号通知原体制将于 2 月 15 日终止活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5134409621313705.html",
+              "note": "2 月 15 日，团方发布原体制末场歌单。"
+            }
+          ]
+        },
+        {
+          "id": "g740",
+          "name": "岚汐Pyxis",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "historical",
+          "aliases": [
+            "岚汐",
+            "Pyxis",
+            "岚汐 Pyxis"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://peachring.com/u/7933060269-%E7%8C%ABWoo_Live/5131474928141047",
+              "note": "演出资料收录岚汐 2025 年 2 月 16 日在广州永庆坊的初披露预告。"
+            },
+            {
+              "url": "https://www.bilibili.com/video/BV1Az51zsE2a/",
+              "note": "广州 Summer Fes 现场录像记录了 2025 年 4 月 20 日的演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5158649833455766.html",
+              "note": "山海 Fantasy 4 月 26 日广州池沼场嘉宾名单也有岚汐。尚未核到近期阵容。"
+            }
+          ]
+        },
+        {
+          "id": "g741",
+          "name": "C-prism棱镜核心",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "historical",
+          "aliases": [
+            "C-prism",
+            "棱镜核心",
+            "C-prism 棱镜核心",
+            "棱鏡核心"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.youtube.com/watch?v=0_lMPz3JUL4",
+              "note": "2025 年 11 月 8 日广州粤發现场影像记录四人舞台。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5240573952524844.html",
+              "note": "2025 年 12 月 14 日，广州無極 Fes 公布的演出嘉宾中有棱镜核心。近期活动待核。"
+            }
+          ]
+        },
+        {
+          "id": "g742",
+          "name": "三葉草旋律 Kurobamerodi",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "lineupEnded",
+          "aliases": [
+            "三叶草旋律",
+            "三葉草旋律",
+            "クローバーメロディー",
+            "Kurobamerodi",
+            "三葉草旋律_Kurobamerodi"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5178922581886903.html",
+              "note": "燃乐 2025 年 6 月 29 日深圳阵容列为香港团，并标出当时团号。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5181873410019377.html",
+              "note": "7 月 6 日东莞「探星之旅」也明确标注香港团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5214553564777454.html",
+              "note": "9 月 25 日，旧团号预告更换体制、团名和风格。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5215215743410775.html",
+              "note": "9 月 26 日，再次预告穿初代团服告别原体制。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5217759004723391.html",
+              "note": "主办方于 10 月 3 日宣布该团缺席次日演出。原定最后一场未按期举行。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5217814820424807.html",
+              "note": "10 月 4 日，同一运营账号公开新阵容，后续限定团活动另见 AzuAru。"
+            }
+          ]
+        },
+        {
+          "id": "g743",
+          "name": "幻想之梦",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "幻想之夢",
+            "ファンタジー夢",
+            "Fantasy Yume"
+          ],
+          "profileUrl": "https://weibo.com/u/7959527402",
+          "handle": "@幻想之梦_Official",
+          "previousId": null,
+          "followers": 63,
+          "capturedAt": "2026-12-29T17:20:31.346Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5098905270751450.html",
+              "note": "团体介绍带有香港地下偶像标签。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5125625126587125.html",
+              "note": "2025 年 1 月发布团体成员介绍，使用 Fantasy Yume 名称。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5139538921918821.html",
+              "note": "官号也使用日文名「ファンタジー夢」。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5161641046971795.html",
+              "note": "团方安排 5 月 11 日在香港旺角创兴广场出演。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5178922581886903.html",
+              "note": "深圳燃乐 6 月场名单将幻想之梦标作香港团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5219427940305171.html",
+              "note": "团方于 10 月 8 日回顾香港动漫文化祭的舞台表演。近期动向待核。"
+            }
+          ]
+        },
+        {
+          "id": "g744",
+          "name": "全力 x マラソン！",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "全力×マラソン！",
+            "全力xマラソン！",
+            "全マ",
+            "ぜんりょくまらそん"
+          ],
+          "profileUrl": "https://x.com/zenma_idol",
+          "handle": "@zenma_idol",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://galpo.info/news/7409",
+              "note": "日本 @JAM 场次介绍写明是以香港为据点的四人偶像团，并列出团体账号。"
+            },
+            {
+              "url": "https://dot-yell.com/archives/35052/",
+              "note": "TIF ASIA TOUR 的 2022 年 6 月香港预录阵容列名。"
+            }
+          ]
+        },
+        {
+          "id": "g745",
+          "name": "ALECIA",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "アレシア"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://dot-yell.com/archives/35052/",
+              "note": "2022 年 TIF 亚洲巡演将 ALECIA 列在香港预录组。"
+            },
+            {
+              "url": "https://miacoplus.kktix.cc/events/idolfeverautumn2022",
+              "note": "11 月 13 日西九文化区 IDOL FEVER AUTUMN 公布的出席组合。"
+            },
+            {
+              "url": "https://www.hk01.com/%E9%81%8A%E6%88%B2%E5%8B%95%E6%BC%AB/886531/%E7%9B%B4%E6%93%8A%E4%B9%99%E5%A5%B3%E6%96%B0%E5%A4%A2%E8%88%87%E5%A4%9A%E6%94%AF%E5%A5%B3%E5%9C%98%E5%8F%83%E6%BC%94%E5%8B%95%E6%BC%AB%E7%AF%80canvas-project%E5%85%A8%E6%B0%91%E5%81%B6%E5%83%8F%E9%81%B8%E6%8B%94%E8%B3%BD",
+              "note": "香港01 现场报道记录了四人阵容，提到计划于 2023 年 4 月底解散。实际结束日期仍待核。"
+            }
+          ]
+        },
+        {
+          "id": "g746",
+          "name": "オタクでも、アイドルやっていいですか。Team HK",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "オタドルTeam HK",
+            "Otadol.HK",
+            "オタドル Team HK"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://miacoplus.kktix.cc/events/idolfeverautumn2022",
+              "note": "西九文化区 IDOL FEVER AUTUMN 于 2022 年以 Team HK 全名列出该组。"
+            },
+            {
+              "url": "https://www.hk01.com/%E9%81%8A%E6%88%B2%E5%8B%95%E6%BC%AB/886531/%E7%9B%B4%E6%93%8A%E4%B9%99%E5%A5%B3%E6%96%B0%E5%A4%A2%E8%88%87%E5%A4%9A%E6%94%AF%E5%A5%B3%E5%9C%98%E5%8F%83%E6%BC%94%E5%8B%95%E6%BC%AB%E7%AF%80canvas-project%E5%85%A8%E6%B0%91%E5%81%B6%E5%83%8F%E9%81%B8%E6%8B%94%E8%B3%BD",
+              "note": "香港01 于 2023 年报道该团参演偶像选拔赛活动。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/?p=7672",
+              "note": "2024 年独乐公布的「盂蘭菲花」演出表列 Otadol.HK。"
+            }
+          ]
+        },
+        {
+          "id": "g747",
+          "name": "Eden Seeds",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://dot-yell.com/archives/35052/",
+              "note": "2022 年 TIF 亚洲巡演列为香港预录组。"
+            },
+            {
+              "url": "https://miacoplus.kktix.cc/events/idolfeverautumn2022",
+              "note": "西九文化区 2022 年 11 月 IDOL FEVER AUTUMN 出席组合。"
+            },
+            {
+              "url": "https://www.kkday.com/zh-hk/product/156235",
+              "note": "2023 年 11 月 25 日香港场演出表也列有 Eden Seeds。"
+            }
+          ]
+        },
+        {
+          "id": "g748",
+          "name": "2o Love HKプロジェクト",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "2o Love HK"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://dot-yell.com/archives/35052/",
+              "note": "TIF 2022 亚洲巡演按香港项目列出全名。"
+            },
+            {
+              "url": "https://eventerlog.com/en/events/45042513-8253-4587-96a3-fb6dcfca3e24",
+              "note": "2022 年台湾 IDOL Sonic Festival 公布的香港预录阵容使用 2o Love HK 简称。"
+            }
+          ]
+        },
+        {
+          "id": "g749",
+          "name": "虹のベイビーズブレス",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "Niji no Babysbreath"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://dot-yell.com/archives/35052/",
+              "note": "2022 年 6 月 TIF 亚洲巡演的香港预录名单列名。"
+            },
+            {
+              "url": "https://miacoplus.kktix.cc/events/idolfeverautumn2022",
+              "note": "11 月香港西九文化区主办同时列出了日文和罗马字名称。"
+            },
+            {
+              "url": "https://eventerlog.com/en/events/45042513-8253-4587-96a3-fb6dcfca3e24",
+              "note": "同年 IDOL Sonic Festival 也把该团列在香港组。"
+            }
+          ]
+        },
+        {
+          "id": "g750",
+          "name": "NeonRiot ネオン暴動",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "NeonRiot",
+            "ネオン暴動",
+            "Neon Riot"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://dot-yell.com/archives/35052/",
+              "note": "TIF 亚洲巡演香港预录阵容列「ネオン暴動」。"
+            },
+            {
+              "url": "https://www.cosgale.org/3ternal-1st-live/",
+              "note": "香港 3ternal Project 披露公演资料并列英日团名。"
+            },
+            {
+              "url": "https://www.klook.com/zh-HK/event-detail/101009130-2022-midautumn-stagedokuran/",
+              "note": "2022 年「中秋菲花」亦列作夜场演出嘉宾。"
+            }
+          ]
+        },
+        {
+          "id": "g751",
+          "name": "Ruler",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://miacoplus.kktix.cc/events/idolfeverautumn2022",
+              "note": "2022 年 11 月香港 IDOL FEVER AUTUMN 公布的出席组合。"
+            },
+            {
+              "url": "https://eventerlog.com/en/events/45042513-8253-4587-96a3-fb6dcfca3e24",
+              "note": "IDOL Sonic Festival 亚洲预录阵容标注 Ruler 来自香港。"
+            },
+            {
+              "url": "https://www.hk01.com/%E9%81%8A%E6%88%B2%E5%8B%95%E6%BC%AB/60267760/ariel-project%E9%A6%99%E6%B8%AF%E5%82%B3%E5%A5%87%E5%9C%B0%E5%81%B6%E5%A5%B3%E5%9C%989-5%E9%99%90%E5%AE%9A%E5%BE%A9%E6%B4%BB-%E6%B4%BB%E6%BD%91%E5%8B%95%E4%BA%BA%E6%AD%8C%E8%81%B2%E6%BC%94%E5%94%B1%E6%9C%83",
+              "note": "香港01 后续采访以曾参与的女团介绍 Ruler。"
+            }
+          ]
+        },
+        {
+          "id": "g752",
+          "name": "怒武霊華 D0NBUREiKA",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "怒武霊華",
+            "D0NBUREiKA",
+            "怒武靈華",
+            "怒武灵华"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://vocus.cc/article/6832b9f2fd89780001445914",
+              "note": "香港地偶原创曲评论提到该团的《臨時愛人》和《地獄．破》。"
+            },
+            {
+              "url": "https://ezone.hk/article/20061223/RG32-Rainbow-Gala-32%E7%9B%B4%E6%93%8A-%E4%BC%8A%E7%B9%94%E8%90%8C%E7%8F%BE%E8%BA%AB%E4%BA%9E%E5%8D%9A-Cosplay%E7%9B%9B%E6%B3%81%E5%90%88%E9%9B%86-%E4%B8%8D%E6%96%B7%E6%9B%B4%E6%96%B0",
+              "note": "香港 RG32 采访直接称其为地下偶像团体。报道的成员毕业不代表全团解散。"
+            }
+          ]
+        },
+        {
+          "id": "g753",
+          "name": "Mellontikos",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "mellontikós"
+          ],
+          "profileUrl": "https://www.instagram.com/mellontikos_info/",
+          "handle": "@mellontikos_info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.hk01.com/%E6%95%B8%E7%A2%BC%E7%94%9F%E6%B4%BB/995279/%E9%A6%99%E6%B8%AF%E5%81%B6%E5%83%8F-%E5%85%83%E5%AE%B5%E7%AF%80%E5%A4%A7%E6%84%9F%E8%AC%9D%E7%A5%AD%E7%8F%BE%E5%A0%B4%E7%9B%B4%E6%93%8A-50%E5%A4%9A%E4%BD%8D%E6%B8%AF%E6%97%A5idol%E7%BE%8E%E5%B0%91%E5%A5%B3%E5%9C%96%E8%BC%AF",
+              "note": "2024 年 2 月香港元宵节大感谢祭现场报道列有团体照片和账号。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/?p=7672",
+              "note": "2024 年「盂蘭菲花」主办列出该团。"
+            },
+            {
+              "url": "https://www.kkday.com/zh-hk/product/156235",
+              "note": "2023 年 11 月的香港演出资料也列有 Mellontikos。"
+            }
+          ]
+        },
+        {
+          "id": "g754",
+          "name": "POKETTO",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/poketto.info_/",
+          "handle": "@poketto.info_",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列出的团体账号为 poketto.info_。"
+            },
+            {
+              "url": "https://acgevent.com/archives/40237",
+              "note": "2026 年 10 月底观塘「万圣魔女同人祭」舞台资料称 poketto 为日系地下偶像团体。"
+            },
+            {
+              "url": "https://konggokhk.com/dreamer_fiesta_sp02_the_angle_kwun_tong_2026/",
+              "note": "11 月 29 日观塘「凝梦祭 SP 02」节目表也列有 Poketto。"
+            }
+          ]
+        },
+        {
+          "id": "g755",
+          "name": "彼岸恋歌",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "彼岸戀歌"
+          ],
+          "profileUrl": "https://www.instagram.com/higanrenka_idol/",
+          "handle": "@higanrenka_idol",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.stagedokuran.com/idol-fever-summer/",
+              "note": "独乐 2024 年 IDOL FEVER Summer Special 的本地演出名单列名。"
+            },
+            {
+              "url": "https://timable.com/hk/en/event/67ab14307e5e0eb6672b6298/Pure%20Love%206%20%E5%89%8D%E5%A4%9C%E7%A5%AD",
+              "note": "2025 年 2 月 14 日香港 D2 Place 场次按团列出账号 higanrenka_idol。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/idol-fever-2025/",
+              "note": "3 月底的 IDOL FEVER 2025 也有该组。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/%E4%BD%9B%E8%AA%95%E8%8F%B2%E8%8A%B12025/",
+              "note": "香港「佛诞菲花」5 月场也列有该团，近期动向待核。"
+            }
+          ]
+        },
+        {
+          "id": "g756",
+          "name": "満開花火",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "滿開花火",
+            "满开花火"
+          ],
+          "profileUrl": "https://www.instagram.com/mankai_hanabi/",
+          "handle": "@mankai_hanabi",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://timable.com/hk/en/event/67ab14307e5e0eb6672b6298/Pure%20Love%206%20%E5%89%8D%E5%A4%9C%E7%A5%AD",
+              "note": "香港「Pure Love 6 前夜祭」以「滿開花火」列出该团及账号。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/idol-fever-2025/",
+              "note": "独乐 IDOL FEVER 2025 使用「満開花火」写法。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/%E5%85%83%E6%97%A6fever-2026/",
+              "note": "2026 年 1 月 1 日观塘元旦场节目表也列有该团。"
+            }
+          ]
+        },
+        {
+          "id": "g757",
+          "name": ":After",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/after_idolinfo/",
+          "handle": "@after_idolinfo",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://timable.com/hk/en/event/67ab14307e5e0eb6672b6298/Pure%20Love%206%20%E5%89%8D%E5%A4%9C%E7%A5%AD",
+              "note": "2025 年 2 月 14 日的香港演出阵容使用 :after 和账号 after_idolinfo。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/idol-fever-2025/",
+              "note": "2025 年 3 月独乐 IDOL FEVER 公布的阵容中也以 :after 署名。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-02",
+              "note": "香港 2026 年 2 月 14 日的原创曲披露场次阵容含 :After。"
+            },
+            {
+              "url": "https://cdn.ani-com.hk/wp-content/uploads/2025/07/ACGHK2025_guidemap_compressed.pdf#page=19",
+              "note": "香港动漫电玩节 2025 场刊 PDF 第 19 页列作参赛队伍。"
+            }
+          ]
+        },
+        {
+          "id": "g758",
+          "name": "PrizmKiSS",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "Prizm KiSS"
+          ],
+          "profileUrl": "https://www.instagram.com/prizmkiss_official/",
+          "handle": "@prizmkiss_official",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录将这支三人团列在 Fleur et Cyprès 旗下，链接到团体账号。"
+            },
+            {
+              "url": "https://acgevent.com/archives/40237",
+              "note": "2026 年 10 月底观塘活动报道介绍 Prizm KiSS 为日系男子偶像团体。"
+            },
+            {
+              "url": "https://sukikyoku-hk-idol.web.app/api/groups",
+              "note": "香港地偶原创目录也收录该名称。"
+            }
+          ]
+        },
+        {
+          "id": "g759",
+          "name": "月刊少年 GKSN",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "月刊少年",
+            "GKSN",
+            "月刊少年GKSN"
+          ],
+          "profileUrl": "https://weibo.com/u/7760376351",
+          "handle": "@月刊少年GKSN_official",
+          "previousId": null,
+          "followers": 63,
+          "capturedAt": "2026-12-29T18:16:48.399Z",
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/7760376351",
+              "note": "团方明确自述为香港偶像团体。"
+            },
+            {
+              "url": "https://www.stagedokuran.com/%E4%BD%9B%E8%AA%95%E8%8F%B2%E8%8A%B12025/",
+              "note": "香港独乐 2025 年「佛诞菲花」阵容使用「月刊少年」。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5306406409343624.html",
+              "note": "2026 年 6 月团方公布赴上海远征的三位成员。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5321730252868760.html",
+              "note": "团方预告 8 月 1 日在旺角 Nebula Livehouse 主办「Zootennial Parade」。"
+            }
+          ]
+        },
+        {
+          "id": "g760",
+          "name": "MiDNiGHT WAVE",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://dot-yell.com/archives/15541/",
+              "note": "TIF 2021 亚洲巡演企划列为香港组合。"
+            },
+            {
+              "url": "https://dot-yell.com/archives/17170/",
+              "note": "同场活动有视频节目回顾。展映资料不代表团体到日本现场出演。"
+            }
+          ]
+        },
+        {
+          "id": "g761",
+          "name": "OSIDORI",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [],
+          "profileUrl": "https://www.facebook.com/osidoriofficial/",
+          "handle": "@osidoriofficial",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.stars-hk.com/2020/11/24/%E9%A6%99%E6%B8%AF%E6%96%B0%E5%A5%B3%E5%AD%90%E7%B5%84%E5%90%88%E3%80%8Cosidori%E3%80%8D%E6%96%BC11%E6%9C%8814%E6%97%A5%E5%AE%8C%E6%88%90%E9%A6%96%E6%AC%A1%E6%BC%94%E5%87%BA%EF%BC%81/",
+              "note": "2020 年 11 月 STARSHK 报道这支香港女子组合完成首次公演。"
+            },
+            {
+              "url": "https://kingo.com.hk/2021/06/13/16303/",
+              "note": "2021 年香港专访介绍港日出道经历、组合成员和首支粤语单曲。"
+            },
+            {
+              "url": "https://dot-yell.com/archives/15541/",
+              "note": "同年 TIF 亚洲巡演香港组资料可作交叉核对。"
+            }
+          ]
+        },
+        {
+          "id": "g762",
+          "name": "Dizzy",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/dizzy_info/",
+          "handle": "@dizzy_info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为 Quinox Talent 旗下四人团，附团体账号。"
+            },
+            {
+              "url": "https://www.rainbow-gala.com/34/main.html",
+              "note": "Rainbow Gala 34 官方舞台表列入 2026 年 12 月 25 日 16:15 时段。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-03&ev=2026-03-08%7CGirls+in+the+Frontier%7C13%3A15",
+              "note": "日程记录「Girls in the Frontier」，演出表列 Dizzy。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-08&ev=2026-08-22%7C%E5%B1%B1%E6%A2%A8%E7%9B%B4%E7%BE%8E+%E7%94%9F%E8%AA%95%E7%A5%AD+2026+%E4%BB%8A%E5%A4%9C%E3%81%AE%E6%9C%88%E3%81%8C%E7%B6%BA%E9%BA%97%E3%81%A7%E3%81%99%E3%81%AD%7C19%3A00",
+              "note": "日程记录「山梨直美 生誕祭 2026 今夜の月が綺麗ですね」，演出表列 Dizzy。"
+            }
+          ]
+        },
+        {
+          "id": "g763",
+          "name": "Siren サイレン",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "Siren",
+            "サイレン"
+          ],
+          "profileUrl": "https://www.instagram.com/siren_infohk/",
+          "handle": "@siren_infohk",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为 Quinox Talent 旗下五人团，附团体账号。"
+            },
+            {
+              "url": "https://www.rainbow-gala.com/34/main.html",
+              "note": "Rainbow Gala 34 的 12 月 26 日 13:00 时段列有 Siren（サイレン）。"
+            },
+            {
+              "url": "https://sukikyoku-hk-idol.web.app/api/groups",
+              "note": "香港地偶原创目录也列有 Siren。"
+            }
+          ]
+        },
+        {
+          "id": "g764",
+          "name": "ねがい星",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/negaihoshi_official/",
+          "handle": "@negaihoshi_official",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营二人团，附团体账号。"
+            },
+            {
+              "url": "https://konggokhk.com/dreamer_fiesta_sp02_the_angle_kwun_tong_2026/",
+              "note": "2026 年 11 月 29 日观塘「凝梦祭 SP 02」舞台阵容列名。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-01&ev=2026-01-13%7C%E7%99%BE%E9%AC%BC%E3%83%8E%E5%AE%B4%7C18%3A30",
+              "note": "日程记录「百鬼ノ宴」，演出表列 ねがい星。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-08&ev=2026-08-04%7C%E5%A4%A2%E5%B7%9D%E3%81%A6%E3%82%93%E3%81%97+%EA%92%B0%E0%A7%A7%E5%A4%A9%E4%BD%BF%E0%BB%92%EA%92%B1+%E7%94%9F%E8%AA%95%E7%A5%AD%7C19%3A00",
+              "note": "日程记录「夢川てんし ꒰১天使໒꒱ 生誕祭」，演出表列 ねがい星。"
+            }
+          ]
+        },
+        {
+          "id": "g765",
+          "name": "Revelation",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "announced",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/revelation.info/",
+          "handle": "@revelation.info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为LM Live House 旗下四人团，附团体账号。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/2582842863767350303?locale=en",
+              "note": "2024 年 12 月 25 日北角圣诞场将其列为香港表演队伍。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-03&ev=2026-03-22%7CIDOL+Hypergalaxy+Type%3A01%7C18%3A30",
+              "note": "日程记录「IDOL Hypergalaxy Type:01」，演出表列 Revelation。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&ev=2027-01-07%7CLunaris+Last+Live+%E5%90%9B%E3%81%8C%E3%81%8F%E3%82%8C%E3%81%9F%E5%85%89%E3%80%81%E6%9C%80%E5%BE%8C%E3%81%AE%E8%BC%9D%E3%81%8D%7C19%3A00",
+              "note": "日程预告 2027-01-07 的「Lunaris Last Live 君がくれた光、最後の輝き」，属于预告，未按已完成处理。"
+            }
+          ]
+        },
+        {
+          "id": "g766",
+          "name": "BETA",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "debut",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/beta__info/",
+          "handle": "@beta__info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营四人团，附团体账号。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/3108149353068457406?locale=en",
+              "note": "2026 年 12 月 5 日 Girls in the Frontier 场次列为 Beta。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2027-01",
+              "note": "香港日程另列 2027 年 1 月 3 日 BETA DEBUT LIVE，尚未到正式披露日期。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-21%7CHF+Production+live+show+Vol.+5+Xmas+Live%7C19%3A00",
+              "note": "日程记录「HF Production live show Vol. 5 Xmas Live」，演出表列 BETA。"
+            },
+            {
+              "url": "https://www.hz-event.com/en/events/REFES08",
+              "note": "Hz Event 公开 Re.Fes 年末场预约，预告 12 月 31 日阵容。"
+            }
+          ]
+        },
+        {
+          "id": "g767",
+          "name": "クォーターレスト Quarter Rest",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "Quarter Rest",
+            "クォーターレスト",
+            "クオーターレスト",
+            "クォーター レスト"
+          ],
+          "profileUrl": "https://www.instagram.com/quarter.rest_info/",
+          "handle": "@quarter.rest_info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营三人团，附团体账号。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-10&ev=2026-10-18%7C%E9%9D%92%E5%B9%B4%E6%89%8D%E8%97%9D%E6%96%87%E5%89%B5%E7%A5%AD+x+%E7%A2%BC%E9%A0%AD%E5%B8%82%E9%9B%86+%28Day+6%29%7C15%3A40",
+              "note": "2026 年 10 月 18 日码头市集的演出表同时列出英文与日文别名。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-06&ev=2026-06-26%7C%E5%B0%8F%E5%8D%A1%E7%94%9F%E8%AA%95+Live+2026.06.26+%E7%A6%81%E5%BF%8C%E7%9A%84%E6%B7%A8%E5%8C%96%E5%84%80%E5%BC%8F%7C13%3A45",
+              "note": "日程记录「小卡生誕 Live 2026.06.26 禁忌的淨化儀式」，演出表列 クォーター レスト。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-09&ev=2026-09-21%7C%E5%B8%8C%E7%B4%97%E7%A5%ADVoL.9+-+%E6%94%BE%E8%AA%B2%E5%BE%8C%E3%80%81%E5%85%A8%E5%93%A1%E3%81%8C%E3%82%A2%E3%82%A4%E3%83%89%E3%83%AB%7C19%3A15",
+              "note": "日程记录「希紗祭VoL.9 - 放課後、全員がアイドル」，演出表列 クォーターレスト。"
+            },
+            {
+              "url": "https://sukikyoku-hk-idol.web.app/api/groups",
+              "note": "香港地偶原创社群的公开名称表也收录「クォーターレスト」标签。此表含别名，供交叉核对。"
+            }
+          ]
+        },
+        {
+          "id": "g768",
+          "name": "パレットは、無色だった。",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "check",
+          "aliases": [
+            "パレットは無色だった"
+          ],
+          "profileUrl": "https://www.instagram.com/paletta.info/",
+          "handle": "@paletta.info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营三人团，附团体账号。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-09&ev=2026-09-06%7CKero+Fes+Vol.1%7C18%3A30",
+              "note": "2026 年 9 月 6 日 Kero Fes Vol.1 演出表将团名分行列出。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-09&ev=2026-09-20%7CPalette+Ring+11+%E7%B6%9C%E5%90%88%E5%90%8C%E4%BA%BA%E5%B1%95+%28Day+2%29%7C12%3A15",
+              "note": "9 月 20 日 Palette Ring 11 的第二天也列有该团。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-07&ev=2026-07-20%7C%E3%83%91%E3%83%AC%E3%83%83%E3%83%88%E3%81%AF%E3%80%81%E7%84%A1%E8%89%B2%E3%81%A0%E3%81%A3%E3%81%9F%E3%80%82DEBUT+LIVE%7C19%3A30",
+              "note": "日程记录「パレットは、無色だった。DEBUT LIVE」，直接以团名标明 Debut Live。"
+            }
+          ]
+        },
+        {
+          "id": "g769",
+          "name": "AstraMuse",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/astramuse_info/",
+          "handle": "@astramuse_info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营四人团，附团体账号。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3111130343017639447?locale=en",
+              "note": "2026 年 12 月 13 日香港 Girls in the Frontier 的演出阵容列名。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-13%7CGirls+in+the+Frontier%7C17%3A45",
+              "note": "日程记录「Girls in the Frontier」，演出表列 ASTRAMUSE。"
+            }
+          ]
+        },
+        {
+          "id": "g770",
+          "name": "Noir Paresse ノワール パレス",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "Noir Paresse",
+            "ノワール パレス"
+          ],
+          "profileUrl": "https://www.instagram.com/noir.paresse_info/",
+          "handle": "@noir.paresse_info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营二人团，附团体账号。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3111130343017639447?locale=en",
+              "note": "2026 年 12 月 13 日香港 Girls in the Frontier 的演出阵容列名。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-09&ev=2026-09-05%7CFBI+%E7%8F%BE%E9%AB%94%E5%88%B6+Last+Live%7C18%3A15",
+              "note": "日程记录「FBI 現體制 Last Live」，演出表列 ノワール パレス。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-13%7CGirls+in+the+Frontier%7C17%3A45",
+              "note": "日程记录「Girls in the Frontier」，演出表列 Noir Paresse。"
+            }
+          ]
+        },
+        {
+          "id": "g771",
+          "name": "ピュア恋物語",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [],
+          "profileUrl": "https://www.instagram.com/purekoimonokatari.info/",
+          "handle": "@purekoimonokatari.info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营五人团，附团体账号。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3111130343017639447?locale=en",
+              "note": "2026 年 12 月 13 日香港 Girls in the Frontier 的演出阵容列名。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-26%7CG%E2%99%A1D%E3%81%B5%E3%81%87%E3%81%99+Vol.03+%EF%BD%9E+%E3%82%AF%E3%83%AA%E3%82%B9%E3%83%9E%E3%82%B9%E3%83%8A%E3%82%A4%E3%83%88%7C17%3A00",
+              "note": "日程记录「G♡Dふぇす Vol.03 ～ クリスマスナイト」，演出表列 ピュア恋物語。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-30%7C2026+Year-End+Party+%EF%BD%9E%E6%84%9F%E8%AC%9D%E3%82%92%E8%BE%BC%E3%82%81%E3%81%A6%EF%BD%9E%7C19%3A00",
+              "note": "日程预告 2026-12-30 的「2026 Year-End Party ～感謝を込めて～」，属于预告，未按已完成处理。"
+            }
+          ]
+        },
+        {
+          "id": "g772",
+          "name": "結局地獄",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "结局地狱"
+          ],
+          "profileUrl": "https://www.instagram.com/kekojiko_info/",
+          "handle": "@kekojiko_info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为Initial ’Ks 旗下二人团，附团体账号。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/3108149353068457406?locale=en",
+              "note": "12 月 5 日香港 Girls in the Frontier 演出表将该组列于 Cool 部分。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3111130343017639447?locale=en",
+              "note": "2026 年 12 月 13 日香港 Girls in the Frontier 的演出阵容列名。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-29%7CIDOL+Hypergalaxy+Type+16%3A+%E9%A6%99%E5%9F%8E%E4%B8%AD%E5%AD%B8%E8%AC%9D%E5%B8%AB%E5%AE%B42026%7C19%3A15",
+              "note": "日程记录「IDOL Hypergalaxy Type 16: 香城中學謝師宴2026」，演出表列 結局地獄。"
+            }
+          ]
+        },
+        {
+          "id": "g773",
+          "name": "カーニバル Karnival",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "debut",
+          "aliases": [
+            "カーニバル",
+            "Karnival"
+          ],
+          "profileUrl": "https://www.instagram.com/karnival.info/",
+          "handle": "@karnival.info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为Initial ’Ks 旗下六人团，附团体账号。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3105289978884746319?locale=en",
+              "note": "公开日历将 12 月 21 日观塘茶豆场列作 Karnival 初披露。尚未核到演后记录。"
+            }
+          ]
+        },
+        {
+          "id": "g774",
+          "name": "KN♡CK-KNOCK",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "Kn♡ck knock",
+            "Knock-Knock"
+          ],
+          "profileUrl": "https://www.instagram.com/knocknock_info/",
+          "handle": "@knocknock_info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为Initial ’Ks 旗下六人团，附团体账号。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-17%7CPrizmFes%21+Vol.03%7C19%3A00",
+              "note": "日程记录「PrizmFes! Vol.03」，演出表列 KN♡CK-KNOCK。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3111247032807943182?locale=en",
+              "note": "香港偶像祭 ALL STAR 2026 公开日历列出演出队伍。"
+            },
+            {
+              "url": "https://sukikyoku-hk-idol.web.app/api/groups",
+              "note": "香港地偶原创社群的公开名称表也收录「KN♡CK-KNOCK」标签。此表含别名，供交叉核对。"
+            }
+          ]
+        },
+        {
+          "id": "g775",
+          "name": "NukuMofu ぬくもふ",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "NukuMofu",
+            "ぬくもふ",
+            "NukuMofuぬくもふ"
+          ],
+          "profileUrl": "https://www.instagram.com/nukumofu._info/",
+          "handle": "@nukumofu._info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为HLC Production 旗下六人团，附团体账号。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-09&ev=2026-09-04%7CHL+Chill+Production+Vol.1%7C19%3A00",
+              "note": "日程记录「HL Chill Production Vol.1」，演出表列 Nukumofu。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-10&ev=2026-10-07%7CHL+Chill+Production+Vol.2%7C19%3A00",
+              "note": "日程记录「HL Chill Production Vol.2」，演出表列 Nukumofu。"
+            },
+            {
+              "url": "https://sukikyoku-hk-idol.web.app/api/groups",
+              "note": "香港地偶原创社群的公开名称表也收录「NukuMofuぬくもふ」标签。此表含别名，供交叉核对。"
+            }
+          ]
+        },
+        {
+          "id": "g776",
+          "name": "常闇 Tokoyami",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "active",
+          "aliases": [
+            "常闇",
+            "Tokoyami"
+          ],
+          "profileUrl": "https://www.instagram.com/tokoyami.info/",
+          "handle": "@tokoyami.info",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录列为自营二人团，附团体账号。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12",
+              "note": "香港 12 月 3 日日程收录常闇 Tokoyami 的新服装及原创曲初披露专场。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-09%7C%E7%B4%84%E6%9D%9F%E3%81%AE%E5%A4%A2%E2%99%A1%E5%86%AC%E7%A9%BA%E3%83%A9%E3%83%B3%E3%83%87%E3%83%B4%E3%83%BC%7C19%3A00",
+              "note": "日程记录「約束の夢♡冬空ランデヴー」，演出表列 常闇。"
+            },
+            {
+              "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-30%7C2026+Year-End+Party+%EF%BD%9E%E6%84%9F%E8%AC%9D%E3%82%92%E8%BE%BC%E3%82%81%E3%81%A6%EF%BD%9E%7C19%3A00",
+              "note": "日程预告 2026-12-30 的「2026 Year-End Party ～感謝を込めて～」，属于预告，未按已完成处理。"
+            },
+            {
+              "url": "https://timetreeapp.com/public_calendars/kalesuki/events/3107874910639320866?locale=en",
+              "note": "12 月 9 日香港公开演出日历也收录了该场。"
+            }
+          ]
+        },
+        {
+          "id": "g777",
+          "name": "Prism Key",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "プリズムキー"
+          ],
+          "profileUrl": "https://www.instagram.com/prism_key_official/",
+          "handle": "@prism_key_official",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://popstarproduction.org/%E6%97%A5%E7%B3%BB%E5%81%B6%E5%83%8F",
+              "note": "POP STAR 的日系偶像名录将 Prism Key 列在香港女团。"
+            },
+            {
+              "url": "https://www.cosgale.org/idol-gala-hk-02/",
+              "note": "2022 年 12 月 10 日 IDOL GALA 香港场列日英名称及团体账号。"
+            },
+            {
+              "url": "https://www.cosgale.org/idol-gala-hk-08/",
+              "note": "2023 年 8 月 12 日 IDOL GALA 演出名单再度列名。"
+            },
+            {
+              "url": "https://www.kkday.com/zh-hk/product/156235",
+              "note": "同年 11 月场次也列有该团，近期动向待核。"
+            }
+          ]
+        },
+        {
+          "id": "g778",
+          "name": "Queen’s Crown",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "Queen's Crown"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://popstarproduction.org/%E6%97%A5%E7%B3%BB%E5%81%B6%E5%83%8F",
+              "note": "POP STAR 将其列为香港女团。"
+            },
+            {
+              "url": "https://www.cosgale.org/idol-gala-hk-08/",
+              "note": "2023 年 8 月 12 日 IDOL GALA 公演海报有七人阵容。"
+            },
+            {
+              "url": "https://www.kkday.com/zh-hk/product/156235",
+              "note": "同年 11 月香港场演出资料使用直引号团名。"
+            }
+          ]
+        },
+        {
+          "id": "g779",
+          "name": "YARK",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "limited",
+          "aliases": [
+            "YU.Mi (YARK)",
+            "YARK (Yu.Mi)"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://hknikkei.com/?v=wiki",
+              "note": "香港日系偶像名录在限定组合中列有四人阵容。"
+            },
+            {
+              "url": "https://skn.kktix.cc/events/skn1031",
+              "note": "香港演出主办资料使用 YARK。"
+            },
+            {
+              "url": "https://miacoplus.kktix.cc/events/idolfeverautumn2022",
+              "note": "2022 年 11 月 13 日 IDOL FEVER AUTUMN 列名 YU.Mi (YARK)。"
+            }
+          ]
+        },
+        {
+          "id": "g780",
+          "name": "Ariesアリエス",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "Aries",
+            "アリエス",
+            "Aries アリエス"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.lcacg.cn/zh/archives/1743",
+              "note": "TIF 亚洲巡演 2024 上海站将 Ariesアリエス 的地区标为香港。"
+            },
+            {
+              "url": "https://www.cosgale.org/img/2023/Idol_Gala8.jpg",
+              "note": "2023 年 8 月 12 日 IDOL GALA 香港场海报展示三人阵容。"
+            },
+            {
+              "url": "https://ticketdive.com/event/NILHK_0914",
+              "note": "香港 NEO IDOL LEGION 演出名单也收录该团。"
+            },
+            {
+              "url": "https://sukikyoku-hk-idol.web.app/api/songs",
+              "note": "香港地偶原创曲目录收录团体作品，仅用来核对身份。"
+            }
+          ]
+        },
+        {
+          "id": "g781",
+          "name": "AzuAru",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "paused",
+          "aliases": [
+            "あずある",
+            "Azu Aru",
+            "あず💜ある"
+          ],
+          "profileUrl": "https://weibo.com/u/7961331100",
+          "handle": "@AzuAru_official",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5217814820424807.html",
+              "note": "三葉草旋律的原账号于 2025 年 10 月 4 日发布新体制双人组合「あず💜ある」。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5228995358753477.html",
+              "note": "11 月 9 日「池光」演出主办明确标注 AzuAru 来自香港，并注明初披露。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5229054437360428.html",
+              "note": "团方也转发了这场新体制初披露的消息。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5240322416443865.html",
+              "note": "2025 年 12 月的运营公告说明这是限定团，定于来年 1 月 31 日休止。其后是否恢复活动待核。"
+            }
+          ]
+        },
+        {
+          "id": "g782",
+          "name": "MoeMelo",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "lineupEnded",
+          "aliases": [
+            "Moe Melo",
+            "MoeMelo-Official"
+          ],
+          "profileUrl": "https://weibo.com/u/8016691416",
+          "handle": "@MoeMelo-Official",
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/media/8016691416",
+              "note": "官号自述为广州 MoeMelo 偶像团体，与 MemoMelo 心跳回响使用不同账号。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5273546106077603.html",
+              "note": "2026 年 3 月团方公开团体公式照和阵容。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5299962700890579.html",
+              "note": "5 月广州场次的主办方公布了 MoeMelo 的演出信息。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5308410616086962.html",
+              "note": "6 月 10 日，团方回顾 5 月 30 至 31 日在音乐唐人馆的现体制毕业演出。"
+            }
+          ]
+        },
+        {
+          "id": "g783",
+          "name": "破碎梦境 Cracked DreamWorld",
+          "province": "广东省",
+          "city": "广州市",
+          "state": "historical",
+          "aliases": [
+            "破碎梦境",
+            "破碎夢境",
+            "CrackedDreamWorld",
+            "Cracked DreamWorld",
+            "破碎梦境CrackedDreamWorld"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://peachring.com/u/7646509545-%E9%B9%BF%E5%98%B8%E5%89%A4CLUB%E5%A8%B1%E4%B9%90%E5%9F%8E%E7%8C%AA%E5%BC%8F%E4%BC%9A%E7%A4%BE/5088428322980605",
+              "note": "早期演出预告保有破碎梦境的旧团名及账号链接。账号现由 Rever 使用，不沿用现有粉丝数。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5170885210410361.html",
+              "note": "广州 ReaLume Fes Vol.05 的 2025 年 6 月 2 日演出名单列有破碎梦境。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5208741689167151.html",
+              "note": "9 月 6 日广州 SD 场演出记录列四人阵容。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5208491922293885.html",
+              "note": "同日广州全景录像的署名同时列出中英文团名。具体沿革仍待团方说明。"
+            }
+          ]
+        },
+        {
+          "id": "g784",
+          "name": "恋愛パラドックス",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "戀愛パラドックス",
+            "恋爱パラドックス"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://skn.kktix.cc/events/skn1031",
+              "note": "2022 年 10 月 31 日麦花臣万圣节活动按偶像组合列名。"
+            },
+            {
+              "url": "https://miacoplus.kktix.cc/events/idolfeverautumn2022",
+              "note": "11 月 13 日西九文化区 IDOL FEVER AUTUMN 再列为出席组合。"
+            },
+            {
+              "url": "https://www.klook.com/zh-HK/event-detail/101016575-2023-shining-star-live-hk/",
+              "note": "2023 年 5 月 20 日香港 D2 Place 的 Shining Star 阵容列名。"
+            },
+            {
+              "url": "https://res.klook.com/image/upload/v1683613817/kqxijaqjzwx8k9ybsvvt.jpg",
+              "note": "海报展示四人阵容。按多场公开记录归入香港，不推定成立地或近期活动。"
+            }
+          ]
+        },
+        {
+          "id": "g785",
+          "name": "サバト+Sabato",
+          "province": "香港特别行政区",
+          "city": "香港",
+          "state": "historical",
+          "aliases": [
+            "サバト",
+            "Sabato"
+          ],
+          "profileUrl": null,
+          "handle": null,
+          "previousId": null,
+          "followers": null,
+          "capturedAt": null,
+          "evidence": [
+            {
+              "url": "https://popstarproduction.org/%E6%97%A5%E7%B3%BB%E5%81%B6%E5%83%8F",
+              "note": "POP STAR 日系偶像名录将サバト+Sabato列于香港女团。"
+            },
+            {
+              "url": "https://img1.wsimg.com/isteam/ip/ba8179cb-fc7f-41f8-86b5-d39d2a2afcbb/sabato%20intro.jpg/:/rs=w:840,cg:true",
+              "note": "团体介绍图显示五人阵容与英文团名。"
+            },
+            {
+              "url": "https://www.kkday.com/zh-hk/product/156235",
+              "note": "2023 年 11 月 25 日观塘演出资料也列名。近期活动待核。"
             }
           ]
         }

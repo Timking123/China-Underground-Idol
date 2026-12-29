@@ -427,6 +427,7 @@ function parseSearch(search: string): URLSearchParams | null {
 export function parseCatalogFilters(
   search: string,
   catalog: GroupCatalog,
+  extraActivityCities?: (group: CatalogGroup) => readonly string[],
 ): { filters: CatalogFilters; ignored: boolean } {
   const filters = defaultCatalogFilters();
   const params = parseSearch(search);
@@ -476,6 +477,16 @@ export function parseCatalogFilters(
     }
     const choices = new Map<string, string>();
     for (const group of catalog.groups) {
+      // 仅团体目录提供跨城选项。主活动地同名时仍采用原值。
+      if (
+        extraActivityCities &&
+        key === "city" &&
+        filters.regionRole === "activity"
+      )
+        for (const city of extraActivityCities(group)) {
+          const name = normalizeRegionName(city);
+          if (!choices.has(name)) choices.set(name, city);
+        }
       const value = group[filters.regionRole][key];
       if (value) choices.set(normalizeRegionName(value), value);
     }

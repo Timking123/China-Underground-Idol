@@ -16,6 +16,7 @@ import {
   displayDate,
   latestObservationDay,
   directoryShortcuts,
+  otherActivityCities,
   otherLocalGroups,
   groupHistoryLink,
   matchesGroupShortcut,
@@ -145,7 +146,11 @@ export function mountGroupsPage(): void {
     regions.dataset.regionRole = regionRole;
     const items = new Map<
       string,
-      { province: string | null; cities: Map<string, string> }
+      {
+        province: string | null;
+        cities: Map<string, string>;
+        crossOnly: Set<string>;
+      }
     >();
     for (const group of catalog.groups) {
       const region = group[regionRole];
@@ -154,15 +159,27 @@ export function mountGroupsPage(): void {
       const item = items.get(key) ?? {
         province: region.province,
         cities: new Map<string, string>(),
+        crossOnly: new Set<string>(),
       };
-      if (region.city)
-        item.cities.set(normalizeRegionName(region.city), region.city);
+      if (region.city) {
+        const name = normalizeRegionName(region.city);
+        item.cities.set(name, region.city);
+        item.crossOnly.delete(name);
+      }
+      if (regionRole === "activity")
+        for (const city of otherActivityCities(group)) {
+          const name = normalizeRegionName(city);
+          if (item.cities.has(name)) continue;
+          item.cities.set(name, city);
+          item.crossOnly.add(name);
+        }
       items.set(key, item);
     }
     const appendChoice = (
       parent: HTMLElement,
       kind: "province" | "city",
       value: string,
+      crossOnly = false,
     ): void => {
       const label = element("label");
       const input = element("input");
@@ -172,7 +189,11 @@ export function mountGroupsPage(): void {
       label.append(
         input,
         document.createTextNode(
-          kind === "province" ? `全省/市 · ${value}` : value,
+          kind === "province"
+            ? `全省/市 · ${value}`
+            : crossOnly
+              ? `${value}（仅跨城，单选查看）`
+              : value,
         ),
       );
       parent.append(label);
@@ -188,7 +209,12 @@ export function mountGroupsPage(): void {
       for (const city of [...item.cities.values()].sort((a, b) =>
         a.localeCompare(b, "zh-CN"),
       ))
-        appendChoice(section, "city", city);
+        appendChoice(
+          section,
+          "city",
+          city,
+          item.crossOnly.has(normalizeRegionName(city)),
+        );
       regions.append(section);
     }
     if (!items.size)
@@ -238,7 +264,11 @@ export function mountGroupsPage(): void {
     const visible = paginateGroups(matched, page);
     page = visible.page;
     results.replaceChildren();
-    count.textContent = `找到 ${visible.total} 条 · 共 ${catalog.groups.length} 条档案${sort === "followers" ? " · 按账号观察值排序，不代表现场人气" : ""}`;
+    const across = otherLocalGroups(catalog.groups, filters);
+    const summary = across.length
+      ? `本地 ${visible.total} 条 · 跨城 ${across.length} 条`
+      : `找到 ${visible.total} 条`;
+    count.textContent = `${summary} · 共 ${catalog.groups.length} 条档案${sort === "followers" ? " · 按账号观察值排序，不代表现场人气" : ""}`;
     const roleText =
       filters.regionRole === "activity" ? "主要活动城市" : "建团城市";
     const regionsText = [...filters.province, ...filters.city]
@@ -247,19 +277,30 @@ export function mountGroupsPage(): void {
     required("groups-filter-summary").textContent =
       `${filters.status === "active" ? "仅存续" : "全部状态"} · ${roleText}${regionsText ? ` · ${regionsText}` : ""}${filters.style ? ` · ${filters.style}` : ""}`;
     const preset=quickButtons.find(({shortcut})=>matchesGroupShortcut(filters,shortcut))?.shortcut.label;
-    const across=otherLocalGroups(catalog.groups,filters);
-    related.hidden=!across.length;
-    related.open=false;
+    related.hidden = !across.length;
+    related.open = !!across.length && !visible.total;
     related.replaceChildren();
-    if(across.length){
-      const place=normalizeRegionName(filters.city[0]);
-      const list=element("ul");
-      for(const group of across){
-        const item=element("li");
-        item.append(link(group.name,`group.html?group=${group.id}`),document.createTextNode(` · ${group.activity.city} · ${group.status}`));
+    if (across.length) {
+      const place = normalizeRegionName(filters.city[0]);
+      const list = element("ul");
+      for (const group of across) {
+        const item = element("li");
+        item.append(
+          link(group.name, `group.html?group=${group.id}`),
+          document.createTextNode(
+            ` · ${group.activity.city} · ${group.status}`,
+          ),
+        );
         list.append(item);
       }
-      related.append(element("summary",`另有 ${across.length} 个跨城团体在${place}有活动记录`),element("p","以下团体按主要活动地归入其他城市，不重复计入本地团数。"),list);
+      related.append(
+        element(
+          "summary",
+          `另有 ${across.length} 个跨城团体在${place}有活动记录`,
+        ),
+        element("p", "以下团体按主要活动地归入其他城市，不重复计入本地团数。"),
+        list,
+      );
     }
     const scope=preset==="大湾区"?"广东九市与港澳，未确定城市的广东团不计入。":preset==="粤港澳"?"广东全省及港澳，跨城团体只计一次。":"";
     const active=matched.filter(g=>g.isActive).length;
@@ -284,7 +325,12 @@ export function mountGroupsPage(): void {
           element("p", "当前仅显示标记为存续的团体。"),
           expand,
         );
-      } else
+      } else if (across.length)
+        empty.append(
+          element("h2", "没有符合条件的本地团体"),
+          element("p", "上方跨城名单列出了在这里有活动记录的外地团体。"),
+        );
+      else
         empty.append(
           element("h2", "没有符合条件的已收录团体"),
           element(
@@ -436,7 +482,8 @@ export function mountGroupsPage(): void {
     advanced.open = state?.groupsAdvanced === true;
     setNotice(parsed.ignored ? "地址中含无效或不支持的条件，已安全忽略。" : "");
     render();
-    related.open=!related.hidden && state?.groupsOtherCitiesOpen===true;
+    if (typeof state?.groupsOtherCitiesOpen === "boolean")
+      related.open = !related.hidden && state.groupsOtherCitiesOpen;
     if (Number.isFinite(state?.groupsScroll) && state.groupsScroll >= 0)
       window.scrollTo({ top: state.groupsScroll, behavior: "instant" });
   };

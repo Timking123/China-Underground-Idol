@@ -142,7 +142,7 @@ function project(group) {
       : style?.epistemicStatus === "guess"
         ? "基于有限公开线索的编辑猜测，不能视为官宣音乐定位。"
         : "沿用已收录资料的编辑分类；不代表连续测量，也不等同于经严格核验的官宣音乐定位。";
-  const sources = (group.regionalEvidence ?? []).map((item, index) => ({
+  const regionalSources = (group.regionalEvidence ?? []).map((item, index) => ({
     label: index
       ? "相关公开记录"
       : group.directoryOnly
@@ -150,6 +150,7 @@ function project(group) {
         : "粤港澳复核",
     ...item,
   }));
+  const sources = [...regionalSources];
   if (group.reviewEvidence)
     sources.push({
       label: group.directoryOnly ? "收录依据" : "近况复核",
@@ -265,7 +266,7 @@ function project(group) {
       ? sources.filter(
           (item) =>
             item.label === "近况复核" ||
-            item.label === "粤港澳复核" ||
+            regionalSources.includes(item) ||
             item.url === wikiUrl,
         )
       : sources,

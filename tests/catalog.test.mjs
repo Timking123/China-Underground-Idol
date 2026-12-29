@@ -79,17 +79,17 @@ test("完整保留399个稳定ID、375条历史存续与两个独立Lumina档案
     ...ids(current.additions),
     ...ids(current.regional.newGroups),
   ]);
-  assert.equal(current.regional.edits.length, 52);
-  assert.equal(current.regional.newGroups.length, 212);
-  assert.equal(catalog.groups.length, 697);
+  assert.equal(current.regional.edits.length, 55);
+  assert.equal(current.regional.newGroups.length, 297);
+  assert.equal(catalog.groups.length, 782);
   assert.equal(
     model.filterCatalogGroups(catalog.groups, filters()).length,
-    541,
+    562,
   );
   assert.equal(
     model.filterCatalogGroups(catalog.groups, filters({ status: "all" }))
       .length,
-    697,
+    782,
   );
   assert.equal(known("g303").isActive, false);
   assert.equal(known("g123").isActive, false);
@@ -735,7 +735,7 @@ test("合法空列表与空值仍可辨别，十倍合成规模保留全部条�
   assert.equal(model.validateCatalog({ ...catalog, groups }).valid, true);
   assert.equal(
     model.filterCatalogGroups(groups, filters({ status: "all" })).length,
-    6970,
+    10 * catalog.groups.length,
   );
 });
 
