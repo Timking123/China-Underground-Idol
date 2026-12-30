@@ -185,7 +185,10 @@ test("逐团比较完整目录、回退指纹、演出原序、核验依据和 v
         records: records.records.filter((r) => links.has(r.eventId)),
       }),
   );
-  assert.equal(actual.recovery.groups.g410.activity.city, null);
+  // 云梦已由上海团体资料补证。秘境仅有多地场次，不能据场次写入主活动地。
+  assert.equal(actual.recovery.groups.g410.activity.city, "上海市");
+  assert.equal(actual.recovery.groups.g928.activity.province, null);
+  assert.equal(actual.recovery.groups.g928.activity.city, null);
   assert.match(
     actual.recovery.groups.g105.source.url,
     /^https:\/\/weibo\.com\/detail\/\d+$/u,

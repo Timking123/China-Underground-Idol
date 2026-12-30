@@ -398,6 +398,7 @@ test("全国地图页面、模型及精确地理输入可计划和复制，未�
   const { options, materialize } = await fixture(t);
   const files = [
     "geography.html",
+    "data/nation-reviewed.v1.json",
     "src/geography/model.ts",
     "styles/geography.css",
     "assets/geography.js",

@@ -29,6 +29,25 @@ const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const compressible = /\.(?:html|css|js|json|ics|svg)$/u;
 
+// 旧档案已有独立的 .gz 地址，完整保留。新团尚无场次时，六行日历通常比其 gzip 还小。
+// 仅识别生成器的空日历格式。出现事件、附加字段、其他类型或长内容即恢复预压缩。
+export function needsGzip(file, bytes) {
+  if (!compressible.test(file)) return false;
+  const id = /^feeds\/v1\/groups\/g([1-9]\d{2,7})\.ics$/u.exec(file);
+  if (!id || Number(id[1]) < 786 || bytes.length >= 256) return true;
+  const lines = bytes.toString("utf8").split("\r\n");
+  return !(
+    lines.length === 7 &&
+    lines[0] === "BEGIN:VCALENDAR" &&
+    lines[1] === "VERSION:2.0" &&
+    lines[2] === "PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN" &&
+    lines[3] === "CALSCALE:GREGORIAN" &&
+    /^X-WR-CALNAME:[^\r\n]+ · 地偶演出$/u.test(lines[4]) &&
+    lines[5] === "END:VCALENDAR" &&
+    lines[6] === ""
+  );
+}
+
 export { releaseBudget };
 
 export function checkReleaseBudget(totalBytes) {
@@ -90,7 +109,7 @@ async function planFiles(root, localPosters, inspect, proof) {
     )
       throw new Error(`活动海报在预检期间变化：${file}`);
     inspect(file, original);
-    if (compressible.test(file)) {
+    if (needsGzip(file, bytes)) {
       const gzip = releaseGzip(bytes);
       compressed.set(`${file}.gz`, gzip);
       include(`${file}.gz`, gzip);

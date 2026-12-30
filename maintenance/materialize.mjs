@@ -444,6 +444,7 @@ const PUBLIC_DATA_FILES = new Set([
   "编辑展示覆盖数据.json",
   "微博候选证据展示层.json",
   "公开补充复核.json",
+  "nation-reviewed.v1.json",
   "follower-observations.v1.json",
   "follower-observations.v2.json",
   "events.v1.json",

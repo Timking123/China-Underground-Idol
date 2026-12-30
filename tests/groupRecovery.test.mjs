@@ -198,7 +198,10 @@ test("真实生成器的每份恢复资料对应同版单团，易主账号只�
     }
   }
   assert.ok(retired.includes("g105"));
-  assert.equal(index.groups.g410.activity.city, null);
+  // 云梦已由上海团体资料补证。秘境仅有多地场次，不能据场次写入主活动地。
+  assert.equal(index.groups.g410.activity.city, "上海市");
+  assert.equal(index.groups.g928.activity.province, null);
+  assert.equal(index.groups.g928.activity.city, null);
   assert.equal(
     page.events.events.some((e) =>
       e.performers.some((p) => p.groupId === "g410"),

@@ -5,6 +5,7 @@ data/群体分布数据.json
 data/编辑展示覆盖数据.json
 data/微博候选证据展示层.json
 data/公开补充复核.json
+data/nation-reviewed.v1.json
 docs/readme-cover.svg
 .build/
 # 精确生成的静态页与日历由生成器和哈希清单校验；不改写分发字节。

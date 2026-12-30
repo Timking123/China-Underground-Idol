@@ -6,7 +6,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { gunzipSync } from "node:zlib";
 import { compactArchive } from "../scripts/compactArchive.mjs";
-import { packageSite, planSite } from "../scripts/packageSite.mjs";
+import { packageSite, planSite, needsGzip } from "../scripts/packageSite.mjs";
 import { fileURLToPath } from "node:url";
 import { readAtlas } from "../scripts/mapAtlas.mjs";
 import {
@@ -19,6 +19,44 @@ import { restoreVolumes } from "../scripts/restoreVolumes.mjs";
 import { originalsManifestPath } from "../scripts/siteManifest.mjs";
 import { sha256 } from "../scripts/validateMedia.mjs";
 import { withTinySite } from "./packageSiteFixture.mjs";
+
+test("只省去新档案的短空日历预压缩副本，旧地址、城市和有场次日历仍处理", () => {
+  const calendar = (name) =>
+    Buffer.from(
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN",
+        "CALSCALE:GREGORIAN",
+        "X-WR-CALNAME:" + name + " · 地偶演出",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n"),
+    );
+  const empty = calendar("测试");
+  const feed = "feeds/v1/groups/g786.ics";
+  assert.equal(needsGzip(feed, empty), false);
+  assert.equal(needsGzip("feeds/v1/groups/g1000.ics", empty), false);
+  assert.equal(needsGzip("feeds/v1/groups/g785.ics", empty), true);
+  assert.equal(needsGzip("feeds/v1/cities/g786.ics", empty), true);
+  assert.equal(needsGzip("groups/g786.html", empty), true);
+  assert.equal(needsGzip("assets/avatars/g786.jpg", empty), false);
+  assert.equal(
+    needsGzip(feed, calendar("A".repeat(256 - calendar("").length))),
+    true,
+  );
+  assert.equal(
+    needsGzip(feed, calendar("A".repeat(255 - calendar("").length))),
+    false,
+  );
+  for (const extra of ["BEGIN:VEVENT\r\nEND:VEVENT", "X-CUSTOM:fixture"]) {
+    const changed = Buffer.from(
+      empty.toString().replace("END:VCALENDAR", extra + "\r\nEND:VCALENDAR"),
+    );
+    assert.ok(changed.length < 256);
+    assert.equal(needsGzip(feed, changed), true);
+  }
+});
 
 function runArchive(bytes) {
   const context = { window: {} };
