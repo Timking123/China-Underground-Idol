@@ -2079,6 +2079,28 @@
   fill: var(--muted);
 }
 
+.catalog-map .account-zone-fill {
+  fill: var(--surface-2);
+  stroke: var(--line-strong);
+  stroke-dasharray: 12 10;
+  vector-effect: non-scaling-stroke;
+}
+
+#account-note {
+  padding: 12px;
+  background: var(--surface-1);
+  border-left: 2px solid var(--accent-hot);
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+#public-coverage-line {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
 .catalog-map .node-disc {
   stroke-width: 1.25;
   fill: var(--surface-3);

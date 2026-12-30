@@ -14,6 +14,7 @@ const [script, html, source] = await Promise.all(
 const holder = { window: {} };
 vm.runInNewContext(source, holder);
 const catalog = holder.window.IDOL_GROUPS_DATA;
+const isGroup = (g) => !["事务所账号", "企划账号"].includes(g.status);
 
 // 与旧图测试使用相同启动断点。被测脚本真实建立投影、搜索索引、地域树与筛选计数。
 function openMap(directory, history = []) {
@@ -42,7 +43,7 @@ function openMap(directory, history = []) {
   vm.runInNewContext(
     script.replace(
       "  configureWorld();",
-      "  window.map={data,state,applyFilters,searchGroups,formatRegionSlot,preferredAvatarPath,renderRegionChips,buildRegionCatalog,formatObservedDate}; return;",
+      "  window.map={data,state,elements,applyFilters,searchGroups,formatRegionSlot,preferredAvatarPath,renderRegionChips,buildRegionCatalog,formatObservedDate}; return;",
     ),
     { window, document, URL, URLSearchParams },
   );
@@ -66,12 +67,17 @@ function checkGrid(data, records) {
         y >= 48 &&
         y <= data.world.height - 48,
     );
-    const band = data.bands.find((b) => b.label === style.lane);
+    const band = group.isAccount
+      ? data.accountZone
+      : data.bands.find((b) => b.label === style.lane);
     assert.ok(y >= band.top + 48 && y <= band.bottom - 48);
     const col = data.columns.find(
       (c) => x >= c.left + 48 && x <= c.left + c.width - 48,
     );
-    assert.equal(col.unknown, !group.followersKnown);
+    if (group.isAccount) {
+      assert.ok(data.bands.every((b) => b.bottom + 48 < y));
+      assert.equal(style.basis, "account");
+    } else assert.equal(col.unknown, !group.followersKnown);
     // 头像、选中环及短名需要各自的留白。邻近格同时检查，捕获跨格碰撞。
     const i = Math.floor(x / 100),
       j = Math.floor(y / 100);
@@ -113,7 +119,8 @@ test("首页正式入口的图位、状态、城市、账号、风格、头像�
     assert.equal(group.name, record.name);
     assert.equal(group.handle, record.handle);
     assert.equal(group.status, record.status);
-    assert.equal(group.isActive, record.isActive);
+    assert.equal(group.isActive, isGroup(record) && record.isActive);
+    assert.equal(group.isAccount, !isGroup(record));
     assert.deepEqual(Array.from(group.record.aliases), record.aliases);
     assert.equal(preferredAvatarPath(group), record.avatar?.src ?? null);
     assert.equal(group.regionPlacement.activity?.city, record.activity.city);
@@ -126,7 +133,7 @@ test("首页正式入口的图位、状态、城市、账号、风格、头像�
       group.record.followers?.observedAt,
       record.followers?.observedAt,
     );
-    if (record.profileInfo)
+    if (record.profileInfo && isGroup(record))
       assert.equal(group.style.basis, record.profileInfo.styleBasis);
   }
   for (const [query, id] of [
@@ -140,18 +147,33 @@ test("首页正式入口的图位、状态、城市、账号、风格、头像�
     assert.match(map.formatRegionSlot(group, "activity"), /深圳/u);
     assert.equal(searchGroups(group.handle)[0].id, id);
   }
+  const accounts = built.groups.filter((g) => !isGroup(g));
+  assert.deepEqual(accounts.map((g) => g.id).sort(), ["g060", "g360"]);
+  assert.equal(data.accountZone.count, accounts.length);
+  assert.equal(
+    data.columns.reduce((n, c) => n + c.count, 0),
+    built.groups.length - accounts.length,
+  );
+  for (const account of accounts) {
+    assert.equal(searchGroups(account.handle)[0].id, account.id);
+    assert.equal(searchGroups(account.id)[0].id, account.id);
+    assert.equal(plotted.get(account.id).style.label, "非单团档案");
+  }
   state.scope = "active";
   applyFilters();
   assert.equal(
     state.visibleGroups.size,
-    built.groups.filter((g) => g.isActive).length,
+    built.groups.filter((g) => isGroup(g) && g.isActive).length,
   );
   state.scope = "all";
   state.regionScope = "activity";
   state.selectedCities.add("广东/深圳");
   applyFilters();
   const primary = built.groups.filter(
-    (g) => g.activity.province === "广东省" && g.activity.city === "深圳市",
+    (g) =>
+      isGroup(g) &&
+      g.activity.province === "广东省" &&
+      g.activity.city === "深圳市",
   );
   assert.deepEqual(
     Array.from(state.visibleGroups, (g) => g.id).sort(),
@@ -168,7 +190,7 @@ test("首页正式入口的图位、状态、城市、账号、风格、头像�
   applyFilters();
   assert.equal(
     state.visibleGroups.size,
-    built.groups.filter((g) => !g.followers).length,
+    built.groups.filter((g) => isGroup(g) && !g.followers).length,
   );
 });
 
@@ -221,6 +243,76 @@ test("旧快照仅补充历史候选，缺失名录或编号重复不能静默�
     /2026.12.30.*00:01/u,
   );
   assert.ok(first.x < second.x);
+});
+test("单团口径仅按两种账号状态排除，地域、存续、风格和粉丝量均不混入机构", () => {
+  const city = { province: "广东省", city: "深圳市" };
+  const office = sample(912, {
+    status: "事务所账号",
+    isActive: true,
+    activity: city,
+    styleLabel: "王道",
+    profileInfo: { styleBasis: "official" },
+    followers: follower(999),
+  });
+  const project = sample(913, {
+    status: "企划账号",
+    isActive: true,
+    founding: city,
+    activity: city,
+  });
+  const normal = sample(914, {
+    status: "筹备中",
+    name: "企划账号同名团",
+    isActive: true,
+    activity: city,
+  });
+  const rows = [office, project, normal];
+  const map = openMap(records(rows));
+  checkGrid(map.data, rows);
+  const { state, elements, applyFilters } = map;
+  assert.equal(elements.scopeActiveCount.textContent, "1");
+  assert.equal(elements.scopeTotalCount.textContent, "3");
+  assert.equal(
+    elements.publicCoverageLine.textContent,
+    "图位 3 / 3 · 团体档案 1 份 · 机构或企划 2 份",
+  );
+  assert.match(
+    elements.coverageLine.textContent,
+    /有粉丝记录 0 团 · 粉丝量待核 1 团/u,
+  );
+  const shown = () => {
+    applyFilters();
+    return Array.from(state.visibleGroups, (g) => g.id).sort();
+  };
+  state.scope = "active";
+  assert.deepEqual(shown(), [normal.id]);
+  state.scope = "all";
+  for (const [filter, ids] of [
+    ["unknown_followers", [normal.id]],
+    ["unknown_style", [normal.id]],
+    ["official", []],
+    ["account", [office.id, project.id]],
+  ]) {
+    state.selectedEvidenceFilters.clear();
+    state.selectedEvidenceFilters.add(filter);
+    assert.deepEqual(shown(), ids);
+  }
+  state.selectedEvidenceFilters.clear();
+  state.selectedCities.add("广东/深圳");
+  for (const scope of ["any", "activity", "founding"]) {
+    state.regionScope = scope;
+    assert.deepEqual(shown(), scope === "founding" ? [] : [normal.id]);
+    assert.equal(
+      map.buildRegionCatalog(scope)[0]?.count ?? 0,
+      scope === "founding" ? 0 : 1,
+    );
+  }
+  const only = [office, project];
+  const standalone = openMap(records(only));
+  checkGrid(standalone.data, only);
+  assert.equal(standalone.data.columns.length, 0);
+  assert.equal(standalone.data.bands.length, 0);
+  assert.equal(standalone.buildRegionCatalog("any").length, 0);
 });
 test("风格依据优先取正式名录，未知、无依据、轴外与官宣编辑各自归类", () => {
   const profileInfo = {

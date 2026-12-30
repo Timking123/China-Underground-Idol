@@ -16,7 +16,7 @@
     <!-- prettier-ignore -->
     <style data-reading>@layer reading{:root{color-scheme:dark;--canvas:#0b0c0e;--surface-1:#101114;--surface-2:#17181c;--surface-3:#1d1f24;--text:#ece8e7;--text-soft:#c4bdbc;--muted:#938c8f;--dim:#9a9295;--accent:#e24343;--accent-hot:#ff6464;--accent-soft:#e2434324;--line-soft:#ffffff0e;--line:#ffffff17;--line-strong:#ffffff29;--focus:#ff9292;--radius-xs:4px;--radius-sm:8px;--radius-md:12px;--radius-pill:999px;--font-mono:monospace;--font-display:sans-serif;--font-body:sans-serif}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:var(--text);background:var(--canvas);font-family:var(--font-body)}button,input,a{font:inherit}button,a{color:inherit}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.skip-link{position:fixed;z-index:100;top:8px;left:8px;background:var(--surface-3);transform:translateY(-150%)}.skip-link:focus{transform:none}:focus-visible{outline:2px solid var(--focus);outline-offset:3px}}</style>
     <link rel="stylesheet" href="styles/site.css?v=base3" />
-    <link rel="stylesheet" href="app.css?v=nation1" />
+    <link rel="stylesheet" href="app.css?v=nation2" />
     <script src="assets/metrics.js" defer></script>
   </head>
   <body>
@@ -72,11 +72,11 @@
           <details class="map-help">
             <summary>横轴看粉丝量，纵轴看风格 · 读图说明</summary>
             <p class="map-instructions">
-              横向按名录最新记录的粉丝量分区，区内从左到右、同列从上到下排列。纵向按团体自述或有来源的编辑判断分类，带内高度不表示风格强度。左侧留给粉丝量未知的团体，风格待核的团体在最下方。
+              横向按名录最新记录的粉丝量分区，区内从左到右、同列从上到下排列。纵向按团体自述或有来源的编辑判断分类，带内高度不表示风格强度。左侧留给粉丝量未知的团体，风格待核的团体在主图下方。机构与企划账号单列在图底，不参与团体统计。
             </p>
           </details>
           <p class="freshness-line">
-            每团一个图位 · 粉丝量以各团观察时间为准 ·
+            每份档案一个图位 · 粉丝量以各次观察为准 ·
             <a href="groups.html?status=all">查看全国名录</a>
           </p>
         </div>
@@ -123,7 +123,7 @@
                 id="search-results"
                 class="search-results"
                 role="listbox"
-                aria-label="当前筛选内的团体"
+                aria-label="当前筛选内的档案"
                 hidden
               ></ul>
               <div class="search-heading">
@@ -170,7 +170,7 @@
                 </div>
               </div>
               <p id="region-filter-help" class="region-filter-help">
-                省市可混选，任一口径也包含名录标记的跨城活动。
+                地域筛选仅统计收录的团体。省市可混选，“任一”含已标记的跨城活动。未收录某地不表示当地没有团体。
                 <a class="region-directory-link" hidden></a>
               </p>
               <fieldset class="region-scope-control">
@@ -220,7 +220,7 @@
               存续 <span id="scope-active-count">—</span>
             </button>
             <button type="button" data-scope="all" aria-pressed="true">
-              全部 <span id="scope-total-count">—</span>
+              全档案 <span id="scope-total-count">—</span>
             </button>
           </div>
           <button class="tool-button" id="reset-filters" type="button">
@@ -312,6 +312,13 @@
                 </button>
                 <button
                   type="button"
+                  data-evidence-filter="account"
+                  aria-pressed="false"
+                >
+                  机构或企划 <span data-filter-count="account">0</span>
+                </button>
+                <button
+                  type="button"
                   data-evidence-filter="strict_uid_match"
                   aria-pressed="false"
                 >
@@ -397,7 +404,7 @@
             >
               <title id="chart-title">中国地下偶像粉丝量与风格分布图</title>
               <desc id="chart-description">
-                每团一个圆点。粉丝量按区间从左到右递增，未知的在左侧独立区。风格按自述或编辑依据分行，待核的在下方独立区。用方向键移动，回车或空格查看详情。
+                每份档案一个圆点。机构与企划在图底独立区，位置与风格和粉丝量无关。粉丝量按区间从左到右递增，未知的在左侧独立区。风格按自述或编辑依据分行，待核的在下方独立区。用方向键移动，回车或空格查看详情。
               </desc>
               <defs>
                 <pattern
@@ -453,7 +460,7 @@
           <div class="map-selection">
             <select
               id="map-jump"
-              aria-label="定位到分区内首个可见团体"
+              aria-label="定位到分区内首份可见档案"
               aria-controls="idol-map"
             ></select
             ><span id="map-selection" hidden></span
@@ -470,7 +477,7 @@
             >
             <span
               ><i class="legend-ring non-active" aria-hidden="true"></i
-              >非存续或未核清</span
+              >未标记为存续</span
             >
             <span
               ><i class="legend-swatch comparable" aria-hidden="true"></i
@@ -485,7 +492,8 @@
               >风格待核</span
             >
             <span class="legend-note"
-              >左侧为粉丝量待核区 · “万”级数值沿用公开页的约数。</span
+              >左侧为粉丝量待核区 · 图底单列机构与企划 ·
+              “万”级数据为公开页约数。</span
             >
           </div>
         </section>
@@ -525,9 +533,10 @@
             <p id="detail-handle">可点击图中头像或使用搜索框</p>
           </div>
 
+          <p id="account-note" hidden></p>
           <dl class="detail-facts">
             <div>
-              <dt>粉丝量</dt>
+              <dt id="followers-label">粉丝量</dt>
               <dd id="detail-followers">—</dd>
             </div>
             <div>
@@ -535,7 +544,7 @@
               <dd id="detail-region">—</dd>
             </div>
             <div>
-              <dt>主要活动城市</dt>
+              <dt id="activity-label">主要活动城市</dt>
               <dd id="detail-activity-region">—</dd>
             </div>
             <div>
@@ -773,9 +782,11 @@
           <a href="about.html">关于本站</a>
         </nav>
         <p>
-          全国名录共 <span id="method-total-count">—</span> 个图位，其中
+          全国名录共 <span id="method-total-count">—</span> 个档案图位，含
+          <span id="method-group-count">—</span> 份团体档案和
+          <span id="method-account-count">—</span> 份机构或企划档案。团体中
           <span id="method-active-count">—</span>
-          个标记为存续。默认显示全部状态，每个团体可通过搜索框定位到图中。
+          个标记为存续。默认显示全部档案。
         </p>
         <p>
           本站收录公开资料，覆盖范围以<a href="groups.html?status=all"
@@ -820,6 +831,6 @@
     <template id="offline-map-source"><script src="data.js"></script></template>
     <script src="assets/groups-data.js" id="nation-catalog"></script>
     <script src="assets/site.js"></script>
-    <script src="app.js?v=nation1"></script>
+    <script src="app.js?v=nation2"></script>
   </body>
 </html>

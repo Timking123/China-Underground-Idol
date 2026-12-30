@@ -16,6 +16,9 @@ vm.runInNewContext(
   context,
 );
 const { groups } = context.window.IDOL_GROUPS_DATA;
+const single = groups.filter(
+  (g) => !["事务所账号", "企划账号"].includes(g.status),
+);
 const images = process.env.MAP_SHOTS;
 if (images) await mkdir(images, { recursive: true });
 const browser = await chromium.launch({
@@ -88,6 +91,10 @@ try {
       console.log(width, initial, requests.length, "首屏请求", failures);
       assert.equal(initial.overflow, false);
       assert.equal(initial.shown, groups.length);
+      assert.equal(
+        initial.coverage,
+        `图位 ${groups.length} / ${groups.length} · 团体档案 ${single.length} 份 · 机构或企划 ${groups.length - single.length} 份`,
+      );
       assert.equal(initial.avatars, 0);
       assert.equal(
         await page.locator('[data-scope="all"]').getAttribute("aria-pressed"),
@@ -170,7 +177,7 @@ try {
       await page.locator('[data-scope="active"]').click();
       assert.equal(
         (await report()).shown,
-        groups.filter((g) => g.isActive).length,
+        single.filter((g) => g.isActive).length,
       );
       await page.locator("#reset-filters").click();
       assert.equal((await report()).shown, groups.length);
@@ -178,9 +185,23 @@ try {
       await page.locator('[data-evidence-filter="unknown_followers"]').click();
       assert.equal(
         (await report()).shown,
-        groups.filter((g) => g.followers === null).length,
+        single.filter((g) => g.followers === null).length,
       );
       await page.locator("#reset-filters").click();
+      for (const g of groups.filter((g) => !single.includes(g))) {
+        await input.fill(g.name);
+        await input.press("Enter");
+        assert.equal((await report()).selected, g.id);
+        assert.equal(
+          await page.locator("#detail-band").textContent(),
+          "机构与企划独立区",
+        );
+        assert.ok(
+          (await page.locator("#account-note").textContent()).includes(
+            g.status,
+          ),
+        );
+      }
       await page.goto(base + "index.html?group=g487");
       await page.locator(".idol-node.is-selected").waitFor();
       assert.equal((await report()).selected, "g487");
