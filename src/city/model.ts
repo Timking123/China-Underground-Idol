@@ -1,4 +1,8 @@
-import { normalizeRegionName, type CatalogGroup } from "../catalog/model.ts";
+import {
+  isGroupArchive,
+  normalizeRegionName,
+  type CatalogGroup,
+} from "../catalog/model.ts";
 import type { EventRecord } from "../events/model";
 
 /** 演出仅提供日程入口。团体归属由名录决定，跨城入口由城市页单独传入。 */
@@ -77,6 +81,7 @@ export function cityGroups(
 ): CatalogGroup[] {
   return groups.filter(
     (group) =>
+      isGroupArchive(group) &&
       (status === "all" || group.isActive === (status === "active")) &&
       group.activity.city &&
       normalize(group.activity.city) === city,

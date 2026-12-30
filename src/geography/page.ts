@@ -1,5 +1,6 @@
 import {
   defaultCatalogFilters,
+  isGroupArchive,
   normalizeRegionName,
   parseCatalogFilters,
   serializeCatalogFilters,
@@ -245,6 +246,7 @@ export function startGeography(
   const profileCities = new Set([
     ...crossCityIndex(catalog.groups).keys(),
     ...catalog.groups
+      .filter(isGroupArchive)
       .map((group) => normalizeRegionName(group.activity.city || ""))
       .filter(Boolean),
   ]);
@@ -396,8 +398,10 @@ export function startGeography(
       ? `本地 ${displayed.length} 支 · 跨城 ${cross.length} 支`
       : `${displayed.length} 支`;
     required("geography-count").textContent = counts;
+    const resultText =
+      displayed.length || cross.length ? counts : "暂无已核实记录";
     required("geography-summary").textContent =
-      `当前条件全国匹配 ${model.nationwideUniqueGroupCount} 支 · ${regionTitle} ${counts}。按团体去重，收录不完整。`;
+      `当前条件全国匹配 ${model.nationwideUniqueGroupCount} 支 · ${regionTitle} ${resultText}。只统计单团，收录不完整。`;
     const scope = combined ? `地区：${regions.join(" 或 ")}。` : "";
     const locationNote =
       state.pending === "province"
@@ -408,7 +412,7 @@ export function startGeography(
             ? "城市缺失、坐标未收录或省市信息冲突的团体保留于此。"
             : `${model.locatedUniqueGroupCount} 支已定位，${model.unlocatedGroups.length} 支未定位。`;
     required("geography-result-summary").textContent =
-      `${scope}${activity ? "主要活动城市" : "建团城市"} · ${state.filters.status === "active" ? "档案标记存续" : "全部档案状态"}${state.filters.q ? ` · 搜索“${state.filters.q}”` : ""}${state.filters.style ? ` · 风格：${state.filters.style}` : ""}。${locationNote}`;
+      `${scope}${activity ? "主要活动城市" : "建团城市"} · ${state.filters.status === "active" ? "档案标记存续" : "全部团体状态"}${state.filters.q ? ` · 搜索“${state.filters.q}”` : ""}${state.filters.style ? ` · 风格：${state.filters.style}` : ""}。${locationNote}`;
     const crossList = required<HTMLDetailsElement>("geography-cross");
     crossList.hidden = !cross.length;
     crossList.open = cross.length > 0 && displayed.length === 0;

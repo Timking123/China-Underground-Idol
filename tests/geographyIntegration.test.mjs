@@ -38,6 +38,15 @@ test("所有公开页面可达全国地图且继续保留风格图", async () =>
   }
 });
 
+test("空白地区仅说明核实进度，全档案保留两类账号入口", async () => {
+  const html = await readFile(new URL("geography.html", root), "utf8");
+  assert.match(html, /<h3>暂无已核实记录<\/h3>/u);
+  assert.match(html, /href="groups\/index\.html"\s*>全部档案/u);
+  const archive = await readFile(new URL("groups/index.html", root), "utf8");
+  for (const id of ["g060", "g360"])
+    assert.ok(archive.includes(`href="${id}.html"`));
+});
+
 test("全国地图使用离线公开索引和独立普通脚本", async () => {
   const html = await readFile(new URL("geography.html", root), "utf8");
   assert.deepEqual(

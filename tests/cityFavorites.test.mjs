@@ -76,6 +76,21 @@ test("城市深链只接受唯一已知规范城市，不从建团地推断活�
     ["g3"],
   );
 });
+test("城市单团统计不纳入事务所和企划账号，同时保留已解散团体", () => {
+  const rows = ["事务所账号", "企划账号", "已解散", "确认存续"].map(
+    (status, index) => ({
+      id: "g" + index,
+      status,
+      isActive: index === 0 || index === 3,
+      activity: { city: "上海市" },
+    }),
+  );
+  assert.deepEqual(cityGroups(rows, "上海", normalize), [rows[2], rows[3]]);
+  assert.deepEqual(cityGroups(rows, "上海", normalize, "active"), [rows[3]]);
+  assert.deepEqual(cityGroups(rows, "上海", normalize, "historical"), [
+    rows[2],
+  ]);
+});
 test("历史团体的主要活动城市可以访问，历史记录与存续名单分开", () => {
   const groups = [
     {

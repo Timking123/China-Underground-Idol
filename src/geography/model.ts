@@ -1,5 +1,6 @@
 import {
   filterCatalogGroups,
+  isGroupArchive,
   normalizeRegionName,
   type CatalogFilters,
   type CatalogGroup,
@@ -228,7 +229,11 @@ export function aggregateCityGroups(
     { city: GeoCity; groups: Map<string, CatalogGroup> }
   >();
   for (const { group, city } of locations) {
-    if (!isValidCoordinate(city.longitude, city.latitude)) continue;
+    if (
+      !isGroupArchive(group) ||
+      !isValidCoordinate(city.longitude, city.latitude)
+    )
+      continue;
     let entry = cities.get(city.id);
     if (!entry) {
       entry = { city, groups: new Map() };
@@ -277,6 +282,7 @@ export function geographyCityChoices(
       previous.provinceId = "";
   };
   for (const group of groups) {
+    if (!isGroupArchive(group)) continue;
     for (const region of [group.activity, group.founding])
       add(region.city, region.province);
   }
@@ -296,7 +302,8 @@ export function buildGeographyModel(
   filters: CatalogFilters,
   data: GeographyData = GEOGRAPHY_DATA,
 ): GeographyModel {
-  const unique = uniqueGroups(groups);
+  // 全档案仍可查阅账号，先排除非单团档案再计算全国、省市、待核和跨城。
+  const unique = uniqueGroups(groups.filter(isGroupArchive));
   const matched = filterCatalogGroups(unique, filters);
   const nationwide =
     filters.province.length || filters.city.length

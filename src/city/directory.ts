@@ -1,4 +1,5 @@
 import {
+  isGroupArchive,
   normalizeRegionName,
   serializeCatalogFilters,
   type CatalogFilters,
@@ -11,6 +12,7 @@ import { otherActivityCities, parseGroupListSearch } from "../groups/model";
 export function crossCityIndex(groups: readonly CatalogGroup[]) {
   const index = new Map<string, CatalogGroup[]>();
   for (const group of groups) {
+    if (!isGroupArchive(group)) continue;
     const primary = normalizeRegionName(group.activity.city ?? "");
     const names = new Set(otherActivityCities(group).map(normalizeRegionName));
     for (const name of names) {

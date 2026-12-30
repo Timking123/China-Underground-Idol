@@ -14,8 +14,11 @@ const base = process.env.GEOGRAPHY_PREVIEW_URL ?? "http://127.0.0.1:4188";
 const output = path.resolve(
   process.env.GEOGRAPHY_REPORT_DIR ?? "reports/geography-ui",
 );
-const { groups } = await buildGroupCatalog(
+const { groups: archives } = await buildGroupCatalog(
   fileURLToPath(new URL("../", import.meta.url)),
+);
+const groups = archives.filter(
+  (g) => !["事务所账号", "企划账号"].includes(g.status),
 );
 const expected = (city, active = false) => {
   const rows = groups.filter((g) => !active || g.isActive);
@@ -121,7 +124,7 @@ try {
       await page.locator("#groups-count").innerText(),
       /本地\s*26.*跨城\s*31/u,
     );
-    for (const city of ["广州", "上海", "揭阳"]) {
+    for (const city of ["广州", "上海", "武汉", "揭阳"]) {
       await page.goto(base + "/geography.html?city=" + city);
       await checkMap(city);
       await page.locator("#geography-links a[href^='city.html']").click();
@@ -164,6 +167,10 @@ try {
         empty,
       );
       assert.ok(await page.locator("#geography-empty").isVisible());
+      assert.equal(
+        await page.locator("#geography-empty h3").innerText(),
+        "暂无已核实记录",
+      );
       assert.equal(await page.locator("#geography-links a").count(), 0);
     }
     await checkWidth();

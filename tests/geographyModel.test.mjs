@@ -19,6 +19,10 @@ const model = await import(
   `data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString("base64")}`
 );
 const catalog = await buildGroupCatalog(fileURLToPath(root));
+// 期望值直接按公开状态判定，不与被测选择器共用身份函数。
+const singleGroups = catalog.groups.filter(
+  (g) => !["事务所账号", "企划账号"].includes(g.status),
+);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const filters = (overrides = {}) => ({
   q: "",
@@ -37,6 +41,73 @@ const group = (id, overrides = {}) => ({
 const city = (name) =>
   model.GEOGRAPHY_DATA.cities.find((item) => item.name === name);
 
+test("事务所和企划账号保留原档，单团总数、地域、跨城及待核列表均排除", () => {
+  for (const [id, status] of [
+    ["g060", "事务所账号"],
+    ["g360", "企划账号"],
+  ]) {
+    assert.equal(catalog.groups.find((g) => g.id === id)?.status, status);
+  }
+  const account = group("g901", {
+    status: "事务所账号",
+    isActive: true,
+    activity: { province: "广东省", city: "广州市" },
+    founding: { province: "广东省", city: "深圳市" },
+    tags: ["跨城活动 · 深圳市"],
+  });
+  const project = group("g902", {
+    status: "企划账号",
+    isActive: false,
+    activity: { province: "青海省", city: null },
+    founding: { province: null, city: null },
+    tags: [],
+  });
+  const historical = group("g903", {
+    status: "已解散",
+    isActive: false,
+    activity: { province: "广东省", city: "深圳市" },
+    founding: { province: "广东省", city: "广州市" },
+    tags: ["跨城活动 · 广州市"],
+  });
+  const rows = [account, project, historical];
+  for (const regionRole of ["activity", "founding"]) {
+    const result = model.buildGeographyModel(
+      rows,
+      filters({ status: "all", regionRole }),
+    );
+    assert.deepEqual(result.groups, [historical]);
+    assert.equal(result.nationwideUniqueGroupCount, 1);
+    assert.equal(result.nationwideUnlocatedGroupCount, 0);
+    assert.equal(result.locationOccurrenceCount, 1);
+    assert.deepEqual([...result.provinceResultCounts], [["广东", 1]]);
+    assert.deepEqual(result.pendingProvinceGroups, []);
+    assert.deepEqual(result.pendingCityGroups, []);
+    assert.deepEqual(
+      [...result.crossCityGroups],
+      regionRole === "activity" ? [["广州", [historical]]] : [],
+    );
+    assert.deepEqual(
+      model.buildGeographyModel(rows, filters({ regionRole })).groups,
+      [],
+    );
+  }
+  assert.deepEqual(
+    model.aggregateCityGroups([{ group: account, city: city("广州市") }]),
+    [],
+  );
+  const extra = group("g904", {
+    status: "企划账号",
+    activity: { province: "广东省", city: "甲城市" },
+    tags: ["跨城活动 · 乙城市"],
+  });
+  assert.equal(
+    model
+      .geographyCityChoices([extra], model.GEOGRAPHY_DATA)
+      .some((item) => ["甲城市", "乙城市", "乙城"].includes(item.name)),
+    false,
+  );
+});
+
 test("最新名录逐团对账，全部与存续、活动地与建团地互不代填", () => {
   const points = model.GEOGRAPHY_DATA.cities;
   const names = new Set(
@@ -44,7 +115,7 @@ test("最新名录逐团对账，全部与存续、活动地与建团地互不�
   );
   for (const status of ["all", "active"])
     for (const regionRole of ["activity", "founding"]) {
-      const rows = catalog.groups.filter((g) => status === "all" || g.isActive);
+      const rows = singleGroups.filter((g) => status === "all" || g.isActive);
       const result = model.buildGeographyModel(
         catalog.groups,
         filters({ status, regionRole }),
@@ -89,8 +160,8 @@ test("最新名录逐团对账，全部与存续、活动地与建团地互不�
 
 test("深圳本地与跨城分列，广州上海及仅跨城城市的团号逐项比对公开名录", () => {
   for (const status of ["all", "active"])
-    for (const name of ["深圳", "广州", "上海", "揭阳"]) {
-      const rows = catalog.groups.filter((g) => status === "all" || g.isActive);
+    for (const name of ["深圳", "广州", "上海", "武汉", "揭阳"]) {
+      const rows = singleGroups.filter((g) => status === "all" || g.isActive);
       const city = name + "市";
       const result = model.buildGeographyModel(
         catalog.groups,
@@ -413,7 +484,7 @@ test("76座城市坐标逐项对应保存的GeoNames原始记录，无坐标城�
     catalog.groups,
     model.GEOGRAPHY_DATA,
   );
-  for (const g of catalog.groups)
+  for (const g of singleGroups)
     for (const role of ["activity", "founding"])
       if (g[role].city)
         assert.ok(

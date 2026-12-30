@@ -6,7 +6,11 @@ import {
   eventStartNotice,
   preferredEventSource,
 } from "../events/facts";
-import { defaultCatalogFilters, normalizeRegionName } from "../catalog/model";
+import {
+  defaultCatalogFilters,
+  isGroupArchive,
+  normalizeRegionName,
+} from "../catalog/model";
 import { crossCityIndex, directoryHref } from "./directory";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
@@ -89,8 +93,10 @@ export function mountCityPage(): void {
     catalog.data.groups.map((group) => group.id),
   );
   const events = checked.valid ? checked.data.events : [];
-  const cross = crossCityIndex(catalog.data.groups);
-  const cities = knownCityNames(catalog.data.groups, events, cross.keys());
+  // 演出校验保留全部历史 ID，团体名单和城市入口只用单团档案。
+  const groupArchives = catalog.data.groups.filter(isGroupArchive);
+  const cross = crossCityIndex(groupArchives);
+  const cities = knownCityNames(groupArchives, events, cross.keys());
   const groupStatus = cityGroupStatus(location.search);
   required<HTMLInputElement>("city-status").value = groupStatus;
   const city = citySelection(location.search, cities, normalizeRegionName);
@@ -146,7 +152,7 @@ export function mountCityPage(): void {
   required("city-title").textContent = `${city} · 现场与团体`;
   document.title = `${city} · 城市现场 · 地下偶像资料档案`;
   const localGroups = cityGroups(
-    catalog.data.groups,
+    groupArchives,
     city,
     normalizeRegionName,
     groupStatus,
@@ -161,9 +167,7 @@ export function mountCityPage(): void {
   );
   const actions = required("city-actions");
   // 仅有跨城活动的城市不一定有日历或关注索引，不能生成无效操作。
-  const hasScheduleScope = knownCityNames(catalog.data.groups, events).includes(
-    city,
-  );
+  const hasScheduleScope = knownCityNames(groupArchives, events).includes(city);
   if (hasScheduleScope) actions.append(followButton("city", city, city));
   actions.append(
     link(counts + " ↓", "#city-groups"),
@@ -412,7 +416,17 @@ export function mountCityPage(): void {
       if (status === groupStatus) tab.setAttribute("aria-current", "page");
       statuses.append(tab);
     }
-    groups.append(statuses, element("p", counts, "city-group-counts"));
+    const scopeNote = element(
+      "p",
+      "仅统计单团。事务所和企划账号可在",
+      "city-note",
+    );
+    scopeNote.append(link("全部档案", "groups/index.html"), "中查阅。");
+    groups.append(
+      statuses,
+      element("p", counts, "city-group-counts"),
+      scopeNote,
+    );
     if (directory) {
       const links = element("div", "", "city-directory-links");
       links.append(
@@ -448,7 +462,7 @@ export function mountCityPage(): void {
       element("h3", `本地团体 · ${localGroups.length} 支`),
       localGroups.length
         ? groupList
-        : element("p", "当前条件下尚未收录主要活动地为本城的团体。"),
+        : element("p", "当前条件下，本地团体暂无已核实记录。资料仍在补充中。"),
     );
     const aside = element("div", "", "city-secondary");
     aside.append(groups);
