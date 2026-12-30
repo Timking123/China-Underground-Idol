@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { dossier } from "./mapProjection.mjs";
+import { mapDetailWriter } from "./mapDetailBuild.mjs";
 import { buildGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
 import { readEventAssets } from "./eventAssets.mjs";
 import { validateMedia } from "./validateMedia.mjs";
@@ -299,7 +299,7 @@ export async function generatePrerender(
     validateMedia(root),
   ]);
   const mapArchive = archive ?? (await readDisplayMap(root, "archive"));
-  const mapById = new Map(mapArchive.groups.map((g) => [g.id, g]));
+  const mapDetail = await mapDetailWriter(mapArchive);
   const verification = await readVerification(root, dataset.events);
   const updates = await readJson(root, "data/updates.v1.json");
   const changes = verification.summaries(updates);
@@ -327,9 +327,7 @@ export async function generatePrerender(
       `assets/page-data/groups/${group.id}.json`,
       JSON.stringify({
         schemaVersion: "idol-group-page-v1",
-        mapDetail: mapById.has(group.id)
-          ? dossier(mapById.get(group.id))
-          : null,
+        mapDetail: mapDetail(group.id),
         catalog: { ...catalog, groups: [group] },
         events: {
           ...dataset,

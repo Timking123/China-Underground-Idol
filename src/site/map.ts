@@ -1,4 +1,5 @@
 import { enableEntryReload } from "./entryReload";
+import { unpackMapDetail } from "./mapDetailCodec";
 import { eventStartNotice } from "../events/facts.ts";
 import {
   agendaVersions,
@@ -218,11 +219,15 @@ function copyPlacement(value: unknown): unknown {
   return copy;
 }
 
+let detailBase = "";
 function readMapPreview(text: string): MapData {
   const { placements, ...preview } = JSON.parse(text) as {
     placements?: Record<string, unknown[]>;
     groups: (MapGroup & Record<string, unknown>)[];
   };
+  // 首屏整档不参与位置字典替换。页面可能在交互中修改对象，提前保留原序列化值。
+  const first = preview.groups.find((g) => !g.mapSummary);
+  detailBase = first ? JSON.stringify(first) : "";
   if (!placements) return preview;
   for (const [field, values] of Object.entries(placements)) {
     for (const group of preview.groups) {
@@ -332,12 +337,13 @@ function mapDetail(group: MapGroup): Promise<MapGroup> {
           );
           if (response.ok) {
             const record = await response.json();
-            if (
-              record?.schemaVersion === "idol-group-page-v1" &&
-              matches(record.mapDetail) &&
-              (await intact(record.mapDetail))
-            )
-              return record.mapDetail as MapGroup;
+            if (record?.schemaVersion === "idol-group-page-v1") {
+              const detail = unpackMapDetail(
+                record.mapDetail,
+                detailBase,
+              ) as MapGroup;
+              if (matches(detail) && (await intact(detail))) return detail;
+            }
           }
         } catch {
           /* 只重试该团体，弱网时保留摘要和独立档案入口。 */
