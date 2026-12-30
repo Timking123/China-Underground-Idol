@@ -134,25 +134,49 @@ try {
     assert.equal(new URL(page.url()).searchParams.get("city"), "深圳");
     const cards = page.locator("#groups-results .groups-card h3 a");
     await cards.first().waitFor();
+    // 全国档案、单团和账号总数在页首，地域计数只看当前状态下的单团。
+    const archiveSummary = await page.locator("#groups-archive").innerText();
+    assert.deepEqual(archiveSummary.split(" · ").slice(0, 3), [
+      `共 ${archives.length} 份档案`,
+      `${groups.length} 份团体档案（${groups.filter((g) => g.isActive).length} 份标记存续）`,
+      `${archives.length - groups.length} 份账号档案`,
+    ]);
+    const [activeLocal, activeCross] = expected("深圳", true);
     assert.equal(
-      await page.locator("#groups-count").innerText(),
-      `本地 ${local.length} 条 · 跨城 ${cross.length} 条 · 共 ${archives.length} 条档案`,
+      await page.locator("#groups-area-note").innerText(),
+      `其中 ${activeLocal.length} 个标记为存续，${local.length - activeLocal.length} 个为其他状态。`,
     );
-    assert.deepEqual(
-      await ids(page.locator("#groups-other-cities li a")),
-      cross,
-    );
-    // 名录可能分页。每页必须前进，且最后一页不得遗漏或多出任何团号。
+    const status = page.locator("#groups-status");
     const next = page.locator("#groups-next");
-    const listed = [];
-    while (listed.length < local.length) {
-      if (listed.length) await next.click();
-      const pageIds = await ids(cards);
-      assert.ok(pageIds.length);
-      listed.push(...pageIds);
-      assert.equal(await next.isDisabled(), listed.length === local.length);
+    for (const [mode, localIds, crossIds] of [
+      ["all", local, cross],
+      ["active", activeLocal, activeCross],
+    ]) {
+      if (mode === "active") await status.selectOption(mode);
+      assert.equal(await status.inputValue(), mode);
+      assert.equal(
+        await page.locator("#groups-count").innerText(),
+        `本地 ${localIds.length} 份团体档案 · 另有跨城 ${crossIds.length} 份`,
+      );
+      assert.deepEqual(
+        await ids(page.locator("#groups-other-cities li a")),
+        crossIds,
+      );
+      // 名录可能分页。每页必须前进，且最后一页不得遗漏或多出任何团号。
+      const listed = [];
+      while (listed.length < localIds.length) {
+        if (listed.length) await next.click();
+        const pageIds = await ids(cards);
+        assert.ok(pageIds.length);
+        listed.push(...pageIds);
+        assert.equal(
+          await next.isDisabled(),
+          listed.length === localIds.length,
+        );
+      }
+      assert.deepEqual(listed, localIds);
+      await checkWidth();
     }
-    assert.deepEqual(listed, local);
     for (const city of ["广州", "上海", "武汉", "揭阳"]) {
       await page.goto(base + "/geography.html?city=" + city);
       await checkMap(city);
