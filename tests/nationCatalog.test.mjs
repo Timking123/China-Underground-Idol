@@ -98,7 +98,7 @@ const nation = (records) => ({ schemaVersion: "nation-reviewed-v1", records });
 const project = (records, groups = [old]) =>
   reviewedDirectory(groups, { nation: nation(records), geography }, "current")
     .groups;
-async function fixture() {
+async function fixture(original = old) {
   const dir = await mkdtemp(path.join(tmpdir(), "catalog-nation-"));
   await mkdir(path.join(dir, "data/geography"), { recursive: true });
   await copyFile(path.join(root, geoPath), path.join(dir, geoPath));
@@ -106,7 +106,7 @@ async function fixture() {
     "window.IDOL_MAP_DATA=" +
     JSON.stringify({
       meta: { archiveCutoffDate: "2026-09-01", population: { total: 1 } },
-      groups: [old],
+      groups: [original],
     }) +
     ";";
   await writeFile(path.join(dir, "data.js"), raw);
@@ -307,6 +307,128 @@ test("拒绝错绑、冻结账户复活、覆盖新观察、无据跨城或风�
     /官号/u,
   );
 });
+test("新团身份有两条独立记录可不指定主省市，不归入出演城市或跨城名单", async () => {
+  const row = {
+    id: "g990002",
+    name: "未定位样本",
+    province: null,
+    city: null,
+    state: "disbanded",
+    observedAt: stamp,
+    evidence: [
+      {
+        url: "https://www.sina.cn/news/detail/1234567890123456.html",
+        note: "广州出演记录。",
+      },
+      {
+        url: "https://www.sina.cn/news/detail/2234567890123456.html",
+        note: "澳门演出及解散公告。",
+      },
+    ],
+  };
+  const { dir, save, raw } = await fixture();
+  await save([row]);
+  const catalog = await buildGroupCatalog(dir);
+  const group = catalog.groups[1];
+  assert.deepEqual(group.activity, { province: null, city: null });
+  assert.equal(group.status, "已解散");
+  assert.equal(group.isActive, false);
+  assert.equal(group.profileInfo.styleBasis, "unknown");
+  assert.deepEqual(model.otherActivityCities(group), []);
+  assert.deepEqual(eventGroupIds(raw, await readCurrentReview(dir)), [
+    old.id,
+    row.id,
+  ]);
+  const all = { ...model.defaultCatalogFilters(), status: "all", q: row.name };
+  assert.deepEqual(model.filterCatalogGroups(catalog.groups, all), [group]);
+  for (const city of ["广州市", "澳门"]) {
+    const selected = { ...all, city: [city] };
+    assert.deepEqual(model.filterCatalogGroups(catalog.groups, selected), []);
+    assert.deepEqual(model.otherLocalGroups(catalog.groups, selected), []);
+  }
+  const linked = { ...row, profileUrl: fresh.profileUrl, handle: fresh.handle };
+  for (const change of [
+    { province: undefined },
+    { city: undefined },
+    { city: "广州市" },
+    { alsoIn: "澳门" },
+    { evidence: row.evidence.slice(0, 1) },
+    ...[
+      "https://m.weibo.cn/detail/1234567890123456",
+      row.evidence[0].url + "?from=share#link",
+    ].map((url) => ({
+      evidence: [row.evidence[0], { url, note: "同篇的不同入口。" }],
+    })),
+  ])
+    assert.throws(() => project([{ ...linked, ...change }]), /主活动地/u);
+  assert.throws(
+    () =>
+      project([
+        { ...patch, province: null, city: null, evidence: row.evidence },
+      ]),
+    /主活动地/u,
+  );
+  assert.throws(() => project([{ ...row, name: "旧 称" }]), /同名冲突/u);
+  const located = { ...fresh, name: row.name };
+  for (const records of [
+    [row, located],
+    [located, row],
+    [row, { ...row, id: "g990003" }],
+  ])
+    assert.throws(() => project(records), /同名冲突/u);
+  assert.equal(
+    project(
+      [{ ...patch, province: "江苏省", city: "南京市" }],
+      [
+        {
+          ...old,
+          regionPlacement: { activity: { province: null, city: null } },
+        },
+      ],
+    )[0].regionPlacement.activity.city,
+    "南京市",
+  );
+});
+
+test("本次未判定保留历史分类与来源，未知占位不得升级为编辑或团体自述", async () => {
+  const { dir, save } = await fixture({
+    ...old,
+    editorialStyle: { ...old.editorialStyle, sourceUrl: styleUrl },
+  });
+  await save([{ ...patch, styleBasis: "unknown" }]);
+  const [retained] = (await buildGroupCatalog(dir)).groups;
+  assert.equal(retained.styleLabel, "摇滚");
+  assert.equal(retained.styleState, "editorial");
+  assert.equal(retained.profileInfo.styleBasis, "editorial");
+  assert.equal(retained.profileInfo.styleUrl, styleUrl);
+  assert.match(retained.profileInfo.styleNote, /猜测/u);
+  assert.equal(retained.profileInfo.styleNote, retained.styleNote);
+  assert.ok(
+    retained.sources.some(
+      (s) => s.label === "编辑风格参考" && s.url === styleUrl,
+    ),
+  );
+  const displayLabel = "风格暂未判定（猜测）";
+  const unknown = await fixture({
+    ...old,
+    editorialStyle: { epistemicStatus: "guess", displayLabel },
+  });
+  await unknown.save([patch]);
+  const [undecided] = (await buildGroupCatalog(unknown.dir)).groups;
+  assert.equal(undecided.styleState, "uncertain");
+  assert.equal(undecided.profileInfo.styleBasis, "unknown");
+  assert.equal(model.describeStyle(undecided), "风格待核实");
+  for (const styleBasis of ["official", "editorial"]) {
+    await save([{ ...fresh, styleBasis, direction: displayLabel }]);
+    await assert.rejects(buildGroupCatalog(dir), /风格依据与展示不符/u);
+  }
+  await save([{ ...fresh, direction: "无固定风格（摇滚—王道轴外）" }]);
+  assert.equal(
+    (await buildGroupCatalog(dir)).groups[1].profileInfo.styleBasis,
+    "official",
+  );
+});
+
 // 原区域层按独立金标回归，全国层按真实记录逐项核对，保留目录顺序和未变更对象。
 test("正式目录逐条保留区域基线且只应用已列出的全国补证", async () => {
   const previous = await buildGroupCatalog(root, { through: "regional" });
@@ -344,7 +466,7 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
     assert.equal(g.avatar?.src, row.avatarPath ?? old?.avatar?.src, g.id);
     assert.equal(
       g.activity.province,
-      row.province ?? old?.activity.province,
+      row.province === undefined ? old.activity.province : row.province,
       g.id,
     );
     assert.equal(
@@ -374,9 +496,15 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
       row.capturedAt ?? old?.followers?.observedAt,
       g.id,
     );
-    if (row.styleBasis)
+    if (!row.styleUrl) {
+      assert.equal(g.styleLabel, old?.styleLabel ?? "风格暂未判定", g.id);
+      assert.equal(
+        g.profileInfo.styleBasis,
+        old?.styleState === "editorial" ? "editorial" : "unknown",
+        g.id,
+      );
+    } else {
       assert.equal(g.profileInfo.styleBasis, row.styleBasis, g.id);
-    if (row.styleUrl) {
       assert.equal(g.styleLabel, row.styleLabel ?? row.direction, g.id);
       assert.equal(g.profileInfo.styleUrl, row.styleUrl, g.id);
     }

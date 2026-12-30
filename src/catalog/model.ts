@@ -197,6 +197,15 @@ function cacheValidStrings(check: (value: unknown) => boolean) {
   };
 }
 
+/** 编辑线索中的“未判定（猜测）”仍是未知，无固定风格等实质描述不在此列。 */
+export function isUnknownStyleLabel(value: unknown): boolean {
+  if (typeof value !== "string" || !value.trim()) return true;
+  const label = value.normalize("NFKC").replace(/\s+/gu, "");
+  return /^(?:音乐)?(?:风格)?(?:暂未判定|未判定|未确定|待判定|待核实|待核|未知|不详|未分类|暂无|unknown)(?:\(猜测\))?$/iu.test(
+    label,
+  );
+}
+
 export function validateCatalog(input: unknown): CatalogValidation {
   const safeUrl = cacheValidStrings(isSafeCatalogUrl);
   const validObservation = cacheValidStrings(observedAt);
@@ -306,6 +315,8 @@ export function validateCatalog(input: unknown): CatalogValidation {
         ) ||
         (info.styleBasis === "unknown") !==
           (group.styleState === "uncertain") ||
+        (info.styleBasis !== "unknown" &&
+          isUnknownStyleLabel(group.styleLabel)) ||
         (info.styleBasis === "official" &&
           (!info.styleUrl || !info.styleNote || !info.observedAt)) ||
         (group.styleNote && group.styleNote !== info.styleNote)

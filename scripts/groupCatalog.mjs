@@ -137,25 +137,24 @@ function project(group) {
         sourceUrl: selected.sourceUrl ?? null,
       }
     : null;
-  const legacyStyleNote =
-    style?.epistemicStatus === "uncertain"
-      ? "公开线索不足或冲突，风格暂未判定。"
-      : style?.epistemicStatus === "guess"
-        ? "基于有限公开线索的编辑猜测，不能视为官宣音乐定位。"
-        : "沿用已收录资料的编辑分类；不代表连续测量，也不等同于经严格核验的官宣音乐定位。";
-  // 旧档的事实或推测标签都不能直接升级为团体自述。
-  const basis =
-    nation?.styleBasis ??
-    (!style || style.epistemicStatus === "uncertain" ? "unknown" : "editorial");
-  const styleNote =
-    nation?.styleNote ??
-    (nation?.styleBasis === "unknown"
-      ? "暂无可核实的风格定位。"
-      : legacyStyleNote);
+  const legacyUnknown =
+    style?.epistemicStatus === "uncertain" ||
+    model.isUnknownStyleLabel(style?.displayLabel);
+  const legacyStyleNote = legacyUnknown
+    ? "公开线索不足或冲突，风格暂未判定。"
+    : style?.epistemicStatus === "guess"
+      ? "基于有限公开线索的编辑猜测，不能视为官宣音乐定位。"
+      : "沿用已收录资料的编辑分类；不代表连续测量，也不等同于经严格核验的官宣音乐定位。";
+  // 本次未判定不抹掉原分类。只有含明确标签和依据的新判定才替换旧记录。
+  const basis = nation?.styleLabel
+    ? nation.styleBasis
+    : legacyUnknown
+      ? "unknown"
+      : "editorial";
+  const styleNote = nation?.styleNote ?? legacyStyleNote;
   const styleLabel =
     nation?.styleLabel ??
-    (nation?.styleBasis === "unknown" ? null : style?.displayLabel) ??
-    "风格暂未判定";
+    (style?.displayLabel?.trim() ? style.displayLabel : "风格暂未判定");
   const profileInfo = nation
     ? {
         intro: nation.intro ?? "",
@@ -236,7 +235,7 @@ function project(group) {
     );
   }
   add(
-    nation?.styleBasis ? "旧档风格参考" : "编辑风格参考",
+    nation?.styleLabel ? "旧档风格参考" : "编辑风格参考",
     style?.sourceUrl,
     null,
     legacyStyleNote,

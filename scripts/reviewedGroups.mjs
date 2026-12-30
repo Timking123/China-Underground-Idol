@@ -780,12 +780,29 @@ function nationFieldsForProfile(row, evidence) {
   };
 }
 
+// 同篇公开记录的移动版、镜像、查询参数和页内锚点只计一次，内容独立性由编辑复核。
+function evidencePage({ url }) {
+  const { hostname, pathname } = new URL(url);
+  const host = hostname.replace(/^www\./u, "");
+  const page = decodeURIComponent(pathname).replace(/\/+$/u, "");
+  const post = /^(?:\/news)?\/(?:detail|status)\/(\d+)(?:\.html)?$/u.exec(page);
+  if (post && /^(?:m\.)?(?:weibo\.(?:cn|com)|sina\.cn)$/u.test(host))
+    return "weibo/" + post[1];
+  return host + page;
+}
+
 function nationActivity(row, old, regions, evidence) {
   const prior = old?.regionPlacement?.activity;
   const { id, alsoIn } = row;
   const province = row.province === undefined ? prior?.province : row.province;
   const city = row.city === undefined ? prior?.city : row.city;
-  if (
+  // 多地出演只能佐证团体身份。仅新团可显式声明两级未知，不能据此建跨城关系。
+  if (!old && row.province === null && row.city === null) {
+    check(
+      alsoIn === undefined && new Set(evidence.map(evidencePage)).size >= 2,
+      id + " 主活动地未知",
+    );
+  } else if (
     !old ||
     row.province !== undefined ||
     row.city !== undefined ||
@@ -901,8 +918,8 @@ function nationAccount(row, old, accounts, handles) {
 }
 
 const normalizeIdentity = (v) => v.normalize("NFKC").toLowerCase();
-const identityKey = (name, province) =>
-  province + "/" + normalizeIdentity(name).replace(/[\s\p{P}]+/gu, "");
+const identityName = (name) =>
+  normalizeIdentity(name).replace(/[\s\p{P}]+/gu, "");
 
 function applyNation(groups, nation, geography, now) {
   check(
@@ -915,11 +932,13 @@ function applyNation(groups, nation, geography, now) {
   const regions = nationRegions(geography);
   const accounts = new Map(),
     handles = new Map(),
-    names = new Set(),
+    names = new Map(),
     seen = new Set();
   const index = new Map(groups.map((g) => [g.id, g]));
   for (const g of groups) {
-    names.add(identityKey(g.name, g.regionPlacement?.activity?.province));
+    const name = identityName(g.name);
+    if (!names.has(name)) names.set(name, new Set());
+    names.get(name).add(g.regionPlacement?.activity?.province ?? null);
     if (g.handle) handles.set(normalizeIdentity(g.handle), g.id);
     for (const url of [
       g.weiboUid && "https://weibo.com/u/" + g.weiboUid,
@@ -969,15 +988,22 @@ function applyNation(groups, nation, geography, now) {
           (row.name === undefined && !row.avatarPath && !row.website)),
       id + " 团体身份",
     );
-    const key = identityKey(name, activity.regionPlacement.activity.province);
+    const key = identityName(name);
+    const province = activity.regionPlacement.activity.province ?? null;
+    const occupied = names.get(key) ?? new Set();
+    const sameName = old && key === identityName(old.name);
+    const prior = old?.regionPlacement?.activity?.province ?? null;
+    // 无省份不能用于区分同名团。允许同一旧档补齐省份，仍保留旧名防止误建新档。
     check(
-      (old &&
-        key ===
-          identityKey(old.name, old.regionPlacement?.activity?.province)) ||
-        !names.has(key),
-      id + " 同省重名",
+      (sameName && prior === province) ||
+        !occupied.size ||
+        (province !== null &&
+          !occupied.has(province) &&
+          (!occupied.has(null) || (sameName && prior === null))),
+      id + " 同名冲突",
     );
-    names.add(key);
+    occupied.add(province);
+    names.set(key, occupied);
     const [status, isActive] = states.get(state) ?? [old.status, old.isActive];
     const priorLabels = new Set(old?.priorLabels);
     if (old && old.name !== name) priorLabels.add(old.name);
