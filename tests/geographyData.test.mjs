@@ -109,6 +109,44 @@ test("边缘地区及离岛真实面保留，行政归属不会回到来源默�
   );
 });
 
+test("新增城市保留原始出处与省份，不以相邻地市、同音地名或行政区中心代替", async () => {
+  const source = (await read("geonames-selected.tsv")).trimEnd().split("\n");
+  assert.equal(
+    digest(source.slice(0, 62).join("\n") + "\n"),
+    "a3e47d6e39244fe4a1fe0d943a71f55f17a1f15c475b3e09a0e68f153ede9344",
+  );
+  const byId = new Map(
+    source.map((row) => [row.split("\t", 1)[0], row.split("\t")]),
+  );
+  for (const [name, id, province, admin2, feature] of [
+    ["库尔勒", "1529376", "xinjiang", "6528", "PPLA2"],
+    ["柳州", "1803300", "guangxi", "4502", "PPLA2"],
+    ["钦州", "1797551", "guangxi", "4507", "PPLA2"],
+    ["桂林", "1809498", "guangxi", "4503", "PPLA2"],
+    ["宁波", "1799397", "zhejiang", "3302", "PPLA2"],
+    ["温州", "1791388", "zhejiang", "3303", "PPLA3"],
+    ["台州", "8400694", "zhejiang", "3310", "PPLA2"],
+    ["江阴", "1815251", "jiangsu", "3202", "PPLA3"],
+    ["常州", "1815456", "jiangsu", "3204", "PPLA2"],
+    ["南通", "1799722", "jiangsu", "3206", "PPLA2"],
+    ["新北", "12908892", "taiwan", "TPQ", "PPL"],
+  ]) {
+    const records = cities.cities.filter((c) => c.aliases.includes(name));
+    assert.equal(records.length, 1, name);
+    const [city] = records;
+    assert.equal(city.name, name + "市");
+    assert.equal(city.provinceId, "cn-" + province);
+    assert.equal(city.sourceId, "geonames:" + id);
+    const row = byId.get(id);
+    assert.ok(row[3].split(",").includes(name + "市"));
+    assert.deepEqual([row[6], row[7], row[11]], ["P", feature, admin2]);
+    assert.deepEqual(
+      [city.longitude, city.latitude],
+      [Number(row[5]), Number(row[4])],
+    );
+  }
+});
+
 test("城市坐标对应各自省级面，沿海概化误差不通过挪点掩盖", () => {
   for (const city of cities.cities) {
     const province = basemap.features.find(

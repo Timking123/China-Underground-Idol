@@ -230,7 +230,7 @@ test("零项、未收录省市和无匹配搜索保留全量省市选择字典",
     assert.deepEqual(result.cityGroups, []);
     assert.deepEqual(result.unlocatedGroups, []);
     assert.equal(result.provinces.length, 34);
-    assert.equal(result.cities.length, 62);
+    assert.equal(result.cities.length, 73);
   }
 });
 
@@ -387,7 +387,7 @@ test("离线字典通过验证，关键数据错误有明确失败结果", () =>
   assert.equal(model.validateGeographyData(null).valid, false);
 });
 
-test("62座城市坐标逐项对应保存的GeoNames原始记录，无坐标城市也有查询入口", async () => {
+test("73座城市坐标逐项对应保存的GeoNames原始记录，无坐标城市也有查询入口", async () => {
   const rows = (
     await readFile(
       new URL("data/geography/geonames-selected.tsv", root),
@@ -397,7 +397,7 @@ test("62座城市坐标逐项对应保存的GeoNames原始记录，无坐标城�
     .trim()
     .split("\n")
     .map((line) => line.split("\t"));
-  assert.equal(rows.length, 62);
+  assert.equal(rows.length, 73);
   const byId = new Map(rows.map((row) => [row[0], row]));
   for (const point of model.GEOGRAPHY_DATA.cities) {
     const row = byId.get(point.sourceId.replace("geonames:", ""));

@@ -731,6 +731,105 @@
       "latitude": 23.73333,
       "aliases": ["河源"],
       "sourceId": "geonames:1786112"
+    },
+    {
+      "id": "geonames-1529376",
+      "name": "库尔勒市",
+      "provinceId": "cn-xinjiang",
+      "longitude": 86.15231,
+      "latitude": 41.76055,
+      "aliases": ["库尔勒"],
+      "sourceId": "geonames:1529376"
+    },
+    {
+      "id": "geonames-1803300",
+      "name": "柳州市",
+      "provinceId": "cn-guangxi",
+      "longitude": 109.40698,
+      "latitude": 24.32405,
+      "aliases": ["柳州"],
+      "sourceId": "geonames:1803300"
+    },
+    {
+      "id": "geonames-1797551",
+      "name": "钦州市",
+      "provinceId": "cn-guangxi",
+      "longitude": 108.65061,
+      "latitude": 21.98247,
+      "aliases": ["钦州"],
+      "sourceId": "geonames:1797551"
+    },
+    {
+      "id": "geonames-1809498",
+      "name": "桂林市",
+      "provinceId": "cn-guangxi",
+      "longitude": 110.29639,
+      "latitude": 25.28022,
+      "aliases": ["桂林"],
+      "sourceId": "geonames:1809498"
+    },
+    {
+      "id": "geonames-1799397",
+      "name": "宁波市",
+      "provinceId": "cn-zhejiang",
+      "longitude": 121.54945,
+      "latitude": 29.87819,
+      "aliases": ["宁波"],
+      "sourceId": "geonames:1799397"
+    },
+    {
+      "id": "geonames-1791388",
+      "name": "温州市",
+      "provinceId": "cn-zhejiang",
+      "longitude": 120.66682,
+      "latitude": 27.99942,
+      "aliases": ["温州"],
+      "sourceId": "geonames:1791388"
+    },
+    {
+      "id": "geonames-8400694",
+      "name": "台州市",
+      "provinceId": "cn-zhejiang",
+      "longitude": 121.43312,
+      "latitude": 28.66266,
+      "aliases": ["台州"],
+      "sourceId": "geonames:8400694"
+    },
+    {
+      "id": "geonames-1815251",
+      "name": "江阴市",
+      "provinceId": "cn-jiangsu",
+      "longitude": 120.26302,
+      "latitude": 31.91102,
+      "aliases": ["江阴"],
+      "sourceId": "geonames:1815251"
+    },
+    {
+      "id": "geonames-1815456",
+      "name": "常州市",
+      "provinceId": "cn-jiangsu",
+      "longitude": 119.95401,
+      "latitude": 31.77359,
+      "aliases": ["常州"],
+      "sourceId": "geonames:1815456"
+    },
+    {
+      "id": "geonames-1799722",
+      "name": "南通市",
+      "provinceId": "cn-jiangsu",
+      "longitude": 120.87472,
+      "latitude": 32.03028,
+      "aliases": ["南通"],
+      "sourceId": "geonames:1799722"
+    },
+    {
+      "id": "geonames-12908892",
+      "name": "新北市",
+      "provinceId": "cn-taiwan",
+      "longitude": 121.45703,
+      "latitude": 25.06199,
+      "aliases": ["新北"],
+      "sourceId": "geonames:12908892"
     }
   ],
   "attribution": [

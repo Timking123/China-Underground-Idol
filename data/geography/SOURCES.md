@@ -8,21 +8,37 @@
 
 页面须保留“城市示意坐标：GeoNames，CC BY 4.0”，附 GeoNames 与许可链接，并说明已筛选、匹配中文名称和省份。来源按现状提供，不保证准确、及时或完整。
 
-`cities.v1.json` 包含 34 个省级地区和 62 座城市，覆盖目录中的活动地点、成立地点与部分参考城市。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
+`cities.v1.json` 包含 34 个省级地区和 73 座城市，覆盖目录中的活动地点、成立地点与部分参考城市。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
 
-`geonames-selected.tsv` 保留所选 62 条原始记录。`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
+`geonames-selected.tsv` 保留所选 73 条原始记录。`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
 
 省份中文名按本项目中国行政地域展示；GeoNames 的 country 分类不直接成为产品国家或地区分类。大陆城市同时核对中文全名/简称和省级 admin1 字段，避免把“长沙市”误匹配广东的长沙街道，或把“海口市”误匹配云南的海口镇。台北、香港、澳门分别用已核对的稳定城市记录 ID 关联台湾省、香港特别行政区、澳门特别行政区。
 
+### 2026-12-31 城市补录
+
+从 [GeoNames 城市导出包](https://download.geonames.org/export/dump/cities15000.zip)选取 11 个城市级示意点。保留前 62 条摘录原字节和顺序，追加下面 11 条原始记录。所有链接均为来源城市聚落条目，中文名、记录 ID、省级归属与下级行政区代码逐条核对。数据中的聚落类别用于辨认点位，不能直接当作本站行政级别。
+
+| 展示归属         | 新增城市及来源                                                                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 新疆维吾尔自治区 | [库尔勒市](https://www.geonames.org/1529376/korla.html)                                                                                                                      |
+| 广西壮族自治区   | [柳州市](https://www.geonames.org/1803300/liuzhou.html)、[钦州市](https://www.geonames.org/1797551/qinzhou.html)、[桂林市](https://www.geonames.org/1809498/guilin.html)     |
+| 浙江省           | [宁波市](https://www.geonames.org/1799397/ningbo.html)、[温州市](https://www.geonames.org/1791388/wenzhou.html)、[台州市](https://www.geonames.org/8400694/taizhou.html)     |
+| 江苏省           | [江阴市](https://www.geonames.org/1815251/jiangyin.html)、[常州市](https://www.geonames.org/1815456/changzhou.html)、[南通市](https://www.geonames.org/1799722/nantong.html) |
+| 台湾省           | [新北市](https://www.geonames.org/12908892/new-taipei-city.html)                                                                                                             |
+
+[库尔勒市](https://www.xjkel.gov.cn/xjkrls/c110325/202112/9d13b75a2ab044dd83a158d1b8a65319.shtml)是巴音郭楞蒙古自治州首府。[江阴市](https://www.jiangyin.gov.cn/uploadfiles/202406/13/2024061315224829884674.pdf#page=178)为无锡市代管的县级市，独立保留城市点，不与无锡合计。江阴、温州的来源聚落类型均为 `PPLA3`，分别核对无锡（3202）与温州（3303）及记录 ID。浙江台州用 3310，江苏南通用 3206。新北使用独立的 `PPL` 城市点，不采用同名行政区中心或板桥区点。
+
 下载文件校验值（SHA-256）：
 
-| 文件                         | SHA-256                                                            |
-| ---------------------------- | ------------------------------------------------------------------ |
-| cities15000.zip              | `4b958a19c7c73524f295247af201d5fe2f3e26f700ef81b04b95ffed5074ba08` |
-| cities15000.txt              | `e273e41f89941eb2fecfe995ceb83877f9f7d2fdd6e26d7b1bdde4cd2a7f3329` |
-| cities15000.zip（12 月补录） | `cc0c5d530a9bea88056774f566b21c03e3283aaa6ebb80e19fb8d7154af69831` |
-| cities15000.txt（12 月补录） | `ca1e59e6888719db0de0d86bf74c913db9f1d22d2946be18f02c55a5be5e9540` |
-| admin1CodesASCII.txt         | `1da92a6323a5fec3176f3f743bf4cf4040fd56a876da55e46fbca23c863aa60a` |
+| 文件                           | SHA-256                                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| cities15000.zip                | `4b958a19c7c73524f295247af201d5fe2f3e26f700ef81b04b95ffed5074ba08` |
+| cities15000.txt                | `e273e41f89941eb2fecfe995ceb83877f9f7d2fdd6e26d7b1bdde4cd2a7f3329` |
+| cities15000.zip（12 月补录）   | `cc0c5d530a9bea88056774f566b21c03e3283aaa6ebb80e19fb8d7154af69831` |
+| cities15000.txt（12 月补录）   | `ca1e59e6888719db0de0d86bf74c913db9f1d22d2946be18f02c55a5be5e9540` |
+| cities15000.zip（12 月 31 日） | `4acc42e5dceb6354b4dcb726a6fff6bd36ffdcddf0397880f495346c6fd529a3` |
+| cities15000.txt（12 月 31 日） | `92a2c6d4ad08417faa5d30d7b5fdb1ef9dd417921a07dfe3418425540b1683d1` |
+| admin1CodesASCII.txt           | `1da92a6323a5fec3176f3f743bf4cf4040fd56a876da55e46fbca23c863aa60a` |
 
 维护时可执行 `node data/geography/import-geonames.mjs <下载的 cities15000.txt 路径>`，再格式化输出并运行地理测试。更新来源时必须重核中文同名、行政归属和坐标，不自动采纳新增候选；更新来源哈希与取数日期。脚本也可直接对保存的 `geonames-selected.tsv` 执行，以复现本次字典。
 

@@ -104,6 +104,18 @@ const citySelections = [
   ["云浮市", "1785725", "guangdong"],
   ["清远市", "1797945", "guangdong"],
   ["河源市", "1786112", "guangdong"],
+  // 新增点固定来源行政区和聚落类型，防止同音异地或下级辖区替代城市。
+  ["库尔勒市", "1529376", "xinjiang", "CN.13.6528.PPLA2"],
+  ["柳州市", "1803300", "guangxi", "CN.16.4502.PPLA2"],
+  ["钦州市", "1797551", "guangxi", "CN.16.4507.PPLA2"],
+  ["桂林市", "1809498", "guangxi", "CN.16.4503.PPLA2"],
+  ["宁波市", "1799397", "zhejiang", "CN.02.3302.PPLA2"],
+  ["温州市", "1791388", "zhejiang", "CN.02.3303.PPLA3"],
+  ["台州市", "8400694", "zhejiang", "CN.02.3310.PPLA2"],
+  ["江阴市", "1815251", "jiangsu", "CN.04.3202.PPLA3"],
+  ["常州市", "1815456", "jiangsu", "CN.04.3204.PPLA2"],
+  ["南通市", "1799722", "jiangsu", "CN.04.3206.PPLA2"],
+  ["新北市", "12908892", "taiwan", "TW.03.TPQ.PPL"],
 ];
 
 const input = process.argv[2];
@@ -111,7 +123,7 @@ if (!input) throw new Error("请提供已下载的 GeoNames cities15000.txt 路�
 const records = (await readFile(input, "utf8")).trim().split(/\r?\n/u);
 const byId = new Map(records.map((row) => [row.split("\t", 1)[0], row]));
 const selected = [];
-const cities = citySelections.map(([name, id, province]) => {
+const cities = citySelections.map(([name, id, province, source]) => {
   const row = byId.get(id);
   if (!row) throw new Error(`GeoNames 缺少 ${name} (${id})`);
   const fields = row.split("\t");
@@ -128,9 +140,13 @@ const cities = citySelections.map(([name, id, province]) => {
     (fields[8] !== "CN" || fields[10] !== expected[2])
   )
     throw new Error(`${name}: 来源省级行政归属不一致`);
+  const location = [fields[8], fields[10], fields[11], fields[7]].join(".");
+  if (source && source !== location)
+    throw new Error(`${name}: 来源行政区或城市聚落类型不符`);
+  // PPLA3 仅接纳上方已逐条核对的温州、江阴两个城市点，不普遍放宽旧规则。
   if (
     fields[6] !== "P" ||
-    !["PPLC", "PPLA", "PPLA2", "PPL"].includes(fields[7])
+    (!source && !["PPLC", "PPLA", "PPLA2", "PPL"].includes(fields[7]))
   )
     throw new Error(`${name}: 必须为人口聚落城市记录`);
   selected.push(row);
