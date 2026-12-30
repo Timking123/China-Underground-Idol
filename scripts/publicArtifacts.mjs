@@ -107,7 +107,7 @@ export async function writePublicArtifactManifest(root, files) {
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  await writeFile(target, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  await writeFile(target, `${JSON.stringify(value)}\n`, "utf8");
   return value;
 }
 

@@ -17,7 +17,13 @@ import {
   readPublicArtifactManifest,
   readOrdinaryPublicFile,
 } from "./publicArtifacts.mjs";
-import { releaseBudget, packagePlan, releaseGzip } from "./siteBudget.mjs";
+import {
+  releaseBudget,
+  packagePlan,
+  releaseGzip,
+  checkVaultSize,
+} from "./siteBudget.mjs";
+import { compactArchive } from "./compactArchive.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -40,7 +46,7 @@ export async function planSite(root = defaultRoot, inspect = () => {}) {
   return planFiles(root, localPosters, inspect);
 }
 
-async function planFiles(root, localPosters, inspect = () => {}) {
+async function planFiles(root, localPosters, inspect, proof) {
   // 枚举、校验与入包复用同一份清单字节，防止第二次读取时混入另一代文件列表。
   const manifestBytes = await readOrdinaryPublicFile(
     root,
@@ -56,6 +62,7 @@ async function planFiles(root, localPosters, inspect = () => {}) {
   const registered = new Map(artifacts.files.map((item) => [item.path, item]));
   const records = [];
   const compressed = new Map();
+  const sourceRecords = [];
   const include = (name, bytes) => {
     const sha256 = digest(bytes);
     const item = registered.get(name);
@@ -64,17 +71,25 @@ async function planFiles(root, localPosters, inspect = () => {}) {
     records.push({ path: name, bytes: bytes.length, sha256 });
   };
   for (const file of files) {
-    const bytes =
+    const original =
       file === artifactManifestPath
         ? manifestBytes
         : await readOrdinaryPublicFile(root, file);
+    // 构建凭据与媒体引用核验仍取原文件。两包清单、gzip 和落盘均取同一发布副本。
+    const bytes = file === "data.js" ? compactArchive(original) : original;
+    if (bytes !== original) compressed.set(file, bytes);
     include(file, bytes);
+    sourceRecords.push(
+      bytes === original
+        ? records.at(-1)
+        : { path: file, sha256: digest(original) },
+    );
     if (
       localPosters.includes(file) &&
       !(await readLocalEventPoster(root, file)).equals(bytes)
     )
       throw new Error(`活动海报在预检期间变化：${file}`);
-    inspect(file, bytes);
+    inspect(file, original);
     if (compressible.test(file)) {
       const gzip = releaseGzip(bytes);
       compressed.set(`${file}.gz`, gzip);
@@ -86,23 +101,27 @@ async function planFiles(root, localPosters, inspect = () => {}) {
     records.length
   )
     throw new Error("候选包路径重复");
+  if (proof) await verifyBuildOutputs(root, proof, localPosters, sourceRecords);
   return packagePlan(records, compressed);
 }
 
 export async function packageSite(
   root = defaultRoot,
-  { mediaVault = false } = {},
+  { mediaVault = false, mediaVolumes = false } = {},
 ) {
   return withSiteLock(root, async () => {
     // 先核对维护输入。缺失依据或跨版时，不做全站媒体读取和压缩。
     const { localPosters, dataset } = await readEventAssets(root);
     const proof = await verifyBuildInputs(root);
-    const media = mediaVault ? await import("./rehearseMedia.mjs") : null;
+    const media =
+      mediaVault || mediaVolumes ? await import("./rehearseMedia.mjs") : null;
     const textFiles = new Map();
-    const full = await planFiles(root, localPosters, (name, bytes) =>
-      media?.collectMediaText(textFiles, name, bytes),
+    const full = await planFiles(
+      root,
+      localPosters,
+      (name, bytes) => media?.collectMediaText(textFiles, name, bytes),
+      proof,
     );
-    await verifyBuildOutputs(root, proof, localPosters, full.records);
     let plan = full;
     if (media) {
       const { links } = await media.auditMedia(
@@ -112,23 +131,27 @@ export async function packageSite(
         dataset,
       );
       plan = media.projectMediaVault(full);
-      const { version, paths, totalBytes, limitBytes } = plan.vault;
-      if (totalBytes >= limitBytes)
-        throw new Error("紧凑候选含清单必须小于 60 MB");
+      const { version, paths, totalBytes } = plan.vault;
+      checkVaultSize(totalBytes);
       console.log(
         `原图仓版本 ${version}，保留 ${paths} 个原图地址，已核对 ${links.size} 个原图入口。含校验清单共 ${totalBytes} 字节。`,
       );
     }
     const { records, budget } = plan;
     checkReleaseBudget(budget.totalBytes);
-    await installCandidate(root, plan, async () => {
+    const checkSources = async () => {
       // 写入期间还可能发生站外编辑；清单、普通白名单和维护输入须仍属同版。
       await readPublicArtifactManifest(root);
       await verifyBuildOutputs(root, proof, localPosters);
       const current = await verifyBuildInputs(root);
       if (current.inputs !== proof.inputs || current.outputs !== proof.outputs)
         throw new Error("打包期间构建依据已变化，请重新构建");
-    });
+    };
+    if (mediaVolumes) {
+      const { writeVolumes } = await import("./siteVolumes.mjs");
+      return writeVolumes(root, full, plan, checkSources);
+    }
+    await installCandidate(root, plan, checkSources);
     console.log(
       `本地发布候选：.build/${media ? "site-vault" : "site"}，共 ${records.length} 个白名单文件（含 gzip）；未推送、未部署。`,
     );
@@ -141,7 +164,16 @@ if (
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
 ) {
   const args = process.argv.slice(2);
-  if (args.length && (args.length !== 1 || args[0] !== "--media-vault"))
-    throw new Error("用法：node scripts/packageSite.mjs [--media-vault]");
-  await packageSite(defaultRoot, { mediaVault: args.length === 1 });
+  if (
+    args.length &&
+    (args.length !== 1 ||
+      !["--media-vault", "--media-volumes"].includes(args[0]))
+  )
+    throw new Error(
+      "用法：node scripts/packageSite.mjs [--media-vault|--media-volumes]",
+    );
+  await packageSite(defaultRoot, {
+    mediaVault: args[0] === "--media-vault",
+    mediaVolumes: args[0] === "--media-volumes",
+  });
 }
