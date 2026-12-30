@@ -8,6 +8,7 @@ import {
 } from "../events/facts";
 import {
   archiveCounts,
+  groupMapTarget,
   isGroupArchive,
   normalizeRegionName,
   type CatalogImage,
@@ -126,6 +127,11 @@ function groupRegion(group: DiscoveryGroup): string {
     : "主要活动城市尚待核实";
 }
 
+function mapLink(group: DiscoveryGroup): HTMLAnchorElement {
+  const map = groupMapTarget(group);
+  return link(map.label, map.href);
+}
+
 function leadGroup(group: DiscoveryGroup): HTMLElement {
   const article = element("article", "discover-lead");
   const image = group.visual ?? group.avatar;
@@ -156,6 +162,7 @@ function leadGroup(group: DiscoveryGroup): HTMLElement {
   actions.append(
     followButton("group", group.id, group.name),
     link("了解这支团", groupUrl(group.id)),
+    mapLink(group),
     link(
       "查看相关演出",
       `events.html?${new URLSearchParams({ group: group.id, period: "upcoming" })}`,
@@ -175,7 +182,9 @@ function compactGroup(group: DiscoveryGroup): HTMLElement {
     element("span", "discover-region", groupRegion(group)),
   );
   anchor.append(imageView(group.avatar, group.name, false), copy);
-  item.append(anchor, followButton("group", group.id, group.name));
+  const actions = element("div", "discover-actions");
+  actions.append(followButton("group", group.id, group.name), mapLink(group));
+  item.append(anchor, actions);
   return item;
 }
 

@@ -692,6 +692,48 @@ async function openDirectory(data) {
   };
 }
 
+test("名录卡片按稳定编号直达风格图，机构另标且不传搜索词、别名或来源", async () => {
+  const records = [
+    group("g487", { aliases: ["旧名"], tags: ["跨城活动 · 广州市"] }),
+    group("g060", { status: "事务所账号", isActive: false }),
+    group("g360", { status: "企划账号", isActive: false }),
+    group("g12345678", {
+      status: "已解散",
+      isActive: false,
+      activity: { province: null, city: null },
+    }),
+  ];
+  const { field, visit, location } = await openDirectory({
+    ...catalog,
+    groups: records,
+  });
+  const navigate = (query) =>
+    visit({ href: new URL(query, location).href, state: null });
+  const links = (node) => [
+    ...(node.href?.startsWith("index.html?") ? [node] : []),
+    ...(node.children || []).flatMap(links),
+  ];
+  navigate("?status=all");
+  const targets = links(field("results"));
+  assert.deepEqual(
+    targets.map((a) => a.href),
+    records.map((g) => "index.html?group=" + g.id),
+  );
+  assert.deepEqual(
+    targets.map((a) => a.textContent.includes("机构区")),
+    [false, true, true, false],
+  );
+  navigate("?q=旧名&city=广州市");
+  assert.deepEqual(
+    links(field("other-cities")).map((a) => a.href),
+    ["index.html?group=g487"],
+  );
+  assert.throws(
+    () => model.groupMapTarget({ id: "g487&extra=1", status: "确认存续" }),
+    /编号/,
+  );
+});
+
 test("账号只作档案，错标存续也不进单团地理、跨城、粉丝排序或在团数", async () => {
   const records = [
     group("g001", { aliases: ["G004"] }),

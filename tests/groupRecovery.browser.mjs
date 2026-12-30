@@ -213,6 +213,14 @@ try {
       if (mode === "timeout" || mode === "slow")
         await page.getByText("正在读取完整档案", { exact: false }).waitFor();
       await page.locator(ready).waitFor();
+      assert.equal(
+        await page.locator(`main a[href="index.html?group=${id}"]`).count(),
+        1,
+      );
+      assert.doesNotMatch(
+        await page.locator("main").innerText(),
+        /尚无历史风格图坐标/u,
+      );
       const countExpected = ["ok", "slow"].includes(mode) ? 1 : 2;
       assert.equal(
         requests.filter((name) => name === pathname).length,
@@ -292,6 +300,10 @@ try {
       ]) {
         await page.goto(origin + "/group.html" + query);
         await page.locator("main [role=alert]").waitFor();
+        assert.equal(
+          await page.locator('main a[href^="index.html?group="]').count(),
+          0,
+        );
       }
       assert.equal(
         requests.filter((path) =>
@@ -350,6 +362,14 @@ try {
       });
     await scenario("noscript", 320, async (page, _, capture) => {
       await page.goto(origin + "/groups/index.html");
+      for (const id of ["g487", "g060", "g360"]) {
+        const target = page.locator(`main a[href="../index.html?group=${id}"]`);
+        assert.equal(await target.count(), 1);
+        assert.equal(
+          (await target.innerText()).includes("机构区"),
+          id !== "g487",
+        );
+      }
       await page.locator('a[href="g410.html"]').click();
       assert.match(await page.locator("main h1").innerText(), /云梦/);
       assert.equal(
@@ -359,6 +379,10 @@ try {
         1,
       );
       assert.ok(await page.locator('main details a[href^="https://"]').count());
+      assert.equal(
+        await page.locator('main a[href="../index.html?group=g410"]').count(),
+        1,
+      );
       await capture("static-320");
     });
     for (const width of [320, 375, 1440])

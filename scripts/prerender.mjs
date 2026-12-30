@@ -151,6 +151,13 @@ export function catalogPageData(catalog) {
   };
 }
 
+function staticMapLink(group) {
+  return anchor(
+    isGroupArchive(group) ? "在风格图中定位" : "在风格图机构区定位",
+    `../index.html?group=${encodeURIComponent(group.id)}`,
+  );
+}
+
 export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
   const info = group.profileInfo;
   const style =
@@ -172,7 +179,7 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
   const single = isGroupArchive(group);
   const kind = single ? "团体档案" : group.status + "档案";
   const description = `${group.name}的${kind}：${group.activity.city || "活动城市尚未收录"}，${group.status}。${group.styleLabel || "风格尚未核实"}。收录公开来源与相关演出。`;
-  const body = `<header><p class="prerender-kicker">${escapeHtml(kind)} · ${escapeHtml(group.id)}</p><h1>${escapeHtml(group.name)}</h1><p>${escapeHtml(group.handle)}</p><p>${anchor("返回档案列表", single ? "../groups.html" : "../groups.html?status=all")} · ${anchor("打开交互档案与关注", `../group.html?group=${group.id}`)} · ${correction("group", group.id, "name", "补充档案资料")}</p></header><div class="prerender-lead">${media(image, manifest)}<section><h2>基本资料</h2>${facts(
+  const body = `<header><p class="prerender-kicker">${escapeHtml(kind)} · ${escapeHtml(group.id)}</p><h1>${escapeHtml(group.name)}</h1><p>${escapeHtml(group.handle)}</p><p>${anchor("返回档案列表", single ? "../groups.html" : "../groups.html?status=all")} · ${anchor("打开交互档案与关注", `../group.html?group=${group.id}`)} · ${staticMapLink(group)} · ${correction("group", group.id, "name", "补充档案资料")}</p></header><div class="prerender-lead">${media(image, manifest)}<section><h2>基本资料</h2>${facts(
     [
       ["档案状态", group.status],
       ...(!single
@@ -389,6 +396,7 @@ export async function generatePrerender(
       catalog.groups.map((group) => [
         group.id,
         isGroupArchive(group) ? group.name : group.name + " · " + group.status,
+        staticMapLink(group),
       ]),
     ],
     [
@@ -406,7 +414,7 @@ export async function generatePrerender(
         title: `${label} · 地下偶像资料档案`,
         description: `全部已收录${kind === "groups" ? "团体与账号" : "演出"}的独立档案链接；资料覆盖不完整。`,
         relative: `${kind}/index.html`,
-        body: `<header><p class="prerender-kicker">资料目录</p><h1>${label}</h1><p>共 ${entries.length} 条已收录档案，${kind === "groups" ? `其中 ${counts.groups} 份团体档案（${counts.active} 份标记存续），${counts.accounts} 份账号档案。` : ""}收录不代表实时核验或完整覆盖。</p></header><ul${kind === "events" ? ' data-verified-venues="v1:' + escapeHtml(venueIndex) + '"' : ""}>${entries.map(([id, name]) => `<li>${anchor(name, `${id}.html`)}</li>`).join("")}</ul>`,
+        body: `<header><p class="prerender-kicker">资料目录</p><h1>${label}</h1><p>共 ${entries.length} 条已收录档案，${kind === "groups" ? `其中 ${counts.groups} 份团体档案（${counts.active} 份标记存续），${counts.accounts} 份账号档案。` : ""}收录不代表实时核验或完整覆盖。</p></header><ul${kind === "events" ? ' data-verified-venues="v1:' + escapeHtml(venueIndex) + '"' : ""}>${entries.map(([id, name, locate]) => `<li>${anchor(name, `${id}.html`)}${locate ? " · " + locate : ""}</li>`).join("")}</ul>`,
         image: null,
         manifest,
         baseUrl,

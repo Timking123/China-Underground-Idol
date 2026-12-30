@@ -98,6 +98,33 @@ test("团体静态正文、独立标题、规范链接和旧 URL 不依赖 JS", 
   assert.doesNotMatch(html, /<script>|javascript:/);
 });
 
+test("静态详情按新旧档案编号定位，机构账号直达机构区且不复制来源参数", () => {
+  for (const [id, status, area] of [
+    ["g487", "筹备中", "中"],
+    ["g001", "已解散", "中"],
+    ["g060", "事务所账号", "机构区"],
+    ["g360", "企划账号", "机构区"],
+  ]) {
+    const html = renderGroup(
+      {
+        ...group,
+        id,
+        status,
+        officialUrl: "https://example.org/?source=private",
+      },
+      catalog,
+      dataset,
+      manifest,
+      "https://chikaidol.cn/",
+    );
+    const links = html.match(/<a href="\.\.\/index\.html\?[^"]+">[^<]+<\/a>/gu);
+    assert.deepEqual(links, [
+      `<a href="../index.html?group=${id}">在风格图${area}定位</a>`,
+    ]);
+    assert.doesNotMatch(html, /尚无历史风格图坐标|未上图/);
+  }
+});
+
 test("静态账号档案明确身份，保留粉丝观察、来源与演出沿革", () => {
   for (const status of ["事务所账号", "企划账号"]) {
     const account = {

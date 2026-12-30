@@ -639,6 +639,15 @@ export function serializeCatalogFilters(filters: CatalogFilters): string {
   return params.toString();
 }
 
+/** 当前位置只由首页按已校验的稳定编号解析，不沿用旧图覆盖范围或来源参数。 */
+export function groupMapTarget(group: Pick<CatalogGroup, "id" | "status">) {
+  if (!ID_PATTERN.test(group.id)) throw new Error("风格图档案编号无效");
+  return {
+    label: isGroupArchive(group) ? "在风格图中定位" : "在风格图机构区定位",
+    href: `index.html?group=${encodeURIComponent(group.id)}`,
+  };
+}
+
 /** 解析仅供查找的档案编号；具体团体须由已校验目录再次确认。 */
 export function requestedGroupId(search: string): string | null {
   const values = parseSearch(search)?.getAll("group");

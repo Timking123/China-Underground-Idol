@@ -2,6 +2,7 @@ import {
   archiveCounts,
   defaultCatalogFilters,
   filterCatalogGroups,
+  groupMapTarget,
   isGroupArchive,
   normalizeRegionName,
   type CatalogFilters,
@@ -88,14 +89,17 @@ function makeCard(
         "groups-card-style",
       ),
     );
-  content.append(followButton("group", group.id, group.name));
+  const map = groupMapTarget(group);
+  const actions = element("div", "", "groups-detail-actions");
+  actions.append(followButton("group", group.id, group.name), link(map.label, map.href));
   if (single && !group.activity.city)
-    content.append(
+    actions.append(
       link(
         "查本团场次",
         `events.html?group=${encodeURIComponent(group.id)}&period=all`,
       ),
     );
+  content.append(actions);
   card.append(content);
   return card;
 }
@@ -320,11 +324,13 @@ export function mountGroupsPage(): void {
       const list = element("ul");
       for (const group of across) {
         const item = element("li");
+        const map = groupMapTarget(group);
         item.append(
           link(group.name, `group.html?group=${group.id}`),
           document.createTextNode(
-            ` · ${group.activity.city} · ${group.status}`,
+            ` · ${group.activity.city} · ${group.status} · `,
           ),
+          link(map.label, map.href),
         );
         list.append(item);
       }

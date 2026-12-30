@@ -177,6 +177,7 @@ test("可选全国源贯通目录、演出、轻量资料与静态详情，保�
     "https://example.org/",
   );
   for (const text of [
+    `href="../${model.groupMapTarget(added).href}"`,
     "简介 &amp; 公开活动",
     "团体自述 · 流行",
     fresh.website,

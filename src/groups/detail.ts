@@ -12,6 +12,7 @@ import {
   watchAgenda,
 } from "../discover/model";
 import {
+  groupMapTarget,
   isGroupArchive,
   normalizeRegionName,
   parseCatalogGroupLink,
@@ -259,7 +260,6 @@ function activitySection(
   return section;
 }
 
-declare const __DIRECTORY_ONLY__: readonly string[];
 function sourcesSection(group: CatalogGroup): HTMLElement {
   const section = element("section", "", "groups-detail-section");
   section.setAttribute("aria-label", "资料依据与身份说明");
@@ -288,23 +288,11 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
     section.append(details);
   } else {
     section.append(
-      element("p", "当前轻量档案未附单独来源，请查阅原分布图中的历史资料。"),
+      element("p", "当前轻量档案未附单独来源，可打开静态档案查看收录依据。"),
     );
   }
   if (!isGroupArchive(group))
     section.append(element("p", "本档案保留账号沿革，相关风格资料不代表旗下单团。"));
-  else if (
-    typeof __DIRECTORY_ONLY__ !== "undefined" &&
-    __DIRECTORY_ONLY__.includes(group.id)
-  )
-    section.append(element("p", "本次新收录，尚无历史风格图坐标。"));
-  else
-    section.append(
-      link(
-        "在风格分布图中查看",
-        `index.html?group=${encodeURIComponent(group.id)}`,
-      ),
-    );
   section.append(
     element(
       "p",
@@ -359,7 +347,7 @@ export function mountGroupPage(
   );
   header.append(element("h1", group.name));
   header.append(followButton("group", group.id, group.name));
-  const shortcuts = quickLinks(group.id);
+  const shortcuts = quickLinks(group.id, group.status);
   header.append(shortcuts);
   if (single && group.activity.city)
     shortcuts.append(
@@ -503,7 +491,8 @@ function correctionLink(
   );
 }
 
-function quickLinks(id: string) {
+function quickLinks(id: string, status: string) {
+  const map = groupMapTarget({ id, status });
   const links = element("div", "", "groups-detail-actions");
   const events = link("查看公开场次", "#group-events");
   events.addEventListener("click", (event) => {
@@ -516,6 +505,7 @@ function quickLinks(id: string) {
   });
   links.append(
     events,
+    link(map.label, map.href),
     link("静态档案", `groups/${id}.html`),
     correctionLink(id, "name", "更正名称"),
   );
@@ -570,7 +560,7 @@ function showCore(
       `${core.status} · ${isGroupArchive(core) ? "主要活动地区" : "账号关联地区（不计入单团统计）"}：${describeRegion(core.activity)}`,
     ),
     notice,
-    quickLinks(id),
+    quickLinks(id, core.status),
   );
   const source = element("section", "", "groups-detail-section");
   source.append(element("h2", "资料依据"));
