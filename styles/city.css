@@ -92,6 +92,36 @@
   color: var(--accent-hot);
   background: var(--accent-soft);
 }
+.city-group-counts {
+  font: 600 20px/1.5 var(--font-display);
+  color: var(--accent-hot);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.city-directory-links {
+  display: flex;
+  gap: 0 16px;
+  flex-wrap: wrap;
+}
+.city-directory-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.city-cross {
+  padding: 0 12px;
+  margin-top: 8px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+}
+.city-cross summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+.city-header select {
+  max-width: 100%;
+}
 .city-section {
   padding-block: 28px;
   border-bottom: 1px solid var(--line);

@@ -5,9 +5,11 @@ import {
   type CatalogGroup,
   type CatalogRegion,
 } from "../catalog/model";
+import { crossCityIndex } from "../city/directory";
 import geography from "../../data/geography/cities.v1.json";
 import basemap from "../../data/geography/basemap.cn.v1.json";
 import type {
+  CityChoice,
   CityGroup,
   GeoCity,
   GeographyData,
@@ -243,6 +245,46 @@ export function aggregateCityGroups(
     .sort((a, b) => a.city.id.localeCompare(b.city.id));
 }
 
+/** 名录决定可查询的城市，坐标字典仅补充点位与空城市入口。 */
+export function geographyCityChoices(
+  groups: readonly CatalogGroup[],
+  data: GeographyData,
+): CityChoice[] {
+  const cities: CityChoice[] = [...data.cities];
+  const names = new Set(cities.map((item) => normalizeRegionName(item.name)));
+  const provinces = new Map(
+    data.provinces.flatMap((item) =>
+      [item.name, ...item.aliases].map(
+        (name) => [normalizeRegionName(name), item.id] as const,
+      ),
+    ),
+  );
+  const extra = new Map<string, CityChoice>();
+  const add = (city: string | null, province: string | null) => {
+    if (!city) return;
+    const name = normalizeRegionName(city);
+    if (!name || names.has(name)) return;
+    const provinceId = provinces.get(normalizeRegionName(province ?? "")) ?? "";
+    const previous = extra.get(name);
+    if (!previous)
+      extra.set(name, {
+        id: "catalog:" + name,
+        name: city,
+        aliases: [],
+        provinceId,
+      });
+    else if (provinceId && previous.provinceId !== provinceId)
+      previous.provinceId = "";
+  };
+  for (const group of groups) {
+    for (const region of [group.activity, group.founding])
+      add(region.city, region.province);
+  }
+  // 跨城标签仅提供城市名，不能拿主活动省份去推测它所在的省份。
+  for (const city of crossCityIndex(groups).keys()) add(city, null);
+  return [...cities, ...extra.values()];
+}
+
 /** 与城市入口点击时的名单共用规范名，包括缺省份或尚未定位的匹配团体。 */
 export function cityResultCount(model: GeographyModel, name: string): number {
   return model.cityResultCounts.get(normalizeRegionName(name)) ?? 0;
@@ -264,11 +306,25 @@ export function buildGeographyModel(
   const unlocatedGroups: UnlocatedGroup[] = [];
   const selected = matched === nationwide ? null : new Set(matched);
   const cityResultCounts = new Map<string, number>();
+  const provinceResultCounts = new Map<string, number>();
+  const pendingProvinceGroups: CatalogGroup[] = [];
+  const pendingCityGroups: CatalogGroup[] = [];
+  const crossCityGroups =
+    filters.regionRole === "activity"
+      ? crossCityIndex(nationwide)
+      : new Map<string, CatalogGroup[]>();
   let nationwideUnlocatedGroupCount = 0;
   // 同一批档案中相同的省市只解析一次，仍区分缺省份、同名市和冲突记录。
   const resolved = new Map<string, ReturnType<typeof resolveCatalogRegion>>();
   for (const group of nationwide) {
     const region = group[filters.regionRole];
+    if (region.province) {
+      const province = normalizeRegionName(region.province);
+      provinceResultCounts.set(
+        province,
+        (provinceResultCounts.get(province) ?? 0) + 1,
+      );
+    } else pendingProvinceGroups.push(group);
     // 城市入口按档案城市筛选，省市冲突的记录仍在名单中，但不能上图。
     if (region.city) {
       const name = normalizeRegionName(region.city);
@@ -282,12 +338,17 @@ export function buildGeographyModel(
     }
     if (!location.city) nationwideUnlocatedGroupCount++;
     if (selected && !selected.has(group)) continue;
+    if (region.province && !region.city) pendingCityGroups.push(group);
     if (location.city) locations.push({ group, city: location.city });
     else unlocatedGroups.push({ group, reason: location.reason });
   }
   const cityGroups = aggregateCityGroups(locations);
   return {
     groups: matched,
+    provinceResultCounts,
+    pendingProvinceGroups,
+    pendingCityGroups,
+    crossCityGroups,
     cityGroups,
     unlocatedGroups,
     nationwideUniqueGroupCount: nationwide.length,

@@ -15,6 +15,7 @@ import {
 import {
   citySelection,
   cityGroups,
+  cityGroupStatus,
   cityVenues,
   cityPeriod,
   knownCityNames,
@@ -70,6 +71,7 @@ test("城市深链只接受唯一已知规范城市，不从建团地推断活�
       ],
       "深圳",
       normalize,
+      "active",
     ).map((item) => item.id),
     ["g3"],
   );
@@ -88,8 +90,23 @@ test("历史团体的主要活动城市可以访问，历史记录与存续名�
   const known = knownCityNames(groups, [{ city: "深圳市" }]);
   assert.deepEqual(new Set(known), new Set(["太原", "吉林", "深圳"]));
   assert.equal(citySelection("?city=太原", known, normalize), "太原");
-  assert.deepEqual(cityGroups(groups, "太原", normalize), []);
-  assert.deepEqual(cityGroups(groups, "吉林", normalize), [groups[2]]);
+  assert.deepEqual(cityGroups(groups, "太原", normalize), [groups[0]]);
+  assert.deepEqual(cityGroups(groups, "太原", normalize, "active"), []);
+  assert.deepEqual(cityGroups(groups, "吉林", normalize), [
+    groups[1],
+    groups[2],
+  ]);
+  assert.deepEqual(cityGroups(groups, "吉林", normalize, "active"), [
+    groups[2],
+  ]);
+  assert.equal(cityGroupStatus(""), "all");
+  assert.equal(cityGroupStatus("?status=active"), "active");
+  assert.equal(cityGroupStatus("?status=active&status=active"), "all");
+  assert.deepEqual(knownCityNames([], [{ city: "深圳市" }], ["揭阳市"]), [
+    "揭阳",
+    "深圳",
+  ]);
+  assert.deepEqual(cityGroups(groups, "深圳", normalize), []);
   assert.deepEqual(cityGroups(groups, "吉林", normalize, "historical"), [
     groups[1],
   ]);

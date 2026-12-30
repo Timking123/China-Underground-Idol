@@ -6,7 +6,8 @@ import {
   eventStartNotice,
   preferredEventSource,
 } from "../events/facts";
-import { normalizeRegionName } from "../catalog/model";
+import { defaultCatalogFilters, normalizeRegionName } from "../catalog/model";
+import { crossCityIndex, directoryHref } from "./directory";
 import { readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import {
@@ -33,6 +34,7 @@ import { element, link, required } from "../groups/dom";
 import { bindFollowButtons, followButton } from "../preferences/browser";
 import {
   cityGroups,
+  cityGroupStatus,
   citySelection,
   cityVenues,
   cityPeriod,
@@ -87,7 +89,10 @@ export function mountCityPage(): void {
     catalog.data.groups.map((group) => group.id),
   );
   const events = checked.valid ? checked.data.events : [];
-  const cities = knownCityNames(catalog.data.groups, events);
+  const cross = crossCityIndex(catalog.data.groups);
+  const cities = knownCityNames(catalog.data.groups, events, cross.keys());
+  const groupStatus = cityGroupStatus(location.search);
+  required<HTMLInputElement>("city-status").value = groupStatus;
   const city = citySelection(location.search, cities, normalizeRegionName);
   const select = required<HTMLSelectElement>("city-select");
   for (const item of cities) {
@@ -128,7 +133,7 @@ export function mountCityPage(): void {
           "p",
           location.search
             ? "未找到地址对应的已收录城市，请重新选择。"
-            : "从已收录的主要活动城市与演出记录开始。",
+            : "选择城市查看本地团体、跨城活动记录和演出日程。",
           "city-note",
         ),
       );
@@ -140,14 +145,37 @@ export function mountCityPage(): void {
   }
   required("city-title").textContent = `${city} · 现场与团体`;
   document.title = `${city} · 城市现场 · 地下偶像资料档案`;
-  required("city-actions").append(
-    followButton("city", city, city),
-    link("准备去清单", "favorites.html#trips"),
-    link(
-      "城市日历订阅",
-      `subscriptions.html?${new URLSearchParams({ type: "city", id: city })}`,
-    ),
+  const localGroups = cityGroups(
+    catalog.data.groups,
+    city,
+    normalizeRegionName,
+    groupStatus,
   );
+  const across = (cross.get(city) ?? []).filter(
+    (group) => groupStatus === "all" || group.isActive,
+  );
+  const counts = `本地 ${localGroups.length} 支 · 跨城 ${across.length} 支`;
+  const directory = directoryHref(
+    { ...defaultCatalogFilters(), status: groupStatus, city: [city] },
+    catalog.data,
+  );
+  const actions = required("city-actions");
+  // 仅有跨城活动的城市不一定有日历或关注索引，不能生成无效操作。
+  const hasScheduleScope = knownCityNames(catalog.data.groups, events).includes(
+    city,
+  );
+  if (hasScheduleScope) actions.append(followButton("city", city, city));
+  actions.append(
+    link(counts + " ↓", "#city-groups"),
+    link("准备去清单", "favorites.html#trips"),
+  );
+  if (hasScheduleScope)
+    actions.append(
+      link(
+        "城市日历订阅",
+        `subscriptions.html?${new URLSearchParams({ type: "city", id: city })}`,
+      ),
+    );
   const allInCity = events.filter(
     (event) => event.city && normalizeRegionName(event.city) === city,
   );
@@ -198,7 +226,7 @@ export function mountCityPage(): void {
     ]) {
       const tab = link(
         title,
-        `city.html?${new URLSearchParams({ city, period })}#city-upcoming`,
+        `city.html?${new URLSearchParams({ city, period, status: groupStatus })}#city-upcoming`,
       );
       if (period === selectedPeriod) tab.setAttribute("aria-current", "page");
       tab.addEventListener("click", (event) => {
@@ -350,48 +378,80 @@ export function mountCityPage(): void {
         }
       }
     }
-    agenda.append(
-      link(
-        "查看本城全部日程",
-        `events.html?${new URLSearchParams({ city, period: "all" })}`,
-      ),
-    );
+    if (hasScheduleScope)
+      agenda.append(
+        link(
+          "查看本城全部日程",
+          `events.html?${new URLSearchParams({ city, period: "all" })}`,
+        ),
+      );
     // 本机筛选只影响日程，不重新下载侧栏头像、替换团体按钮或重置侧栏阅读位置。
     if (previousAgenda) {
       previousAgenda.replaceWith(main);
+      for (const tab of root.querySelectorAll<HTMLAnchorElement>(
+        "[data-group-status]",
+      )) {
+        const url = new URL(tab.href);
+        url.searchParams.set("period", selectedPeriod);
+        tab.href = url.href;
+      }
       unbind = bindFollowButtons();
       mountTripButtons(main, events);
       restore();
       return;
     }
-    const groups = section("在这座城活动的团体", "city-groups");
-    const localGroups = cityGroups(
-      catalog.data.groups,
-      city,
-      normalizeRegionName,
-    );
+    const groups = section("团体名录", "city-groups");
+    const statuses = element("nav", "", "city-agenda-tabs");
+    statuses.setAttribute("aria-label", "团体状态");
+    for (const status of ["all", "active"] as const) {
+      const tab = link(
+        status === "all" ? "全部状态" : "存续团体",
+        `city.html?${new URLSearchParams({ city, status, period: selectedPeriod })}#city-groups`,
+      );
+      tab.dataset.groupStatus = status;
+      if (status === groupStatus) tab.setAttribute("aria-current", "page");
+      statuses.append(tab);
+    }
+    groups.append(statuses, element("p", counts, "city-group-counts"));
+    if (directory) {
+      const links = element("div", "", "city-directory-links");
+      links.append(
+        link("查看完整名单 →", directory),
+        link(
+          "在地图查看",
+          `geography.html?${new URLSearchParams({ city, status: groupStatus })}`,
+        ),
+      );
+      groups.append(links);
+    }
+    if (across.length) {
+      const details = element("details", "", "city-cross");
+      details.id = "city-cross";
+      details.open = !localGroups.length;
+      const rows = element("ul", "", "city-list");
+      across.forEach((group) => rows.append(groupRow(group)));
+      details.append(
+        element("summary", `跨城活动 · ${across.length} 支`),
+        element(
+          "p",
+          "下列团体的主要活动地在其他城市，不计入本地团数。",
+          "city-note",
+        ),
+        rows,
+      );
+      groups.append(details);
+    }
     const groupList = element("ul", "", "city-list");
+    groupList.id = "city-local";
     localGroups.forEach((group) => groupList.append(groupRow(group)));
     groups.append(
+      element("h3", `本地团体 · ${localGroups.length} 支`),
       localGroups.length
         ? groupList
-        : element("p", "尚未收录主要活动地为本城的存续团体。"),
-    );
-    const history = cityGroups(
-      catalog.data.groups,
-      city,
-      normalizeRegionName,
-      "historical",
+        : element("p", "当前条件下尚未收录主要活动地为本城的团体。"),
     );
     const aside = element("div", "", "city-secondary");
     aside.append(groups);
-    if (history.length) {
-      const archives = section("历史团体档案", "city-group-history");
-      const rows = element("ul", "", "city-list");
-      history.forEach((group) => rows.append(groupRow(group)));
-      archives.append(rows);
-      aside.append(archives);
-    }
     const venues = section("有来源的场馆记录", "city-venues");
     venues.append(
       element(

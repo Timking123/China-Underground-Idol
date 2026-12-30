@@ -69,6 +69,59 @@ const catalog = {
   groups: [],
 };
 
+test("默认全部，存续、待核及无坐标城市可分享，冲突条件不扩张结果", () => {
+  const source = {
+    ...catalog,
+    groups: [
+      {
+        activity: { province: "广东", city: "甲城市" },
+        founding: { province: null, city: null },
+        tags: ["跨城活动 · 乙城市"],
+      },
+    ],
+  };
+  for (const query of [
+    "",
+    "?status=active&city=深圳",
+    "?pending=province",
+    "?pending=city&province=广东",
+    "?city=甲城",
+    "?city=乙城",
+  ]) {
+    const { state, ignored } = page.parseGeographySearch(query, source, data);
+    assert.equal(ignored, false, query);
+    assert.equal(
+      state.filters.status,
+      query.includes("active") ? "active" : "all",
+    );
+    assert.deepEqual(
+      page.parseGeographySearch(
+        page.serializeGeographyState(state),
+        source,
+        data,
+      ).state,
+      state,
+    );
+  }
+  const extra = page
+    .geographyCityChoices(source.groups, data)
+    .filter((item) => item.id.startsWith("catalog:"));
+  assert.equal(extra.length, 2);
+  assert.ok(
+    extra.every((item) => !("longitude" in item) && !("latitude" in item)),
+  );
+  for (const query of [
+    "?pending=province&province=广东",
+    "?pending=city&city=深圳",
+    "?unknown=1&pending=city",
+    "?pending=city&pending=city",
+  ]) {
+    const { state, ignored } = page.parseGeographySearch(query, source, data);
+    assert.equal(ignored, true);
+    assert.equal(state.pending, null);
+  }
+});
+
 test("空地区按完整地理字典恢复，不能因无团体而退回全国", () => {
   const parsed = page.parseGeographySearch("?province=青海", catalog, data);
   assert.equal(parsed.ignored, false);
@@ -349,9 +402,12 @@ test("真实全国投影保留四大片区，各自可点，所有团体只计�
         if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 40);
     assert.equal(
       clusters.reduce((sum, c) => sum + c.count, 0),
-      448,
+      model.locatedUniqueGroupCount,
     );
-    assert.equal(new Set(clusters.flatMap((c) => c.cities)).size, 33);
+    assert.equal(
+      new Set(clusters.flatMap((c) => c.cities)).size,
+      model.cityGroups.length,
+    );
     if (width === 356) {
       assert.ok(distance < 56);
       const atMax = renderer.clusterDistance(projection.scale(), 32);

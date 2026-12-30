@@ -585,7 +585,15 @@ export class GeographyMap {
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
         if (
           clusters.some(
-            (cluster) => Math.hypot(cluster.x - x, cluster.y - y) < 65,
+            (cluster) =>
+              Math.hypot(cluster.x - x, cluster.y - y) < 65 ||
+              // 省级长标签也要避开城市圆点下方的名称。
+              (cluster.cities.length === 1 &&
+                Math.abs(cluster.y + 39 - y) < 20 &&
+                Math.abs(cluster.x - x) <
+                  feature.properties.name.length * 6 +
+                    cluster.cities[0].city.name.length * 6.5 +
+                    6),
           )
         )
           continue;

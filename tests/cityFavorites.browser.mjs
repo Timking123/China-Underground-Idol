@@ -75,8 +75,8 @@ export async function runBrowserChecks(
     );
     await page.locator("#city-actions button").click();
     await waitPressed(page.locator("#city-actions button"));
-    await page.locator("#city-groups button").first().click();
-    await waitPressed(page.locator("#city-groups button").first());
+    await page.locator("#city-local button").first().click();
+    await waitPressed(page.locator("#city-local button").first());
     await page
       .locator("#city-upcoming button[data-follow-type=event]")
       .first()

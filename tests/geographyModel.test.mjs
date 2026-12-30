@@ -37,40 +37,136 @@ const group = (id, overrides = {}) => ({
 const city = (name) =>
   model.GEOGRAPHY_DATA.cities.find((item) => item.name === name);
 
-test("真数据默认活动城市：562团中448团可定位，其余114团保留未定位", () => {
-  const result = model.buildGeographyModel(catalog.groups, filters());
-  assert.equal(result.groups.length, 562);
-  assert.equal(result.nationwideUniqueGroupCount, 562);
-  assert.equal(result.locatedUniqueGroupCount, 448);
-  assert.equal(result.locationOccurrenceCount, 448);
-  assert.equal(result.cityGroups.length, 33);
-  assert.equal(result.unlocatedGroups.length, 114);
-  assert.ok(
-    result.unlocatedGroups.every((item) => item.reason === "missing-city"),
+test("最新名录逐团对账，全部与存续、活动地与建团地互不代填", () => {
+  const points = model.GEOGRAPHY_DATA.cities;
+  const names = new Set(
+    points.flatMap((point) => [point.name, ...point.aliases]),
   );
-  assert.equal(
-    new Set([
-      ...result.cityGroups.flatMap((item) => item.groups.map((g) => g.id)),
-      ...result.unlocatedGroups.map(({ group: g }) => g.id),
-    ]).size,
-    562,
-  );
+  for (const status of ["all", "active"])
+    for (const regionRole of ["activity", "founding"]) {
+      const rows = catalog.groups.filter((g) => status === "all" || g.isActive);
+      const result = model.buildGeographyModel(
+        catalog.groups,
+        filters({ status, regionRole }),
+      );
+      const placed = rows.filter((g) => names.has(g[regionRole].city));
+      const missing = rows.filter((g) => !names.has(g[regionRole].city));
+      assert.equal(result.groups.length, rows.length);
+      assert.equal(result.nationwideUniqueGroupCount, rows.length);
+      assert.equal(result.locatedUniqueGroupCount, placed.length);
+      assert.equal(result.locationOccurrenceCount, placed.length);
+      assert.deepEqual(
+        result.unlocatedGroups.map((item) => item.group.id),
+        missing.map((g) => g.id),
+      );
+      assert.deepEqual(
+        new Set(
+          result.cityGroups.flatMap((item) => item.groups.map((g) => g.id)),
+        ),
+        new Set(placed.map((g) => g.id)),
+      );
+      for (const entry of result.cityGroups) {
+        const labels = [entry.city.name, ...entry.city.aliases];
+        assert.deepEqual(
+          entry.groups.map((g) => g.id),
+          rows
+            .filter((g) => labels.includes(g[regionRole].city))
+            .map((g) => g.id),
+        );
+      }
+      assert.deepEqual(
+        result.pendingProvinceGroups,
+        rows.filter((g) => !g[regionRole].province),
+      );
+      assert.deepEqual(
+        result.pendingCityGroups,
+        rows.filter((g) => g[regionRole].province && !g[regionRole].city),
+      );
+      if (regionRole === "founding")
+        assert.equal(result.crossCityGroups.size, 0);
+    }
 });
 
-test("全部与建团口径保持既有档案城市，不从活动城市补齐建团城市", () => {
-  for (const [status, regionRole, total, located, unlocated] of [
-    ["all", "activity", 782, 655, 127],
-    ["active", "founding", 562, 107, 455],
-    ["all", "founding", 782, 114, 668],
-  ]) {
-    const result = model.buildGeographyModel(
-      catalog.groups,
-      filters({ status, regionRole }),
-    );
-    assert.equal(result.groups.length, total);
-    assert.equal(result.locatedUniqueGroupCount, located);
-    assert.equal(result.unlocatedGroups.length, unlocated);
-  }
+test("深圳本地与跨城分列，广州上海及仅跨城城市的团号逐项比对公开名录", () => {
+  for (const status of ["all", "active"])
+    for (const name of ["深圳", "广州", "上海", "揭阳"]) {
+      const rows = catalog.groups.filter((g) => status === "all" || g.isActive);
+      const city = name + "市";
+      const result = model.buildGeographyModel(
+        catalog.groups,
+        filters({ city: [name], status }),
+      );
+      const cross = result.crossCityGroups.get(name) ?? [];
+      assert.deepEqual(
+        result.groups.map((g) => g.id),
+        rows
+          .filter((g) => [name, city].includes(g.activity.city))
+          .map((g) => g.id),
+      );
+      assert.deepEqual(
+        cross.map((g) => g.id),
+        rows
+          .filter((g) => g.tags.includes("跨城活动 · " + city))
+          .map((g) => g.id),
+      );
+      assert.equal(
+        new Set([...cross, ...result.groups].map((g) => g.id)).size,
+        cross.length + result.groups.length,
+      );
+      assert.equal(result.locationOccurrenceCount, result.groups.length);
+      if (name === "深圳")
+        assert.deepEqual(
+          [result.groups.length, cross.length],
+          status === "all" ? [26, 31] : [12, 13],
+        );
+    }
+});
+
+test("省级待核、无坐标新城市和跨城标签互不代填，搜索与存续同时生效", () => {
+  const rows = [
+    group("g001", {
+      isActive: true,
+      activity: { province: "广东省", city: null },
+      tags: [],
+    }),
+    group("g002", {
+      isActive: true,
+      activity: { province: null, city: null },
+      tags: [],
+    }),
+    group("g003", {
+      name: "甲城档案",
+      isActive: true,
+      activity: { province: "广东省", city: "甲城市" },
+      tags: ["跨城活动 · 乙城市", "跨城活动 · 甲城市"],
+    }),
+    group("g004", {
+      name: "乙城档案",
+      isActive: false,
+      activity: { province: "广东省", city: "丙城市" },
+      tags: ["跨城活动 · 乙城市"],
+    }),
+  ];
+  const province = model.buildGeographyModel(
+    rows,
+    filters({ province: ["广东"] }),
+  );
+  assert.deepEqual(province.pendingCityGroups, [rows[0]]);
+  assert.equal(province.provinceResultCounts.get("广东"), 2);
+  assert.deepEqual(province.cityGroups, []);
+  assert.equal(province.unlocatedGroups[1].reason, "unknown-city");
+  const active = model.buildGeographyModel(
+    [...rows, rows[2]],
+    filters({ city: ["乙城"] }),
+  );
+  assert.deepEqual(active.crossCityGroups.get("乙城"), [rows[2]]);
+  assert.equal(active.crossCityGroups.has("甲城"), false);
+  assert.deepEqual(active.groups, []);
+  const search = model.buildGeographyModel(
+    rows,
+    filters({ q: "乙城档案", status: "all" }),
+  );
+  assert.deepEqual(search.crossCityGroups.get("乙城"), [rows[3]]);
 });
 
 test("省份、城市并集筛选与全国条件计数分开计算", () => {
@@ -119,8 +215,14 @@ test("搜索、存续状态和别名沿用公共索引，全国计数也保留�
 test("零项、未收录省市和无匹配搜索保留全量省市选择字典", () => {
   for (const [rows, options] of [
     [[], filters()],
-    [catalog.groups, filters({ province: ["西藏"] })],
-    [catalog.groups, filters({ city: ["拉萨"] })],
+    [
+      [group("g001", { activity: { province: "广东省", city: "广州市" } })],
+      filters({ province: ["西藏"] }),
+    ],
+    [
+      [group("g001", { activity: { province: "广东省", city: "广州市" } })],
+      filters({ city: ["拉萨"] }),
+    ],
     [catalog.groups, filters({ q: "没有此团体的查询xyz" })],
   ]) {
     const result = model.buildGeographyModel(rows, options);
@@ -285,7 +387,7 @@ test("离线字典通过验证，关键数据错误有明确失败结果", () =>
   assert.equal(model.validateGeographyData(null).valid, false);
 });
 
-test("62座城市坐标逐项对应保存的GeoNames原始记录，当前有城市的团体全部能匹配", async () => {
+test("62座城市坐标逐项对应保存的GeoNames原始记录，无坐标城市也有查询入口", async () => {
   const rows = (
     await readFile(
       new URL("data/geography/geonames-selected.tsv", root),
@@ -307,10 +409,17 @@ test("62座城市坐标逐项对应保存的GeoNames原始记录，当前有城�
       model.GEOGRAPHY_DATA.provinces.some((p) => p.id === point.provinceId),
     );
   }
+  const choices = model.geographyCityChoices(
+    catalog.groups,
+    model.GEOGRAPHY_DATA,
+  );
   for (const g of catalog.groups)
     for (const role of ["activity", "founding"])
       if (g[role].city)
-        assert.ok(model.resolveCatalogRegion(g[role]).city, `${g.id} ${role}`);
+        assert.ok(
+          choices.some((c) => [c.name, ...c.aliases].includes(g[role].city)),
+          `${g.id} ${role}`,
+        );
 });
 
 test("底图拒绝未闭合面、非法坐标和未知省份，接受规范的面与线", () => {

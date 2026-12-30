@@ -67,7 +67,17 @@ export interface UnlocatedGroup {
   reason: "missing-city" | "unknown-city" | "province-mismatch";
 }
 
+/** 名录只确认名称的城市也可查询，不给缺坐标的城市分配地图点位。 */
+export type CityChoice = Pick<
+  GeoCity,
+  "id" | "name" | "provinceId" | "aliases"
+>;
+
 export interface GeographyModel {
+  provinceResultCounts: ReadonlyMap<string, number>;
+  crossCityGroups: ReadonlyMap<string, CatalogGroup[]>;
+  pendingProvinceGroups: CatalogGroup[];
+  pendingCityGroups: CatalogGroup[];
   groups: CatalogGroup[];
   cityGroups: CityGroup[];
   unlocatedGroups: UnlocatedGroup[];

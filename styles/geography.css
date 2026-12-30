@@ -323,8 +323,12 @@
 .geography-results {
   min-width: 0;
 }
+.geography-results .geography-section-heading {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
 .geography-count {
-  font: 600 26px var(--font-display);
+  font: 600 21px/1.45 var(--font-display);
   font-variant-numeric: tabular-nums;
   color: var(--accent-hot);
 }
@@ -333,6 +337,35 @@
   font-size: 14px;
   line-height: 1.7;
   margin: 0 0 12px;
+}
+.geography-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.geography-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-hot);
+  text-underline-offset: 4px;
+}
+.geography-cross {
+  padding: 0 12px;
+  margin-bottom: 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-xs);
+}
+.geography-cross summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+.geography-result-summary,
+.geography-summary,
+.geography-links a,
+.geography-cities button {
+  overflow-wrap: anywhere;
 }
 .geography-cities {
   display: flex;
