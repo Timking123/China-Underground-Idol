@@ -19,7 +19,10 @@ export interface ScopedFollowerObservation {
   sourceUrl: string;
   slotId: string;
   identityGate:
-    "strict_uid_match" | "accepted_candidate" | "reviewed_account_scope";
+    | "strict_uid_match"
+    | "accepted_candidate"
+    | "reviewed_account_scope"
+    | "reviewed_directory";
   entityKind: string;
   scopeNote: string | null;
   responseSha256: string;
@@ -142,6 +145,7 @@ export function validateScopedFollowerObservations(
         "strict_uid_match",
         "accepted_candidate",
         "reviewed_account_scope",
+        "reviewed_directory",
       ].includes(record.identityGate) ||
       (record.identityGate === "reviewed_account_scope"
         ? REVIEWED_SCOPES[record.groupId] !== record.uid ||
@@ -157,10 +161,15 @@ export function validateScopedFollowerObservations(
     const observed = record.followersObservedAt as string;
     if (!observationSlotMatches(observed, record.slotId))
       errors.push(`observation_slot_mismatch:${index}`);
-    if (ids.has(record.groupId) || uids.has(record.uid))
+    // 新目录可以继承已冻结的旧账号，具体的两代关系在完整目录投影时逐项核验。
+    const key =
+      (record.identityGate === "reviewed_directory"
+        ? "directory:"
+        : "original:") + record.uid;
+    if (ids.has(record.groupId) || uids.has(key))
       errors.push(`duplicate_follower_identity:${index}`);
     ids.add(record.groupId);
-    uids.add(record.uid);
+    uids.add(key);
     if (latest === null || Date.parse(observed) > Date.parse(latest))
       latest = observed;
   }
@@ -174,11 +183,45 @@ export function validateScopedFollowerObservations(
       };
 }
 
+/** 只接受正式目录构造器放行的数字主页，昵称、短链和其他平台不用于推导 UID。 */
+export function directoryFollowerUid(group: unknown): string | null {
+  if (
+    !object(group) ||
+    group.directoryOnly !== true ||
+    group.retiredAccount ||
+    typeof group.profileUrl !== "string" ||
+    !(
+      object(group.reviewEvidence) ||
+      (Array.isArray(group.regionalEvidence) &&
+        group.regionalEvidence.length) ||
+      (object(group.nationReview) &&
+        Array.isArray(group.nationReview.evidence) &&
+        group.nationReview.evidence.length)
+    )
+  )
+    return null;
+  const uid = /^https:\/\/weibo\.com\/u\/([1-9]\d{3,19})$/u.exec(
+    group.profileUrl,
+  )?.[1];
+  return uid && (group.weiboUid == null || String(group.weiboUid) === uid)
+    ? uid
+    : null;
+}
+
 /** 只沿用当前公开来源及其接受元数据；企划例外不解除旧单团身份拒绝。 */
 export function scopedFollowerIdentity(
   group: unknown,
   record: ScopedFollowerObservation,
 ): boolean {
+  if (record.identityGate === "reviewed_directory")
+    return (
+      object(group) &&
+      group.id === record.groupId &&
+      directoryFollowerUid(group) === record.uid &&
+      group.profileUrl === record.sourceUrl &&
+      record.entityKind === "团体账号" &&
+      record.scopeNote === null
+    );
   if (
     !object(group) ||
     group.id !== record.groupId ||
@@ -249,7 +292,28 @@ export function scopedFollowerBaselineSources(group: unknown): unknown[] {
 // 内部两个检查只读，避免在最终复制档案之前，为每条参考记录再克隆一次含来源的整团。
 function collectBaselineSources(group: unknown): unknown[] {
   if (!object(group)) return [];
-  const sources: unknown[] = [group];
+  // 同一个目录观测只记一次。全国补证的观测时刻优先于旧主页时刻。
+  const captured =
+    object(group.nationReview) &&
+    object(group.followerObservation) &&
+    group.followerObservation.sourceUrl === group.profileUrl
+      ? group.followerObservation.followersObservedAt
+      : null;
+  const sources: unknown[] = [
+    typeof captured === "string"
+      ? {
+          ...group,
+          followersObservedAt: captured,
+          followersApproximate: false,
+          followersKnown: true,
+        }
+      : group.directoryOnly
+        ? {
+            ...group,
+            followersApproximate: group.followersApproximate ?? false,
+          }
+        : group,
+  ];
   const uid = String(group.weiboUid ?? group.uid ?? "");
   if (!/^\d{4,20}$/u.test(uid)) return sources;
   const review = group.publicReview;
@@ -334,6 +398,7 @@ export function overlayCombinedFollowerObservations<T extends { id: string }>(
   scopedInput: unknown = emptyScopedFollowerObservations(),
   now = new Date(),
   mode: "current" | "archive" = "current",
+  original: readonly { id: string }[] = groups,
 ): T[] {
   const legacy = validateFollowerObservations(legacyInput, now);
   if (!legacy.valid) throw new Error(legacy.errors.join(","));
@@ -343,23 +408,45 @@ export function overlayCombinedFollowerObservations<T extends { id: string }>(
   if (byGroup.size !== groups.length)
     throw new Error("duplicate_display_group_id");
   // 身份唯一性按全档而非当前在演列表核对，保留停运及数字型旧 UID 的重复告警。
+  const originals = new Map(original.map((group) => [group.id, group]));
   const counts = new Map<string, number>();
   for (const group of groups) {
     if (!object(group)) continue;
-    const uid = String((group as Record<string, unknown>).weiboUid ?? "");
+    const row = group as Record<string, unknown>;
+    if (row.retiredAccount) continue;
+    const uid = String(directoryFollowerUid(row) ?? row.weiboUid ?? "");
     if (uid) counts.set(uid, (counts.get(uid) ?? 0) + 1);
   }
   const latest = new Map<string, Observation>();
   for (const record of [...legacy.data.records, ...scoped.data.records]) {
-    const group = byGroup.get(record.groupId);
+    if (
+      mode === "archive" &&
+      "identityGate" in record &&
+      record.identityGate === "reviewed_directory"
+    )
+      continue;
+    const current = byGroup.get(record.groupId) as
+      Record<string, unknown> | undefined;
+    const retired = current?.retiredAccount === true;
+    const group = retired ? originals.get(record.groupId) : current;
     if (
       !group ||
       !("slotId" in record
         ? scopedFollowerIdentity(group, record)
         : strictFollowerIdentity(group, record.uid)) ||
-      counts.get(record.uid) !== 1
+      (!retired && counts.get(record.uid) !== 1)
     )
       throw new Error(`display_identity_mismatch:${record.groupId}`);
+    if (retired) continue;
+    // 全国补证另有精确观察时间。较新的补证保留，旧的独立观察仍在原账内可查。
+    if (
+      object(current?.nationReview) &&
+      object(current.followerObservation) &&
+      typeof current.followerObservation.followersObservedAt === "string" &&
+      Date.parse(current.followerObservation.followersObservedAt) >
+        Date.parse(record.followersObservedAt)
+    )
+      continue;
     const previous = latest.get(record.groupId);
     if (previous) {
       if (previous.uid !== record.uid)

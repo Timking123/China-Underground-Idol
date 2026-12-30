@@ -5,6 +5,11 @@ import {
   showWeek,
 } from "../server/schedule.ts";
 import { fileURLToPath } from "node:url";
+import { reviewedDirectory } from "../../site/scripts/reviewedGroups.mjs";
+import {
+  directoryFollowerUid,
+  scopedFollowerBaselineSources,
+} from "../../site/src/catalog/scopedFollowerObservations.ts";
 import { readStageFile } from "./pipeline.ts";
 import { encode, isTimestamp, sha256 } from "./sourceCapture.ts";
 import { object, requireState } from "./sourceRegistry.ts";
@@ -53,7 +58,10 @@ export interface WeeklyTarget {
   name: string;
   handle: string | null;
   identityGate:
-    "strict_uid_match" | "accepted_candidate" | "reviewed_account_scope";
+    | "strict_uid_match"
+    | "accepted_candidate"
+    | "reviewed_account_scope"
+    | "reviewed_directory";
   entityKind: string;
   scopeNote: string | null;
   uidSource: string;
@@ -143,6 +151,8 @@ function indexed(
 export async function readWeeklyRuntimeInputs(): Promise<WeeklyInputs> {
   const specs = [
     ["display.js", WEEKLY_STAGE, "site/data.js"],
+    ["nation.json", WEEKLY_STAGE, "site/data/nation-reviewed.v1.json"],
+    ["cities.json", WEEKLY_STAGE, "site/data/geography/cities.v1.json"],
     ["master.json", WEEKLY_STAGE, "site/data/群体分布数据.json"],
     ["editorial.json", WEEKLY_STAGE, "site/data/编辑展示覆盖数据.json"],
     ["public-review.json", WEEKLY_STAGE, "site/data/公开补充复核.json"],
@@ -191,6 +201,8 @@ export function parseWeeklyRuntimeInputs(
     "identity-supplement.json",
     "edge-review.json",
   ];
+  if ("nation.json" in files || "cities.json" in files)
+    expected.push("nation.json", "cities.json");
   requireState(
     same(Object.keys(files).sort(), expected.sort()),
     "incomplete_weekly_source_files",
@@ -277,11 +289,36 @@ export function weeklySlot(
   };
 }
 
+/** 旧账仍使用已归档的八份来源。新的实际采集必须同时冻结全国复核和城市字典。 */
+export function weeklyDisplayGroups(inputs: WeeklyInputs, now: Date) {
+  if (!inputs.files["nation.json"]) return inputs.displayGroups;
+  const json = (name: string) =>
+    JSON.parse(inputs.files[name].toString("utf8"));
+  const current = json("public-review.json").current;
+  requireState(object(current), "missing_current_directory");
+  const nation = json("nation.json");
+  requireState(
+    object(nation) &&
+      nation.schemaVersion === "nation-reviewed-v1" &&
+      Array.isArray(nation.records),
+    "invalid_national_directory",
+  );
+  return reviewedDirectory(
+    inputs.displayGroups,
+    nation.records.length
+      ? { ...current, nation, geography: json("cities.json") }
+      : current,
+    "current",
+    now,
+  ).groups;
+}
+
 export function buildWeeklyScope(inputs: WeeklyInputs, now: Date): WeeklyScope {
   requireState(Number.isFinite(now.getTime()), "invalid_weekly_clock");
   // 只从冻结原始字节重建，调用方更改解析对象不能脱离来源 hash 改目标名单。
   inputs = parseWeeklyRuntimeInputs(inputs.files);
-  const display = indexed(inputs.displayGroups),
+  const formal = !!inputs.files["nation.json"];
+  const display = indexed(weeklyDisplayGroups(inputs, now)),
     master = indexed(inputs.masterGroups);
   const editorial = indexed(inputs.editorialRecords),
     reviews = indexed(inputs.publicRecords);
@@ -294,7 +331,8 @@ export function buildWeeklyScope(inputs: WeeklyInputs, now: Date): WeeklyScope {
   let activeCount = 0;
   const uidCounts = new Map<string, number>();
   for (const row of display.values()) {
-    const uid = String(row.weiboUid ?? "");
+    if (row.retiredAccount) continue;
+    const uid = String(directoryFollowerUid(row) ?? row.weiboUid ?? "");
     if (UID.test(uid)) uidCounts.set(uid, (uidCounts.get(uid) ?? 0) + 1);
   }
   for (const [id, group] of display) {
@@ -304,14 +342,21 @@ export function buildWeeklyScope(inputs: WeeklyInputs, now: Date): WeeklyScope {
         typeof group.isActive === "boolean",
       "invalid_weekly_status",
     );
-    if (!group.isActive || group.status !== "确认存续") {
+    const activeStatus =
+      group.status === "确认存续" ||
+      (formal &&
+        ["有活动记录", "已公告后续安排", "已恢复活动", "已公布新体制"].includes(
+          group.status,
+        ));
+    if (group.retiredAccount || !group.isActive || !activeStatus) {
       excluded.push({ id, name: group.name, status: group.status });
-      if (group.isActive || group.status === "确认存续")
+      if (group.isActive || activeStatus)
         review.push({ id, uid: null, reason: "active_status_conflict" });
       continue;
     }
     activeCount += 1;
-    const uid = String(group.weiboUid ?? "");
+    const directoryUid = formal ? directoryFollowerUid(group) : null;
+    const uid = String(directoryUid ?? group.weiboUid ?? "");
     let identityGate: WeeklyTarget["identityGate"] | null = null;
     let entityKind = "团体账号",
       scopeNote: string | null = null,
@@ -364,9 +409,16 @@ export function buildWeeklyScope(inputs: WeeklyInputs, now: Date): WeeklyScope {
       );
     const knownUid =
       UID.test(uid) &&
-      group.uidConfidence === "high" &&
+      (directoryUid !== null || group.uidConfidence === "high") &&
       uidCounts.get(uid) === 1;
-    if (
+    if (knownUid && directoryUid && !rejected && !master.has(id)) {
+      identityGate = "reviewed_directory";
+      identitySource = group.nationProfileAt
+        ? "nation.json"
+        : "public-review.json";
+      identityEvidence = String(group.profileUrl);
+      identityBasis = "reviewed_directory_profile";
+    } else if (
       knownUid &&
       REVIEWED_ACCOUNT_SCOPES[id] === uid &&
       group.uidSource === "public_reviewed_account_scope" &&
@@ -446,14 +498,22 @@ export function buildWeeklyScope(inputs: WeeklyInputs, now: Date): WeeklyScope {
       identityGate,
       entityKind,
       scopeNote,
-      uidSource: String(group.uidSource),
+      uidSource: directoryUid
+        ? "reviewed_directory_profile"
+        : String(group.uidSource),
       uidConfidence: "high",
       identityAcceptedByThisRun: false,
       canonicalImpact: "none",
       identitySource,
       identityEvidence,
       identityBasis,
-      previous: latestFollowerBaseline([master.get(id), group], now),
+      previous: latestFollowerBaseline(
+        [
+          master.get(id),
+          ...(formal ? scopedFollowerBaselineSources(group) : [group]),
+        ],
+        now,
+      ),
     });
   }
   targets.sort((a, b) => a.uid.localeCompare(b.uid, "en"));
@@ -516,7 +576,7 @@ export function buildWeeklyRuntimePlan(
         object(observed) &&
         Object.entries(observed).every(
           ([uid, at]) =>
-            UID.test(uid) &&
+            /^(?:g\d+:)?\d{4,20}$/u.test(uid) &&
             isTimestamp(at) &&
             Date.parse(at) <= Date.parse(frozenAt),
         ),
@@ -526,7 +586,9 @@ export function buildWeeklyRuntimePlan(
     const latest = (row: WeeklyTarget) =>
       Math.max(
         row.previous?.time ?? 0,
-        observed[row.uid] ? Date.parse(observed[row.uid]) : 0,
+        Date.parse(
+          observed[row.id + ":" + row.uid] ?? observed[row.uid] ?? "",
+        ) || 0,
       );
     const reference = ({ id, uid }: WeeklyTarget) => ({ id, uid });
     const queue = scope.targets

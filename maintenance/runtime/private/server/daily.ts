@@ -63,6 +63,7 @@ export interface DailySourceResult {
 }
 export interface DailyResult {
   changed: boolean;
+  signed?: { beforeSha256: string; afterSha256: string };
   incidents: DailyIncident[];
   sources: DailySourceResult[];
   /** 本次新增人工项数量；零不表示历史待复核事项已经解决。 */
@@ -858,6 +859,7 @@ async function executeDaily(
       ],
       ...(draft ? { draft } : {}),
     };
+    let applying = false;
     try {
       await archiveImport(
         store,
@@ -872,6 +874,7 @@ async function executeDaily(
             draft.baselineSha256,
           "daily_event_baseline_drift",
         );
+        applying = true;
         const applied = await applyActivityRun(
           stageRoot,
           store,
@@ -879,7 +882,6 @@ async function executeDaily(
           runId,
           Buffer.from(encode(draft)),
         );
-        result.changed = applied.changed;
         result.discovery.created = applied.changed ? creates.length : 0;
         requireState(intent, "daily_application_intent_missing");
         await immutable(state, `daily/applied/${runId}.json`, {
@@ -888,9 +890,29 @@ async function executeDaily(
           outputSha256: applied.outputSha256,
           appliedAt: currentTime().toISOString(),
         });
+        if (applied.changed) {
+          requireState(
+            applied.outputSha256 &&
+              applied.outputSha256 !== draft.baselineSha256,
+            "daily_unsigned_change",
+          );
+          result.signed = {
+            beforeSha256: draft.baselineSha256,
+            afterSha256: applied.outputSha256,
+          };
+          result.changed = true;
+        }
       }
       await saveDiscoveryBindings(state, runId, confirmedBindings);
     } catch (error) {
+      if (
+        applying &&
+        draft &&
+        (result.changed ||
+          sha256(await readStageFile(stageRoot, "site/data/events.v1.json")) !==
+            draft.baselineSha256)
+      )
+        throw new Error("daily_application_requires_review", { cause: error });
       await incident(failureCode(error), "daily", {
         runId,
         baseline: sha256(baselineBytes),

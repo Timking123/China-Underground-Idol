@@ -5,3 +5,9 @@ export function eventGroupIds(
   review: unknown,
   expected?: readonly string[],
 ): string[];
+export function reviewedDirectory(
+  groups: Record<string, unknown>[],
+  review: unknown,
+  mode: "current" | "archive",
+  now: Date,
+): { groups: Record<string, unknown>[] };

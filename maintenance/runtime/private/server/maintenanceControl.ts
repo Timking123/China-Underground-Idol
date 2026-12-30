@@ -122,3 +122,42 @@ export function matchesApprovedBaseline(
     return false;
   }
 }
+
+/** 价格页只读失败可人工批准重试。批准绑定精确回执，不能覆盖收费超时、价差或核账争议。 */
+export function isPriceReadFailure(code: unknown) {
+  return (
+    typeof code === "string" &&
+    [
+      "weekly_price_source_http_failure",
+      "weekly_price_login_required",
+      "weekly_price_timeout",
+      "weekly_price_unavailable",
+    ].includes(code)
+  );
+}
+export function approvedPriceRetry(
+  runId: string,
+  code: unknown,
+  receiptSha256: string,
+  filename = "/etc/china-underground-idol/maintenance-retry-" + runId + ".json",
+) {
+  if (
+    !/^weekly-\d{4}-\d{2}-\d{2}$/u.test(runId) ||
+    !isPriceReadFailure(code) ||
+    !/^[a-f0-9]{64}$/u.test(receiptSha256)
+  )
+    return false;
+  try {
+    const value = rootRecord(filename);
+    return (
+      Object.keys(value).sort().join(",") ===
+        "code,receiptSha256,runId,schemaVersion" &&
+      value.schemaVersion === "idol-maintenance-price-retry-v1" &&
+      value.runId === runId &&
+      value.code === code &&
+      value.receiptSha256 === receiptSha256
+    );
+  } catch {
+    return false;
+  }
+}

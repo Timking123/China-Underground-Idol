@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { readFile } from "node:fs/promises";
+import { readFile, lstat } from "node:fs/promises";
 import {
   readMaintenanceControl,
   readMonthlyPolicy,
@@ -23,10 +23,13 @@ async function inspect() {
   const stage = fileURLToPath(new URL("../../", import.meta.url));
   const state = "/srv/china-underground-idol/maintenance/state";
   const now = new Date();
-  requireState(
-    !(await readOptional(resolve(state, "publish/pending.json"))),
-    "publication_unconfirmed",
-  );
+  for (const name of ["pending.json", "preparing.json", ".prepare.lock"]) {
+    const stat = await lstat(resolve(state, "publish", name)).catch((error) => {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return null;
+    });
+    requireState(!stat, "publication_unconfirmed");
+  }
   const selected = await selectWeeklyRunId(state, now);
   requireState(
     !(await readOptional(resolve(state, "runs", selected, "attempt.json"))) ||
@@ -40,6 +43,7 @@ async function inspect() {
   try {
     policy = readMonthlyPolicy();
   } catch (error) {
+    if (safeFailure(error) !== "monthly_budget_disabled") throw error;
     policy = safeFailure(error);
   }
   console.log(

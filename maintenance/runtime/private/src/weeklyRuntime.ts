@@ -190,7 +190,8 @@ export interface WeeklySnapshot {
     candidateOnly: true;
     automaticIdentityBinding: false;
     automaticPublishing: false;
-    actualChargedCredits: null;
+    actualChargedCredits: number | null;
+    balanceAfter?: number;
   };
 }
 export interface WeeklyRuntimeResult {
@@ -439,10 +440,29 @@ function createSnapshot(
     knownWithheld: NonNullable<WeeklySnapshot["knownWithheld"]> = [],
     unavailableProfiles: NonNullable<WeeklySnapshot["unavailableProfiles"]> =
       [];
+  let actualChargedCredits = 0;
+  let balanceAfter: number | undefined;
   let observedThrough = "",
     accountScope = "";
   for (const batch of plan.batches) {
     const success = hits.get(batch.key)!;
+    if (plan.monthly) {
+      const signed = success.reconciliation;
+      requireState(
+        signed?.schemaVersion === "idol-weekly-reconciliation-v2" &&
+          signed.actualChargedCredits === signed.accounting.chargedCredits,
+        "monthly_accounting_required",
+      );
+      actualChargedCredits =
+        Math.round(
+          (actualChargedCredits + signed.actualChargedCredits) * 1_000_000,
+        ) / 1_000_000;
+      requireState(
+        actualChargedCredits === signed.accounting.totalChargedCredits,
+        "monthly_accounting_chain_mismatch",
+      );
+      balanceAfter = signed.accounting.balanceAfter;
+    }
     requireState(
       !accountScope || accountScope === success.attempt.accountScope,
       "weekly_account_changed",
@@ -543,7 +563,8 @@ function createSnapshot(
       candidateOnly: true,
       automaticIdentityBinding: false,
       automaticPublishing: false,
-      actualChargedCredits: null,
+      actualChargedCredits: plan.monthly ? actualChargedCredits : null,
+      ...(balanceAfter === undefined ? {} : { balanceAfter }),
     },
   };
 }
@@ -565,13 +586,18 @@ function monthlyHistory(
   let spent = 0;
   for (const [id, hits] of ledger.hits) {
     if (beforeSlot && id >= beforeSlot) continue;
-    for (const { attempt, receipt } of hits.values()) {
+    for (const { attempt, receipt, reconciliation } of hits.values()) {
       if (attempt.slotId !== id) continue;
       if (profileMonth(new Date(attempt.startedAt)).date === date)
-        spent += attempt.maximumCredits;
-      for (const uid of attempt.uids)
-        if (!observed[uid] || receipt.observedAt > observed[uid])
-          observed[uid] = receipt.observedAt;
+        spent +=
+          reconciliation?.schemaVersion === "idol-weekly-reconciliation-v2"
+            ? reconciliation.accounting.chargedCredits
+            : attempt.maximumCredits;
+      for (const [index, uid] of attempt.uids.entries()) {
+        const key = attempt.groupIds[index] + ":" + uid;
+        if (!observed[key] || receipt.observedAt > observed[key])
+          observed[key] = receipt.observedAt;
+      }
     }
   }
   return { observed, spent };
@@ -851,7 +877,8 @@ async function auditLedger(
     const reconciliation = reconciliations.get(id);
     requireState(
       Boolean(reconciliation) ||
-        (receipt.outcome === "success" &&
+        (!plan.monthly &&
+          receipt.outcome === "success" &&
           receipt.blocker === null &&
           receipt.settlement ===
             "response_received_not_financially_reconciled" &&
@@ -1182,7 +1209,10 @@ async function recurringReconciliationInputs(
     "invalid_recurring_request_prefix",
   );
   const last = json(batches.at(-1)!.receipt) as Receipt;
-  requireState(last.outcome === "blocked", "recurring_last_batch_not_blocked");
+  requireState(
+    last.outcome === "blocked" || (plan.monthly && last.outcome === "success"),
+    "recurring_last_batch_not_blocked",
+  );
   return { batches, context, id: batchId(slotId, last.requestKey) };
 }
 
@@ -1440,6 +1470,7 @@ async function execute(
     recoverCollection?: boolean;
     recoverSlot?: string;
     resumeSlot?: string;
+    expectedHead?: string;
   },
 ): Promise<WeeklyRuntimeResult> {
   let requests = 0,
@@ -1722,6 +1753,21 @@ async function execute(
             budgetCredits: remaining,
             reserveCredits: reserve,
           }));
+        if (plan.monthly && hits.size) {
+          const last = hits.get(plan.batches[hits.size - 1].key)!;
+          const prior = last.reconciliation;
+          requireState(
+            prior?.schemaVersion === "idol-weekly-reconciliation-v2" &&
+              prior.accounting.balanceAfter === bundle.capability.balance,
+            "monthly_balance_changed",
+          );
+          requireState(
+            Math.round(last.attempt.maximumCredits * 1_000_000) ===
+              last.attempt.uids.length *
+                Math.round(bundle.capability.unitCost * 1_000_000),
+            "monthly_unit_price_changed",
+          );
+        }
         const checkedAt = driver.now().toISOString();
         requireState(
           !ledger.latestResponse ||
@@ -1823,6 +1869,18 @@ async function execute(
             cachedBatches + requests < plan.maximumBatches,
             "weekly_business_batch_limit",
           );
+          if (driver.mode === "provider") {
+            const { preparePublication } =
+              await import("../server/publisher.ts");
+            await preparePublication({
+              stageRoot: WEEKLY_STAGE,
+              repoRoot: "/srv/china-underground-idol/maintenance/repo",
+              stateRoot: "/srv/china-underground-idol/maintenance/state",
+              runId: "weekly-" + slot.date,
+              inspectOnly: true,
+              expectedHead: options.expectedHead,
+            });
+          }
           const startedAt = driver.now().toISOString();
           requireState(
             Date.parse(startedAt) >= Date.parse(checkedAt),
@@ -1934,6 +1992,8 @@ async function execute(
             driver.mode,
           );
           requireState(!failure, failure ?? "weekly_response_failed");
+          // 响应原件仅为临时回执。必须追加绑定官方用量和流水的结算回执，才可继续下一批或生成快照。
+          if (plan.monthly) throw new Error("monthly_accounting_required");
           hits.set(batch.key, {
             attempt,
             receipt,
@@ -1985,6 +2045,7 @@ export async function runWeeklyRuntime(options: {
   live: boolean;
   budgetCredits?: number | "auto";
   expectedSlot?: string;
+  expectedHead?: string;
   evidence?: unknown;
   recoverCollection?: boolean;
   recoverSlot?: string;

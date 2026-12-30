@@ -1,11 +1,18 @@
-import { matchesApprovedBaseline } from "./maintenanceControl.ts";
+import {
+  approvedPriceRetry,
+  matchesApprovedBaseline,
+} from "./maintenanceControl.ts";
 import { MONTHLY_FROM } from "./schedule.ts";
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { encode, isTimestamp, sha256 } from "../src/sourceCapture.ts";
 import { object, requireState } from "../src/sourceRegistry.ts";
-import { parseWeeklyRuntimeInputs, weeklySlot } from "../src/weeklyScope.ts";
+import {
+  parseWeeklyRuntimeInputs,
+  WEEKLY_STAGE,
+  weeklySlot,
+} from "../src/weeklyScope.ts";
 import { prepareWeeklyRuntimeProjection } from "../src/weeklyRuntimeApplication.ts";
 import type { WeeklyRuntimeInspection } from "../src/weeklyRuntime.ts";
 import { regularPath } from "./state.ts";
@@ -357,6 +364,58 @@ export interface WeeklyPreflightRecovery {
   expectedReceiptSha256: string;
 }
 
+/** 只有无业务计划且无任何请求原件的已审价格故障可在跨月后关闭，旧意图和回执原样留存。 */
+export async function priceRecoveryMode(
+  stateRoot: string,
+  id: string,
+  code: unknown,
+  stageRoot = WEEKLY_STAGE,
+) {
+  requireState(
+    /^weekly-\d{4}-\d{2}-\d{2}$/u.test(id),
+    "weekly_preflight_invalid_server_run",
+  );
+  const hash = sha256(
+    await read(resolve(stateRoot, "runs", id, "receipt.json")),
+  );
+  requireState(
+    approvedPriceRetry(id, code, hash),
+    "prior_weekly_server_run_failed",
+  );
+  const slot = "scheduled-" + id.slice(7);
+  const root = resolve(stageRoot, "private/weekly-runtime/runs");
+  await regularPath(root, true);
+  if (
+    !(await lstat(root).catch((error) => {
+      if (!missing(error)) throw error;
+      return null;
+    }))
+  )
+    return "unstarted";
+  if (
+    (await exists(resolve(root, "weekly-plans"))) &&
+    (await exists(resolve(root, "weekly-plans", slot)))
+  )
+    return "resume";
+  for (const kind of [
+    "weekly-attempts",
+    "weekly-receipts",
+    "weekly-responses",
+    "weekly-collections",
+    "weekly-reconciliations",
+  ]) {
+    const folder = resolve(root, kind);
+    if (await exists(folder))
+      requireState(
+        !(await names(folder)).some(
+          (name) => name === slot || name.startsWith(slot + "-"),
+        ),
+        "weekly_orphan_business_intent",
+      );
+  }
+  return "unstarted";
+}
+
 /** 只选择既存失败槽；没有旧计划时不生成往期任务，未知失败仍阻塞。 */
 export async function selectWeeklyRunId(
   stateRoot: string,
@@ -386,10 +445,13 @@ export async function selectWeeklyRunId(
       continue;
     }
     if (receipt.status === "blocked") {
-      requireState(
-        receipt.code === "incomplete_weekly_response",
-        "prior_weekly_server_run_failed",
-      );
+      if (
+        receipt.code !== "incomplete_weekly_response" &&
+        (await priceRecoveryMode(stateRoot, id, receipt.code)) ===
+          "unstarted" &&
+        id < current
+      )
+        continue;
       earliest ??= id;
     }
   }
@@ -453,6 +515,12 @@ async function priorRuns(
     const receipt = await readWeeklyRunReceipt(stateRoot, id, now);
     // 仅最早既存失败槽的哈希绑定恢复可越过原失败；应用账本检查仍执行。
     if (receipt?.status === "blocked" && recovery?.runId === id) continue;
+    if (
+      receipt?.status === "blocked" &&
+      receipt.code !== "incomplete_weekly_response" &&
+      (await priceRecoveryMode(stateRoot, id, receipt.code)) === "unstarted"
+    )
+      continue;
     requireState(
       receipt &&
         receipt.schemaVersion === "idol-server-run-v1" &&

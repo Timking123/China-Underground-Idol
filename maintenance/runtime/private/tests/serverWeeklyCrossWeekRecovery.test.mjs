@@ -65,7 +65,7 @@ async function harness(count = 125, monthlyPolicy) {
           commandId: 318,
           command: "users/show_batch/other",
           billingUnit: "returned_item",
-          unitCost: 3,
+          unitCost: state.unitCost ?? 3,
           balance: state.balance,
           observedAt,
           priceObservedAt: observedAt,
@@ -687,7 +687,7 @@ test("跨周 pending 仍受余额保底与当前身份源冻结检查限制", as
 
 test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告警或站点检查阻断", () => {
   const runner = new URL("../server/runner.ts", import.meta.url).href;
-  for (const existingPending of [false, true]) {
+  for (const existingPending of [false, "pending", "preparing"]) {
     // 真实 runner 与采集编排，模块边界全部替换为内存依赖；不访问固定服务器根。
     const stubs = {
       "/server/maintenanceControl.ts": `
@@ -696,10 +696,10 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
         export const readMonthlyPolicy=()=>({monthlyBudgetCredits:"balance",reserveCredits:0});
       `,
       "/server/state.ts": `
-        let pending = ${existingPending};
+        let pending = ${JSON.stringify(existingPending)};
         export const privateDirectory = async () => {};
         export const listDirectories = async () => [];
-        export const readOptional = async (p) => p.includes("shows-2027-01-29") ? {schemaVersion:"idol-server-run-v1",runId:"shows-2027-01-29",status:"complete",finishedAt:"2027-01-30T02:30:00+08:00"} : p.replaceAll(String.fromCharCode(92), '/').endsWith('publish/pending.json') && pending ? { runId: 'previous' } : null;
+        export const readOptional = async (p) => p.includes("shows-2027-01-29") ? {schemaVersion:"idol-server-run-v1",runId:"shows-2027-01-29",status:"complete",finishedAt:"2027-01-30T02:30:00+08:00"} : p.replaceAll(String.fromCharCode(92), '/').endsWith('publish/'+pending+'.json') && pending ? { runId: 'previous' } : null;
         export const writeOnce = async () => {};
         export const safeFailure = (e) => e.message;
         export const prepare = () => { if (pending) throw new Error('duplicate_pending'); pending = true; console.log('TEST_PUBLICATION_PREPARED'); };
@@ -719,11 +719,11 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
       `,
       "/server/weeklyProbe.ts": `export const refreshWeeklyPrice = async () => { throw new Error('unexpected_price'); };`,
       "/src/weeklyRuntimeApplication.ts": `
-        export const runWeeklyRuntimeApplication = async () => ({ status: 'complete', slotId: 'scheduled-2027-02-01', changed: true, publicWrites: 1, review: [] });
+        export const runWeeklyRuntimeApplication = async () => ({ status: 'complete', slotId: 'scheduled-2027-02-01', changed: true, beforeSha256:"a".repeat(64),outputSha256:"b".repeat(64),publicWrites: 1, review: [] });
       `,
       "/server/publisher.ts": `
         import { prepare } from 'crossweek:/server/state.ts';
-        export const preparePublication = async () => { prepare(); return { changed: true }; };
+        export const preparePublication = async ({inspectOnly,signed}) => {if(inspectOnly)return {changed:false,baseSha:"a".repeat(40)}; if(!signed)throw Error("missing_signed"); prepare(); return { changed: true }; };
       `,
       "/server/incident.ts": `
         export const sendMaintenanceNotice = async () => { throw new Error('unexpected_notice'); };
@@ -761,13 +761,14 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
       { encoding: "utf8", timeout: 15000 },
     );
     assert.equal(result.error, undefined);
-    assert.doesNotMatch(result.stdout, /TEST_UNEXPECTED_FETCH/);
     if (existingPending) {
+      assert.match(result.stdout, /TEST_UNEXPECTED_FETCH/);
       assert.equal(result.status, 1, result.stderr);
       assert.match(result.stdout, /TEST_INCIDENT_publication_unconfirmed/);
       assert.doesNotMatch(result.stdout, /TEST_PUBLICATION_PREPARED/);
     } else {
       assert.equal(result.status, 0, result.stderr);
+      assert.doesNotMatch(result.stdout, /TEST_UNEXPECTED_FETCH/);
       assert.match(result.stdout, /TEST_PUBLICATION_PREPARED/);
       assert.match(
         result.stdout,
@@ -776,6 +777,61 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
       assert.doesNotMatch(result.stdout, /TEST_INCIDENT/);
     }
   }
+});
+
+async function settled(h, command, offset = 0) {
+  const slotId = command.expectedSlot ?? weeklySlot("scheduled", h.now()).id;
+  return collectWeeklyWithRecovery(slotId, {
+    run: (live) => h.runtime.run({ ...command, live }),
+    refreshPrice: async () => {},
+    reconcile: (slot) =>
+      h.runtime.reconcileRecurring(slot, accounting(h, offset)),
+  });
+}
+
+test("月度完整响应逐批结算，恰好用尽与重放均有实扣证据", async () => {
+  const h = await harness(51);
+  h.state.partialRequests.clear();
+  h.state.time = Date.parse("2027-04-01T03:00:00+08:00");
+  h.state.balance = 153;
+  const result = await settled(h, {
+    trigger: "scheduled",
+    budgetCredits: "auto",
+  });
+  assert.equal(result.reconciledBatches, 2);
+  assert.equal(result.snapshot.policy.actualChargedCredits, 153);
+  assert.equal(result.snapshot.policy.balanceAfter, 0);
+  assert.equal(h.state.requests.length, 2);
+  const replay = await h.runtime.inspect(result.slotId);
+  assert.equal(replay.snapshot.policy.actualChargedCredits, 153);
+});
+
+test("完整响应未核账或官方账单偏差均不许发下一批", async () => {
+  const h = await harness(51);
+  h.state.partialRequests.clear();
+  h.state.time = Date.parse("2027-04-01T03:00:00+08:00");
+  const cmd = { trigger: "scheduled", live: true, budgetCredits: "auto" };
+  const result = await h.runtime.run(cmd);
+  assert.equal(result.blocker, "monthly_accounting_required");
+  const proof = JSON.parse(accounting(h));
+  proof.usage[0].creditsDeducted++;
+  await assert.rejects(
+    h.runtime.reconcileRecurring(result.slotId, bytes(proof)),
+    /recurring_usage_charge_mismatch/,
+  );
+  const retry = await h.runtime.run(cmd);
+  assert.match(retry.blocker, /weekly_uncertain_attempt/);
+  assert.equal(h.state.requests.length, 1);
+  await h.runtime.reconcileRecurring(result.slotId, accounting(h));
+  h.state.balance--;
+  assert.equal((await h.runtime.run(cmd)).blocker, "monthly_balance_changed");
+  h.state.balance++;
+  h.state.unitCost = 4;
+  assert.equal(
+    (await h.runtime.run(cmd)).blocker,
+    "monthly_unit_price_changed",
+  );
+  assert.equal(h.state.requests.length, 1);
 });
 
 test("月度增量按较小余额和月上限截取；待查次月优先，重复触发不再查余额", async () => {
@@ -792,7 +848,7 @@ test("月度增量按较小余额和月上限截取；待查次月优先，重�
   const preview = await h.runtime.run({ ...command, live: false });
   assert.equal(preview.status, "planned");
   assert.equal(h.state.probes, 0);
-  const first = await h.runtime.run(command);
+  const first = await settled(h, command);
   assert.equal(first.status, "complete", first.blocker);
   assert.equal(first.slotId, "scheduled-2027-01-01");
   assert.equal(first.plan.scope.review.length, 2);
@@ -825,7 +881,7 @@ test("月度增量按较小余额和月上限截取；待查次月优先，重�
   );
   h.state.balance = 4;
   h.state.time = Date.parse("2027-02-01T02:00:00+08:00");
-  const next = await h.runtime.run(command);
+  const next = await settled(h, command, 1);
   assert.equal(next.status, "complete", next.blocker);
   assert.equal(next.plan.maximumAccounts, 1);
   assert.deepEqual(h.state.requests[1].uids, [
@@ -872,13 +928,13 @@ test("同月部分响应核账后只续未查，跨月续查不重复计入本�
   assert.equal(first.blocker, "incomplete_weekly_response");
   h.state.time = Date.parse("2028-01-01T02:00:00+08:00");
   await h.runtime.reconcileRecurring(first.slotId, accounting(h));
-  const recovery = await h.runtime.run({
+  const recovery = await settled(h, {
     ...command,
     expectedSlot: first.slotId,
     resumeSlot: first.slotId,
   });
   assert.equal(recovery.status, "complete", recovery.blocker);
-  const next = await h.runtime.run(command);
+  const next = await settled(h, command, 2);
   assert.equal(next.status, "complete", next.blocker);
   assert.equal(next.plan.monthly.current.length, 1);
   assert.deepEqual(

@@ -1130,3 +1130,33 @@ test("daily 与免费补收共用锁，未完成补收意图不会重建应用",
   assert.equal(env.calls.length, 0);
   assert.deepEqual(await readFile(env.eventsFile), baseline);
 });
+
+test("演出替换后签收失败必须阻断，不能返回可发布结果", async (t) => {
+  const env = await setup(t);
+  env.mutations.set("weibo-freya", (source, at, build) =>
+    build(
+      source,
+      at,
+      fixture.captures
+        .find((capture) => capture.registryId === source.id)
+        .bodyText.replace("18：15", "18：25")
+        .replace("18:30", "18:40"),
+    ),
+  );
+  const path = join(
+    env.stateRoot,
+    "daily/applied/server-daily-2026-09-10.json",
+  );
+  await mkdir(dirname(path), { recursive: true });
+  await writeJson(path, { unknown: true });
+  await assert.rejects(
+    env.run(env.options),
+    /daily_application_requires_review/,
+  );
+  assert.equal((await jsonFile(env.eventsFile)).events[0].startsAt, "18:40");
+  assert.deepEqual(await jsonFile(path), { unknown: true });
+  await assert.rejects(
+    readFile(join(env.stateRoot, "daily/2026-09-10/result.json")),
+    { code: "ENOENT" },
+  );
+});

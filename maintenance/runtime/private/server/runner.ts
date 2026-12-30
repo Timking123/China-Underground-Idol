@@ -75,9 +75,15 @@ function validShowReceipt(
   );
 }
 
-async function health() {
+async function outstandingPublication() {
+  for (const name of ["pending.json", "preparing.json", ".prepare.lock"])
+    if (await readOptional(resolve(STATE, "publish", name))) return true;
+  return false;
+}
+
+async function scheduledHealth() {
   const now = new Date();
-  if (await readOptional(resolve(STATE, "publish/pending.json"))) {
+  if (await outstandingPublication()) {
     await cycleAlert("publication", "publication_unconfirmed");
     throw new Error("publication_unconfirmed");
   }
@@ -130,20 +136,43 @@ async function health() {
     )
       await cycleAlert("profiles", "notification_pending");
   }
-  assertMaintenanceEnabled();
-  const response = await fetch("https://chikaidol.cn/manifest.sha256", {
-    redirect: "error",
-    signal: AbortSignal.timeout(20_000),
-    headers: { "Cache-Control": "no-cache" },
-  });
-  requireState(response.ok, "public_site_unavailable");
-  const manifest = await response.text();
-  requireState(
-    manifest.length > 1000 &&
-      manifest.length < 2_000_000 &&
-      /^[a-f0-9]{64} {2}/u.test(manifest),
-    "public_manifest_invalid",
-  );
+  return null;
+}
+
+async function health() {
+  const now = new Date();
+  let failure: unknown;
+  try {
+    const completed = await scheduledHealth();
+    if (completed) return completed;
+  } catch (error) {
+    failure = error;
+    console.error(
+      JSON.stringify({ schedule: "blocked", code: safeFailure(error) }),
+    );
+  }
+  try {
+    assertMaintenanceEnabled();
+    const response = await fetch("https://chikaidol.cn/manifest.sha256", {
+      redirect: "error",
+      signal: AbortSignal.timeout(20_000),
+      headers: { "Cache-Control": "no-cache" },
+    });
+    requireState(response.ok, "public_site_unavailable");
+    const manifest = await response.text();
+    requireState(
+      manifest.length > 1000 &&
+        manifest.length < 2_000_000 &&
+        /^[a-f0-9]{64} {2}/u.test(manifest),
+      "public_manifest_invalid",
+    );
+  } catch (error) {
+    console.error(
+      JSON.stringify({ site: "blocked", code: safeFailure(error) }),
+    );
+    if (!failure) throw error;
+  }
+  if (failure) throw failure;
   return { status: "complete", checkedAt: now.toISOString() };
 }
 
@@ -152,10 +181,7 @@ async function maintenance(kind: "daily" | "weekly") {
   const now = new Date();
   let slot = showWeek(now);
   requireState(slot >= MONTHLY_FROM, "schedule_not_started");
-  requireState(
-    !(await readOptional(resolve(STATE, "publish/pending.json"))),
-    "publication_unconfirmed",
-  );
+  requireState(!(await outstandingPublication()), "publication_unconfirmed");
   if (kind === "weekly") {
     requireState(profileMonth(now).due, "monthly_not_due");
     const { selectWeeklyRunId } = await import("./weeklyPreflight.ts");
@@ -172,6 +198,7 @@ async function maintenance(kind: "daily" | "weekly") {
     const { readMonthlyPolicy } = await import("./maintenanceControl.ts");
     readMonthlyPolicy();
   }
+  let resume = false;
   if (existing) {
     if (existing.status === "complete") {
       if (kind === "weekly") {
@@ -185,10 +212,12 @@ async function maintenance(kind: "daily" | "weekly") {
         );
       return { runId, reused: true, status: "complete" };
     }
-    requireState(
-      kind === "weekly" && existing.code === "incomplete_weekly_response",
-      "failed_run_requires_review",
-    );
+    requireState(kind === "weekly", "failed_run_requires_review");
+    resume =
+      existing.code === "incomplete_weekly_response" ||
+      (await (
+        await import("./weeklyPreflight.ts")
+      ).priceRecoveryMode(STATE, runId, existing.code)) === "resume";
     recovery = {
       runId,
       expectedReceiptSha256: sha256(
@@ -201,6 +230,13 @@ async function maintenance(kind: "daily" | "weekly") {
       recovery.expectedReceiptSha256,
     );
   }
+  const { preparePublication } = await import("./publisher.ts");
+  const roots = { stageRoot: STAGE, repoRoot: REPO, stateRoot: STATE, runId };
+  const { baseSha: expectedHead } = await preparePublication({
+    ...roots,
+    inspectOnly: true,
+  });
+  requireState(expectedHead, "publication_base_sha");
   if (!recovery) {
     requireState(
       !(await readOptional(resolve(folder, "attempt.json"))),
@@ -216,6 +252,7 @@ async function maintenance(kind: "daily" | "weekly") {
   try {
     let changed = false;
     let result: unknown;
+    let signed: import("./publisher.ts").SignedUpdate | undefined;
     const incidents: { code: string; source?: string; action?: string }[] = [];
     if (kind === "daily") {
       const { runDaily } = await import("./daily.ts");
@@ -229,6 +266,10 @@ async function maintenance(kind: "daily" | "weekly") {
         "daily_no_successful_sources",
       );
       changed = daily.changed;
+      if (changed) {
+        requireState(daily.signed, "daily_unsigned_change");
+        signed = { runId, path: "data/events.v1.json", ...daily.signed };
+      }
       result = daily;
       incidents.push(...daily.incidents);
     } else {
@@ -247,11 +288,17 @@ async function maintenance(kind: "daily" | "weekly") {
             live,
             budgetCredits: "auto",
             expectedSlot: `scheduled-${slot}`,
-            ...(recovery ? { resumeSlot: `scheduled-${slot}` } : {}),
+            expectedHead,
+            ...(resume ? { resumeSlot: `scheduled-${slot}` } : {}),
           }),
         refreshPrice: async () => {
           assertMaintenanceEnabled();
           (await import("./maintenanceControl.ts")).readMonthlyPolicy();
+          await preparePublication({
+            ...roots,
+            inspectOnly: true,
+            expectedHead,
+          });
           return refreshWeeklyPrice({ stageRoot: STAGE, profileRoot: PROFILE });
         },
         reconcile: async (slotId) => {
@@ -275,6 +322,26 @@ async function maintenance(kind: "daily" | "weekly") {
         application.blocker ?? "weekly_application_blocked",
       );
       changed = application.changed === true;
+      requireState(
+        application.slotId === collection.slotId &&
+          application.publicWrites === (changed ? 1 : 0) &&
+          application.changed === changed,
+        "weekly_application_unconfirmed",
+      );
+      if (changed) {
+        requireState(
+          application.beforeSha256 &&
+            application.outputSha256 &&
+            !application.reused,
+          "weekly_unsigned_change",
+        );
+        signed = {
+          runId,
+          path: "data/follower-observations.v2.json",
+          beforeSha256: application.beforeSha256,
+          afterSha256: application.outputSha256,
+        };
+      }
       result = {
         collection: {
           slotId: collection.slotId,
@@ -282,6 +349,9 @@ async function maintenance(kind: "daily" | "weekly") {
           cachedBatches: collection.cachedBatches,
           reused: collection.reused,
           reconciledBatches: collection.reconciledBatches,
+          actualChargedCredits:
+            collection.snapshot?.policy.actualChargedCredits,
+          balanceAfter: collection.snapshot?.policy.balanceAfter,
           deferred: collection.plan?.monthly?.deferred ?? [],
           current: collection.plan?.monthly?.current.length ?? 0,
           review: collection.plan?.scope.review ?? [],
@@ -292,6 +362,16 @@ async function maintenance(kind: "daily" | "weekly") {
         incidents.push({
           code: "monthly_queue_deferred",
           action: "check_budget",
+        });
+      if (
+        collection.plan?.monthly &&
+        collection.snapshot?.policy.balanceAfter !== undefined &&
+        collection.snapshot.policy.balanceAfter <=
+          collection.plan.monthly.reserveCredits
+      )
+        incidents.push({
+          code: "monthly_balance_exhausted",
+          action: "balance_exhausted",
         });
       if (collection.plan?.scope.review.length)
         incidents.push({
@@ -321,16 +401,16 @@ async function maintenance(kind: "daily" | "weekly") {
           action: "review_changes",
         });
     }
-    let publication: unknown = { changed: false };
-    {
-      const { preparePublication } = await import("./publisher.ts");
-      publication = await preparePublication({
-        stageRoot: STAGE,
-        repoRoot: REPO,
-        stateRoot: STATE,
-        runId,
-      });
-    }
+    requireState(changed === !!signed, "publication_missing_signature");
+    const publication = await preparePublication({
+      ...roots,
+      expectedHead,
+      signed,
+    });
+    requireState(
+      publication.changed === changed,
+      "publication_result_mismatch",
+    );
     // 同类来源故障合并一次通知；具名来源与细节保留在私有回执。
     const notificationFailures: {
       code: string;

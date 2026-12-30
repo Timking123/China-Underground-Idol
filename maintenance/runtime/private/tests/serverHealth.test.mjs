@@ -13,7 +13,13 @@ const complete = (finishedAt = NOW) => ({
 });
 
 // 执行真实 health 入口，仅隔离文件、周更及网络边界；禁止触碰服务器状态或发送通知。
-function runHealth({ names, receipts, catchUp = false, disabled = false }) {
+function runHealth({
+  names,
+  receipts,
+  catchUp = false,
+  disabled = false,
+  failed = false,
+}) {
   const stubs = {
     "/server/maintenanceControl.ts": `
       export const readMaintenanceControl = () => ({ paused: false, code: 'maintenance_enabled' });
@@ -26,7 +32,7 @@ function runHealth({ names, receipts, catchUp = false, disabled = false }) {
       export const listDirectories = async () => ${JSON.stringify([...names].sort())};
       export const readOptional = async (p) => {
         const path = p.replaceAll(String.fromCharCode(92), '/');
-        if (path.endsWith('/publish/pending.json')) return null;
+        if (path.includes('/publish/')) return null;
         if(path.endsWith('/attempt.json'))return ${catchUp || disabled}?null:{pending:true};
         const name = path.match(/\\/runs\\/([^/]+)\\/receipt\\.json$/)?.[1];
         if (!name) throw new Error('unexpected_state_read');
@@ -48,13 +54,13 @@ function runHealth({ names, receipts, catchUp = false, disabled = false }) {
       export const completeWeeklyRunRecovery = async () => { throw new Error('unexpected_recovery'); };
     `,
     "/server/weeklyPreflight.ts": `
-      export const selectWeeklyRunId = async () => '${WEEKLY}';
+      export const selectWeeklyRunId = async () => { if(${failed})throw new Error('prior_weekly_server_run_failed'); return '${WEEKLY}'; };
       export const assertWeeklyApplicationReady = async () => { throw new Error('unexpected_weekly_apply'); };
     `,
     "/server/daily.ts":
       'export const runDaily=async()=>{console.log("TEST_FREE_SHOWS");return {changed:false,sources:[{status:"complete"}],incidents:[]};};',
     "/server/publisher.ts":
-      "export const preparePublication=async()=>({changed:false});",
+      "export const preparePublication=async()=>({changed:false,baseSha:'a'.repeat(40)});",
     "/server/incident.ts": `
       export const sendMaintenanceNotice = async () => { throw new Error('unexpected_notice'); };
       export const sendMaintenanceIncident = async (incident) => {
@@ -97,6 +103,12 @@ function runHealth({ names, receipts, catchUp = false, disabled = false }) {
     { encoding: "utf8", timeout: 15000 },
   );
   assert.equal(result.error, undefined);
+  if (failed) {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /prior_weekly_server_run_failed/);
+    assert.match(result.stdout, /TEST_MANIFEST/);
+    return;
+  }
   assert.equal(result.status, 0, result.stderr);
   if (catchUp) assert.doesNotMatch(result.stdout, /TEST_MANIFEST/);
   else assert.match(result.stdout, /TEST_MANIFEST/);
@@ -194,4 +206,12 @@ test("health 零预算保持站点检查且不写收费意图", () => {
   });
   assert.match(stdout, /"monthly":"disabled"/u);
   assert.doesNotMatch(stdout, /TEST_WRITE|TEST_FREE_SHOWS/u);
+});
+
+test("月度未结失败保留失败退出，仍独立探测站点", () => {
+  runHealth({
+    names: [DAILY],
+    receipts: { [DAILY]: complete() },
+    failed: true,
+  });
 });

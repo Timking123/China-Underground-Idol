@@ -359,18 +359,20 @@ export async function readDisplayMap(
   )
     throw new Error("来源条数与清单声明不一致");
   const now = new Date();
-  const observed = followers.overlayCombinedFollowerObservations(
-    source.groups,
-    await readFollowerObservations(root),
-    await readScopedFollowerObservations(root),
-    now,
-    mode,
-  );
+  const observed = source.groups;
   const current = reviewedDirectory(
     observed,
     await readCurrentReview(root, through),
     mode,
     now,
+  );
+  current.groups = followers.overlayCombinedFollowerObservations(
+    current.groups,
+    await readFollowerObservations(root),
+    await readScopedFollowerObservations(root),
+    now,
+    mode,
+    source.groups,
   );
   const total = current.groups.length,
     active = current.groups.filter((g) => g.isActive).length;

@@ -1,5 +1,6 @@
 import { encode, isTimestamp, sha256 } from "./sourceCapture.ts";
 import { object, requireState } from "./sourceRegistry.ts";
+import { MONTHLY_FROM, shanghaiDay } from "../server/schedule.ts";
 import { WEEKLY_LIMITS } from "./weeklyScope.ts";
 
 export interface WeeklyCapability {
@@ -588,6 +589,12 @@ export function resolveCurrentWeeklyCapability(
     ),
   );
   const [doctor, me, command] = evidence;
+  if (shanghaiDay(now) >= MONTHLY_FROM)
+    requireState(
+      (doctor.projection.service_status as { balance: number }).balance ===
+        (me.projection.service_status as { balance: number }).balance,
+      "monthly_balance_changed",
+    );
   requireState(
     doctor.projection.accountScopeHash === price.accountScopeHash &&
       me.projection.accountScopeHash === price.accountScopeHash,

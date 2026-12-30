@@ -49,7 +49,7 @@ test("真实维护入口暂停时零 Provider、通知、状态写入；health �
         export async function resolve(s,c,next) { return next(s,c); }
         export async function load(url,c,next) {
           if (url.endsWith('/maintenanceControl.ts')) return {format:'module',shortCircuit:true,source:
-            "export const readMaintenanceControl=()=>({paused:true,code:'maintenance_paused'}); export const assertMaintenanceEnabled=()=>{throw new Error('maintenance_paused')};"};
+            "export const approvedPriceRetry=()=>false; export const isPriceReadFailure=()=>false; export const readMaintenanceControl=()=>({paused:true,code:'maintenance_paused'}); export const assertMaintenanceEnabled=()=>{throw new Error('maintenance_paused')};"};
           if (url.endsWith('/state.ts')) return {format:'module',shortCircuit:true,source:
             "export const privateDirectory=()=>{throw new Error('SIDE_EFFECT')}; export const writeOnce=privateDirectory; export const readOptional=privateDirectory; export const listDirectories=privateDirectory; export const regularPath=privateDirectory; export const safeFailure=e=>e.message;"};
           if (url.endsWith('/incident.ts')) return {format:'module',shortCircuit:true,source:

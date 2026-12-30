@@ -30,6 +30,7 @@ import { weeklyEvidenceBytes, weeklyObjectHash } from "./weeklyContract.ts";
 import { WITHHELD_GROUP, WITHHELD_UID } from "./weeklyReconciliation.ts";
 import {
   buildWeeklyScope,
+  weeklyDisplayGroups,
   parseWeeklyRuntimeInputs,
   readWeeklyRuntimeInputs,
   observationSlot,
@@ -156,9 +157,11 @@ export function prepareWeeklyRuntimeProjection(options: {
     const frozen = new Map(
       inspection.plan.scope.targets.map((row) => [row.id, row]),
     );
-    const display = new Map(
+    const groups = weeklyDisplayGroups(inputs, now);
+    const originals = new Map(
       inputs.displayGroups.map((row) => [String(row.id), row]),
     );
+    const display = new Map(groups.map((row) => [String(row.id), row]));
     const master = new Map(
       inputs.masterGroups.map((row) => [String(row.id), row]),
     );
@@ -200,7 +203,7 @@ export function prepareWeeklyRuntimeProjection(options: {
     for (const record of legacy.data.records)
       requireState(
         strictFollowerIdentity(master.get(record.groupId), record.uid) &&
-          strictFollowerIdentity(display.get(record.groupId), record.uid),
+          strictFollowerIdentity(originals.get(record.groupId), record.uid),
         "legacy_public_identity_mismatch",
       );
     for (const record of current.data.records) {
@@ -213,7 +216,12 @@ export function prepareWeeklyRuntimeProjection(options: {
           (row: unknown) => object(row) && String(row.uid) === record.uid,
         );
       requireState(
-        scopedFollowerIdentity(display.get(record.groupId), record) &&
+        scopedFollowerIdentity(
+          display.get(record.groupId)?.retiredAccount
+            ? originals.get(record.groupId)
+            : display.get(record.groupId),
+          record,
+        ) &&
           (!rejected || record.identityGate === "reviewed_account_scope") &&
           (!target ||
             (target.uid === record.uid &&
@@ -417,10 +425,12 @@ export function prepareWeeklyRuntimeProjection(options: {
     );
     // 与公开两处消费者共用最终门，避免生成会因新旧层冲突或未来基线而拒绝的公开包。
     overlayCombinedFollowerObservations(
-      inputs.displayGroups as { id: string }[],
+      groups as { id: string }[],
       legacy.data,
       result.dataset,
       now,
+      "current",
+      inputs.displayGroups as { id: string }[],
     );
     result.status = "ready";
   } catch (error) {
@@ -760,6 +770,7 @@ export interface WeeklyRuntimeApplicationResult {
   recovered: boolean;
   publicWrites: number | null;
   outputSha256?: string;
+  beforeSha256?: string;
   applied: string[];
   unchanged: string[];
   review: WeeklyApplicationReview[];
@@ -849,6 +860,7 @@ async function executeApplication(
                 const details = {
                   ...base,
                   outputSha256: plan.afterSha256,
+                  beforeSha256: plan.beforeSha256,
                   applied: plan.applied,
                   unchanged: plan.unchanged,
                   review: plan.review,

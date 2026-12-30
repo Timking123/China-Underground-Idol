@@ -47,6 +47,8 @@ const FAILURE_CODES = new Set([
   "RESPONSE_TOO_LARGE",
 ]);
 const ACTIONS: Record<string, string> = {
+  balance_exhausted:
+    "本轮可用余额已到保留线，后续资料留待核对。系统不会自动充值。",
   check_budget:
     "本月部分团体暂未查询，旧资料保留。请核对本轮可用额度及待查队列，系统不会自动充值。",
   accounts_skipped:

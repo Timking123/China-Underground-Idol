@@ -594,7 +594,16 @@ export async function validatePublicationCandidate(
   );
 }
 
+export interface SignedUpdate {
+  runId: string;
+  path: string;
+  beforeSha256: string;
+  afterSha256: string;
+}
 export interface PublicationOptions {
+  signed?: SignedUpdate;
+  expectedHead?: string;
+  inspectOnly?: boolean;
   stageRoot: string;
   repoRoot: string;
   stateRoot: string;
@@ -649,7 +658,7 @@ async function baseline(): Promise<PublicationBaseline> {
 export function createPublicationPreparer(deps: PublicationDependencies) {
   return async function prepare(
     options: PublicationOptions,
-  ): Promise<{ changed: boolean; requestPath?: string }> {
+  ): Promise<{ changed: boolean; requestPath?: string; baseSha?: string }> {
     (deps.assertEnabled ?? assertMaintenanceEnabled)();
     const { stageRoot, repoRoot, stateRoot, runId } = options;
     requireState(
@@ -731,7 +740,34 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         [...INPUTS].every((name) => tracked.includes(name)),
         "publication_inputs_not_tracked",
       );
-      if (!updates.length) return { changed: false };
+      requireState(
+        !options.expectedHead || options.expectedHead === baseSha,
+        "publication_head_changed",
+      );
+      if (options.inspectOnly) {
+        requireState(!updates.length, "publication_unreceipted_change");
+        return { changed: false, baseSha };
+      }
+      const signed = options.signed;
+      if (!updates.length) {
+        requireState(!signed, "publication_signed_change_missing");
+        return { changed: false };
+      }
+      const allowed = /^shows-\d{4}-\d{2}-\d{2}$/u.test(runId)
+        ? "data/events.v1.json"
+        : /^weekly-\d{4}-\d{2}-\d{2}$/u.test(runId)
+          ? "data/follower-observations.v2.json"
+          : null;
+      requireState(
+        signed &&
+          signed.runId === runId &&
+          signed.path === allowed &&
+          updates.length === 1 &&
+          updates[0].name === allowed &&
+          sha256(updates[0].previous) === signed.beforeSha256 &&
+          sha256(updates[0].next) === signed.afterSha256,
+        "publication_unsigned_change",
+      );
       const frozenBaseline = await deps.baseline();
       // 在 fetch、维护源替换和提交推送前保存意图；失败后即使源相同也必须人工核对。
       const preparation = {

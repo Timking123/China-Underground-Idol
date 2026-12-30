@@ -465,21 +465,30 @@ export async function applyActivityRun(
     await stageStore.withStoreLock("public-events", () =>
       stageStore.atomicReplace(eventsPath, prepared.bytes, sha256(baseline)),
     );
+    // 已替换但签收中断时，留存原计划并要求核验，不把已写的字节视作发布许可。
     options.afterReplace?.();
+    const signedBytes = Buffer.from(
+      encode({
+        applicationId,
+        runId,
+        draftHash,
+        outputSha256,
+        changedIds: prepared.changedIds,
+        appliedAt: new Date().toISOString(),
+      }),
+    );
     await store.commitRun(
       "applications",
       applicationId,
-      {
-        "receipt.json": encode({
-          applicationId,
-          runId,
-          draftHash,
-          outputSha256,
-          changedIds: prepared.changedIds,
-          appliedAt: new Date().toISOString(),
-        }),
-      },
+      { "receipt.json": signedBytes },
       { outputSha256 },
+    );
+    const signed = await store.readRun("applications", applicationId);
+    requireState(
+      signed.status === "complete" &&
+        signed.files["receipt.json"]?.equals(signedBytes) &&
+        sha256(await readStageFile(stageRoot, eventsPath)) === outputSha256,
+      "activity_application_unsigned",
     );
     return {
       applicationId,

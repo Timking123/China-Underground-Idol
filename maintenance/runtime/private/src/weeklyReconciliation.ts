@@ -100,7 +100,8 @@ export interface RecurringWeeklyReconciliation extends Omit<
 > {
   schemaVersion: "idol-weekly-reconciliation-v2";
   slotId: string;
-  reason: "provider_partial_profiles";
+  reason: "provider_partial_profiles" | "provider_complete_profiles";
+  actualChargedCredits?: number;
   accounting: {
     usageIds: string[];
     ledgerIds: string[];
@@ -628,7 +629,7 @@ function recurringCreditMicros(value: unknown, text = false): number {
 }
 
 /**
- * 周期核账纯函数：输入必须是已请求的连续批次前缀，末批为个别资料不可用。
+ * 周期核账纯函数：输入必须是已请求的连续批次前缀，历史末批为部分响应，月度每批必须独立核账。
  * 仅核对调用方取得的官方投影及原件绑定；不请求网络、不推断或改写扣费。
  */
 export function prepareRecurringWeeklyReconciliation(
@@ -908,6 +909,14 @@ export function prepareRecurringWeeklyReconciliation(
       "recurring_guard_binding_mismatch",
     );
     const capability = guard.capability as unknown as WeeklyCapability;
+    if (object(plan.monthly) && index > 0) {
+      const initial = parse(batches[0].guard);
+      requireState(
+        object(initial.capability) &&
+          initial.capability.unitCost === capability.unitCost,
+        "monthly_unit_price_changed",
+      );
+    }
     const deadline = weeklyGuardDeadline(plan.slot, guard);
     const reserve =
       shanghaiDay(new Date(guard.checkedAt)) >= MONTHLY_FROM
@@ -1005,7 +1014,10 @@ export function prepareRecurringWeeklyReconciliation(
     );
     const raw = parse(bytes.response) as unknown as WeeklyRawResponse;
     const partial = extractRecurringPartialProfiles(raw, expected.uids);
-    if (index < batches.length - 1 && receipt.outcome === "success") {
+    if (
+      (object(plan.monthly) || index < batches.length - 1) &&
+      receipt.outcome === "success"
+    ) {
       requireState(
         partial.unavailable.length === 0 &&
           receipt.blocker === null &&
@@ -1123,7 +1135,12 @@ export function prepareRecurringWeeklyReconciliation(
     slotId,
     requestKey: String(attempt.requestKey),
     reviewedAt,
-    reason: "provider_partial_profiles",
+    reason: lastUnavailable.length
+      ? "provider_partial_profiles"
+      : "provider_complete_profiles",
+    ...(object(plan.monthly)
+      ? { actualChargedCredits: charged / 1_000_000 }
+      : {}),
     bindings: {
       planSha256: sha256(last.plan),
       guardSha256: sha256(last.guard),

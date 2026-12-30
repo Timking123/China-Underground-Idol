@@ -132,7 +132,14 @@ async function fixture(t, overrides = {}) {
     repoRoot,
     stateRoot,
     stageRoot,
-    runId: "synthetic-20260910",
+    runId: "shows-2026-09-04",
+    expectedHead: OLD,
+    signed: {
+      runId: "shows-2026-09-04",
+      path: INPUT,
+      beforeSha256: hash("original\n"),
+      afterSha256: hash("updated\n"),
+    },
   };
   return {
     base,
@@ -343,7 +350,7 @@ test("提交推送后请求落盘前失败：未闭合准备标记阻止次日�
   assert.deepEqual(await readFile(file), guard);
 });
 
-test("准备写入前失败不制造标记，次日仍按实际源diff准备", async (t) => {
+test("准备写入前失败不制造标记，次日不能沿用上次差量", async (t) => {
   const f = await fixture(t);
   const baseline = f.deps.baseline;
   let calls = 0;
@@ -364,11 +371,13 @@ test("准备写入前失败不制造标记，次日仍按实际源diff准备", a
     lstat(path.join(f.options.stateRoot, "publish/preparing.json")),
     { code: "ENOENT" },
   );
-  const next = await f.prepare({ ...f.options, runId: "synthetic-20260911" });
-  assert.equal(next.changed, true);
-  assert.equal(
-    JSON.parse(await readFile(next.requestPath)).runId,
-    "synthetic-20260911",
+  await assert.rejects(
+    f.prepare({ ...f.options, runId: "shows-2026-09-11" }),
+    /publication_unsigned_change/,
+  );
+  await assert.rejects(
+    f.prepare({ ...f.options, inspectOnly: true }),
+    /publication_unreceipted_change/,
   );
 });
 
@@ -429,7 +438,9 @@ test("无数据变化不构建、不打开浏览器、不提交", async (t) => {
     "assets/events.js",
     "old generated\n",
   );
-  assert.deepEqual(await prepare(options), { changed: false });
+  assert.deepEqual(await prepare({ ...options, signed: undefined }), {
+    changed: false,
+  });
   assert.ok(
     calls.every(
       (call) =>
@@ -656,4 +667,47 @@ test("未排除的反馈类型契约和未知源码仍须完全相同", async (t
       /publication_unexpected_maintenance_change/u,
     );
   }
+});
+
+test("收费前拒绝未结准备、残留差量及维护分支漂移，无构建与发布", async (t) => {
+  const f = await fixture(t);
+  const check = () => f.prepare({ ...f.options, inspectOnly: true });
+  await assert.rejects(check(), /publication_unreceipted_change/);
+  await put(path.join(f.options.stageRoot, "site"), INPUT, "original\n");
+  assert.deepEqual(await check(), { changed: false, baseSha: OLD });
+  await assert.rejects(
+    f.prepare({ ...f.options, inspectOnly: true, expectedHead: NEW }),
+    /publication_head_changed/,
+  );
+  await put(f.options.stateRoot, "publish/preparing.json", "{}");
+  await assert.rejects(check(), /publication_preparing_requires_review/);
+  assert.ok(
+    !f.calls.some(
+      (c) => c[0] === "npm" || ["push", "fetch", "commit"].includes(c[1]),
+    ),
+  );
+});
+
+test("发布仅接受当轮签收的单一文件和前后摘要", async (t) => {
+  const f = await fixture(t);
+  const o = f.options;
+  for (const signed of [
+    undefined,
+    { ...o.signed, runId: "shows-2026-09-11" },
+    { ...o.signed, path: FOLLOWERS },
+    { ...o.signed, beforeSha256: hash("stale") },
+    { ...o.signed, afterSha256: hash("stale") },
+  ]) {
+    await assert.rejects(
+      f.prepare({ ...o, signed }),
+      /publication_unsigned_change/,
+    );
+  }
+  await put(path.join(o.stageRoot, "site"), FOLLOWERS, "unexpected");
+  await assert.rejects(f.prepare(o), /publication_unsigned_change/);
+  assert.ok(
+    !f.calls.some(
+      (c) => c[0] === "npm" || ["push", "fetch", "commit"].includes(c[1]),
+    ),
+  );
 });

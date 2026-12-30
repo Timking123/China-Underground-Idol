@@ -1,3 +1,7 @@
+import {
+  approvedPriceRetry,
+  isPriceReadFailure,
+} from "./maintenanceControl.ts";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
@@ -160,7 +164,8 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
     requireState(request, "weekly_run_recovery_orphaned");
     requireState(
       original.value.status === "blocked" &&
-        original.value.code === "incomplete_weekly_response",
+        (original.value.code === "incomplete_weekly_response" ||
+          isPriceReadFailure(original.value.code)),
       "weekly_run_recovery_ineligible_original",
     );
     const value = request.value;
@@ -238,7 +243,12 @@ async function eligible(
   );
   requireState(
     state.original.value.status === "blocked" &&
-      state.original.value.code === "incomplete_weekly_response" &&
+      (state.original.value.code === "incomplete_weekly_response" ||
+        approvedPriceRetry(
+          runId,
+          state.original.value.code,
+          expectedReceiptSha256,
+        )) &&
       state.attempt,
     "weekly_run_recovery_ineligible_original",
   );

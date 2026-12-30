@@ -25,6 +25,7 @@ export async function collectWeeklyWithRecovery(
     if (result.status === "blocked") {
       requireState(
         result.blocker === "incomplete_weekly_response" ||
+          result.blocker === "monthly_accounting_required" ||
           result.blocker?.startsWith(`weekly_uncertain_attempt:${slotId}-`),
         result.blocker ?? "weekly_collection_blocked",
       );
