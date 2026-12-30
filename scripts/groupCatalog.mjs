@@ -4,7 +4,11 @@ import ts from "typescript";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { readFollowerObservations } from "./followerObservations.mjs";
-import { readCurrentReview, reviewedDirectory } from "./reviewedGroups.mjs";
+import {
+  officialProfile,
+  readCurrentReview,
+  reviewedDirectory,
+} from "./reviewedGroups.mjs";
 import { safePath } from "./mediaFiles.mjs";
 import { groupRecoveryIndex } from "./groupDetailBuild.mjs";
 export { groupRecoveryIndex };
@@ -81,7 +85,8 @@ function region(slot) {
 }
 
 function avatar(group, officialUrl) {
-  const src = group.weiboAvatarPath || group.avatarPath;
+  const supplementAvatar = group.nationReview?.avatarPath;
+  const src = supplementAvatar || group.weiboAvatarPath || group.avatarPath;
   if (!src) return null;
   if (!model.isLocalCatalogImagePath(src))
     throw new Error(`${group.id}: 非法头像路径`);
@@ -102,8 +107,9 @@ function avatar(group, officialUrl) {
     src,
     alt: `${group.name}的资料头像`,
     label: "已收录资料头像；不证明当前阵容或转载授权",
-    sourceUrl:
-      reviewed?.avatarAssetPath === src
+    sourceUrl: supplementAvatar
+      ? group.nationReview.avatarSourceUrl
+      : reviewed?.avatarAssetPath === src
         ? (reviewed.sourceUrl ?? null)
         : accepted
           ? (supplement.avatarSourceUrl ?? null)
@@ -114,13 +120,8 @@ function avatar(group, officialUrl) {
 function project(group) {
   const review = group.publicReview;
   const style = group.editorialStyle;
-  const officialUrl = group.retiredAccount
-    ? null
-    : (group.verifiedGroupProfile ??
-      review?.profile?.sourceUrl ??
-      (group.fieldEvidence?.profileIdentity?.state === "blocked"
-        ? null
-        : (group.profileUrl ?? null)));
+  const officialUrl = officialProfile(group);
+  const nation = group.nationReview;
   const wiki = review?.wiki ?? group.wiki;
   const wikiUrl = wiki?.state === "exact_page" ? (wiki.pageUrl ?? null) : null;
   const selected =
@@ -136,12 +137,37 @@ function project(group) {
         sourceUrl: selected.sourceUrl ?? null,
       }
     : null;
-  const styleNote =
+  const legacyStyleNote =
     style?.epistemicStatus === "uncertain"
       ? "公开线索不足或冲突，风格暂未判定。"
       : style?.epistemicStatus === "guess"
         ? "基于有限公开线索的编辑猜测，不能视为官宣音乐定位。"
         : "沿用已收录资料的编辑分类；不代表连续测量，也不等同于经严格核验的官宣音乐定位。";
+  // 旧档的事实或推测标签都不能直接升级为团体自述。
+  const basis =
+    nation?.styleBasis ??
+    (!style || style.epistemicStatus === "uncertain" ? "unknown" : "editorial");
+  const styleNote =
+    nation?.styleNote ??
+    (nation?.styleBasis === "unknown"
+      ? "暂无可核实的风格定位。"
+      : legacyStyleNote);
+  const styleLabel =
+    nation?.styleLabel ??
+    (nation?.styleBasis === "unknown" ? null : style?.displayLabel) ??
+    "风格暂未判定";
+  const profileInfo = nation
+    ? {
+        intro: nation.intro ?? "",
+        styleBasis: basis,
+        styleNote,
+        styleUrl:
+          nation.styleUrl ??
+          (basis === "editorial" ? (style?.sourceUrl ?? "") : ""),
+        observedAt: nation.observedAt,
+        website: nation.website ?? "",
+      }
+    : undefined;
   const regionalSources = (group.regionalEvidence ?? []).map((item, index) => ({
     label: index
       ? "相关公开记录"
@@ -150,7 +176,19 @@ function project(group) {
         : "粤港澳复核",
     ...item,
   }));
-  const sources = [...regionalSources];
+  const nationSources = (nation?.evidence ?? []).map((item, i) => ({
+    label: i
+      ? "相关公开记录"
+      : nation.state
+        ? group.directoryOnly &&
+          !group.reviewEvidence &&
+          !regionalSources.length
+          ? "收录依据"
+          : "近况复核"
+        : "资料补证",
+    ...item,
+  }));
+  const sources = [...nationSources, ...regionalSources];
   if (group.reviewEvidence)
     sources.push({
       label: group.directoryOnly ? "收录依据" : "近况复核",
@@ -161,13 +199,14 @@ function project(group) {
       sources.push({ label, url, observedAt, note });
   };
   add(
-    group.verifiedGroupProfile || review?.profile
+    group.nationProfileAt || group.verifiedGroupProfile || review?.profile
       ? "已复核账号主页"
       : "已收录账号主页",
     officialUrl,
-    group.verifiedGroupProfile
-      ? group.regionalEvidence[0].observedAt
-      : (review?.profile?.observedAt ?? group.profileObservedAt ?? null),
+    group.nationProfileAt ??
+      (group.verifiedGroupProfile
+        ? group.regionalEvidence[0].observedAt
+        : (review?.profile?.observedAt ?? group.profileObservedAt ?? null)),
     review?.profile
       ? "账号范围与原组合的关系请参见补充复核说明。"
       : "资料时点的已收录主页；当前账号及团体状态仍以最新来源为准。",
@@ -184,7 +223,24 @@ function project(group) {
     null,
     "资料日期可能是演出或证据日期，不作为本次观察时间。",
   );
-  add("编辑风格参考", style?.sourceUrl, null, styleNote);
+  if (nation?.website) add("团体官网", nation.website, nation.observedAt);
+  if (nation?.styleUrl) {
+    const reference = nationSources.find(
+      (item) => item.url === nation.styleUrl,
+    );
+    add(
+      basis === "official" ? "团体自述风格" : "编辑风格参考",
+      nation.styleUrl,
+      reference.observedAt,
+      styleNote,
+    );
+  }
+  add(
+    nation?.styleBasis ? "旧档风格参考" : "编辑风格参考",
+    style?.sourceUrl,
+    null,
+    legacyStyleNote,
+  );
   add(
     "资料图来源",
     visual?.sourceUrl,
@@ -201,14 +257,16 @@ function project(group) {
   const supplement = group.editorialProfileSupplement;
   const avatarObservedAt = !image
     ? null
-    : review?.profile?.avatarAssetPath === image.src
-      ? (review.profile.avatarObservedAt ?? null)
-      : supplement?.state === "accepted_candidate" &&
-          supplement.avatarAssetPath === image?.src
-        ? (supplement.observedAt ?? null)
-        : group.fieldEvidence?.avatar?.assetPath === image?.src
-          ? (group.fieldEvidence.avatar.observedAt ?? null)
-          : null;
+    : nation?.avatarPath
+      ? nation.observedAt
+      : review?.profile?.avatarAssetPath === image.src
+        ? (review.profile.avatarObservedAt ?? null)
+        : supplement?.state === "accepted_candidate" &&
+            supplement.avatarAssetPath === image?.src
+          ? (supplement.observedAt ?? null)
+          : group.fieldEvidence?.avatar?.assetPath === image?.src
+            ? (group.fieldEvidence.avatar.observedAt ?? null)
+            : null;
   add("资料头像来源", image?.sourceUrl, avatarObservedAt, image?.label || "");
   if (review?.summary) {
     // 链接仅提供相关资料；尤其不能把用户确认的解散状态包装成 Wiki 或官宣结论。
@@ -236,11 +294,9 @@ function project(group) {
     isActive: group.isActive,
     founding: region(group.regionPlacement?.founding),
     activity: region(group.regionPlacement?.activity),
-    styleLabel: style?.displayLabel ?? "风格暂未判定",
-    styleState:
-      !style || style.epistemicStatus === "uncertain"
-        ? "uncertain"
-        : "editorial",
+    ...(profileInfo ? { profileInfo } : {}),
+    styleLabel,
+    styleState: basis === "unknown" ? "uncertain" : "editorial",
     styleNote,
     tags: group.secondaryTags ?? [],
     avatar: image,
@@ -266,6 +322,7 @@ function project(group) {
       ? sources.filter(
           (item) =>
             item.label === "近况复核" ||
+            nationSources.includes(item) ||
             regionalSources.includes(item) ||
             item.url === wikiUrl,
         )
@@ -275,14 +332,19 @@ function project(group) {
 
 /** 从正式展示对象白名单投影；固定来源产生固定结果，不访问网络或候选原始响应。
  * @param {string} root
+ * @param {{through?: "regional" | "nation"}} [options] 旧版固定数量验收可指定截止到区域复核层。
  * @returns {Promise<GroupCatalog>}
  */
-export async function buildGroupCatalog(root) {
-  const source = await readDisplayMap(root);
+export async function buildGroupCatalog(root, { through = "nation" } = {}) {
+  const source = await readDisplayMap(root, "current", through);
   return validateGroups(root, source);
 }
 
-export async function readDisplayMap(root, mode = "current") {
+export async function readDisplayMap(
+  root,
+  mode = "current",
+  through = "nation",
+) {
   const input = await readFile(await ordinaryPath(root, "data.js"), "utf8");
   const match = /^\s*window\.IDOL_MAP_DATA\s*=\s*([\s\S]*?)\s*;?\s*$/u.exec(
     input,
@@ -305,7 +367,7 @@ export async function readDisplayMap(root, mode = "current") {
   );
   const current = reviewedDirectory(
     observed,
-    await readCurrentReview(root),
+    await readCurrentReview(root, through),
     mode,
     now,
   );

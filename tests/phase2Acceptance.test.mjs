@@ -318,8 +318,13 @@ test("A01/A02/A03 实际399条索引确定性、身份说明与既有事实完�
   const observations = JSON.parse(
     await readFile(new URL("data/follower-observations.v2.json", root), "utf8"),
   );
-  const first = await buildGroupCatalog(fileURLToPath(root));
-  const second = await buildGroupCatalog(fileURLToPath(root));
+  // 这组 782 条金标检查固定历史层，A13 仍以当前全国目录核对活动。
+  const first = await buildGroupCatalog(fileURLToPath(root), {
+    through: "regional",
+  });
+  const second = await buildGroupCatalog(fileURLToPath(root), {
+    through: "regional",
+  });
   assert.equal(catalog.validateCatalog(first).valid, true);
   const current = JSON.parse(
     await readFile(new URL("data/公开补充复核.json", root), "utf8"),

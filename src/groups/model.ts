@@ -3,6 +3,7 @@ import {
   defaultCatalogFilters,
   filterCatalogGroups,
   normalizeRegionName,
+  otherActivityCities,
   parseCatalogFilters,
   serializeCatalogFilters,
   type CatalogFilters,
@@ -41,20 +42,7 @@ export function directoryShortcuts(groups:CatalogGroup[]):GroupActivityShortcut[
   return shortcuts;
 }
 
-/** 仅识别区域复核发布的同省跨城标签，表单和分享地址使用同一组选项。 */
-export function otherActivityCities(group: CatalogGroup): string[] {
-  if (!group.activity.city || !group.activity.province) return [];
-  const cities: string[] = [];
-  for (const tag of group.tags ?? []) {
-    const city = /^跨城活动 · (\p{Script=Han}{2,}市)$/u.exec(tag)?.[1];
-    if (
-      city &&
-      normalizeRegionName(city) !== normalizeRegionName(group.activity.city)
-    )
-      cities.push(city);
-  }
-  return cities;
-}
+export { otherActivityCities };
 
 /** 跨城记录只在查看单个活动城市时补充展示。不污染主列表、统计、分页与导出。 */
 export function otherLocalGroups(
@@ -145,6 +133,7 @@ export function parseGroupListSearch(search: string, catalog: GroupCatalog) {
     params.toString(),
     catalog,
     otherActivityCities,
+    true,
   );
   return { ...parsed, sort, ignored: parsed.ignored || !validSort };
 }
@@ -329,6 +318,7 @@ export function latestObservationDay(
 }
 
 export function describeStyle(group: CatalogGroup): string {
+  if (group.profileInfo?.styleBasis === "official") return "团体自述 · " + group.styleLabel;
   return group.styleState === "uncertain"
     ? "风格待核实"
     : `编辑分类 · ${group.styleLabel || "未分类"}`;

@@ -30,7 +30,8 @@ const compiled = ts.transpileModule(modelText, {
 const model = await import(
   `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
 );
-const catalog = await buildGroupCatalog(root);
+// 本组金标锁定区域复核截止时点。全国叠加逐条由 nationCatalog.test 对照。
+const catalog = await buildGroupCatalog(root, { through: "regional" });
 const raw = await readFile(path.join(root, "data.js"), "utf8");
 const source = JSON.parse(
   raw.replace(/^window.IDOL_MAP_DATA\s*=\s*/u, "").replace(/;\s*$/u, ""),
@@ -774,7 +775,10 @@ test("运行入口缺失或损坏返回可读错误且不访问网络", async ()
 });
 
 test("固定输入重复生成一致，写入仅在测试目录并可作为普通脚本读取", async () => {
-  assert.deepEqual(await buildGroupCatalog(root), catalog);
+  assert.deepEqual(
+    await buildGroupCatalog(root, { through: "regional" }),
+    catalog,
+  );
   const directory = await fixture((input) => {
     input.groups[0].name = "</script><script>坏内容</script>";
   });

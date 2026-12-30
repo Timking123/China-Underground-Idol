@@ -133,7 +133,33 @@ function eventSummary(event, verification) {
   );
 }
 
+/** 列表保留同源简介及依据入口，完整证据与大图留在单团档案。 */
+export function catalogPageData(catalog) {
+  return {
+    ...catalog,
+    groups: catalog.groups.map((group) => ({
+      ...group,
+      sources: group.profileInfo ? group.sources.slice(0, 1) : [],
+      styleNote: "",
+      visual: null,
+    })),
+  };
+}
+
 export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
+  const info = group.profileInfo;
+  const style =
+    info?.styleBasis === "official"
+      ? "团体自述 · " + group.styleLabel
+      : info?.styleBasis === "editorial"
+        ? "编辑分类 · " + group.styleLabel
+        : group.styleLabel;
+  const references = [
+    info?.website && sourceLink("团体官网", info.website),
+    info?.styleUrl && sourceLink("风格依据", info.styleUrl),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const image = group.visual ?? group.avatar;
   const related = dataset.events.filter((event) =>
     event.performers.some((performer) => performer.groupId === group.id),
@@ -142,6 +168,10 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
   const body = `<header><p class="prerender-kicker">团体档案 · ${escapeHtml(group.id)}</p><h1>${escapeHtml(group.name)}</h1><p>${escapeHtml(group.handle)}</p><p>${anchor("返回团体列表", "../groups.html")} · ${anchor("打开交互档案与关注", `../group.html?group=${group.id}`)} · ${correction("group", group.id, "name", "补充团体资料")}</p></header><div class="prerender-lead">${media(image, manifest)}<section><h2>基本资料</h2>${facts(
     [
       ["档案状态", group.status],
+      ...(info?.intro ? [["团体简介", info.intro]] : []),
+      ...(info?.observedAt
+        ? [["资料核对时间", { dateTime: info.observedAt }]]
+        : []),
       [
         "成立地区",
         [group.founding.province, group.founding.city]
@@ -154,14 +184,14 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
           .filter(Boolean)
           .join(" · "),
       ],
-      ["风格", group.styleLabel],
+      ["风格", style],
       ["其他名称", group.aliases.join("、")],
       ["标签", group.tags.join("、")],
       group.sources[0]?.label === "收录依据"
         ? ["本次收录依据核对时间", { dateTime: group.sources[0].observedAt }]
         : ["历史基线", { dateTime: catalog.archiveDate }],
     ],
-  )}<p>${escapeHtml(group.styleNote)}</p>${group.followers ? `<p>公开关注数：${escapeHtml(group.followers.display)} · 观察日期 ${timeHtml(group.followers.observedAt)}</p>` : ""}<p>${group.officialUrl ? sourceLink("公开官号", group.officialUrl) : "公开官号尚未收录"}${group.wikiUrl ? ` · ${sourceLink("百科资料", group.wikiUrl)}` : ""}</p></section></div><section><h2>已收录相关活动</h2><p>以下包含历史日期；日期已过不代表活动已举办。资料覆盖不完整，出发前核对官宣。</p>${related.length ? `<ul>${related.map((event) => `<li>${anchor(event.title, `../events/${event.id}.html`)}<p>${timeHtml(event.date)} · ${escapeHtml(event.city || "城市尚未核实")} · ${escapeHtml(statusLabels[event.status])}</p></li>`).join("")}</ul>` : "<p>尚未收录可关联的活动。</p>"}</section>${sources(group.sources)}`;
+  )}<p>${escapeHtml(group.styleNote)}</p>${references ? `<p>${references}</p>` : ""}${group.followers ? `<p>公开关注数：${escapeHtml(group.followers.display)} · 观察日期 ${timeHtml(group.followers.observedAt)}</p>` : ""}<p>${group.officialUrl ? sourceLink("公开官号", group.officialUrl) : "公开官号尚未收录"}${group.wikiUrl ? ` · ${sourceLink("百科资料", group.wikiUrl)}` : ""}</p></section></div><section><h2>已收录相关活动</h2><p>以下包含历史日期；日期已过不代表活动已举办。资料覆盖不完整，出发前核对官宣。</p>${related.length ? `<ul>${related.map((event) => `<li>${anchor(event.title, `../events/${event.id}.html`)}<p>${timeHtml(event.date)} · ${escapeHtml(event.city || "城市尚未核实")} · ${escapeHtml(statusLabels[event.status])}</p></li>`).join("")}</ul>` : "<p>尚未收录可关联的活动。</p>"}</section>${sources(group.sources)}`;
   return documentHtml({
     title: `${group.name} · 团体档案`,
     description,
@@ -368,15 +398,7 @@ export async function generatePrerender(
   }
   await write(
     "assets/page-data/catalog.json",
-    JSON.stringify({
-      ...catalog,
-      groups: catalog.groups.map((group) => ({
-        ...group,
-        sources: [],
-        styleNote: "",
-        visual: null,
-      })),
-    }),
+    JSON.stringify(catalogPageData(catalog)),
   );
   await write(
     "assets/prerender.css",

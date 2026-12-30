@@ -18,9 +18,9 @@ const base = JSON.parse(
     .trim()
     .replace(/;$/u, ""),
 ).groups;
-const catalog = await buildGroupCatalog(root);
+const catalog = await buildGroupCatalog(root, { through: "regional" });
 const { groups } = catalog;
-const current = await readCurrentReview(root);
+const current = await readCurrentReview(root, "regional");
 const events = JSON.parse(await read("data/events.v1.json")).events;
 const { outputFiles } = await build({
   stdin: {

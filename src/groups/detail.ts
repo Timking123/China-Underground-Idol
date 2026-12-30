@@ -278,7 +278,8 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
     for (const source of group.sources) {
       const item = element("li");
       item.append(link(source.label, source.url, true));
-      item.append(element("p", `观察于 ${displayDate(source.observedAt)}`));
+      if (source.note && group.profileInfo) item.append(element("p",source.note));
+      item.append(element("p", source.observedAt ? "观察于 "+displayDate(source.observedAt) : "观察日期未记录"));
       list.append(item);
     }
     details.append(list);
@@ -303,7 +304,7 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
   section.append(
     element(
       "p",
-      "宽口径风格属于编辑分类；公开账号粉丝数不等于现场人气或演出质量。",
+      "团体自述和编辑分类分别标注。公开账号粉丝数不等于现场人气或演出质量。",
     ),
   );
   section.append(
@@ -370,11 +371,14 @@ export function mountGroupPage(
     ),
   );
   header.append(element("p", group.handle));
+  const info = group.profileInfo;
+  if (info?.intro) header.append(element("p",info.intro));
+  if (info?.observedAt) header.append(element("p","资料核对 · "+displayDate(info.observedAt),"groups-help"));
   const update = group.sources.find((source) =>
-    ["近况复核", "收录依据"].includes(source.label),
+    ["近况复核", "收录依据","资料补证"].includes(source.label),
   );
-  if (update?.note) header.append(element("p", update.note));
-  else if (!group.isActive)
+  if (update?.note && update.note !== info?.intro) header.append(element("p", update.note));
+  else if (!group.isActive && !update && !info?.intro)
     header.append(element("p", "已保留历史记录，近况请查看下方来源。"));
   root.append(header);
   const hero = element("section", "", "groups-detail-hero");
@@ -412,9 +416,16 @@ export function mountGroupPage(
     facts,
     "风格资料",
     describeStyle(group),
-    group.styleNote || "宽口径编辑分类，不代表精确音乐测量或团体自述。",
+    info?.styleNote || group.styleNote || "宽口径编辑分类，不代表精确音乐测量或团体自述。",
   );
-  if (group.styleState === "uncertain" && group.styleLabel)
+  if (info?.styleUrl) {
+    const source = group.sources.find((s)=>s.url===info.styleUrl);
+    const value = element("dd");
+    value.append(link(info.styleBasis === "official" ? "团体自述原文" : "编辑参考资料",info.styleUrl,true));
+    if (source?.observedAt) value.append(element("small","观察于 "+displayDate(source.observedAt)));
+    facts.append(element("dt","风格依据"), value);
+  }
+  if (group.styleState === "uncertain" && group.styleLabel && group.styleLabel !== "风格暂未判定")
     addFact(
       facts,
       "待核实线索",
@@ -441,6 +452,7 @@ export function mountGroupPage(
   const actions = element("div", "", "groups-detail-actions");
   if (group.officialUrl)
     actions.append(link("查看公开官号", group.officialUrl, true));
+  if (info?.website) actions.append(link("团体官网",info.website,true));
   if (group.wikiUrl) actions.append(link("Wiki 资料页", group.wikiUrl, true));
   actions.append(
     correctionLink(group.id, "activityCity", "补充活动城市"),

@@ -17,7 +17,17 @@ export interface CatalogImage {
   sourceUrl: string | null;
 }
 
+export interface CatalogProfileInfo {
+  intro: string;
+  styleBasis: "official" | "editorial" | "unknown";
+  styleNote: string;
+  styleUrl: string;
+  observedAt: string;
+  website: string;
+}
+
 export interface CatalogGroup {
+  profileInfo?: CatalogProfileInfo;
   id: string;
   name: string;
   handle: string;
@@ -50,7 +60,7 @@ export interface GroupCatalog {
 
 export interface CatalogFilters {
   q: string;
-  status: "active" | "all";
+  status: "active" | "all" | "preparing";
   regionRole: "activity" | "founding";
   province: string[];
   city: string[];
@@ -262,7 +272,46 @@ export function validateCatalog(input: unknown): CatalogValidation {
   const ids = new Set<string>();
   Array.from(input.groups).forEach((group: unknown, index: number) => {
     const path = `catalog.groups[${index}]`;
-    if (!shape(group, path, GROUP_KEYS)) return;
+    const hasProfile = object(group) && Object.hasOwn(group, "profileInfo");
+    if (
+      !shape(
+        group,
+        path,
+        hasProfile ? [...GROUP_KEYS, "profileInfo"] : GROUP_KEYS,
+      )
+    )
+      return;
+    const info = group.profileInfo;
+    if (
+      hasProfile &&
+      shape(info, path + ".profileInfo", [
+        "intro",
+        "styleBasis",
+        "styleNote",
+        "styleUrl",
+        "observedAt",
+        "website",
+      ])
+    ) {
+      const field = path + ".profileInfo.";
+      stringField(info.intro, field + "intro", 500, true);
+      stringField(info.styleNote, field + "styleNote", 500, true);
+      if (info.observedAt !== "" && !validObservation(info.observedAt))
+        fail(field + "observedAt", "非法观察日期");
+      for (const name of ["styleUrl", "website"])
+        if (info[name] !== "") url(info[name], field + name, false);
+      if (
+        !["official", "editorial", "unknown"].some(
+          (v) => info.styleBasis === v,
+        ) ||
+        (info.styleBasis === "unknown") !==
+          (group.styleState === "uncertain") ||
+        (info.styleBasis === "official" &&
+          (!info.styleUrl || !info.styleNote || !info.observedAt)) ||
+        (group.styleNote && group.styleNote !== info.styleNote)
+      )
+        fail(field + "styleBasis", "风格依据与展示不符");
+    }
     if (typeof group.id !== "string" || !ID_PATTERN.test(group.id))
       fail(`${path}.id`, "非法团体ID");
     else if (ids.has(group.id)) fail(`${path}.id`, "重复团体ID");
@@ -351,6 +400,21 @@ export function normalizeRegionName(value: string): string {
       : normalized;
 }
 
+/** 只读取经复核的跨城标签。主活动地和建团地统计均不重复计数。 */
+export function otherActivityCities(
+  group: Pick<CatalogGroup, "activity" | "tags">,
+): string[] {
+  const { city, province } = group.activity;
+  if (!city || !province) return [];
+  const cities = new Set<string>();
+  for (const tag of group.tags ?? []) {
+    const name = /^跨城活动 · ([\p{Script=Han}·]{2,48})$/u.exec(tag)?.[1];
+    if (name && normalizeRegionName(name) !== normalizeRegionName(city))
+      cities.add(name);
+  }
+  return [...cities];
+}
+
 function normalizeSearch(value: string): string {
   return value.normalize("NFKC").toLowerCase().trim();
 }
@@ -359,7 +423,7 @@ function validFilters(filters: CatalogFilters): boolean {
   return Boolean(
     filters &&
     text(filters.q, MAX_QUERY_LENGTH, true) &&
-    ["active", "all"].includes(filters.status) &&
+    ["active", "all", "preparing"].includes(filters.status) &&
     ["activity", "founding"].includes(filters.regionRole) &&
     text(filters.style, 200, true) &&
     [filters.province, filters.city].every(
@@ -386,6 +450,8 @@ export function filterCatalogGroups(
   const style = normalizeSearch(filters.style);
   return groups.filter((group) => {
     if (filters.status === "active" && !group.isActive) return false;
+    if (filters.status === "preparing" && group.status !== "筹备中")
+      return false;
     if (style && normalizeSearch(group.styleLabel) !== style) return false;
     if (provinces.size || cities.size) {
       const slot = group[filters.regionRole];
@@ -428,6 +494,7 @@ export function parseCatalogFilters(
   search: string,
   catalog: GroupCatalog,
   extraActivityCities?: (group: CatalogGroup) => readonly string[],
+  allowPreparing = false,
 ): { filters: CatalogFilters; ignored: boolean } {
   const filters = defaultCatalogFilters();
   const params = parseSearch(search);
@@ -449,7 +516,12 @@ export function parseCatalogFilters(
     return true;
   });
   single("status", (value) => {
-    if (value !== "active" && value !== "all") return false;
+    if (
+      value !== "active" &&
+      value !== "all" &&
+      !(value === "preparing" && allowPreparing)
+    )
+      return false;
     filters.status = value;
     return true;
   });

@@ -7,6 +7,7 @@ import {
   type GroupCatalog,
 } from "../catalog/model";
 import { readCatalog } from "../catalog/runtime";
+import geography from "../../data/geography/cities.v1.json";
 import { bindFollowButtons, followButton } from "../preferences/browser";
 import { element, imageBlock, link, required, showFailure } from "./dom";
 import {
@@ -51,7 +52,20 @@ function makeCard(
   const region =
     filters.regionRole === "activity" ? group.activity : group.founding;
   content.append(element("p", describeRegion(region)));
-  content.append(element("p", describeStyle(group), "groups-card-style"));
+  const info = group.profileInfo;
+  if (info?.intro) {
+    const chars = Array.from(info.intro);
+    content.append(element("p",chars.length>72 ? chars.slice(0,72).join("")+"…" : info.intro));
+  }
+  const style = element("p", describeStyle(group), "groups-card-style");
+  if (info?.styleUrl) style.append(" · ", link("风格依据",info.styleUrl,true));
+  content.append(style);
+  if (info?.observedAt) {
+    const source = group.sources[0];
+    const review = element("p","资料核对 · "+displayDate(info.observedAt),"groups-card-style");
+    if (source) review.append(" · ",link("查看来源",source.url,true));
+    content.append(review);
+  }
   content.append(
     element(
       "span",
@@ -106,6 +120,9 @@ export function mountGroupsPage(): void {
   const form = required<HTMLFormElement>("groups-filters");
   const query = required<HTMLInputElement>("groups-query");
   const status = required<HTMLSelectElement>("groups-status");
+  const preparing = element("option", "筹备中");
+  preparing.value = "preparing";
+  status.append(preparing);
   const quickRegions = required("groups-quick-regions");
   const otherStatus = required("groups-other-status");
   const related=required<HTMLDetailsElement>("groups-other-cities");
@@ -152,10 +169,14 @@ export function mountGroupsPage(): void {
         crossOnly: Set<string>;
       }
     >();
+    const primaryProvinces = new Set<string>();
+    const provinceNames = new Map(geography.provinces.map(p=>[p.id,p.name]));
+    const cityProvinces = new Map(geography.cities.map(c=>[c.name,provinceNames.get(c.provinceId)]));
     for (const group of catalog.groups) {
       const region = group[regionRole];
       if (!region.province && !region.city) continue;
       const key = region.province ? normalizeRegionName(region.province) : "";
+      if (region.province) primaryProvinces.add(key);
       const item = items.get(key) ?? {
         province: region.province,
         cities: new Map<string, string>(),
@@ -166,14 +187,19 @@ export function mountGroupsPage(): void {
         item.cities.set(name, region.city);
         item.crossOnly.delete(name);
       }
+      items.set(key, item);
       if (regionRole === "activity")
         for (const city of otherActivityCities(group)) {
           const name = normalizeRegionName(city);
-          if (item.cities.has(name)) continue;
-          item.cities.set(name, city);
-          item.crossOnly.add(name);
+          const province = cityProvinces.get(city);
+          if (!province) continue;
+          const target = normalizeRegionName(province);
+          const area = items.get(target) ?? {province,cities:new Map<string,string>(),crossOnly:new Set<string>()};
+          if (area.cities.has(name)) continue;
+          area.cities.set(name, city);
+          area.crossOnly.add(name);
+          items.set(target,area);
         }
-      items.set(key, item);
     }
     const appendChoice = (
       parent: HTMLElement,
@@ -205,7 +231,7 @@ export function mountGroupsPage(): void {
       // 空省名对应“其他已知城市”。口径不同，即使同名也不共用展开状态。
       section.dataset.regionKey = `${regionRole}:${province}`;
       section.append(element("summary", item.province ?? "其他已知城市"));
-      if (item.province) appendChoice(section, "province", item.province);
+      if (item.province && primaryProvinces.has(province)) appendChoice(section, "province", item.province);
       for (const city of [...item.cities.values()].sort((a, b) =>
         a.localeCompare(b, "zh-CN"),
       ))
@@ -275,7 +301,7 @@ export function mountGroupsPage(): void {
       .map(normalizeRegionName)
       .join("、");
     required("groups-filter-summary").textContent =
-      `${filters.status === "active" ? "仅存续" : "全部状态"} · ${roleText}${regionsText ? ` · ${regionsText}` : ""}${filters.style ? ` · ${filters.style}` : ""}`;
+      `${filters.status === "active" ? "仅存续" : filters.status === "preparing" ? "筹备中" : "全部状态"} · ${roleText}${regionsText ? ` · ${regionsText}` : ""}${filters.style ? ` · ${filters.style}` : ""}`;
     const preset=quickButtons.find(({shortcut})=>matchesGroupShortcut(filters,shortcut))?.shortcut.label;
     related.hidden = !across.length;
     related.open = !!across.length && !visible.total;
@@ -435,7 +461,7 @@ export function mountGroupsPage(): void {
     };
     const candidate: CatalogFilters = {
       q: query.value.trim(),
-      status: status.value === "all" ? "all" : "active",
+      status: status.value === "all" || status.value === "preparing" ? status.value : "active",
       regionRole: role.value === "founding" ? "founding" : "activity",
       province: chosen("province"),
       city: chosen("city"),

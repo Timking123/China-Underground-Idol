@@ -50,19 +50,43 @@ function text(value, limit = 128) {
     ![...value].some((c) => c.charCodeAt(0) < 32)
   );
 }
-export async function readCurrentReview(root) {
+async function readReviewFile(dir, name) {
+  const filename = path.join(dir, name);
+  const info = await lstat(filename).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!info) return undefined;
+  check(info.isFile() && !info.isSymbolicLink(), "复核源");
+  return readFile(filename, "utf8");
+}
+
+// 只有在全国补证存在时才依赖城市字典，旧版独立活动档案仍可单独读取。
+export async function readCurrentReview(root, through = "nation") {
   const dir = path.join(root, "data");
-  const filename = path.join(dir, "公开补充复核.json");
-  try {
-    const parent = await lstat(dir);
-    check(parent.isDirectory() && !parent.isSymbolicLink(), "data");
-    const info = await lstat(filename);
-    check(info.isFile() && !info.isSymbolicLink(), "复核源");
-    return parseReview(await readFile(filename, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
-  }
+  const parent = await lstat(dir).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!parent) return undefined;
+  check(parent.isDirectory() && !parent.isSymbolicLink(), "data");
+  const original = await readReviewFile(dir, "公开补充复核.json");
+  const review = original === undefined ? undefined : parseReview(original);
+  if (through === "regional") return review;
+  const supplement = await readReviewFile(dir, "nation-reviewed.v1.json");
+  if (supplement === undefined) return review;
+  const nation = JSON.parse(supplement);
+  check(
+    keys(nation, ["schemaVersion", "records"]) &&
+      nation.schemaVersion === "nation-reviewed-v1" &&
+      Array.isArray(nation.records),
+    "全国复核清单",
+  );
+  if (!nation.records.length) return review;
+  const geo = path.join(dir, "geography");
+  const folder = await lstat(geo);
+  check(folder.isDirectory() && !folder.isSymbolicLink(), "地理目录");
+  const cities = await readReviewFile(geo, "cities.v1.json");
+  check(cities, "缺少地理字典");
+  return { ...review, nation, geography: JSON.parse(cities) };
 }
 export function parseReview(value) {
   const input = JSON.parse(value);
@@ -92,6 +116,40 @@ export function eventGroupIds(displayText, review, expected) {
   return reviewedDirectory(groups, review, "current").groups.map((g) => g.id);
 }
 export function reviewedDirectory(groups, review, mode, now = new Date()) {
+  if (!Object.hasOwn(review ?? {}, "nation"))
+    return historicalDirectory(groups, review, mode, now);
+  const { nation, geography, ...previous } = review;
+  const base = historicalDirectory(
+    groups,
+    Object.keys(previous).length ? previous : undefined,
+    "current",
+    now,
+  );
+  const updated = applyNation(base.groups, nation, geography, now);
+  if (mode !== "archive") return { ...base, groups: updated };
+
+  // 新档不进历史坐标系，既有档案仅同步有来源的状态，不覆盖历史资料和观察值。
+  const changes = new Map(base.changes.map((item) => [item.id, item]));
+  for (const group of updated) {
+    if (group.directoryOnly || !group.nationReview?.state) continue;
+    const { id, status, isActive } = group;
+    changes.set(id, {
+      ...changes.get(id),
+      id,
+      status,
+      isActive,
+      reviewEvidence: group.nationReview.evidence[0],
+    });
+  }
+  return {
+    groups: groups.map((g) =>
+      changes.has(g.id) ? { ...g, ...changes.get(g.id) } : g,
+    ),
+    changes: [...changes.values()],
+  };
+}
+
+function historicalDirectory(groups, review, mode, now) {
   if (groups.length === 399)
     check(
       review?.revisions?.length >= 31 &&
@@ -568,4 +626,384 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
     };
   }
   return { groups: [...byId.values()], changes: [...mapChanges.values()] };
+}
+
+// 全国复核仅接受公开字段。地区由同版本地图字典核对，旧区域增量仍按原合同重放。
+const nationFields = new Set([
+  "op",
+  "id",
+  "name",
+  "aliases",
+  "province",
+  "city",
+  "alsoIn",
+  "state",
+  "observedAt",
+  "evidence",
+  "profileUrl",
+  "handle",
+  "followers",
+  "capturedAt",
+  "avatarPath",
+  "avatarSourceUrl",
+  "intro",
+  "website",
+  "styleBasis",
+  "styleLabel",
+  "direction",
+  "styleNote",
+  "styleUrl",
+]);
+
+function nationRegions(data) {
+  check(
+    data?.schemaVersion === "idol-geography-v1" &&
+      Array.isArray(data.provinces) &&
+      data.provinces.length === 34 &&
+      Array.isArray(data.cities),
+    "全国地理字典",
+  );
+  const provinces = new Map();
+  for (const p of data.provinces) {
+    check(text(p?.id) && text(p.name, 40) && !provinces.has(p.id), "省级字典");
+    provinces.set(p.id, p.name);
+  }
+  const names = new Set(provinces.values());
+  check(names.size === provinces.size, "省级重名");
+  const cities = new Map();
+  for (const c of data.cities) {
+    check(
+      text(c?.name, 48) && provinces.has(c.provinceId) && !cities.has(c.name),
+      "城市字典",
+    );
+    cities.set(c.name, provinces.get(c.provinceId));
+  }
+  return { names, cities };
+}
+
+export function officialProfile(group) {
+  if (group.retiredAccount) return null;
+  return (
+    group.verifiedGroupProfile ??
+    group.publicReview?.profile?.sourceUrl ??
+    (group.fieldEvidence?.profileIdentity?.state === "blocked"
+      ? null
+      : (group.profileUrl ?? null))
+  );
+}
+
+function nationEvidence(row, now) {
+  const { id, observedAt, evidence } = row;
+  check(
+    time(observedAt) &&
+      Date.parse(observedAt) <= now.getTime() &&
+      Array.isArray(evidence) &&
+      evidence.length >= 1 &&
+      evidence.length <= 12,
+    id + " 观察与来源",
+  );
+  const links = new Set();
+  return evidence.map((record) => {
+    const dated = Object.hasOwn(record ?? {}, "observedAt");
+    check(
+      keys(record, dated ? ["url", "note", "observedAt"] : ["url", "note"]) &&
+        evidenceLink(record.url) &&
+        !links.has(record.url) &&
+        text(record.note, 500) &&
+        (!dated ||
+          (time(record.observedAt) && record.observedAt <= observedAt)),
+      id + " 来源",
+    );
+    links.add(record.url);
+    return { ...record, observedAt: record.observedAt ?? observedAt };
+  });
+}
+
+function nationFieldsForProfile(row, evidence) {
+  const {
+    id,
+    intro,
+    website,
+    styleBasis,
+    styleNote,
+    styleUrl,
+    styleLabel,
+    direction,
+    avatarPath,
+    avatarSourceUrl,
+  } = row;
+  check(
+    (intro === undefined || text(intro, 500)) &&
+      (website === undefined || evidenceLink(website)),
+    id + " 简介或官网",
+  );
+  if (avatarPath !== undefined || avatarSourceUrl !== undefined)
+    check(
+      text(avatarPath, 240) &&
+        /^assets\/(?:avatars|weibo-avatars)\/[a-z0-9_-]+\.(?:jpe?g|png|webp)$/u.test(
+          avatarPath,
+        ) &&
+        evidenceLink(avatarSourceUrl),
+      id + " 头像",
+    );
+  const label = styleLabel ?? direction;
+  if (styleBasis === "official" || styleBasis === "editorial") {
+    check(
+      text(label, 200) &&
+        (styleLabel === undefined || label === styleLabel) &&
+        (direction === undefined || label === direction) &&
+        text(styleNote, 500) &&
+        evidence.some((e) => e.url === styleUrl),
+      id + " 风格依据",
+    );
+  } else {
+    check(
+      (styleBasis === undefined || styleBasis === "unknown") &&
+        [styleLabel, direction, styleNote, styleUrl].every(
+          (v) => v === undefined,
+        ),
+      id + " 风格未核",
+    );
+  }
+  return {
+    intro,
+    website,
+    styleBasis,
+    styleLabel: label,
+    styleNote,
+    styleUrl,
+    avatarPath,
+    avatarSourceUrl,
+    evidence,
+    observedAt: row.observedAt,
+    state: row.state,
+  };
+}
+
+function nationActivity(row, old, regions, evidence) {
+  const prior = old?.regionPlacement?.activity;
+  const { id, alsoIn } = row;
+  const province = row.province === undefined ? prior?.province : row.province;
+  const city = row.city === undefined ? prior?.city : row.city;
+  if (
+    !old ||
+    row.province !== undefined ||
+    row.city !== undefined ||
+    alsoIn !== undefined
+  )
+    check(
+      regions.names.has(province) &&
+        (city === null || regions.cities.get(city) === province) &&
+        (prior?.province == null || prior.province === province) &&
+        (prior?.city == null || prior.city === city),
+      id + " 主活动地",
+    );
+  const tags = new Set(old?.secondaryTags);
+  if (alsoIn !== undefined) {
+    const list = Array.isArray(alsoIn) ? alsoIn : [alsoIn];
+    check(city && list.length && list.length <= 32, id + " 跨城");
+    const seen = new Set([city]);
+    for (const other of list) {
+      const name = typeof other === "string" ? other : other?.city;
+      check(
+        regions.cities.has(name) &&
+          !seen.has(name) &&
+          (typeof other === "string" ||
+            (keys(other, ["province", "city"]) &&
+              regions.cities.get(name) === other.province)) &&
+          evidence.some((item) => item.note.includes(name.replace(/市$/u, ""))),
+        id + " 跨城依据",
+      );
+      seen.add(name);
+      tags.add("跨城活动 · " + name);
+    }
+  }
+  return {
+    regionPlacement: { ...old?.regionPlacement, activity: { province, city } },
+    secondaryTags: [...tags],
+  };
+}
+
+function nationAccount(row, old, accounts, handles) {
+  const { id, profileUrl, handle, followers, capturedAt, observedAt } = row;
+  const url = old && officialProfile(old);
+  const patch = {};
+  if (profileUrl != null || handle != null) {
+    check(
+      !old?.retiredAccount &&
+        (!old ||
+          url ||
+          old.fieldEvidence?.profileIdentity?.state !== "blocked") &&
+        (!url || url === profileUrl) &&
+        text(handle) &&
+        /^@[\p{L}\p{M}\p{N}_.-]+$/u.test(handle) &&
+        evidenceLink(profileUrl),
+      id + " 官号",
+    );
+    if (!/^https:\/\/space\.bilibili\.com\/[1-9]\d{0,19}$/u.test(profileUrl))
+      validateRegionalProfile({ ...row, followers: null });
+    const key = normalizeIdentity(profileUrl);
+    const tag = normalizeIdentity(handle);
+    check(
+      (!accounts.has(key) || accounts.get(key) === id) &&
+        (!handles.has(tag) || handles.get(tag) === id),
+      id + " 官号重复",
+    );
+    accounts.set(key, id);
+    handles.set(tag, id);
+    Object.assign(patch, {
+      profileUrl,
+      handle,
+      handleKey: handle.slice(1),
+      nationProfileAt: observedAt,
+    });
+  } else {
+    check(
+      profileUrl === handle &&
+        (!url || profileUrl === undefined) &&
+        (old || row.evidence.length >= 2),
+      id + " 官号待核",
+    );
+    if (!old)
+      Object.assign(patch, { profileUrl: null, handle: "团体官号待核" });
+  }
+  check(
+    (followers === undefined && capturedAt === undefined) ||
+      (followers === null && capturedAt === null) ||
+      (Number.isSafeInteger(followers) &&
+        followers >= 0 &&
+        time(capturedAt) &&
+        capturedAt <= observedAt &&
+        (url || patch.profileUrl)),
+    id + " 粉丝观察",
+  );
+  if (followers != null) {
+    const last =
+      old?.followerObservation?.followersObservedAt ?? old?.profileObservedAt;
+    check(
+      old?.followersValue == null ||
+        !last ||
+        Date.parse(capturedAt) > Date.parse(last) ||
+        (Date.parse(capturedAt) === Date.parse(last) &&
+          followers === old.followersValue),
+      id + " 粉丝观察倒序或冲突",
+    );
+    Object.assign(patch, {
+      followersValue: followers,
+      followersText: String(followers),
+      followerObservation: {
+        followersObservedAt: capturedAt,
+        sourceUrl: url || patch.profileUrl,
+      },
+    });
+  }
+  return patch;
+}
+
+const normalizeIdentity = (v) => v.normalize("NFKC").toLowerCase();
+const identityKey = (name, province) =>
+  province + "/" + normalizeIdentity(name).replace(/[\s\p{P}]+/gu, "");
+
+function applyNation(groups, nation, geography, now) {
+  check(
+    keys(nation, ["schemaVersion", "records"]) &&
+      nation.schemaVersion === "nation-reviewed-v1" &&
+      Array.isArray(nation.records) &&
+      nation.records.length <= 20000,
+    "全国复核清单",
+  );
+  const regions = nationRegions(geography);
+  const accounts = new Map(),
+    handles = new Map(),
+    names = new Set(),
+    seen = new Set();
+  const index = new Map(groups.map((g) => [g.id, g]));
+  for (const g of groups) {
+    names.add(identityKey(g.name, g.regionPlacement?.activity?.province));
+    if (g.handle) handles.set(normalizeIdentity(g.handle), g.id);
+    for (const url of [
+      g.weiboUid && "https://weibo.com/u/" + g.weiboUid,
+      g.profileUrl,
+      officialProfile(g),
+    ])
+      if (url) accounts.set(normalizeIdentity(url), g.id);
+  }
+  for (const row of nation.records) {
+    check(
+      typeof row?.id === "string" &&
+        /^g\d{3,8}$/u.test(row.id) &&
+        row.id !== "g095" &&
+        !seen.has(row.id) &&
+        Object.keys(row).every((key) => nationFields.has(key)),
+      "全国编号或字段",
+    );
+    const { id, state, aliases = [] } = row;
+    seen.add(id);
+    const old = index.get(id);
+    check(
+      row.op === undefined || row.op === (old ? "update" : "new"),
+      id + " 操作",
+    );
+    check(
+      (old && state === undefined) ||
+        (states.has(state) &&
+          !["agency", "programme", "accountChanged"].includes(state) &&
+          !old?.retiredAccount),
+      id + " 状态",
+    );
+    check(
+      Array.isArray(aliases) &&
+        aliases.length <= 24 &&
+        aliases.every((a) => text(a)) &&
+        new Set(aliases.map(normalizeIdentity)).size === aliases.length,
+      id + " 别名",
+    );
+    const evidence = nationEvidence(row, now);
+    const nationReview = nationFieldsForProfile(row, evidence);
+    const activity = nationActivity(row, old, regions, evidence);
+    const account = nationAccount(row, old, accounts, handles);
+    const name = row.name === undefined ? old?.name : row.name;
+    check(
+      text(name) &&
+        (!old?.retiredAccount ||
+          (row.name === undefined && !row.avatarPath && !row.website)),
+      id + " 团体身份",
+    );
+    const key = identityKey(name, activity.regionPlacement.activity.province);
+    check(
+      (old &&
+        key ===
+          identityKey(old.name, old.regionPlacement?.activity?.province)) ||
+        !names.has(key),
+      id + " 同省重名",
+    );
+    names.add(key);
+    const [status, isActive] = states.get(state) ?? [old.status, old.isActive];
+    const priorLabels = new Set(old?.priorLabels);
+    if (old && old.name !== name) priorLabels.add(old.name);
+    if (
+      account.handle &&
+      old?.handle?.startsWith("@") &&
+      old.handle !== account.handle
+    )
+      priorLabels.add(old.handle);
+    index.set(id, {
+      ...(old ?? {
+        id,
+        directoryOnly: true,
+        editorialStyle: { epistemicStatus: "uncertain" },
+      }),
+      ...activity,
+      ...account,
+      name,
+      status,
+      isActive,
+      nationReview,
+      priorLabels: [...priorLabels],
+      regionalAliases: [
+        ...new Set([...(old?.regionalAliases ?? []), ...aliases]),
+      ],
+    });
+  }
+  return [...index.values()];
 }
