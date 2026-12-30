@@ -52,6 +52,11 @@ export interface CatalogGroup {
   sources: CatalogSource[];
 }
 
+/** 事务所、企划账号保留可查档案，单团统计按身份排除，不按存续状态排除。 */
+export function isGroupArchive(group: Pick<CatalogGroup, "status">): boolean {
+  return group.status !== "事务所账号" && group.status !== "企划账号";
+}
+
 export interface GroupCatalog {
   schemaVersion: "idol-catalog-v1";
   archiveDate: string;
