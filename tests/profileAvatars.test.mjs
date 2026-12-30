@@ -23,12 +23,19 @@ test("公开档头头像限同一档号、同一官号和无签名的来源页",
   assert.ok(isPublicImage(src));
   assert.equal(profileAvatarId(src), group.id);
   assert.doesNotThrow(() => checkProfileAvatar(src, [sourceUrl], group));
+  assert.doesNotThrow(() =>
+    checkProfileAvatar(src, [group.officialUrl], {
+      ...group,
+      avatar: { src, sourceUrl: group.officialUrl },
+    }),
+  );
   for (const sources of [
     [],
     [sourceUrl, sourceUrl],
     [sourceUrl + "?x=1"],
     ["https://www.sina.cn.evil/media/1234567890"],
-    ["https://weibo.com/u/1234567890"],
+    ["https://weibo.com/n/1234567890"],
+    ["https://weibo.com/u/1234567890?x=1"],
     [sourceUrl + "/"],
     [null],
   ]) {

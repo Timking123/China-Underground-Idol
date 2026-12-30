@@ -18,7 +18,9 @@ export function checkProfileAvatar(src, sources, group) {
     Array.isArray(sources) &&
     sources.length === 1 &&
     typeof sources[0] === "string" &&
-    /^https:\/\/www\.sina\.cn\/media\/([1-9]\d{5,19})$/u.exec(sources[0])?.[1];
+    /^https:\/\/(?:www\.sina\.cn\/media|weibo\.com\/u)\/([1-9]\d{5,19})$/u.exec(
+      sources[0],
+    )?.[1];
   if (
     !uid ||
     (group &&
