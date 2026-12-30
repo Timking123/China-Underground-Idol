@@ -59,7 +59,7 @@ def optimize(root, output, images):
                 variants.append({"src": name, "width": size, "height": resized.height, "bytes": destination.stat().st_size, "sha256": hashlib.sha256(destination.read_bytes()).hexdigest()})
         records[src] = {"sha256": digest, "bytes": len(data), "width": width, "height": height, "sources": sorted(item["sources"]), "variants": variants}
     manifest = {"schemaVersion": "idol-media-v1", "encoder": f"Pillow {pillow_version}; WebP quality=80 method=6; EXIF transpose; no upscale", "images": records}
-    ordinary_path(output, "assets/media-optimized/manifest.v1.json", write=True).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    ordinary_path(output, "assets/media-optimized/manifest.v1.json", write=True).write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     # 浏览器仅携带路径和尺寸，审计来源留在完整清单，避免重复加载哈希与来源。
     compact = {src: {"width": entry["width"], "height": entry["height"], "variants": [{key: variant[key] for key in ("src", "width", "height")} for variant in entry["variants"]]} for src, entry in records.items()}
     ordinary_path(output, "src/media/variants.json", write=True).write_text(json.dumps(compact, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
