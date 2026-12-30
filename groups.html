@@ -68,14 +68,14 @@
         >
           <div class="groups-search-row">
             <label for="groups-query" class="sr-only"
-              >搜索团名、别名或官号</label
+              >搜索团名、别名、官号或档案编号</label
             >
             <input
               id="groups-query"
               name="q"
               type="search"
               maxlength="120"
-              placeholder="搜索团名、别名或官号"
+              placeholder="团名、别名、官号或档案编号"
               autocomplete="off"
             />
             <button type="submit" class="groups-primary">查找</button>
@@ -94,7 +94,7 @@
               <span class="sr-only">资料状态</span>
               <select id="groups-status" name="status">
                 <option value="active">仅存续标记</option>
-                <option value="all">全部状态（含筹备、休止）</option>
+                <option value="all">全部状态（含筹备、休止和账号）</option>
               </select>
             </label>
           </div>
@@ -111,21 +111,21 @@
                 </select></label
               >
               <label
-                >编辑风格<select id="groups-style" name="style">
+                >风格<select id="groups-style" name="style">
                   <option value="">不限风格</option>
                 </select></label
               >
               <label
                 >排列方式<select id="groups-sort" name="sort">
                   <option value="archive">原归档顺序</option>
-                  <option value="followers">账号粉丝观察值</option>
+                  <option value="followers">单团账号粉丝观察值</option>
                 </select></label
               >
             </div>
             <fieldset class="groups-region-field">
               <legend>省市多选</legend>
               <p class="groups-help">
-                省与市可以混选，符合任一地区即可；未知地区不会归入所选城市。
+                省市可混选，符合任一地区即可。地区筛选和粉丝排序只看单团。查事务所或企划账号，请选全部状态、原归档顺序并清空地区。
               </p>
               <div
                 id="groups-region-options"
@@ -141,7 +141,7 @@
         <p id="groups-notice" class="groups-notice" role="status" hidden></p>
         <section aria-label="团体查询结果">
           <div class="groups-results-bar">
-            <h2 id="groups-results-title">团体列表</h2>
+            <h2 id="groups-results-title">档案列表</h2>
             <p id="groups-count" role="status">正在加载资料…</p>
           </div>
           <p id="groups-area-note" hidden></p>

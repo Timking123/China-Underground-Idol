@@ -30,6 +30,8 @@ const model = await import(
   `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
 );
 
+export const { isGroupArchive, archiveCounts } = model;
+
 // 与浏览器共享组合校验器；内存打包不写生成资产。
 const followerBuild = await build({
   entryPoints: [

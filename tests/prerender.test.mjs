@@ -98,6 +98,31 @@ test("团体静态正文、独立标题、规范链接和旧 URL 不依赖 JS", 
   assert.doesNotMatch(html, /<script>|javascript:/);
 });
 
+test("静态账号档案明确身份，保留粉丝观察、来源与演出沿革", () => {
+  for (const status of ["事务所账号", "企划账号"]) {
+    const account = {
+      ...group,
+      status,
+      isActive: false,
+      followers: { display: "1234", value: 1234, observedAt: "2026-09-01" },
+    };
+    const html = renderGroup(
+      account,
+      catalog,
+      dataset,
+      manifest,
+      "https://chikaidol.cn/",
+    );
+    assert.ok(html.includes(status + "档案</title>"));
+    assert.match(html, /不计入单团统计/);
+    assert.match(html, /账号关联地区/);
+    assert.match(html, /公开关注数：1234/);
+    assert.match(html, /来源注记/);
+    assert.match(html, /e-real-123.html/);
+    assert.doesNotMatch(html, /· 团体档案<\/title>/);
+  }
+});
+
 test("活动静态页保留取消、未知时刻、完整说明和来源", () => {
   const html = renderEvent(event, dataset, manifest, "https://chikaidol.cn/");
   assert.doesNotMatch(html, /准备去/);

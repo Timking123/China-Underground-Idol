@@ -61,14 +61,23 @@ export async function directoryOptions(options, catalog) {
     group.activity.city,
   ]);
   const discover = groups.map((group, i) => {
-    const base = [...entries[i], group.isActive];
+    // 保留所有档案 ID 供演出和关注关联，单团身份与存续标记分别传递。
+    const base = [...entries[i], [group.isActive, group.status]];
     const lead = leads.has(group.id);
     const small = compact.has(group.id);
     if (!lead && !small) return base;
     const avatar = image(group.avatar, small || !group.visual);
     const visual = image(group.visual, lead);
     return lead
-      ? [...base, group.styleLabel, group.styleState, avatar, visual]
+      ? [
+          ...base,
+          group.styleLabel,
+          group.profileInfo?.styleBasis === "official"
+            ? "official"
+            : group.styleState,
+          avatar,
+          visual,
+        ]
       : [...base, avatar];
   });
   // 历史团也可能已被关注。「我的」按同版完整团号保留团体行所需的展示字段。

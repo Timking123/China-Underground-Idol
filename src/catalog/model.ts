@@ -57,6 +57,25 @@ export function isGroupArchive(group: Pick<CatalogGroup, "status">): boolean {
   return group.status !== "事务所账号" && group.status !== "企划账号";
 }
 
+/** 档案总数包含账号，存续数只在单团中计算。 */
+export function archiveCounts(
+  records: readonly Pick<CatalogGroup, "status" | "isActive">[],
+) {
+  let groups = 0;
+  let active = 0;
+  for (const record of records) {
+    if (!isGroupArchive(record)) continue;
+    groups++;
+    if (record.isActive) active++;
+  }
+  return {
+    archives: records.length,
+    groups,
+    active,
+    accounts: records.length - groups,
+  };
+}
+
 export interface GroupCatalog {
   schemaVersion: "idol-catalog-v1";
   archiveDate: string;
@@ -459,12 +478,25 @@ export function filterCatalogGroups(
   const provinces = new Set(filters.province.map(normalizeRegionName));
   const cities = new Set(filters.city.map(normalizeRegionName));
   const terms = normalizeSearch(filters.q).split(/\s+/u).filter(Boolean);
+  // 已收录编号优先精确命中，不让其他档案的同形别名混入结果。
+  const exactId =
+    terms.length === 1 &&
+    ID_PATTERN.test(terms[0]) &&
+    groups.some((group) => group.id === terms[0])
+      ? terms[0]
+      : null;
   // 首页预览还忽略官号分隔符。整串仅允许在同一个名字内匹配。
   const compact = (value: string) =>
     normalizeSearch(value).replace(/[\s@·・_\-—–/\\()[\]【】（）.]+/g, "");
   const token = compact(filters.q);
   const style = normalizeSearch(filters.style);
   return groups.filter((group) => {
+    // 账号归属地不能推断为单团的成立地或主要活动地。
+    if (
+      !isGroupArchive(group) &&
+      (filters.status !== "all" || provinces.size || cities.size)
+    )
+      return false;
     if (filters.status === "active" && !group.isActive) return false;
     if (filters.status === "preparing" && group.status !== "筹备中")
       return false;
@@ -478,6 +510,7 @@ export function filterCatalogGroups(
         return false;
     }
     if (!terms.length) return true;
+    if (exactId) return group.id === exactId;
     // 兼容同一名称的连写和分写，保留字段间隔，避免跨团名与别名拼出新词。
     const fields = [group.name, group.handle, ...group.aliases];
     const names = fields

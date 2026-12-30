@@ -3,7 +3,11 @@ import {
   eventStartNotice,
   watchEventClock,
 } from "../events/facts.ts";
-import { normalizeRegionName, type CatalogGroup } from "../catalog/model.ts";
+import {
+  isGroupArchive,
+  normalizeRegionName,
+  type CatalogGroup,
+} from "../catalog/model.ts";
 import type { EventRecord } from "../events/model";
 import type { Preferences } from "../preferences/model.ts";
 import type { TripStore } from "../preferences/trips.ts";
@@ -11,8 +15,18 @@ import { versionNotice } from "../site/reading.ts";
 
 export type DiscoveryGroup = Pick<
   CatalogGroup,
-  "id" | "name" | "avatar" | "visual" | "isActive" | "styleState" | "styleLabel"
-> & { activity: Pick<CatalogGroup["activity"], "city"> };
+  | "id"
+  | "name"
+  | "avatar"
+  | "visual"
+  | "status"
+  | "isActive"
+  | "styleState"
+  | "styleLabel"
+> & {
+  activity: Pick<CatalogGroup["activity"], "city">;
+  profileInfo?: Pick<NonNullable<CatalogGroup["profileInfo"]>, "styleBasis">;
+};
 
 export interface DiscoveryCity {
   name: string;
@@ -50,7 +64,9 @@ export function discoveryGroups(
   groups: readonly DiscoveryGroup[],
   limit = 6,
 ): DiscoveryGroup[] {
-  return groups.filter((group) => group.isActive).slice(0, Math.max(0, limit));
+  return groups
+    .filter((group) => isGroupArchive(group) && group.isActive)
+    .slice(0, Math.max(0, limit));
 }
 
 /** 先匹配城市、团体和日期，再区分版本冲突。限额只作用于可见记录。 */
@@ -107,7 +123,7 @@ export function discoveryCities(
     return item;
   };
   for (const group of groups) {
-    if (group.isActive) {
+    if (isGroupArchive(group) && group.isActive) {
       const city = getCity(group.activity.city);
       if (city) city.groupCount += 1;
     }

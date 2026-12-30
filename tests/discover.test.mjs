@@ -346,6 +346,16 @@ test("同日按已知时刻排列，未知时间最后，且不修改源记录",
   assert.deepEqual(discoveryEvents(records, now, 0), []);
 });
 
+test("发现页选团和城市计数排除误标存续的事务所与企划账号", () => {
+  const records = ["事务所账号", "企划账号", "确认存续"].map((status, i) =>
+    group(String(i), { status, activity: { city: i ? "上海市" : "武汉市" } }),
+  );
+  assert.deepEqual(discoveryGroups(records, 1), [records[2]]);
+  assert.deepEqual(discoveryCities(records, [], now, normalize), [
+    { name: "上海", groupCount: 1, upcomingCount: 0, pastCount: 0 },
+  ]);
+});
+
 test("选读团体保持档案顺序，不按图片或粉丝数排序", () => {
   const records = [
     group("g001", { visual: null, followers: null }),
@@ -467,6 +477,8 @@ test("发现页只接入轻量索引、模块脚本和普通相对导航", async
   for (const path of ["groups.html", "events.html", "index.html", "guide.html"])
     assert.ok(html.includes(`href="${path}"`));
   assert.match(html, /action="groups.html"\s+method="get"/u);
+  assert.match(html, /href="groups\.html\?status=all"\s*>全部档案/u);
+  assert.match(html, /name="status" value="all"/u);
   assert.match(html, /page=discover&amp;kind=event/u);
   assert.match(html, /href="#discover-cities-heading"/u);
 });

@@ -3,7 +3,12 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { mapDetailWriter } from "./mapDetailBuild.mjs";
-import { buildGroupCatalog, readDisplayMap } from "./groupCatalog.mjs";
+import {
+  archiveCounts,
+  buildGroupCatalog,
+  isGroupArchive,
+  readDisplayMap,
+} from "./groupCatalog.mjs";
 import { readEventAssets } from "./eventAssets.mjs";
 import { validateMedia } from "./validateMedia.mjs";
 import { readJson, writePublicFile } from "./mediaFiles.mjs";
@@ -164,27 +169,37 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
   const related = dataset.events.filter((event) =>
     event.performers.some((performer) => performer.groupId === group.id),
   );
-  const description = `${group.name}的团体档案：${group.activity.city || "活动城市尚未收录"}，${group.status}。${group.styleLabel || "风格尚未核实"}。收录公开来源与相关演出。`;
-  const body = `<header><p class="prerender-kicker">团体档案 · ${escapeHtml(group.id)}</p><h1>${escapeHtml(group.name)}</h1><p>${escapeHtml(group.handle)}</p><p>${anchor("返回团体列表", "../groups.html")} · ${anchor("打开交互档案与关注", `../group.html?group=${group.id}`)} · ${correction("group", group.id, "name", "补充团体资料")}</p></header><div class="prerender-lead">${media(image, manifest)}<section><h2>基本资料</h2>${facts(
+  const single = isGroupArchive(group);
+  const kind = single ? "团体档案" : group.status + "档案";
+  const description = `${group.name}的${kind}：${group.activity.city || "活动城市尚未收录"}，${group.status}。${group.styleLabel || "风格尚未核实"}。收录公开来源与相关演出。`;
+  const body = `<header><p class="prerender-kicker">${escapeHtml(kind)} · ${escapeHtml(group.id)}</p><h1>${escapeHtml(group.name)}</h1><p>${escapeHtml(group.handle)}</p><p>${anchor("返回档案列表", single ? "../groups.html" : "../groups.html?status=all")} · ${anchor("打开交互档案与关注", `../group.html?group=${group.id}`)} · ${correction("group", group.id, "name", "补充档案资料")}</p></header><div class="prerender-lead">${media(image, manifest)}<section><h2>基本资料</h2>${facts(
     [
       ["档案状态", group.status],
+      ...(!single
+        ? [
+            [
+              "统计说明",
+              "保留账号历史。所列地区和粉丝数属于账号记录，不计入单团统计。",
+            ],
+          ]
+        : []),
       ...(info?.intro ? [["团体简介", info.intro]] : []),
       ...(info?.observedAt
         ? [["资料核对时间", { dateTime: info.observedAt }]]
         : []),
       [
-        "成立地区",
+        single ? "成立地区" : "历史成立地区",
         [group.founding.province, group.founding.city]
           .filter(Boolean)
           .join(" · "),
       ],
       [
-        "活动地区",
+        single ? "活动地区" : "账号关联地区",
         [group.activity.province, group.activity.city]
           .filter(Boolean)
           .join(" · "),
       ],
-      ["风格", style],
+      [single ? "风格" : "历史风格资料", style],
       ["其他名称", group.aliases.join("、")],
       ["标签", group.tags.join("、")],
       group.sources[0]?.label === "收录依据"
@@ -193,7 +208,7 @@ export function renderGroup(group, catalog, dataset, manifest, baseUrl) {
     ],
   )}<p>${escapeHtml(group.styleNote)}</p>${references ? `<p>${references}</p>` : ""}${group.followers ? `<p>公开关注数：${escapeHtml(group.followers.display)} · 观察日期 ${timeHtml(group.followers.observedAt)}</p>` : ""}<p>${group.officialUrl ? sourceLink("公开官号", group.officialUrl) : "公开官号尚未收录"}${group.wikiUrl ? ` · ${sourceLink("百科资料", group.wikiUrl)}` : ""}</p></section></div><section><h2>已收录相关活动</h2><p>以下包含历史日期；日期已过不代表活动已举办。资料覆盖不完整，出发前核对官宣。</p>${related.length ? `<ul>${related.map((event) => `<li>${anchor(event.title, `../events/${event.id}.html`)}<p>${timeHtml(event.date)} · ${escapeHtml(event.city || "城市尚未核实")} · ${escapeHtml(statusLabels[event.status])}</p></li>`).join("")}</ul>` : "<p>尚未收录可关联的活动。</p>"}</section>${sources(group.sources)}`;
   return documentHtml({
-    title: `${group.name} · 团体档案`,
+    title: `${group.name} · ${kind}`,
     description,
     relative: `groups/${group.id}.html`,
     body,
@@ -366,11 +381,15 @@ export async function generatePrerender(
   const venueIndex = Object.entries(venueEvidence)
     .map(([id, hash]) => id + "." + hash)
     .join(",");
+  const counts = archiveCounts(catalog.groups);
   for (const [kind, label, entries] of [
     [
       "groups",
-      "团体静态索引",
-      catalog.groups.map((group) => [group.id, group.name]),
+      "团体与账号静态索引",
+      catalog.groups.map((group) => [
+        group.id,
+        isGroupArchive(group) ? group.name : group.name + " · " + group.status,
+      ]),
     ],
     [
       "events",
@@ -385,9 +404,9 @@ export async function generatePrerender(
       `${kind}/index.html`,
       documentHtml({
         title: `${label} · 地下偶像资料档案`,
-        description: `全部已收录${kind === "groups" ? "团体" : "演出"}的独立档案链接；资料覆盖不完整。`,
+        description: `全部已收录${kind === "groups" ? "团体与账号" : "演出"}的独立档案链接；资料覆盖不完整。`,
         relative: `${kind}/index.html`,
-        body: `<header><p class="prerender-kicker">资料目录</p><h1>${label}</h1><p>共 ${entries.length} 条已收录档案，收录不代表实时核验或完整覆盖。</p></header><ul${kind === "events" ? ' data-verified-venues="v1:' + escapeHtml(venueIndex) + '"' : ""}>${entries.map(([id, name]) => `<li>${anchor(name, `${id}.html`)}</li>`).join("")}</ul>`,
+        body: `<header><p class="prerender-kicker">资料目录</p><h1>${label}</h1><p>共 ${entries.length} 条已收录档案，${kind === "groups" ? `其中 ${counts.groups} 份团体档案（${counts.active} 份标记存续），${counts.accounts} 份账号档案。` : ""}收录不代表实时核验或完整覆盖。</p></header><ul${kind === "events" ? ' data-verified-venues="v1:' + escapeHtml(venueIndex) + '"' : ""}>${entries.map(([id, name]) => `<li>${anchor(name, `${id}.html`)}</li>`).join("")}</ul>`,
         image: null,
         manifest,
         baseUrl,

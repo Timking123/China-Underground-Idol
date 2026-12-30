@@ -1,6 +1,8 @@
 import {
+  archiveCounts,
   defaultCatalogFilters,
   filterCatalogGroups,
+  isGroupArchive,
   normalizeRegionName,
   type CatalogFilters,
   type CatalogGroup,
@@ -51,15 +53,18 @@ function makeCard(
   content.append(title);
   const region =
     filters.regionRole === "activity" ? group.activity : group.founding;
-  content.append(element("p", describeRegion(region)));
+  const single = isGroupArchive(group);
+  content.append(element("p", single ? describeRegion(region) : "账号档案 · 不计入单团统计"));
   const info = group.profileInfo;
   if (info?.intro) {
     const chars = Array.from(info.intro);
     content.append(element("p",chars.length>72 ? chars.slice(0,72).join("")+"…" : info.intro));
   }
-  const style = element("p", describeStyle(group), "groups-card-style");
-  if (info?.styleUrl) style.append(" · ", link("风格依据",info.styleUrl,true));
-  content.append(style);
+  if (single) {
+    const style = element("p", describeStyle(group), "groups-card-style");
+    if (info?.styleUrl) style.append(" · ", link("风格依据", info.styleUrl, true));
+    content.append(style);
+  }
   if (info?.observedAt) {
     const source = group.sources[0];
     const review = element("p","资料核对 · "+displayDate(info.observedAt),"groups-card-style");
@@ -70,7 +75,7 @@ function makeCard(
     element(
       "span",
       group.status,
-      group.isActive ? "groups-tag" : "groups-tag groups-tag-history",
+      single && group.isActive ? "groups-tag" : "groups-tag groups-tag-history",
     ),
   );
   if (sort === "followers")
@@ -84,7 +89,7 @@ function makeCard(
       ),
     );
   content.append(followButton("group", group.id, group.name));
-  if (!group.activity.city)
+  if (single && !group.activity.city)
     content.append(
       link(
         "查本团场次",
@@ -141,9 +146,11 @@ export function mountGroupsPage(): void {
   let sort: GroupListSort = "archive";
   let unbindFollowing = () => {};
   form.hidden = false;
-  const last = latestObservationDay(catalog.groups);
+  const singles = catalog.groups.filter(isGroupArchive);
+  const totals = archiveCounts(catalog.groups);
+  const last = latestObservationDay(singles);
   required("groups-archive").textContent =
-    `收录 ${catalog.groups.length} 份档案${last ? " · 最近一次关注数观察 " + last : ""} · 各账号观察日期可能不同`;
+    `共 ${totals.archives} 份档案 · ${totals.groups} 份团体档案（${totals.active} 份标记存续） · ${totals.accounts} 份账号档案${last ? " · 单团粉丝数最近观察于 " + last : ""} · 各账号观察日期可能不同`;
 
   for (const label of [
     ...new Set(catalog.groups.map((group) => group.styleLabel).filter(Boolean)),
@@ -172,7 +179,7 @@ export function mountGroupsPage(): void {
     const primaryProvinces = new Set<string>();
     const provinceNames = new Map(geography.provinces.map(p=>[p.id,p.name]));
     const cityProvinces = new Map(geography.cities.map(c=>[c.name,provinceNames.get(c.provinceId)]));
-    for (const group of catalog.groups) {
+    for (const group of singles) {
       const region = group[regionRole];
       if (!region.province && !region.city) continue;
       const key = region.province ? normalizeRegionName(region.province) : "";
@@ -291,10 +298,12 @@ export function mountGroupsPage(): void {
     page = visible.page;
     results.replaceChildren();
     const across = otherLocalGroups(catalog.groups, filters);
-    const summary = across.length
-      ? `本地 ${visible.total} 条 · 跨城 ${across.length} 条`
-      : `找到 ${visible.total} 条`;
-    count.textContent = `${summary} · 共 ${catalog.groups.length} 条档案${sort === "followers" ? " · 按账号观察值排序，不代表现场人气" : ""}`;
+    const counts = archiveCounts(matched);
+    const regional = !!(filters.city.length || filters.province.length);
+    const summary = counts.accounts
+      ? `找到 ${counts.archives} 份档案 · ${counts.groups} 份团体档案（${counts.active} 份标记存续） · ${counts.accounts} 份账号档案`
+      : `${regional ? "本地" : "找到"} ${counts.groups} 份团体档案${across.length ? " · 另有跨城 " + across.length + " 份" : ""}`;
+    count.textContent = summary + (sort === "followers" ? " · 仅按单团账号粉丝观察值排序，不代表现场人气" : "");
     const roleText =
       filters.regionRole === "activity" ? "主要活动城市" : "建团城市";
     const regionsText = [...filters.province, ...filters.city]
@@ -329,8 +338,9 @@ export function mountGroupsPage(): void {
       );
     }
     const scope=preset==="大湾区"?"广东九市与港澳，未确定城市的广东团不计入。":preset==="粤港澳"?"广东全省及港澳，跨城团体只计一次。":"";
-    const active=matched.filter(g=>g.isActive).length;
-    const stats = visible.total && filters.status==="all" && (filters.city.length || filters.province.length) ? `其中 ${active} 个标记为存续，${visible.total-active} 个为其他状态。` : "";
+    const stats = counts.groups && !counts.accounts && filters.status === "all"
+      ? `其中 ${counts.active} 个标记为存续，${counts.groups - counts.active} 个为其他状态。`
+      : "";
     regionInfo.textContent=scope+stats;
     regionInfo.hidden=!regionInfo.textContent;
     const history =
@@ -341,6 +351,20 @@ export function mountGroupsPage(): void {
     otherStatus.hidden = !history || !visible.total;
     if (history && visible.total)
       otherStatus.append(link(`另有 ${history.label}，查看全部状态`, history.href));
+    // 搜索命中统计范围外的账号时保留直达入口，不把它混进地域或粉丝列表。
+    if (filters.q && (regional || sort === "followers" || filters.status === "preparing")) {
+      const accounts = filterCatalogGroups(
+        catalog.groups.filter((group) => !isGroupArchive(group)),
+        { ...defaultCatalogFilters(), status: "all", q: filters.q },
+      );
+      for (const account of accounts) {
+        otherStatus.hidden = false;
+        otherStatus.append(
+          " 另有匹配的账号档案，不计入单团统计。",
+          link(`${account.name} · ${account.status}`, `group.html?group=${account.id}`),
+        );
+      }
+    }
     if (!visible.total) {
       const empty = element("section", "", "groups-empty");
       if (history) {
@@ -489,7 +513,7 @@ export function mountGroupsPage(): void {
     remember(true, prepared);
   };
 
-  const quickButtons = directoryShortcuts(catalog.groups).map((shortcut) => {
+  const quickButtons = directoryShortcuts(singles).map((shortcut) => {
     const button = element("button", shortcut.label);
     button.type = "button";
     button.addEventListener("click", () => applyFilters(shortcut));

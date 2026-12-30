@@ -692,6 +692,84 @@ async function openDirectory(data) {
   };
 }
 
+test("账号只作档案，错标存续也不进单团地理、跨城、粉丝排序或在团数", async () => {
+  const records = [
+    group("g001", { aliases: ["G004"] }),
+    group("g002", { status: "非持续团体", isActive: false }),
+    group("g003", { status: "原体制已结束", isActive: false }),
+    ...["事务所账号", "企划账号"].map((status, i) =>
+      group("g00" + (i + 4), {
+        status,
+        isActive: true,
+        founding: { province: "广东省", city: "深圳市" },
+        followers: { display: "99999", value: 99999, observedAt: "2026-12-10" },
+        tags: ["跨城活动 · 广州市"],
+      }),
+    ),
+  ];
+  const data = { ...catalog, groups: records };
+  const all = { ...model.defaultCatalogFilters(), status: "all" };
+  assert.deepEqual(model.archiveCounts(records), {
+    archives: 5,
+    groups: 3,
+    active: 1,
+    accounts: 2,
+  });
+  assert.deepEqual(model.sortGroupList(records, "archive"), records);
+  assert.deepEqual(
+    model.sortGroupList(records, "followers"),
+    records.slice(0, 3),
+  );
+  assert.deepEqual(
+    model.filterCatalogGroups(records, model.defaultCatalogFilters()),
+    [records[0]],
+  );
+  assert.deepEqual(
+    model.filterCatalogGroups(records, {
+      ...all,
+      regionRole: "founding",
+      city: ["深圳"],
+    }),
+    [],
+  );
+  assert.deepEqual(
+    model.otherLocalGroups(records, { ...all, city: ["广州"] }),
+    [],
+  );
+  const filters = { ...model.defaultCatalogFilters(), q: "G004" };
+  assert.deepEqual(
+    model.filterCatalogGroups(records, { ...all, q: "Ｇ００４" }),
+    [records[3]],
+  );
+  assert.match(
+    model.groupHistoryLink(filters, "archive", data).label,
+    /事务所账号/,
+  );
+  assert.equal(model.groupHistoryLink(filters, "followers", data), null);
+
+  const { field, visit, location } = await openDirectory(data);
+  const navigate = (search) =>
+    visit({ href: new URL(search, location).href, state: null });
+  assert.match(
+    field("archive").textContent,
+    /共 5 份档案 · 3 份团体档案（1 份标记存续） · 2 份账号档案/,
+  );
+  assert.doesNotMatch(field("archive").textContent, /2026-12-10/);
+  navigate("?status=all&city=深圳市");
+  assert.match(field("count").textContent, /本地 3 份团体档案/);
+  assert.equal(field("results").children.length, 3);
+  navigate("?status=all");
+  assert.match(field("count").textContent, /2 份账号档案/);
+  assert.equal(field("results").children.length, 5);
+  navigate("?status=all&sort=followers&q=g004");
+  assert.match(field("count").textContent, /找到 0 份团体档案/);
+  assert.equal(field("other-status").hidden, false);
+  assert.equal(
+    field("other-status").children.at(-1).href,
+    "group.html?group=g004",
+  );
+});
+
 test("同口径提交和历史恢复复用地区选项，草稿、同名城市和跨口径条件不串用", async () => {
   const { field, regions, inputs, submit, back, location } =
     await openDirectory(duplicateCities);

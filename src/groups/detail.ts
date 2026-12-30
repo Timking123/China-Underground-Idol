@@ -12,6 +12,7 @@ import {
   watchAgenda,
 } from "../discover/model";
 import {
+  isGroupArchive,
   normalizeRegionName,
   parseCatalogGroupLink,
   requestedGroupId,
@@ -156,16 +157,17 @@ type CheckedEvents = ReturnType<typeof validateEventDataset>;
 function activitySection(
   groupId: string,
   validation: CheckedEvents,
+  single: boolean,
 ): HTMLElement {
   const section = element("section", "", "groups-detail-section");
-  section.setAttribute("aria-label", "团体相关活动");
+  section.setAttribute("aria-label", single ? "团体相关活动" : "账号关联活动");
   section.id = "group-events";
   section.tabIndex = -1;
   section.append(element("h2", "从档案走向现场"));
   if (!validation.valid) {
     const error = element(
       "p",
-      "相关活动资料暂时无法读取，这不表示该团体没有活动。",
+      single ? "相关活动资料暂时无法读取，这不表示该团体没有活动。" : "账号关联活动资料暂时无法读取，请稍后再试。",
     );
     error.setAttribute("role", "status");
     section.append(error);
@@ -209,7 +211,7 @@ function activitySection(
         eventsList(dates.slice(0, 5), groupId, false, events, now),
       );
     else if (!upcoming.length && !hidden && !incoming)
-      section.append(element("p", "尚未收录这支团体的近期活动。"));
+      section.append(element("p", single ? "尚未收录这支团体的近期活动。" : "尚未收录与此账号关联的近期活动。"));
     if (pending.length) {
       const review = element("details", "", "site-evidence-details");
       review.id = "group-pending";
@@ -289,7 +291,9 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
       element("p", "当前轻量档案未附单独来源，请查阅原分布图中的历史资料。"),
     );
   }
-  if (
+  if (!isGroupArchive(group))
+    section.append(element("p", "本档案保留账号沿革，相关风格资料不代表旗下单团。"));
+  else if (
     typeof __DIRECTORY_ONLY__ !== "undefined" &&
     __DIRECTORY_ONLY__.includes(group.id)
   )
@@ -346,7 +350,8 @@ export function mountGroupPage(
     return;
   }
   const group = parsed.group;
-  document.title = `${group.name} · 地下偶像资料档案`;
+  const single = isGroupArchive(group);
+  document.title = `${group.name} · ${single ? "" : group.status + " · "}地下偶像资料档案`;
   root.replaceChildren();
   const header = element("header", "", "groups-detail-header");
   header.append(
@@ -356,7 +361,7 @@ export function mountGroupPage(
   header.append(followButton("group", group.id, group.name));
   const shortcuts = quickLinks(group.id);
   header.append(shortcuts);
-  if (group.activity.city)
+  if (single && group.activity.city)
     shortcuts.append(
       link(
         "查看城市现场",
@@ -367,10 +372,12 @@ export function mountGroupPage(
     element(
       "span",
       group.status,
-      group.isActive ? "groups-tag" : "groups-tag groups-tag-history",
+      single && group.isActive ? "groups-tag" : "groups-tag groups-tag-history",
     ),
   );
   header.append(element("p", group.handle));
+  if (!single)
+    header.append(element("p", "这份档案保留账号历史。所列地区和粉丝数属于账号记录，不计入单团统计。"));
   const info = group.profileInfo;
   if (info?.intro) header.append(element("p",info.intro));
   if (info?.observedAt) header.append(element("p","资料核对 · "+displayDate(info.observedAt),"groups-help"));
@@ -382,7 +389,7 @@ export function mountGroupPage(
     header.append(element("p", "已保留历史记录，近况请查看下方来源。"));
   root.append(header);
   const hero = element("section", "", "groups-detail-hero");
-  hero.setAttribute("aria-label", "团体身份与公开资料");
+  hero.setAttribute("aria-label", single ? "团体身份与公开资料" : "账号身份与公开资料");
   const visual = group.visual ?? group.avatar;
   if (visual) {
     const figure = element("figure");
@@ -406,15 +413,15 @@ export function mountGroupPage(
     hero.append(figure);
   } else {
     hero.classList.add("groups-no-visual");
-    header.append(element("p", "尚未收录可用的团体资料图", "groups-help"));
+    header.append(element("p", "尚未收录可用的资料图", "groups-help"));
   }
   const information = element("div");
   const facts = element("dl", "", "groups-facts");
-  addFact(facts, "主要活动城市", describeRegion(group.activity));
-  addFact(facts, "建团城市", describeRegion(group.founding));
+  addFact(facts, single ? "主要活动城市" : "账号关联地区", describeRegion(group.activity));
+  addFact(facts, single ? "建团城市" : "历史成立地区", describeRegion(group.founding));
   addFact(
     facts,
-    "风格资料",
+    single ? "风格资料" : "历史风格资料",
     describeStyle(group),
     info?.styleNote || group.styleNote || "宽口径编辑分类，不代表精确音乐测量或团体自述。",
   );
@@ -455,7 +462,7 @@ export function mountGroupPage(
   if (info?.website) actions.append(link("团体官网",info.website,true));
   if (group.wikiUrl) actions.append(link("Wiki 资料页", group.wikiUrl, true));
   actions.append(
-    correctionLink(group.id, "activityCity", "补充活动城市"),
+    correctionLink(group.id, "activityCity", single ? "补充活动城市" : "补充关联地区"),
     correctionLink(group.id, "officialUrl", "核对官号"),
   );
   information.append(actions);
@@ -477,6 +484,7 @@ export function mountGroupPage(
           eventData,
           publishedGroupIds() ?? result.data.groups.map((item) => item.id),
         ),
+      single,
     ),
     sourcesSection(group),
   );
@@ -509,7 +517,7 @@ function quickLinks(id: string) {
   links.append(
     events,
     link("静态档案", `groups/${id}.html`),
-    correctionLink(id, "name", "更正团名"),
+    correctionLink(id, "name", "更正名称"),
   );
   return links;
 }
@@ -532,7 +540,7 @@ function showCore(
 ) {
   const root = required("group-main");
   const [first, retry] = issues;
-  document.title = `${core.name} · 地下偶像资料档案`;
+  document.title = `${core.name} · ${isGroupArchive(core) ? "" : core.status + " · "}地下偶像资料档案`;
   root.setAttribute("aria-busy", String(!first));
   const failure = retry
     ? retry === first
@@ -559,7 +567,7 @@ function showCore(
     element("h1", core.name),
     element(
       "p",
-      `${core.status} · 主要活动地区：${describeRegion(core.activity)}`,
+      `${core.status} · ${isGroupArchive(core) ? "主要活动地区" : "账号关联地区（不计入单团统计）"}：${describeRegion(core.activity)}`,
     ),
     notice,
     quickLinks(id),
@@ -574,7 +582,7 @@ function showCore(
   }
   source.append(link("查阅静态档案与来源", `groups/${id}.html`));
   const sections = element("div", "", "groups-detail-sections");
-  sections.append(activitySection(id, checked), source);
+  sections.append(activitySection(id, checked, isGroupArchive(core)), source);
   root.replaceChildren(header, sections);
 }
 
@@ -688,7 +696,7 @@ async function openGroup() {
       const section = document.getElementById("group-events");
       if (!section) return;
       const restore = keepReadingPlace(root, "group-events");
-      const replacement = activitySection(id, validated);
+      const replacement = activitySection(id, validated, isGroupArchive(core));
       for (const selector of ["#group-history", "#group-pending"]) {
         const before = section.querySelector<HTMLDetailsElement>(selector);
         const after = replacement.querySelector<HTMLDetailsElement>(selector);

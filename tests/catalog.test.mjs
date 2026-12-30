@@ -218,6 +218,44 @@ test("粉丝沿用已采用观察时间，其他来源与未知地区不变，�
   }
 });
 
+test("区域基线全档案可查，城市与省份按单团身份计数", () => {
+  assert.deepEqual(model.archiveCounts(catalog.groups), {
+    archives: 782,
+    groups: 780,
+    active: 562,
+    accounts: 2,
+  });
+  const all = filters({ status: "all" });
+  const singles = catalog.groups.filter(model.isGroupArchive);
+  assert.deepEqual(
+    ids(catalog.groups.filter((g) => !model.isGroupArchive(g))),
+    ["g060", "g360"],
+  );
+  assert.equal(model.filterCatalogGroups(catalog.groups, all).length, 782);
+  for (const id of ["g060", "g360"]) {
+    const account = known(id);
+    const search = (q) =>
+      ids(model.filterCatalogGroups(catalog.groups, { ...all, q }));
+    assert.deepEqual(search(id.toUpperCase()), [id]);
+    for (const phrase of [account.name, account.handle, ...account.aliases])
+      assert.ok(search(phrase).includes(id));
+    for (const key of ["province", "city"]) {
+      const name = account.activity[key];
+      const restored = model.parseCatalogFilters(
+        "?status=all&" + key + "=" + encodeURIComponent(name),
+        catalog,
+      );
+      assert.equal(restored.ignored, false);
+      const local = model.filterCatalogGroups(catalog.groups, restored.filters);
+      assert.deepEqual(
+        ids(local),
+        ids(singles.filter((g) => g.activity[key] === name)),
+      );
+      assert.ok(local.length);
+    }
+  }
+});
+
 test("事务所沿革、明确别名、粉丝口径及品牌图保留", () => {
   const group = known("g060");
   assert.deepEqual(group.aliases, ["neokoro", "ne♡koro", "糖心SugarHeart"]);

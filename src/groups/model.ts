@@ -2,6 +2,7 @@ import { beijingLabel, eventHasEnded } from "../events/facts.ts";
 import {
   defaultCatalogFilters,
   filterCatalogGroups,
+  isGroupArchive,
   normalizeRegionName,
   otherActivityCities,
   parseCatalogFilters,
@@ -58,7 +59,7 @@ export function otherLocalGroups(
   const city = normalizeRegionName(filters.city[0]);
   return filterCatalogGroups(
     groups.filter((g) =>
-      otherActivityCities(g).some((v) => normalizeRegionName(v) === city),
+      isGroupArchive(g) && otherActivityCities(g).some((v) => normalizeRegionName(v) === city),
     ),
     { ...filters, city: [] },
   );
@@ -223,7 +224,7 @@ export function groupHistoryLink(
   );
   if (!candidate.valid) return null;
   const hidden = filterCatalogGroups(catalog.groups, candidate.filters).filter(
-    (group) => !group.isActive,
+    (group) => (isGroupArchive(group) ? !group.isActive : sort === "archive"),
   );
   if (!hidden.length) {
     const other = otherLocalGroups(catalog.groups, candidate.filters).filter(
@@ -246,13 +247,13 @@ export function groupHistoryLink(
   };
 }
 
-/** 按已记录账号观察值排序，未知值置后；相同值保留原归档顺序。 */
+/** 仅按单团账号观察值排序，未知值置后；相同值保留原归档顺序。 */
 export function sortGroupList(
   groups: readonly CatalogGroup[],
   sort: GroupListSort,
 ): CatalogGroup[] {
   if (sort === "archive") return [...groups];
-  return [...groups].sort(
+  return groups.filter(isGroupArchive).sort(
     (a, b) => (b.followers?.value ?? -1) - (a.followers?.value ?? -1),
   );
 }

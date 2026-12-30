@@ -185,17 +185,20 @@
               <h2 id="discover-groups-heading" tabindex="-1">
                 从一支团开始认识
               </h2>
-              <a class="discover-link" href="groups.html">全部团体</a>
+              <a class="discover-link" href="groups.html?status=all"
+                >全部档案</a
+              >
             </div>
             <form
               class="discover-search"
               action="groups.html"
               method="get"
               role="search"
-              aria-label="搜索团体档案"
+              aria-label="搜索团体与账号档案"
             >
+              <input type="hidden" name="status" value="all" />
               <label for="discover-query" class="sr-only"
-                >团名、别名或官号</label
+                >团名、别名、官号或档案编号</label
               >
               <input
                 id="discover-query"
@@ -203,9 +206,9 @@
                 type="search"
                 maxlength="120"
                 autocomplete="off"
-                placeholder="团名、别名或官号"
+                placeholder="团名、别名、官号或档案编号"
               />
-              <button type="submit">查团体</button>
+              <button type="submit">查档案</button>
               <a class="discover-city-jump" href="#discover-cities-heading"
                 >按城市找</a
               >

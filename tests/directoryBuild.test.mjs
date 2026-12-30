@@ -93,8 +93,8 @@ test("速查索引逐项保留团号、名称、主要活动地与完整关注�
     groups.map((g) => [g.id, g.name, g.activity.city]),
   );
   assert.deepEqual(
-    rows.map((g) => [g.id, g.name, g.activity.city, g.isActive]),
-    groups.map((g) => [g.id, g.name, g.activity.city, g.isActive]),
+    rows.map((g) => [g.id, g.name, g.activity.city, g.isActive, g.status]),
+    groups.map((g) => [g.id, g.name, g.activity.city, g.isActive, g.status]),
   );
   for (const opt of [program, discover]) {
     assert.equal(
@@ -228,6 +228,7 @@ test("全国次卡兼任城市主卡时保留双图，缺图回退、重用与�
     styleLabel: "分类" + i,
     styleState: i % 2 === 0 ? "editorial" : "uncertain",
   }));
+  sample[0].profileInfo = { styleBasis: "official" };
   sample[6].avatar = sample[0].visual;
   const project = (images) =>
     directoryOptions(
@@ -259,6 +260,7 @@ test("全国次卡兼任城市主卡时保留双图，缺图回退、重用与�
     encoded.map((row) => row.length),
     [8, 8, 5, 5, 8, 8, 5, 5, 5, 4, 4, 4, 8],
   );
+  assert.equal(restored[0].profileInfo.styleBasis, "official");
   assert.deepEqual(restored[1].avatar, sample[1].avatar);
   assert.deepEqual(restored[1].visual, sample[1].visual);
   assert.deepEqual(restored[12].avatar, sample[12].avatar);

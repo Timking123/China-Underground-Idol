@@ -6,7 +6,12 @@ import {
   eventStartNotice,
   preferredEventSource,
 } from "../events/facts";
-import { normalizeRegionName, type CatalogImage } from "../catalog/model";
+import {
+  archiveCounts,
+  isGroupArchive,
+  normalizeRegionName,
+  type CatalogImage,
+} from "../catalog/model";
 import { loadScriptCatalog, readCatalog } from "../catalog/runtime";
 import { validateEventDataset, type EventRecord } from "../events/model";
 import eventInput from "../../data/events.v1.json";
@@ -145,7 +150,7 @@ function leadGroup(group: DiscoveryGroup): HTMLElement {
   const style =
     group.styleState === "uncertain"
       ? "风格资料尚待核实"
-      : `编辑分类 · ${group.styleLabel}`;
+      : `${group.profileInfo?.styleBasis === "official" ? "团体自述" : "编辑分类"} · ${group.styleLabel}`;
   text.append(element("p", "discover-style", style));
   const actions = element("div", "discover-actions");
   actions.append(
@@ -391,11 +396,25 @@ export function renderDiscovery(
   const period = quickPeriod(params.get("when"));
   const chosen = groupsForCity(catalog.data.groups, activeCity);
   if (!agendaOnly) {
+    const counts = archiveCounts(
+      activeCity
+        ? catalog.data.groups.filter(
+            (group) =>
+              isGroupArchive(group) &&
+              group.activity.city &&
+              normalizeRegionName(group.activity.city) === activeCity,
+          )
+        : catalog.data.groups,
+    );
+    const scope = activeCity
+      ? activeCity
+      : `全国共 ${counts.archives} 份档案，含 ${counts.accounts} 份账号档案`;
     setStatus(
       "discover-group-status",
-      chosen.length
-        ? `${activeCity ? activeCity + " · " : ""}按档案顺序展示部分存续团体。`
-        : "尚未收录可展示的存续团体，可在完整档案查看历史资料。",
+      `${scope} · ${counts.groups} 份团体档案中，${counts.active} 份标记存续。` +
+        (chosen.length
+          ? `按档案顺序展示其中 ${chosen.length} 份。`
+          : "可在全部档案中查阅历史资料。"),
     );
     if (chosen[0]) feature.append(leadGroup(chosen[0]));
     for (const group of chosen.slice(1)) groupsList.append(compactGroup(group));
@@ -584,6 +603,7 @@ export function renderDiscovery(
     !selectedCity &&
     catalog.data.groups.some(
       (group) =>
+        isGroupArchive(group) &&
         !group.isActive &&
         group.activity.city &&
         normalizeRegionName(group.activity.city) === activeCity,
@@ -722,7 +742,7 @@ type DirectoryBase = [
   id: string,
   name: string,
   city: string | null,
-  isActive: boolean,
+  identity: [isActive: boolean, status: string],
 ];
 type DirectoryRow =
   | DirectoryBase
@@ -730,7 +750,7 @@ type DirectoryRow =
   | [
       ...DirectoryBase,
       styleLabel: string,
-      styleState: DiscoveryGroup["styleState"],
+      styleState: DiscoveryGroup["styleState"] | "official",
       avatar: CatalogImage | null,
       visual: CatalogImage | null,
     ];
@@ -743,9 +763,17 @@ export function discoveryGroupFromRow(row: DirectoryRow): DiscoveryGroup {
     id: row[0],
     name: row[1],
     activity: { city: row[2] },
-    isActive: row[3],
+    isActive: row[3][0],
+    status: row[3][1],
     styleLabel: lead ? row[4] : "",
-    styleState: lead ? row[5] : "uncertain",
+    styleState: lead
+      ? row[5] === "official"
+        ? "editorial"
+        : row[5]
+      : "uncertain",
+    ...(lead && row[5] === "official"
+      ? { profileInfo: { styleBasis: "official" as const } }
+      : {}),
     avatar: lead ? row[6] : row.length === 5 ? row[4] : null,
     visual: lead ? row[7] : null,
   };

@@ -1307,6 +1307,25 @@ test("预览中全部待核，404 回退保留核验入口和活动阅读位置"
   assert.equal(position, 680);
 });
 
+test("事务所与企划账号的慢网预览和完整档案都标识范围，保留来源与账号粉丝数", async () => {
+  for (const id of ["g060", "g360"]) {
+    const record = catalog.groups.find((item) => item.id === id);
+    await openPreview("ok", [], id, (phase, main) => {
+      assert.ok(
+        main.find((node) => node.textContent?.includes("不计入单团统计")),
+      );
+      assert.ok(main.find((node) => node.textContent?.includes(record.status)));
+      assert.ok(!main.find((node) => node.href?.startsWith("city.html?")));
+      if (phase !== "ready") return;
+      assert.ok(main.find((node) => node.textContent === "账号关联地区"));
+      assert.ok(
+        main.find((node) => node.textContent === record.followers.display),
+      );
+      assert.ok(main.find((node) => node.textContent === "资料依据与身份说明"));
+    });
+  }
+});
+
 test("未收录活动的团保留真实空态，其他团的待核行程不影响提示", async () => {
   const id = prefs.group.find(
     (group) => !perGroup(dataset, group).events.length,
