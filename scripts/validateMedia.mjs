@@ -32,6 +32,48 @@ export function checkProfileAvatar(src, sources, group) {
     throw new Error("公开档头头像的档号、官号或来源不符：" + id);
 }
 
+// 只校验本批静态 JPEG 与优化器的有损 WebP。生成时仍由 Pillow 完整解码。
+// 摘要只能证明字节没变，不能证明清单里申报的像素尺寸。
+function profileJpegMatches(bytes, side) {
+  if (
+    bytes.length < 4 ||
+    bytes.readUInt16BE(0) !== 0xffd8 ||
+    bytes.readUInt16BE(bytes.length - 2) !== 0xffd9
+  )
+    return false;
+  let offset = 2;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return false;
+    const code = bytes[offset + 1];
+    const len = bytes.readUInt16BE(offset + 2);
+    if (
+      len < 2 ||
+      offset + 2 + len > bytes.length ||
+      code === 0xda ||
+      code === 0xd9
+    )
+      return false;
+    if (code === 0xc0 || code === 0xc2)
+      return (
+        len >= 8 &&
+        bytes.readUInt16BE(offset + 5) === side &&
+        bytes.readUInt16BE(offset + 7) === side
+      );
+    offset += 2 + len;
+  }
+  return false;
+}
+
+function profileWebpMatches(bytes, side) {
+  return (
+    bytes.length >= 30 &&
+    bytes.toString("ascii", 12, 16) === "VP8 " &&
+    bytes.readUIntBE(23, 3) === 0x9d012a &&
+    (bytes.readUInt16LE(26) & 0x3fff) === side &&
+    (bytes.readUInt16LE(28) & 0x3fff) === side
+  );
+}
+
 /** 无 Python 的发布校验；来源或任一变体改变均须重建，不能静默退回错误素材。 */
 export async function validateMedia(root) {
   const manifest = await readJson(root, MEDIA_MANIFEST);
@@ -66,13 +108,11 @@ export async function validateMedia(root) {
     if (
       profileAvatarId(src) &&
       (entry.width !== entry.height ||
-        entry.width > 320 ||
-        entry.width < 40 ||
+        ![50, 180].includes(entry.width) ||
         entry.bytes > 64 * 1024 ||
-        bytes.length < 4 ||
-        bytes.readUInt16BE(0) !== 0xffd8 ||
-        bytes.readUInt16BE(bytes.length - 2) !== 0xffd9 ||
-        entry.variants[0]?.width !== Math.min(96, entry.width))
+        !profileJpegMatches(bytes, entry.width) ||
+        entry.variants.length !== 1 ||
+        entry.variants[0]?.width !== Math.min(160, entry.width))
     )
       throw new Error("公开档头头像尺寸或格式不符：" + src);
     let previous = 0;
@@ -93,6 +133,7 @@ export async function validateMedia(root) {
         throw new Error(`变体尺寸或路径错误：${src}`);
       const encoded = await readFile(await safePath(root, variant.src));
       if (
+        (profileAvatarId(src) && !profileWebpMatches(encoded, variant.width)) ||
         sha256(encoded) !== variant.sha256 ||
         encoded.length !== variant.bytes ||
         encoded.toString("ascii", 0, 4) !== "RIFF" ||

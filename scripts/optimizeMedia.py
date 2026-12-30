@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 from PIL import Image, ImageOps, __version__ as pillow_version
 
@@ -43,7 +44,11 @@ def optimize(root, output, images):
             image = ImageOps.exif_transpose(original).convert("RGBA" if "A" in original.getbands() or "transparency" in original.info else "RGB")
             width, height = image.size
             variants = []
-            for requested in (96, 320, 640):
+            # 全国名录最大头像位为 80 CSS 像素。公开档头只需一份 2× 图，不放大旧小图。
+            profile = re.fullmatch(r"assets/avatars/g[0-9]{3,8}-profile[.]jpg", src)
+            if profile and (width != height or width not in (50, 180) or original.format != "JPEG"):
+                raise ValueError(f"公开档头头像尺寸或格式不符：{src}")
+            for requested in ((160,) if profile else (96, 320, 640)):
                 size = min(width, requested)
                 if any(entry["width"] == size for entry in variants):
                     continue
