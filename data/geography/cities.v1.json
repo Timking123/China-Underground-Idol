@@ -857,6 +857,15 @@
       "latitude": 44.89334,
       "aliases": ["博乐"],
       "sourceId": "geonames:8521718"
+    },
+    {
+      "id": "geonames-1803318",
+      "name": "临沂市",
+      "provinceId": "cn-shandong",
+      "longitude": 118.34278,
+      "latitude": 35.06306,
+      "aliases": ["临沂"],
+      "sourceId": "geonames:1803318"
     }
   ],
   "attribution": [

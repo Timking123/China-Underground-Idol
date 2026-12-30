@@ -119,6 +119,10 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     digest(source.slice(0, 73).join("\n") + "\n"),
     "13c493680a33c9787c74942cc08d856c0e2d19c67f62f4986e80d870d0725097",
   );
+  assert.equal(
+    digest(source.slice(0, 76).join("\n") + "\n"),
+    "aeabfc69f9605e499989ab4c8cf359dc67f738bbd8c3214b27c30262fec703c0",
+  );
   const byId = new Map(
     source.map((row) => [row.split("\t", 1)[0], row.split("\t")]),
   );
@@ -137,6 +141,7 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     ["锦州", "2036427", "liaoning", "2107", "PPL"],
     ["大同", "2037799", "shanxi", "1402", "PPL"],
     ["博乐", "8521718", "xinjiang", "6527", "PPL"],
+    ["临沂", "1803318", "shandong", "3713", "PPLA2"],
   ]) {
     const records = cities.cities.filter((c) => c.aliases.includes(name));
     assert.equal(records.length, 1, name);

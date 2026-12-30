@@ -20,9 +20,8 @@ const model = await import(
 );
 const catalog = await buildGroupCatalog(fileURLToPath(root));
 // 期望值直接按公开状态判定，不与被测选择器共用身份函数。
-const singleGroups = catalog.groups.filter(
-  (g) => !["事务所账号", "企划账号"].includes(g.status),
-);
+const isSingleGroup = (g) => !["事务所账号", "企划账号"].includes(g.status);
+const singleGroups = catalog.groups.filter(isSingleGroup);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const filters = (overrides = {}) => ({
   q: "",
@@ -158,39 +157,66 @@ test("最新名录逐团对账，全部与存续、活动地与建团地互不�
     }
 });
 
-test("深圳本地与跨城分列，广州上海及仅跨城城市的团号逐项比对公开名录", () => {
-  for (const status of ["all", "active"])
-    for (const name of ["深圳", "广州", "上海", "武汉", "揭阳"]) {
-      const rows = singleGroups.filter((g) => status === "all" || g.isActive);
-      const city = name + "市";
-      const result = model.buildGeographyModel(
-        catalog.groups,
-        filters({ city: [name], status }),
-      );
-      const cross = result.crossCityGroups.get(name) ?? [];
-      assert.deepEqual(
-        result.groups.map((g) => g.id),
-        rows
-          .filter((g) => [name, city].includes(g.activity.city))
-          .map((g) => g.id),
-      );
-      assert.deepEqual(
-        cross.map((g) => g.id),
-        rows
-          .filter((g) => g.tags.includes("跨城活动 · " + city))
-          .map((g) => g.id),
-      );
-      assert.equal(
-        new Set([...cross, ...result.groups].map((g) => g.id)).size,
-        cross.length + result.groups.length,
-      );
-      assert.equal(result.locationOccurrenceCount, result.groups.length);
-      if (name === "深圳")
-        assert.deepEqual(
-          [result.groups.length, cross.length],
-          status === "all" ? [26, 31] : [12, 13],
-        );
-    }
+function checkCityIds(archives, name, status) {
+  // 直接取公开活动地和跨城标签，两份期望名单互不推算，也不调用页面过滤器。
+  const rows = archives.filter(
+    (g) => isSingleGroup(g) && (status === "all" || g.isActive),
+  );
+  const names = [name, name + "市"];
+  const expectedLocal = rows
+    .filter((g) => names.includes(g.activity.city))
+    .map((g) => g.id);
+  const expectedCross = rows
+    .filter((g) => names.some((city) => g.tags.includes("跨城活动 · " + city)))
+    .map((g) => g.id);
+  const result = model.buildGeographyModel(
+    archives,
+    filters({ city: [name], status }),
+  );
+  const local = result.groups.map((g) => g.id);
+  const cross = (result.crossCityGroups.get(name) ?? []).map((g) => g.id);
+  assert.deepEqual(local, expectedLocal, `${name} ${status} 本地`);
+  assert.deepEqual(cross, expectedCross, `${name} ${status} 跨城`);
+  const ids = new Set([...local, ...cross]);
+  assert.equal(ids.size, local.length + cross.length);
+  for (const id of ["g060", "g360"]) assert.ok(!ids.has(id), id);
+  assert.equal(result.locationOccurrenceCount, local.length);
+  return { local, cross };
+}
+
+test("区域版 782 条档案固定回归深圳本地与跨城的全部、存续名单", async () => {
+  const regional = await buildGroupCatalog(fileURLToPath(root), {
+    through: "regional",
+  });
+  assert.equal(regional.groups.length, 782);
+  for (const [status, counts] of [
+    ["all", [26, 31]],
+    ["active", [12, 13]],
+  ]) {
+    const { local, cross } = checkCityIds(regional.groups, "深圳", status);
+    assert.deepEqual([local.length, cross.length], counts);
+  }
+});
+
+test("现行深圳六团固定归入本地，六城本地与跨城逐团比对最新公开名录", () => {
+  const six = ["g153", "g487", "g488", "g489", "g490", "g491"];
+  assert.equal(
+    catalog.groups.find((g) => g.id === "g490")?.status,
+    "已公布初披露",
+  );
+  for (const status of ["all", "active"]) {
+    const { local, cross } = checkCityIds(catalog.groups, "深圳", status);
+    assert.deepEqual(
+      local.filter((id) => six.includes(id)),
+      status === "all" ? six : six.filter((id) => id !== "g490"),
+    );
+    assert.deepEqual(
+      cross.filter((id) => six.includes(id)),
+      [],
+    );
+    for (const name of ["广州", "上海", "武汉", "揭阳", "临沂"])
+      checkCityIds(catalog.groups, name, status);
+  }
 });
 
 test("省级待核、无坐标新城市和跨城标签互不代填，搜索与存续同时生效", () => {
@@ -301,7 +327,7 @@ test("零项、未收录省市和无匹配搜索保留全量省市选择字典",
     assert.deepEqual(result.cityGroups, []);
     assert.deepEqual(result.unlocatedGroups, []);
     assert.equal(result.provinces.length, 34);
-    assert.equal(result.cities.length, 76);
+    assert.equal(result.cities.length, 77);
   }
 });
 
@@ -458,7 +484,7 @@ test("离线字典通过验证，关键数据错误有明确失败结果", () =>
   assert.equal(model.validateGeographyData(null).valid, false);
 });
 
-test("76座城市坐标逐项对应保存的GeoNames原始记录，无坐标城市也有查询入口", async () => {
+test("77座城市坐标逐项对应保存的GeoNames原始记录，无坐标城市也有查询入口", async () => {
   const rows = (
     await readFile(
       new URL("data/geography/geonames-selected.tsv", root),
@@ -468,7 +494,7 @@ test("76座城市坐标逐项对应保存的GeoNames原始记录，无坐标城�
     .trim()
     .split("\n")
     .map((line) => line.split("\t"));
-  assert.equal(rows.length, 76);
+  assert.equal(rows.length, 77);
   const byId = new Map(rows.map((row) => [row[0], row]));
   for (const point of model.GEOGRAPHY_DATA.cities) {
     const row = byId.get(point.sourceId.replace("geonames:", ""));

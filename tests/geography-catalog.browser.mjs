@@ -27,7 +27,11 @@ const expected = (city, active = false) => {
       .filter((g) => [city, city + "市"].includes(g.activity.city))
       .map((g) => g.id),
     rows
-      .filter((g) => g.tags.includes("跨城活动 · " + city + "市"))
+      .filter((g) =>
+        [city, city + "市"].some((name) =>
+          g.tags.includes("跨城活动 · " + name),
+        ),
+      )
       .map((g) => g.id),
   ];
 };
@@ -111,7 +115,15 @@ try {
     await page.locator("[data-group-status=all]").click();
     await checkCity("深圳");
     await page.locator("#city-cross summary").click();
-    assert.equal(await page.locator("#city-cross li:visible").count(), 31);
+    const [local, cross] = expected("深圳");
+    assert.equal(
+      await page.locator("#city-cross li:visible").count(),
+      cross.length,
+    );
+    assert.deepEqual(
+      await ids(page.locator("#city-cross li:visible a")),
+      cross,
+    );
     await page
       .locator("#city-groups")
       .evaluate((node) => node.scrollIntoView());
@@ -120,10 +132,27 @@ try {
     await page.waitForURL("**/groups.html?*");
     assert.equal(new URL(page.url()).searchParams.get("status"), "all");
     assert.equal(new URL(page.url()).searchParams.get("city"), "深圳");
-    assert.match(
+    const cards = page.locator("#groups-results .groups-card h3 a");
+    await cards.first().waitFor();
+    assert.equal(
       await page.locator("#groups-count").innerText(),
-      /本地\s*26.*跨城\s*31/u,
+      `本地 ${local.length} 条 · 跨城 ${cross.length} 条 · 共 ${archives.length} 条档案`,
     );
+    assert.deepEqual(
+      await ids(page.locator("#groups-other-cities li a")),
+      cross,
+    );
+    // 名录可能分页。每页必须前进，且最后一页不得遗漏或多出任何团号。
+    const next = page.locator("#groups-next");
+    const listed = [];
+    while (listed.length < local.length) {
+      if (listed.length) await next.click();
+      const pageIds = await ids(cards);
+      assert.ok(pageIds.length);
+      listed.push(...pageIds);
+      assert.equal(await next.isDisabled(), listed.length === local.length);
+    }
+    assert.deepEqual(listed, local);
     for (const city of ["广州", "上海", "武汉", "揭阳"]) {
       await page.goto(base + "/geography.html?city=" + city);
       await checkMap(city);

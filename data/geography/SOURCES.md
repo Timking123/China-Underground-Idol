@@ -8,9 +8,9 @@
 
 页面须保留“城市示意坐标：GeoNames，CC BY 4.0”，附 GeoNames 与许可链接，并说明已筛选、匹配中文名称和省份。来源按现状提供，不保证准确、及时或完整。
 
-`cities.v1.json` 包含 34 个省级地区和 76 座城市，覆盖目录中的活动地点、成立地点与部分参考城市。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
+`cities.v1.json` 包含 34 个省级地区和 77 座城市，覆盖目录中的活动地点、成立地点与部分参考城市。所有城市坐标直接取自来源记录，未进行坐标系转换、偏移、随机散点或平均。
 
-`geonames-selected.tsv` 保留所选 76 条原始记录。`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
+`geonames-selected.tsv` 保留所选 77 条原始记录。`geonames-admin1-cn.tsv` 保留大陆省级归属的原始对照。每个城市的 `sourceId` 形式为 `geonames:<ID>`，对应摘录首列，也可通过 `https://www.geonames.org/<ID>/` 访问来源条目。
 
 省份中文名按本项目中国行政地域展示；GeoNames 的 country 分类不直接成为产品国家或地区分类。大陆城市同时核对中文全名/简称和省级 admin1 字段，避免把“长沙市”误匹配广东的长沙街道，或把“海口市”误匹配云南的海口镇。台北、香港、澳门分别用已核对的稳定城市记录 ID 关联台湾省、香港特别行政区、澳门特别行政区。
 
@@ -37,6 +37,10 @@
 | 锦州市 | [2036427](https://www.geonames.org/2036427/jinzhou.html) | CN.19.2107     | 辽宁省，排除大连辖区内的同音记录                                                                                                                                               |
 | 大同市 | [2037799](https://www.geonames.org/2037799/datong.html)  | CN.24.1402     | 山西省，排除其他省份的同音记录                                                                                                                                                 |
 | 博乐市 | [原始摘录第 76 行](geonames-selected.tsv#L76)，8521718   | CN.13.6527     | 新疆维吾尔自治区，原始中文别名为“博乐”，[博乐市政府行政区划](https://www.xjbl.gov.cn/xjbl/c126487/202508/c1ee6bd7ecec418a9ebf788e939eca8e.shtml)确认其为博尔塔拉蒙古自治州首府 |
+
+### 同日追加临沂
+
+沿用 12 月 31 日的 GeoNames 城市导出包，保留前 76 条摘录，追加[临沂市原始记录](geonames-selected.tsv#L77)。[GeoNames 条目 1803318](https://www.geonames.org/1803318/linyi.html) 的中文别名含“临沂”和“临沂市”，所属省市代码为 `CN.25.3713`，聚落类别为 `P/PPLA2`。该点归山东省，跨城标签不改变团体的主要活动地。
 
 下载文件校验值（SHA-256）：
 
