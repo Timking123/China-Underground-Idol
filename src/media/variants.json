@@ -1,4 +1,70 @@
 {
+  "assets/avatars/g034-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/4ba16bf5a4143bdce31f-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g039-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/77e473ba65d1b22b15e4-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g040-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/d91264a610b672bc8ab1-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g050-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/9998f9b1b7a7e12136cc-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g053-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/dbfafc1111b4cd340055-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g054-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/effb53337b0da70134cc-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
   "assets/avatars/g1000-profile.jpg": {
     "width": 180,
     "height": 180,
@@ -307,6 +373,94 @@
       }
     ]
   },
+  "assets/avatars/g106-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/51cba78d77542b3167f4-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g111-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/a8e7c6c684b6bdb55cf0-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g113-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/aaa8e22e42e340b53fa3-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g115-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/f98b26a8736493502b00-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g116-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/6564fe0e965aa1667809-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g124-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/99c5eb6dcf93adb63ecb-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g129-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/f5f80ce3256693d62ce1-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g136-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/4238aaf81f0353daeb72-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
   "assets/avatars/g140.jpg": {
     "width": 50,
     "height": 50,
@@ -318,6 +472,17 @@
       }
     ]
   },
+  "assets/avatars/g148-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/6f00f4324dbc6c823de1-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
   "assets/avatars/g163.jpg": {
     "width": 50,
     "height": 50,
@@ -326,6 +491,17 @@
         "src": "assets/media-optimized/0ed2953f6865d08ab955-50.webp",
         "width": 50,
         "height": 50
+      }
+    ]
+  },
+  "assets/avatars/g173-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/9772f554c96813d2a17e-160.webp",
+        "width": 160,
+        "height": 160
       }
     ]
   },

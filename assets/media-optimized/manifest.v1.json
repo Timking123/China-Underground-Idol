@@ -2,6 +2,114 @@
   "schemaVersion": "idol-media-v1",
   "encoder": "Pillow 12.2.0; WebP quality=80 method=6; EXIF transpose; no upscale",
   "images": {
+    "assets/avatars/g034-profile.jpg": {
+      "sha256": "4ba16bf5a4143bdce31f4cdce95740645a8efcc488de0b35782c8853ac933122",
+      "bytes": 3023,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7957747504"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/4ba16bf5a4143bdce31f-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 1302,
+          "sha256": "f196535b485960b3ee958aeede63769d0074b93b717ce9b8ee022badf003619c"
+        }
+      ]
+    },
+    "assets/avatars/g039-profile.jpg": {
+      "sha256": "77e473ba65d1b22b15e4ab8fc8a5eba036aec35e07475d1631c43d09f6d59b29",
+      "bytes": 4495,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/8000970271"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/77e473ba65d1b22b15e4-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 2690,
+          "sha256": "8119cfad4119450389249cde6f4f1b9f566ad7a9371f35fad6493892f26805d2"
+        }
+      ]
+    },
+    "assets/avatars/g040-profile.jpg": {
+      "sha256": "d91264a610b672bc8ab1227b3a5db79d7573362cb27557448bf23d0d87fd0716",
+      "bytes": 10789,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7986130007"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/d91264a610b672bc8ab1-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 4478,
+          "sha256": "7262ab72bee6d814dd390dbce69a0b2b2bec8896d6f0ad438ba95358a7c74117"
+        }
+      ]
+    },
+    "assets/avatars/g050-profile.jpg": {
+      "sha256": "9998f9b1b7a7e12136cc2847cf64233ead5352a903cec430125798c49f7becc7",
+      "bytes": 7024,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7947439764"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/9998f9b1b7a7e12136cc-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 3888,
+          "sha256": "36338a586025bab28e92ab434c83c44686b38cb1a1dc75f464fe8b305ac6ff85"
+        }
+      ]
+    },
+    "assets/avatars/g053-profile.jpg": {
+      "sha256": "dbfafc1111b4cd3400558a4359704686d8b09d6e32a3810adfa7fba43631186d",
+      "bytes": 9103,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7919013782"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/dbfafc1111b4cd340055-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 5896,
+          "sha256": "78e28dcf89ff497a245c910f1f4310d65c855ca4b32615a82ac7897b167f98ae"
+        }
+      ]
+    },
+    "assets/avatars/g054-profile.jpg": {
+      "sha256": "effb53337b0da70134cc29c49042d03c7db52d396e6f6fff530a505812ed3582",
+      "bytes": 12210,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7998857709"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/effb53337b0da70134cc-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 8752,
+          "sha256": "690701d9ed68da2b77ce8d258ad01696d43df9c8f51a9905f24869be860c0946"
+        }
+      ]
+    },
     "assets/avatars/g1000-profile.jpg": {
       "sha256": "6830931c28bf9ad277fcb34e99eeb989779b2d28cc3389168a6a5ef7b4de3c66",
       "bytes": 2744,
@@ -506,6 +614,150 @@
         }
       ]
     },
+    "assets/avatars/g106-profile.jpg": {
+      "sha256": "51cba78d77542b3167f42462ca67d67d2c48f1a73ef05222b3ee5eadc0975e16",
+      "bytes": 12404,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7933549670"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/51cba78d77542b3167f4-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 4286,
+          "sha256": "4f69f737699e2d615c6e630bebe39d05a0a49b5768fc61345d29f91e32a35c9e"
+        }
+      ]
+    },
+    "assets/avatars/g111-profile.jpg": {
+      "sha256": "a8e7c6c684b6bdb55cf099cd52492cf0a949466a5b89957b6e138ae28841e950",
+      "bytes": 3338,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7735680902"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/a8e7c6c684b6bdb55cf0-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 1130,
+          "sha256": "06c72330fcb5cae213b5402f1f177249c48d046d65002b5c7adf031b52b86a4b"
+        }
+      ]
+    },
+    "assets/avatars/g113-profile.jpg": {
+      "sha256": "aaa8e22e42e340b53fa38c4a032705f3d2469ee40760a2d34c91483e9e9b3cea",
+      "bytes": 5404,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7777196754"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/aaa8e22e42e340b53fa3-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 2908,
+          "sha256": "3e1e47eff6406eb1af71219ace8790812a7e96edb385897111a33685c2b8c99a"
+        }
+      ]
+    },
+    "assets/avatars/g115-profile.jpg": {
+      "sha256": "f98b26a8736493502b0016d59cbf9c61809f5fb16f8b41298517d8167bd0c6f3",
+      "bytes": 2414,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7901112897"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/f98b26a8736493502b00-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 1084,
+          "sha256": "6cbc41019ff20baf1c7726baf079cc2b9d26271cc7b4e8c5dd44002c8ae72924"
+        }
+      ]
+    },
+    "assets/avatars/g116-profile.jpg": {
+      "sha256": "6564fe0e965aa1667809cf575db54541cdd5b872ba9639bb735626428db9cf24",
+      "bytes": 7592,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7841518645"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/6564fe0e965aa1667809-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 4492,
+          "sha256": "bc28d0c20bfc95c7bb72c4607929da88895a5101bdbfa3d58a9fd36900a8cb63"
+        }
+      ]
+    },
+    "assets/avatars/g124-profile.jpg": {
+      "sha256": "99c5eb6dcf93adb63ecbad8f7a8e335e84056ac9dadeac7cd82b71a29be4c497",
+      "bytes": 8782,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7830798257"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/99c5eb6dcf93adb63ecb-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 5492,
+          "sha256": "e0041dac96a6d82826d65d20587849008f069ed993a32c120c8f861220c8c855"
+        }
+      ]
+    },
+    "assets/avatars/g129-profile.jpg": {
+      "sha256": "f5f80ce3256693d62ce1033f3e3a1d51cf624c1ed4de96c9b14a85a802941fb9",
+      "bytes": 4166,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7983112875"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/f5f80ce3256693d62ce1-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 2136,
+          "sha256": "feb0e7c1cc37dd0d0025223718c98d3a02bf5d7f78538fe0826f0bd6d14f53d8"
+        }
+      ]
+    },
+    "assets/avatars/g136-profile.jpg": {
+      "sha256": "4238aaf81f0353daeb72ceb1cee0e0ca1c018dd27277180f4edc3c59a1e60b95",
+      "bytes": 3049,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/7942257229"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/4238aaf81f0353daeb72-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 1428,
+          "sha256": "75c4d9ba9d340eafcd61c1cef3afe758aae2e00c38942bb096f9b0f227caf5b4"
+        }
+      ]
+    },
     "assets/avatars/g140.jpg": {
       "sha256": "d00a8172d5f98250c8f4969e98ce3f15254942aec2ccff3d0a41ac51c2cc0c73",
       "bytes": 909,
@@ -524,6 +776,24 @@
         }
       ]
     },
+    "assets/avatars/g148-profile.jpg": {
+      "sha256": "6f00f4324dbc6c823de1794ddf445e6ba553cf1b3cadc1d83749e33ec0da3148",
+      "bytes": 5626,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/4032188824"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/6f00f4324dbc6c823de1-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 3362,
+          "sha256": "0cc5370f97dfa1793a0dd9960aa3f287fa43c31f9cc6c673f8227cb95bbbf69f"
+        }
+      ]
+    },
     "assets/avatars/g163.jpg": {
       "sha256": "0ed2953f6865d08ab9554ed0894d053023958bdec69bc69e2b47ad6b05ffa298",
       "bytes": 1194,
@@ -539,6 +809,24 @@
           "height": 50,
           "bytes": 806,
           "sha256": "51689c571c67078c09e4d984ef0e53f0d4b09ac25d7065d113f940c74c86d31c"
+        }
+      ]
+    },
+    "assets/avatars/g173-profile.jpg": {
+      "sha256": "9772f554c96813d2a17ea157dac8772da9e74cdeb675c7832f05d39f5136583a",
+      "bytes": 5230,
+      "width": 180,
+      "height": 180,
+      "sources": [
+        "https://weibo.com/u/4050449755"
+      ],
+      "variants": [
+        {
+          "src": "assets/media-optimized/9772f554c96813d2a17e-160.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 2694,
+          "sha256": "078089ad7f36e8eb11423015f7d95de6618663250188108532b04f26e9c781f8"
         }
       ]
     },
