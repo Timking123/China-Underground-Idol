@@ -788,6 +788,13 @@ function evidencePage({ url }) {
   const post = /^(?:\/news)?\/(?:detail|status)\/(\d+)(?:\.html)?$/u.exec(page);
   if (post && /^(?:m\.)?(?:weibo\.(?:cn|com)|sina\.cn)$/u.test(host))
     return "weibo/" + post[1];
+  const account = /^\/(?:u|media)\/(\d+)$/u.exec(page);
+  if (
+    account &&
+    ((host === "sina.cn" && page.startsWith("/media/")) ||
+      (/^(?:m\.)?weibo\.(?:cn|com)$/u.test(host) && page.startsWith("/u/")))
+  )
+    return "weibo-account/" + account[1];
   return host + page;
 }
 
@@ -878,7 +885,7 @@ function nationAccount(row, old, accounts, handles) {
     check(
       profileUrl === handle &&
         (!url || profileUrl === undefined) &&
-        (old || row.evidence.length >= 2),
+        (old || new Set(row.evidence.map(evidencePage)).size >= 2),
       id + " 官号待核",
     );
     if (!old)

@@ -243,6 +243,23 @@ test("34 个省级地区校验各自城市，未知城市不推断，无官号�
   const unbound = { ...fresh, profileUrl: null, handle: null, city: null };
   delete unbound.alsoIn;
   assert.throws(() => project([unbound]), /官号待核/u);
+  for (const mirror of [
+    "https://weibo.com/u/123456",
+    "https://m.weibo.cn/u/123456?from=share",
+  ]) {
+    const duplicate = {
+      ...unbound,
+      styleBasis: "unknown",
+      direction: undefined,
+      styleUrl: undefined,
+      styleNote: undefined,
+      evidence: [
+        { url: "https://www.sina.cn/media/123456", note: "公开主页。" },
+        { url: mirror, note: "同账号的另一入口。" },
+      ],
+    };
+    assert.throws(() => project([duplicate]), /官号待核/u);
+  }
   unbound.evidence = [
     ...evidence,
     { url: "https://example.net/group", note: "第二条来源" },
