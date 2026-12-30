@@ -235,6 +235,43 @@ async function checkPastScope(page) {
   }
 }
 
+// 预期从本次构建的公开名录读取，恢复不能依赖可选的历史图。
+function mapExpectation(source) {
+  const payload =
+    /^\s*window\.IDOL_GROUPS_DATA\s*=\s*(\{[\s\S]*\})\s*;?\s*$/u.exec(
+      source,
+    )?.[1];
+  assert.ok(payload, "缺少正式名录赋值");
+  const { schemaVersion, groups } = JSON.parse(payload);
+  assert.equal(schemaVersion, "idol-catalog-v1");
+  const ids = groups.map((g) => g.id).sort();
+  assert.equal(new Set(ids).size, ids.length, "名录 ID 重复");
+  const target = groups.find((g) => g.id === "g303");
+  assert.ok(target, "名录缺少深链样本 g303");
+  return { ids, target };
+}
+
+function verifyRestoredMap(actual, expected, mode) {
+  const { ids, target } = expected;
+  assert.deepEqual(actual.ids, ids, mode + " 恢复后图位不齐或重复");
+  assert.equal(actual.visible, ids.length, mode + " 全档案应全部可见");
+  assert.equal(actual.all, "true", mode + " 应处于全档案范围");
+  assert.deepEqual(actual.selected, [target.id], mode + " 深链选中项");
+  assert.deepEqual(actual.current, [target.id], mode + " 无障碍当前项");
+  assert.equal(actual.name, target.name, mode + " 深链详情");
+  assert.equal(actual.status, target.status, mode + " 深链状态");
+  assert.equal(
+    actual.href,
+    "group.html?group=" + target.id,
+    mode + " 深链档案地址",
+  );
+  assert.equal(
+    actual.notice,
+    `已定位 ${target.name}。当前显示 ${ids.length} / ${ids.length} 份档案。`,
+    mode + " 深链提示",
+  );
+}
+
 async function checkMapRecovery(browser) {
   const files = new Map();
   for (const name of [
@@ -243,14 +280,29 @@ async function checkMapRecovery(browser) {
     "styles/site.css",
     "assets/metrics.js",
     "assets/site.js",
+    "assets/groups-data.js",
     "app.js",
   ])
     files.set("/" + name, await readFile(new URL(name, root)));
+  const dataPath = "/assets/groups-data.js";
+  const expected = mapExpectation(files.get(dataPath).toString("utf8"));
   const url = origin + "/index.html?group=g303#map-heading";
   for (const [mode, width, scripts, retry] of [
     ["disabled", 320, [], false],
     ["blocked", 1440, [], false],
-    ["missing-data", 320, ["/assets/metrics.js", "/app.js"], true],
+    [
+      "missing-script",
+      375,
+      ["/assets/metrics.js", dataPath, "/assets/site.js"],
+      true,
+    ],
+    [
+      "missing-data",
+      320,
+      ["/assets/metrics.js", "/assets/site.js", "/app.js"],
+      true,
+    ],
+    ["stale-history", 375, ["/assets/metrics.js", dataPath, "/app.js"], true],
     ["missing-app", 1440, ["/assets/site.js"], true],
     ["only-nav", 320, ["/assets/metrics.js"], true],
     ["only-app", 375, ["/app.js"], false],
@@ -269,12 +321,15 @@ async function checkMapRecovery(browser) {
       let navigations = 0;
       const writes = [];
       const errors = [];
+      const scriptsSeen = [[], []];
       await context.addInitScript(() =>
         Object.defineProperty(navigator, "doNotTrack", { value: "1" }),
       );
       await context.route("**/*", (route) => {
         const request = route.request();
         const { origin: host, pathname, search } = new URL(request.url());
+        if (host === origin && pathname.endsWith(".js"))
+          scriptsSeen[Number(recovered)].push(pathname);
         if (request.method() !== "GET") writes.push(request.method());
         if (
           host !== origin ||
@@ -285,8 +340,14 @@ async function checkMapRecovery(browser) {
         const script = pathname.endsWith(".js");
         if (script && !recovered && !scripts.includes(pathname))
           return route.abort();
-        // 模拟旧缓存。旧脚本在缺少图表数据时会覆盖整个页面，旧样式不会隐藏失效控件。
-        if (mode === "stale-cache" && !search) {
+        // 旧缓存误返历史图时，不能冒充全国图或抢占恢复入口。
+        if (mode === "stale-history" && !recovered && pathname === dataPath)
+          return route.fulfill({
+            contentType: "application/javascript; charset=utf-8",
+            body: 'window.IDOL_MAP_DATA={groups:[{id:"g303",name:"历史缓存"}]};',
+          });
+        // 旧脚本在缺少图表数据时会覆盖整个页面，旧样式不会隐藏失效控件。
+        if (mode === "stale-cache" && (!search || search === "?v=nation1")) {
           if (pathname === "/app.js")
             return route.fulfill({
               contentType: "application/javascript",
@@ -310,6 +371,15 @@ async function checkMapRecovery(browser) {
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(url);
       const help = page.locator("#map-loading-help");
+      assert.equal(
+        await page.locator(".idol-node").count(),
+        0,
+        mode + " 缺失时不能展示历史子集",
+      );
+      if (mode !== "disabled") {
+        assert.ok(scriptsSeen[0].includes(dataPath), mode + " 未请求名录");
+        assert.ok(scriptsSeen[0].includes("/app.js"), mode + " 未请求应用脚本");
+      }
       assert.equal(await help.isVisible(), true, mode);
       assert.equal(await page.locator(".site-nav").isVisible(), true);
       assert.equal(
@@ -356,18 +426,58 @@ async function checkMapRecovery(browser) {
           page.waitForEvent("load"),
           page.keyboard.press("Enter"),
         ]);
+      } else if (mode !== "disabled") {
+        // 没有独立重试脚本时，按照静态提示使用浏览器刷新同一条深链。
+        recovered = true;
+        await page.reload();
+      }
+      if (recovered) {
         await help.waitFor({ state: "detached", timeout: 5000 });
         await page.locator("#group-link-status").waitFor({ timeout: 5000 });
-        assert.match(
-          await page.locator("#group-link-status").innerText(),
-          /已定位.+399/,
+        assert.ok(
+          scriptsSeen[1].includes(dataPath),
+          mode + " 恢复时未加载名录",
         );
-        assert.equal(await page.locator(".idol-node").count(), 399);
+        const actual = await page.evaluate(() => {
+          const nodes = [...document.querySelectorAll(".idol-node")];
+          const text = (sel) => document.querySelector(sel).textContent.trim();
+          return {
+            ids: nodes.map((node) => node.dataset.id).sort(),
+            visible: nodes.filter((node) => {
+              const style = document.defaultView.getComputedStyle(node);
+              return (
+                !node.classList.contains("is-filtered") &&
+                style.display !== "none" &&
+                style.visibility !== "hidden"
+              );
+            }).length,
+            all: document
+              .querySelector('[data-scope="all"]')
+              .getAttribute("aria-pressed"),
+            selected: nodes
+              .filter((node) => node.classList.contains("is-selected"))
+              .map((node) => node.dataset.id),
+            current: nodes
+              .filter((node) => node.getAttribute("aria-current") === "true")
+              .map((node) => node.dataset.id),
+            name: text("#detail-name"),
+            status: text("#detail-status"),
+            href: document
+              .querySelector("#group-profile-link")
+              .getAttribute("href"),
+            notice: text("#group-link-status"),
+          };
+        });
+        verifyRestoredMap(actual, expected, mode);
         assert.equal(await page.locator("#idol-search").isVisible(), true);
         assert.equal(await page.locator("#idol-map").isVisible(), true);
       }
       assert.equal(page.url(), url);
-      assert.equal(navigations, retry ? 2 : 1);
+      assert.equal(navigations, recovered ? 2 : 1);
+      assert.ok(
+        !scriptsSeen.flat().includes("/data.js"),
+        mode + " 首屏与恢复不应依赖历史图",
+      );
       assert.deepEqual(writes, []);
       assert.deepEqual(errors, []);
     } finally {
