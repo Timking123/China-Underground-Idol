@@ -830,6 +830,33 @@
       "latitude": 25.06199,
       "aliases": ["新北"],
       "sourceId": "geonames:12908892"
+    },
+    {
+      "id": "geonames-2036427",
+      "name": "锦州市",
+      "provinceId": "cn-liaoning",
+      "longitude": 121.14167,
+      "latitude": 41.10778,
+      "aliases": ["锦州"],
+      "sourceId": "geonames:2036427"
+    },
+    {
+      "id": "geonames-2037799",
+      "name": "大同市",
+      "provinceId": "cn-shanxi",
+      "longitude": 113.29139,
+      "latitude": 40.09361,
+      "aliases": ["大同"],
+      "sourceId": "geonames:2037799"
+    },
+    {
+      "id": "geonames-8521718",
+      "name": "博乐市",
+      "provinceId": "cn-xinjiang",
+      "longitude": 82.06993,
+      "latitude": 44.89334,
+      "aliases": ["博乐"],
+      "sourceId": "geonames:8521718"
     }
   ],
   "attribution": [

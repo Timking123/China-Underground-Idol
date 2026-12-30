@@ -115,6 +115,10 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     digest(source.slice(0, 62).join("\n") + "\n"),
     "a3e47d6e39244fe4a1fe0d943a71f55f17a1f15c475b3e09a0e68f153ede9344",
   );
+  assert.equal(
+    digest(source.slice(0, 73).join("\n") + "\n"),
+    "13c493680a33c9787c74942cc08d856c0e2d19c67f62f4986e80d870d0725097",
+  );
   const byId = new Map(
     source.map((row) => [row.split("\t", 1)[0], row.split("\t")]),
   );
@@ -130,6 +134,9 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     ["常州", "1815456", "jiangsu", "3204", "PPLA2"],
     ["南通", "1799722", "jiangsu", "3206", "PPLA2"],
     ["新北", "12908892", "taiwan", "TPQ", "PPL"],
+    ["锦州", "2036427", "liaoning", "2107", "PPL"],
+    ["大同", "2037799", "shanxi", "1402", "PPL"],
+    ["博乐", "8521718", "xinjiang", "6527", "PPL"],
   ]) {
     const records = cities.cities.filter((c) => c.aliases.includes(name));
     assert.equal(records.length, 1, name);
@@ -138,7 +145,8 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     assert.equal(city.provinceId, "cn-" + province);
     assert.equal(city.sourceId, "geonames:" + id);
     const row = byId.get(id);
-    assert.ok(row[3].split(",").includes(name + "市"));
+    // 博乐的原始中文别名是简称，保留来源写法，不在摘录中补字。
+    assert.ok(row[3].split(",").includes(name === "博乐" ? name : name + "市"));
     assert.deepEqual([row[6], row[7], row[11]], ["P", feature, admin2]);
     assert.deepEqual(
       [city.longitude, city.latitude],

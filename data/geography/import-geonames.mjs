@@ -116,6 +116,9 @@ const citySelections = [
   ["常州市", "1815456", "jiangsu", "CN.04.3204.PPLA2"],
   ["南通市", "1799722", "jiangsu", "CN.04.3206.PPLA2"],
   ["新北市", "12908892", "taiwan", "TW.03.TPQ.PPL"],
+  ["锦州市", "2036427", "liaoning", "CN.19.2107.PPL"],
+  ["大同市", "2037799", "shanxi", "CN.24.1402.PPL"],
+  ["博乐市", "8521718", "xinjiang", "CN.13.6527.PPL"],
 ];
 
 const input = process.argv[2];
