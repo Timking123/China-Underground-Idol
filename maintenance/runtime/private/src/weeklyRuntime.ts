@@ -1,3 +1,9 @@
+import { MONTHLY_FROM, profileMonth, shanghaiDay } from "../server/schedule.ts";
+import {
+  assertMaintenanceEnabled,
+  readMonthlyPolicy,
+  type MonthlyPolicy,
+} from "../server/maintenanceControl.ts";
 import { lstat, readdir } from "node:fs/promises";
 import { resolve, relative, sep } from "node:path";
 import {
@@ -76,7 +82,9 @@ interface Driver {
   now: () => Date;
   wait: (ms: number) => Promise<void>;
   inputs: () => Promise<WeeklyInputs>;
+  monthlyPolicy?: () => MonthlyPolicy;
   capability: (request: {
+    reserveCredits?: number;
     pendingAccounts: number;
     budgetCredits: number | "auto";
   }) => Promise<CapabilityBundle>;
@@ -299,6 +307,7 @@ function planFromRun(run: CompleteRun, mode: Mode): WeeklyPlan {
     parseWeeklyRuntimeInputs(files),
     saved.slot,
     saved.scope.frozenAt,
+    saved.monthly,
   );
   // 跨周引用来自账本，不从输入伪造；auditLedger 另用原快照、实查批次重建。
   if (saved.recoveredTail !== undefined)
@@ -314,6 +323,7 @@ function assertFrozenInputs(plan: WeeklyPlan, inputs: WeeklyInputs): void {
     inputs,
     plan.slot,
     plan.scope.frozenAt,
+    plan.monthly,
   );
   if (plan.recoveredTail) rebuilt.recoveredTail = plan.recoveredTail;
   requireState(same(rebuilt, plan), "frozen_weekly_scope_changed");
@@ -342,12 +352,21 @@ async function allRuns(
 function validateGuard(run: CompleteRun, plan: WeeklyPlan, mode: Mode): Guard {
   const guard = content<Guard>(run, "guard.json", "idol-weekly-guard-v2", mode);
   weeklyGuardDeadline(plan.slot, guard);
+  const reserve =
+    shanghaiDay(new Date(guard.checkedAt)) >= MONTHLY_FROM
+      ? guard.budget.reserveCredits
+      : WEEKLY_LIMITS.reserveCredits;
+  requireState(typeof reserve === "number", "invalid_monthly_reserve");
   requireState(
     guard.slotId === plan.slot.id &&
       guard.planSha256 === weeklyObjectHash(plan) &&
       isTimestamp(guard.checkedAt) &&
       guard.checkedAt >= plan.scope.frozenAt &&
-      guard.pendingAccounts > 0 &&
+      (guard.pendingAccounts > 0 ||
+        (guard.pendingAccounts === 0 &&
+          plan.maximumAccounts === 0 &&
+          plan.monthly?.capacity === 0 &&
+          plan.monthly.deferred.length > 0)) &&
       guard.pendingAccounts <= plan.maximumAccounts &&
       object(guard.legacyAudit) &&
       guard.legacyAudit.status === "clear",
@@ -361,6 +380,7 @@ function validateGuard(run: CompleteRun, plan: WeeklyPlan, mode: Mode): Guard {
         guard.budget.budgetCredits,
         new Date(guard.checkedAt),
         mode,
+        reserve,
       ),
       guard.budget,
     ),
@@ -395,6 +415,7 @@ function validateGuard(run: CompleteRun, plan: WeeklyPlan, mode: Mode): Guard {
       guard.capability,
       proofs,
       new Date(guard.checkedAt),
+      reserve,
     );
   }
   requireState(
@@ -408,7 +429,8 @@ function createSnapshot(
   hits: Map<string, Success>,
 ): WeeklySnapshot {
   requireState(
-    hits.size === plan.batches.length && plan.batches.length > 0,
+    hits.size === plan.batches.length &&
+      (plan.batches.length > 0 || !!plan.monthly),
     "incomplete_weekly_batches",
   );
   const targets = new Map(plan.scope.targets.map((item) => [item.uid, item]));
@@ -531,6 +553,28 @@ interface WeeklyLedger {
   hits: Map<string, Map<string, Success>>;
   completed: Map<string, WeeklySnapshot>;
   latestResponse: string | null;
+}
+
+// 只统计真实查询。跨月续采引用不重复扣预算，已实查的账号本月不再查询。
+function monthlyHistory(
+  ledger: WeeklyLedger,
+  date: string,
+  beforeSlot?: string,
+) {
+  const observed: Record<string, string> = {};
+  let spent = 0;
+  for (const [id, hits] of ledger.hits) {
+    if (beforeSlot && id >= beforeSlot) continue;
+    for (const { attempt, receipt } of hits.values()) {
+      if (attempt.slotId !== id) continue;
+      if (profileMonth(new Date(attempt.startedAt)).date === date)
+        spent += attempt.maximumCredits;
+      for (const uid of attempt.uids)
+        if (!observed[uid] || receipt.observedAt > observed[uid])
+          observed[uid] = receipt.observedAt;
+    }
+  }
+  return { observed, spent };
 }
 
 /** 仅限已完成的旧周期在本周实查的连续成功尾批，给当期核账留下连续的实查前缀。 */
@@ -880,6 +924,14 @@ async function auditLedger(
   // 按槽顺序先验来源快照，再合并引用。实际请求顺序、间隔、核账仍只看实查记录。
   for (const id of [...plans.keys()].sort()) {
     const plan = plans.get(id)!;
+    if (plan.monthly)
+      requireState(
+        same(
+          plan.monthly.observed,
+          monthlyHistory(ledger, plan.slot.date, id).observed,
+        ),
+        "monthly_observation_history_mismatch",
+      );
     if (plan.recoveredTail !== undefined) {
       const tail = recoveredTail(plan, ledger, plan.recoveredTail?.slotId);
       requireState(
@@ -894,6 +946,13 @@ async function auditLedger(
     }
     const run = collections.get(id);
     if (!run) continue;
+    if (plan.monthly?.capacity === 0 && plan.monthly.deferred.length)
+      requireState(
+        [...guards.values()].some(
+          (guard) => guard.slotId === id && guard.pendingAccounts === 0,
+        ),
+        "monthly_balance_evidence_missing",
+      );
     requireState(
       same(Object.keys(run.files), ["snapshot.json"]),
       "orphan_weekly_snapshot",
@@ -1461,6 +1520,36 @@ async function execute(
         driver,
         options.recoverCollection ? slot.id : null,
       );
+      const monthly = executionSlot.date >= MONTHLY_FROM;
+      const policy =
+        monthly && options.live ? driver.monthlyPolicy?.() : undefined;
+      const reserve = policy?.reserveCredits ?? WEEKLY_LIMITS.reserveCredits;
+      let remaining = options.budgetCredits ?? 0;
+      if (monthly && options.live) {
+        requireState(policy, "monthly_policy_invalid");
+        if (policy.monthlyBudgetCredits !== "balance") {
+          const available = Math.max(
+            0,
+            policy.monthlyBudgetCredits -
+              monthlyHistory(ledger, executionSlot.date).spent,
+          );
+          remaining =
+            remaining === "auto" ? available : Math.min(remaining, available);
+        }
+      }
+      const checkPolicy = () => {
+        if (driver.mode === "provider") assertMaintenanceEnabled();
+        if (policy)
+          requireState(
+            same(driver.monthlyPolicy?.(), policy),
+            "monthly_policy_changed",
+          );
+        requireState(
+          same(weeklySlot(options.trigger, driver.now()), executionSlot),
+          "weekly_slot_changed_during_run",
+        );
+      };
+      let assessed: CapabilityBundle | undefined;
       const saved = ledger.plans.get(slot.id);
       const inputs = recoveredPlan ? undefined : await driver.inputs();
       if (saved) {
@@ -1476,16 +1565,75 @@ async function execute(
           !options.recoverCollection && options.resumeSlot === undefined,
           "weekly_recovery_plan_missing",
         );
+        const frozenAt = driver.now().toISOString();
+        const observed = monthly
+          ? monthlyHistory(ledger, slot.date, slot.id).observed
+          : {};
+        const ceiling = WEEKLY_LIMITS.batchSize * WEEKLY_LIMITS.maximumBatches;
         plan = buildWeeklyRuntimePlan(
           inputs!,
           slot,
-          driver.now().toISOString(),
+          frozenAt,
+          monthly
+            ? {
+                capacity: ceiling,
+                observed,
+                reserveCredits: policy?.reserveCredits ?? 0,
+              }
+            : undefined,
         );
+        if (monthly && !options.live)
+          return {
+            status: "planned",
+            slotId,
+            reused: false,
+            requests: 0,
+            plan,
+            cachedBatches: 0,
+            pendingBatches: plan.batches.length,
+          };
+        if (monthly && plan.maximumAccounts > 0) {
+          checkPolicy();
+          // 先核实时价、账号与两份余额。以较小余额截取可支付前缀，未查部分保留在冻结计划。
+          assessed = await driver.capability({
+            pendingAccounts: 0,
+            budgetCredits: remaining,
+            reserveCredits: 0,
+          });
+          const cap = assessed.capability;
+          weeklyBudget(cap, 0, remaining, driver.now(), driver.mode, 0);
+          if (driver.mode === "provider")
+            validateWeeklyProviderCapability(
+              cap,
+              assessed.files,
+              driver.now(),
+              0,
+            );
+          const available = Math.max(
+            0,
+            Math.min(
+              cap.balance - reserve,
+              remaining === "auto" ? cap.balance : remaining,
+            ),
+          );
+          const capacity = Math.min(
+            ceiling,
+            Math.floor(
+              Math.round(available * 1_000_000) /
+                Math.round(cap.unitCost * 1_000_000),
+            ),
+          );
+          plan = buildWeeklyRuntimePlan(inputs!, slot, frozenAt, {
+            capacity,
+            observed,
+            reserveCredits: reserve,
+          });
+        }
         const previous = [...ledger.completed.keys()]
           .filter((id) => id < slot.id)
           .sort()
           .at(-1);
-        if (previous) {
+        if (previous && !monthly) {
           const tail = recoveredTail(plan, ledger, previous);
           if (tail) plan.recoveredTail = tail.reference;
         }
@@ -1560,15 +1708,20 @@ async function execute(
           cachedBatches,
           pendingBatches,
         };
-      if (pending.length) {
+      // 即使余额不够一条也保存价目与余额证据，但不会生成业务 attempt。
+      if (pending.length || assessed) {
         const pendingAccounts = pending.reduce(
           (sum, batch) => sum + batch.uids.length,
           0,
         );
-        const bundle = await driver.capability({
-          pendingAccounts,
-          budgetCredits: options.budgetCredits ?? 0,
-        });
+        checkPolicy();
+        const bundle =
+          assessed ??
+          (await driver.capability({
+            pendingAccounts,
+            budgetCredits: remaining,
+            reserveCredits: reserve,
+          }));
         const checkedAt = driver.now().toISOString();
         requireState(
           !ledger.latestResponse ||
@@ -1579,9 +1732,10 @@ async function execute(
         const budget = weeklyBudget(
           bundle.capability,
           pendingAccounts,
-          options.budgetCredits ?? 0,
+          remaining,
           new Date(checkedAt),
           driver.mode,
+          pendingAccounts ? reserve : 0,
         );
         const files: Record<string, Buffer> = {};
         requireState(
@@ -1680,7 +1834,9 @@ async function execute(
             budget.budgetCredits,
             new Date(startedAt),
             driver.mode,
+            reserve,
           );
+          checkPolicy();
           const attempt: Attempt = {
             schemaVersion: "idol-weekly-attempt-v2",
             slotId: slot.id,
@@ -1705,6 +1861,7 @@ async function execute(
             attempt,
             driver.mode,
           );
+          checkPolicy();
           requests += 1;
           lastRequestAt = Date.parse(startedAt);
           let raw: unknown;
@@ -1843,6 +2000,11 @@ export async function runWeeklyRuntime(options: {
     now: () => new Date(),
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
     inputs: readWeeklyRuntimeInputs,
+    monthlyPolicy: () => {
+      assertMaintenanceEnabled();
+      requireState(profileMonth(new Date()).due, "monthly_not_due");
+      return readMonthlyPolicy();
+    },
     capability: collectCurrentWeeklyProviderCapability,
     queryProfiles: queryWeeklyProfiles,
     legacyAudit: () => inspectLegacyWeeklyLedger(new Date()),
@@ -1856,6 +2018,7 @@ export async function createSyntheticWeeklyRuntime(options: {
   now: () => Date;
   wait: (ms: number) => Promise<void>;
   inputs: () => Promise<WeeklyInputs>;
+  monthlyPolicy?: () => MonthlyPolicy;
   capability: () => Promise<CapabilityBundle>;
   queryProfiles: (uids: string[]) => Promise<WeeklyRawResponse>;
   legacyAudit?: () => Promise<LegacyWeeklyAudit>;
@@ -1900,6 +2063,9 @@ export async function createSyntheticWeeklyRuntime(options: {
     now: options.now,
     wait: options.wait,
     inputs: options.inputs,
+    monthlyPolicy:
+      options.monthlyPolicy ??
+      (() => ({ monthlyBudgetCredits: "balance", reserveCredits: 0 })),
     capability: options.capability,
     queryProfiles: options.queryProfiles,
     legacyAudit:

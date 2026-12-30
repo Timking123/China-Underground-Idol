@@ -1,3 +1,9 @@
+import {
+  MONTHLY_FROM,
+  profileMonth,
+  shanghaiDay,
+  showWeek,
+} from "../server/schedule.ts";
 import { fileURLToPath } from "node:url";
 import { readStageFile } from "./pipeline.ts";
 import { encode, isTimestamp, sha256 } from "./sourceCapture.ts";
@@ -23,7 +29,6 @@ export const WEEKLY_LIMITS = Object.freeze({
 });
 const UID = /^\d{4,20}$/u;
 const DAY = 86_400_000;
-const HOUR = 3_600_000;
 const MANUAL_DATE = "2026-09-09";
 const FIRST_SCHEDULED_DATE = "2026-09-11";
 // 这两项是已明确复核的账号范围例外，不扩展为任意被拒绝身份的通行证。
@@ -80,7 +85,13 @@ export interface WeeklyPlan {
   slot: WeeklySlot;
   scope: WeeklyScope;
   batches: { key: string; uids: string[]; groupIds: string[] }[];
-  limits: typeof WEEKLY_LIMITS;
+  limits: Omit<typeof WEEKLY_LIMITS, "reserveCredits"> & {
+    reserveCredits: number;
+  };
+  monthly?: MonthlySelection & {
+    deferred: { id: string; uid: string }[];
+    current: { id: string; uid: string }[];
+  };
   maximumAccounts: number;
   maximumBatches: number;
   blockers: string[];
@@ -220,7 +231,14 @@ export function parseWeeklyRuntimeInputs(
   };
 }
 
-/** 手动授权仅对应本次请求；定时槽每周五零点换新，不与周一编号的旧缓存混用。 */
+/** 公开 v2 观测仍按实际观测周归档，调度和费用使用下方私有周期。 */
+export function observationSlot(trigger: WeeklySlot["trigger"], now: Date) {
+  return trigger === "scheduled"
+    ? "scheduled-" + showWeek(now)
+    : weeklySlot(trigger, now).id;
+}
+
+/** 历史周槽与手工授权冻结；新槽为上海自然月。 */
 export function weeklySlot(
   trigger: "manual" | "scheduled",
   now: Date,
@@ -233,12 +251,15 @@ export function weeklySlot(
     closesAt = new Date(`${FIRST_SCHEDULED_DATE}T00:00:00+08:00`).toISOString();
   } else {
     requireState(trigger === "scheduled", "invalid_weekly_trigger");
-    const local = new Date(now.getTime() + 8 * HOUR);
-    local.setUTCHours(0, 0, 0, 0);
-    local.setUTCDate(local.getUTCDate() - ((local.getUTCDay() + 2) % 7));
-    date = local.toISOString().slice(0, 10);
-    requireState(date >= FIRST_SCHEDULED_DATE, "weekly_schedule_not_started");
-    closesAt = new Date(local.getTime() - 8 * HOUR + 7 * DAY).toISOString();
+    if (shanghaiDay(now) >= MONTHLY_FROM) {
+      ({ date, closesAt } = profileMonth(now));
+    } else {
+      date = showWeek(now);
+      requireState(date >= FIRST_SCHEDULED_DATE, "weekly_schedule_not_started");
+      closesAt = new Date(
+        Date.parse(date + "T00:00:00+08:00") + 7 * DAY,
+      ).toISOString();
+    }
   }
   const startsAt = new Date(`${date}T00:00:00+08:00`).toISOString();
   requireState(
@@ -456,10 +477,18 @@ export function buildWeeklyScope(inputs: WeeklyInputs, now: Date): WeeklyScope {
   };
 }
 
+export interface MonthlySelection {
+  capacity: number;
+  reserveCredits: number;
+  // 来自已闭合批次的实际观察；既有静态展示可能落后于独立增量文件。
+  observed: Record<string, string>;
+}
+
 export function buildWeeklyRuntimePlan(
   inputs: WeeklyInputs,
   slot: WeeklySlot,
   frozenAt: string,
+  selection?: MonthlySelection,
 ): WeeklyPlan {
   requireState(
     isTimestamp(frozenAt) &&
@@ -467,6 +496,63 @@ export function buildWeeklyRuntimePlan(
     "invalid_weekly_plan_slot",
   );
   const scope = buildWeeklyScope(inputs, new Date(frozenAt));
+  const monthly =
+    slot.date >= MONTHLY_FROM
+      ? (selection ?? {
+          capacity: WEEKLY_LIMITS.batchSize * WEEKLY_LIMITS.maximumBatches,
+          reserveCredits: 0,
+          observed: {},
+        })
+      : undefined;
+  let allocation: WeeklyPlan["monthly"];
+  if (monthly) {
+    const { capacity, reserveCredits, observed } = monthly;
+    requireState(
+      Number.isSafeInteger(capacity) &&
+        capacity >= 0 &&
+        capacity <= WEEKLY_LIMITS.batchSize * WEEKLY_LIMITS.maximumBatches &&
+        Number.isSafeInteger(reserveCredits) &&
+        reserveCredits >= 0 &&
+        object(observed) &&
+        Object.entries(observed).every(
+          ([uid, at]) =>
+            UID.test(uid) &&
+            isTimestamp(at) &&
+            Date.parse(at) <= Date.parse(frozenAt),
+        ),
+      "invalid_monthly_selection",
+    );
+    const cutoff = Date.parse(slot.startsAt);
+    const latest = (row: WeeklyTarget) =>
+      Math.max(
+        row.previous?.time ?? 0,
+        observed[row.uid] ? Date.parse(observed[row.uid]) : 0,
+      );
+    const reference = ({ id, uid }: WeeklyTarget) => ({ id, uid });
+    const queue = scope.targets
+      .filter((row) => {
+        if (row.previous?.conflict) {
+          scope.review.push({
+            ...reference(row),
+            reason: "baseline_observation_conflict",
+          });
+          return false;
+        }
+        return true;
+      })
+      .sort(
+        (a, b) => latest(a) - latest(b) || a.uid.localeCompare(b.uid, "en"),
+      );
+    const due = queue.filter((row) => latest(row) < cutoff);
+    scope.targets = due.slice(0, capacity);
+    allocation = {
+      capacity,
+      reserveCredits,
+      observed,
+      deferred: due.slice(capacity).map(reference),
+      current: queue.filter((row) => latest(row) >= cutoff).map(reference),
+    };
+  }
   const batches: WeeklyPlan["batches"] = [];
   for (
     let offset = 0;
@@ -488,9 +574,10 @@ export function buildWeeklyRuntimePlan(
   }
   const blockers = [];
   if (
-    !scope.activeCount ||
-    scope.targets.length !== scope.activeCount ||
-    scope.review.length
+    !monthly &&
+    (!scope.activeCount ||
+      scope.targets.length !== scope.activeCount ||
+      scope.review.length)
   )
     blockers.push("weekly_scope_requires_review");
   if (batches.length > WEEKLY_LIMITS.maximumBatches)
@@ -500,7 +587,10 @@ export function buildWeeklyRuntimePlan(
     slot,
     scope,
     batches,
-    limits: WEEKLY_LIMITS,
+    limits: monthly
+      ? { ...WEEKLY_LIMITS, reserveCredits: monthly.reserveCredits }
+      : WEEKLY_LIMITS,
+    ...(allocation ? { monthly: allocation } : {}),
     maximumAccounts: scope.targets.length,
     maximumBatches: batches.length,
     blockers,

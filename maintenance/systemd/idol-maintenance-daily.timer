@@ -1,8 +1,8 @@
 [Unit]
-Description=每日零点更新公开活动来源
+Description=每周五零点免费发现并核对公开演出
 
 [Timer]
-OnCalendar=*-*-* 00:00:00 Asia/Shanghai
+OnCalendar=Fri *-*-* 00:00:00 Asia/Shanghai
 Persistent=true
 AccuracySec=1min
 Unit=idol-maintenance@daily.service

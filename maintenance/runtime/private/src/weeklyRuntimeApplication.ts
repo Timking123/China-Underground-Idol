@@ -32,7 +32,7 @@ import {
   buildWeeklyScope,
   parseWeeklyRuntimeInputs,
   readWeeklyRuntimeInputs,
-  weeklySlot,
+  observationSlot,
   WEEKLY_STAGE,
   type WeeklyInputs,
 } from "./weeklyScope.ts";
@@ -147,7 +147,9 @@ export function prepareWeeklyRuntimeProjection(options: {
     const scope = buildWeeklyScope(inputs, now);
     result.sourceSha256 = scope.sourceSha256;
     requireState(
-      scope.activeCount === scope.targets.length && scope.review.length === 0,
+      !!inspection.plan.monthly ||
+        (scope.activeCount === scope.targets.length &&
+          scope.review.length === 0),
       "weekly_current_scope_requires_review",
     );
     const targets = new Map(scope.targets.map((row) => [row.id, row]));
@@ -306,10 +308,10 @@ export function prepareWeeklyRuntimeProjection(options: {
         followersObservedAt: candidate.followersObservedAt,
         sourceUrl: candidate.sourceUrl,
         // 公开记录按实际观察时间归周，私有恢复计划仍绑定原任务槽。
-        slotId: weeklySlot(
+        slotId: observationSlot(
           inspection.plan.slot.trigger,
           new Date(candidate.followersObservedAt),
-        ).id,
+        ),
         identityGate: candidate.identityGate,
         entityKind: candidate.entityKind,
         scopeNote: candidate.scopeNote,

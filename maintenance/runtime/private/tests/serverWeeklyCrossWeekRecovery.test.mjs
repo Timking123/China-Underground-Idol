@@ -28,7 +28,7 @@ const bytes = (value) => Buffer.from(JSON.stringify(value) + "\n");
 const fixtures = path.resolve("reports/weekly-runtime/fixtures");
 
 // 全部 IO 为合成函数；时间推进只发生在测试时钟，不调用生产 adapter。
-async function harness(count = 125) {
+async function harness(count = 125, monthlyPolicy) {
   await mkdir(fixtures, { recursive: true });
   const root = await mkdtemp(path.join(fixtures, "crossweek-"));
   const source = weeklyFixture(count);
@@ -44,6 +44,7 @@ async function harness(count = 125) {
   const runtime = await createSyntheticWeeklyRuntime({
     root,
     now,
+    monthlyPolicy,
     inputs: async () => {
       state.inputs++;
       return source.inputs();
@@ -692,12 +693,13 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
       "/server/maintenanceControl.ts": `
         export const readMaintenanceControl = () => ({ paused: false, code: 'maintenance_enabled' });
         export const assertMaintenanceEnabled = () => {};
+        export const readMonthlyPolicy=()=>({monthlyBudgetCredits:"balance",reserveCredits:0});
       `,
       "/server/state.ts": `
         let pending = ${existingPending};
         export const privateDirectory = async () => {};
         export const listDirectories = async () => [];
-        export const readOptional = async (p) => p.replaceAll(String.fromCharCode(92), '/').endsWith('publish/pending.json') && pending ? { runId: 'previous' } : null;
+        export const readOptional = async (p) => p.includes("shows-2027-01-29") ? {schemaVersion:"idol-server-run-v1",runId:"shows-2027-01-29",status:"complete",finishedAt:"2027-01-30T02:30:00+08:00"} : p.replaceAll(String.fromCharCode(92), '/').endsWith('publish/pending.json') && pending ? { runId: 'previous' } : null;
         export const writeOnce = async () => {};
         export const safeFailure = (e) => e.message;
         export const prepare = () => { if (pending) throw new Error('duplicate_pending'); pending = true; console.log('TEST_PUBLICATION_PREPARED'); };
@@ -708,16 +710,16 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
         export const completeWeeklyRunRecovery = async () => {};
       `,
       "/server/weeklyPreflight.ts": `
-        export const selectWeeklyRunId = async () => 'weekly-2026-09-18';
+        export const selectWeeklyRunId = async () => 'weekly-2027-02-01';
         export const assertWeeklyApplicationReady = async () => {};
       `,
       "/src/weeklyRuntime.ts": `
-        export const runWeeklyRuntime = async () => ({ status: 'complete', slotId: '${CURRENT}', requests: 0, pendingBatches: 0 });
+        export const runWeeklyRuntime = async () => ({ status: 'complete', slotId: 'scheduled-2027-02-01', requests: 0, pendingBatches: 0 });
         export const reconcileRecurringWeeklyBatch = async () => { throw new Error('unexpected_accounting'); };
       `,
       "/server/weeklyProbe.ts": `export const refreshWeeklyPrice = async () => { throw new Error('unexpected_price'); };`,
       "/src/weeklyRuntimeApplication.ts": `
-        export const runWeeklyRuntimeApplication = async () => ({ status: 'complete', slotId: '${CURRENT}', changed: true, publicWrites: 1, review: [] });
+        export const runWeeklyRuntimeApplication = async () => ({ status: 'complete', slotId: 'scheduled-2027-02-01', changed: true, publicWrites: 1, review: [] });
       `,
       "/server/publisher.ts": `
         import { prepare } from 'crossweek:/server/state.ts';
@@ -748,7 +750,7 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
       import { register } from 'node:module';
       register('data:text/javascript,' + encodeURIComponent(${JSON.stringify(loader)}), import.meta.url);
       const RealDate = Date;
-      globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : ['2026-09-18T00:00:00+08:00'])); } };
+      globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : ['2027-02-01T02:30:00+08:00'])); } };
       globalThis.fetch = async () => { console.log('TEST_UNEXPECTED_FETCH'); throw new Error('network_forbidden'); };
       process.argv[2] = 'health';
       await import(${JSON.stringify(runner)});
@@ -769,9 +771,138 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
       assert.match(result.stdout, /TEST_PUBLICATION_PREPARED/);
       assert.match(
         result.stdout,
-        /"weeklyMaintenance":\{"runId":"weekly-2026-09-18"/,
+        /"weeklyMaintenance":\{"runId":"weekly-2027-02-01"/,
       );
       assert.doesNotMatch(result.stdout, /TEST_INCIDENT/);
     }
   }
+});
+
+test("月度增量按较小余额和月上限截取；待查次月优先，重复触发不再查余额", async () => {
+  const h = await harness(6, () => ({
+    monthlyBudgetCredits: 7,
+    reserveCredits: 1,
+  }));
+  h.state.partialRequests.clear();
+  h.state.balance = 3038;
+  h.state.time = Date.parse("2027-01-29T03:00:00+08:00");
+  h.source.model.display.groups[1].weiboUid =
+    h.source.model.display.groups[0].weiboUid;
+  const command = { trigger: "scheduled", live: true, budgetCredits: "auto" };
+  const preview = await h.runtime.run({ ...command, live: false });
+  assert.equal(preview.status, "planned");
+  assert.equal(h.state.probes, 0);
+  const first = await h.runtime.run(command);
+  assert.equal(first.status, "complete", first.blocker);
+  assert.equal(first.slotId, "scheduled-2027-01-01");
+  assert.equal(first.plan.scope.review.length, 2);
+  assert.equal(first.plan.monthly.deferred.length, 2);
+  assert.equal(first.snapshot.candidates.length, 2);
+  const repeated = await h.runtime.run(command);
+  assert.equal(repeated.reused, true);
+  assert.equal(h.state.probes, 1);
+  const projection = prepareWeeklyRuntimeProjection({
+    inspection: await h.runtime.inspect(first.slotId),
+    inputs: h.source.inputs(),
+    legacy: {
+      schemaVersion: "idol-follower-observations-v1",
+      updatedAt: null,
+      records: [],
+    },
+    current: {
+      schemaVersion: "idol-follower-observations-v2",
+      updatedAt: null,
+      records: [],
+    },
+    now: h.now(),
+  });
+  assert.equal(projection.status, "ready", projection.errors.join(","));
+  assert.equal(projection.dataset.records.length, 2);
+  assert.ok(
+    projection.dataset.records.every(
+      (r) => r.slotId === "scheduled-2027-01-29",
+    ),
+  );
+  h.state.balance = 4;
+  h.state.time = Date.parse("2027-02-01T02:00:00+08:00");
+  const next = await h.runtime.run(command);
+  assert.equal(next.status, "complete", next.blocker);
+  assert.equal(next.plan.maximumAccounts, 1);
+  assert.deepEqual(h.state.requests[1].uids, [
+    first.plan.monthly.deferred[0].uid,
+  ]);
+  assert.equal(h.state.balance, 1);
+  assert.equal(next.plan.monthly.deferred.length, 3);
+});
+
+test("余额不足一条保全待查，已有当月观察和争议项不发请求", async () => {
+  const h = await harness(3);
+  h.state.balance = 2;
+  h.state.time = Date.parse("2028-02-29T23:59:00+08:00");
+  h.source.model.display.groups[0].followersObservedAt =
+    "2028-02-01T05:00:00+08:00";
+  h.source.model.display.groups[1].uidConfidence = "low";
+  const result = await h.runtime.run({
+    trigger: "scheduled",
+    live: true,
+    budgetCredits: "auto",
+  });
+  assert.equal(result.status, "complete", result.blocker);
+  assert.equal(result.plan.monthly.current.length, 1);
+  assert.equal(result.plan.monthly.deferred.length, 1);
+  const guards = await h.runtime.store.listRuns("weekly-guards");
+  assert.equal(guards.length, 1);
+  assert.equal(JSON.parse(guards[0].files["guard.json"]).capability.balance, 2);
+  assert.equal((await h.runtime.store.listRuns("weekly-attempts")).length, 0);
+  assert.equal(result.plan.scope.review.length, 1);
+  assert.equal(h.state.requests.length, 0);
+  assert.equal(
+    (await h.runtime.inspect(result.slotId)).snapshot.candidates.length,
+    0,
+  );
+});
+
+test("同月部分响应核账后只续未查，跨月续查不重复计入本月新计划", async () => {
+  const h = await harness(51);
+  h.state.partialRequests = new Set([0]);
+  h.state.time = Date.parse("2027-12-31T23:40:00+08:00");
+  h.state.balance = 3038;
+  const command = { trigger: "scheduled", live: true, budgetCredits: "auto" };
+  const first = await h.runtime.run(command);
+  assert.equal(first.blocker, "incomplete_weekly_response");
+  h.state.time = Date.parse("2028-01-01T02:00:00+08:00");
+  await h.runtime.reconcileRecurring(first.slotId, accounting(h));
+  const recovery = await h.runtime.run({
+    ...command,
+    expectedSlot: first.slotId,
+    resumeSlot: first.slotId,
+  });
+  assert.equal(recovery.status, "complete", recovery.blocker);
+  const next = await h.runtime.run(command);
+  assert.equal(next.status, "complete", next.blocker);
+  assert.equal(next.plan.monthly.current.length, 1);
+  assert.deepEqual(
+    h.state.requests.map((row) => row.uids.length),
+    [50, 1, 50],
+  );
+  assert.equal(
+    h.state.requests[2].uids.includes(h.state.requests[1].uids[0]),
+    false,
+  );
+});
+
+test("月内配置变化在请求前熔断", async () => {
+  let reads = 0;
+  const h = await harness(1, () => ({
+    monthlyBudgetCredits: ++reads === 1 ? 100 : 10,
+    reserveCredits: 0,
+  }));
+  h.state.time = Date.parse("2027-02-01T02:00:00+08:00");
+  const result = await h.runtime.run({
+    trigger: "scheduled",
+    live: true,
+    budgetCredits: "auto",
+  });
+  assert.equal(result.blocker, "monthly_policy_changed");
+  assert.equal(h.state.requests.length, 0);
 });

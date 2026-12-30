@@ -47,6 +47,8 @@ const FAILURE_CODES = new Set([
   "RESPONSE_TOO_LARGE",
 ]);
 const ACTIONS: Record<string, string> = {
+  check_budget:
+    "本月部分团体暂未查询，旧资料保留。请核对本轮可用额度及待查队列，系统不会自动充值。",
   accounts_skipped:
     "个别账号本轮无法读取，已保留其旧资料，其余账号继续更新。账号清单与原因见服务器本轮回执。",
   inspect_logs: "请登录服务器核查维护记录，并按失败码处理。",

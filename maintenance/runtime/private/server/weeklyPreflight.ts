@@ -1,3 +1,5 @@
+import { matchesApprovedBaseline } from "./maintenanceControl.ts";
+import { MONTHLY_FROM } from "./schedule.ts";
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
@@ -585,13 +587,25 @@ export async function assertWeeklyApplicationReady(
   completed.sort((a, b) => a.preparedAt.localeCompare(b.preparedAt));
   for (let index = 1; index < completed.length; index++)
     requireState(
-      completed[index].beforeSha256 === completed[index - 1].afterSha256,
+      completed[index].beforeSha256 === completed[index - 1].afterSha256 ||
+        (completed[index].slotId >= "scheduled-" + MONTHLY_FROM &&
+          matchesApprovedBaseline(
+            completed[index - 1].slotId,
+            completed[index - 1].afterSha256,
+            completed[index].beforeSha256,
+          )),
       "weekly_preflight_public_chain_mismatch",
     );
   const current = await read(output);
   if (completed.length)
     requireState(
-      sha256(current) === completed.at(-1)!.afterSha256,
+      sha256(current) === completed.at(-1)!.afterSha256 ||
+        (validateScopedFollowerObservations(parse(current), now).valid &&
+          matchesApprovedBaseline(
+            completed.at(-1)!.slotId,
+            completed.at(-1)!.afterSha256,
+            sha256(current),
+          )),
       "weekly_preflight_public_output_drift",
     );
   else await emptyOutput(output, now);

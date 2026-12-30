@@ -180,6 +180,7 @@ export function weeklyBudget(
   budget: number | "auto",
   now: Date,
   mode: "provider" | "synthetic",
+  reserveCredits: number = WEEKLY_LIMITS.reserveCredits,
 ): { maximumCredits: number; budgetCredits: number; reserveCredits: number } {
   requireState(
     capability.schemaVersion === "idol-weekly-capability-v2" &&
@@ -227,13 +228,17 @@ export function weeklyBudget(
     typeof budgetCredits === "number" &&
       Number.isFinite(budgetCredits) &&
       budgetCredits >= maximumCredits &&
-      capability.balance - maximumCredits >= WEEKLY_LIMITS.reserveCredits,
+      Number.isSafeInteger(reserveCredits) &&
+      reserveCredits >= 0 &&
+      Number.isSafeInteger(reserveCredits * 1_000_000) &&
+      Math.round(capability.balance * 1_000_000) - micros >=
+        reserveCredits * 1_000_000,
     "weekly_budget_or_reserve_exceeded",
   );
   return {
     maximumCredits,
     budgetCredits,
-    reserveCredits: WEEKLY_LIMITS.reserveCredits,
+    reserveCredits,
   };
 }
 
@@ -472,6 +477,7 @@ export function parseWeeklyManagementEvidence(
   bytes: unknown,
   kind: WeeklyManagementKind,
   now: Date,
+  reserveCredits: number = WEEKLY_LIMITS.reserveCredits,
 ): WeeklyManagementEvidence {
   const value = providerJson(bytes);
   requireState(
@@ -544,7 +550,7 @@ export function parseWeeklyManagementEvidence(
       exactKeys(service, ["kind", "balance"], ["remaining_calls"]) &&
         service.kind === "formal_active" &&
         typeof service.balance === "number" &&
-        service.balance >= WEEKLY_LIMITS.reserveCredits &&
+        service.balance >= reserveCredits &&
         Number.isSafeInteger(service.balance * 1_000_000) &&
         (service.remaining_calls === undefined ||
           (typeof service.remaining_calls === "number" &&
@@ -560,6 +566,7 @@ export function parseWeeklyManagementEvidence(
 export function resolveCurrentWeeklyCapability(
   files: unknown,
   now: Date,
+  reserveCredits: number = WEEKLY_LIMITS.reserveCredits,
 ): WeeklyCapability {
   requireState(
     exactKeys(files, Object.values(WEEKLY_PROVIDER_FILES)) &&
@@ -577,6 +584,7 @@ export function resolveCurrentWeeklyCapability(
       files[WEEKLY_PROVIDER_FILES[kind]],
       kind,
       now,
+      reserveCredits,
     ),
   );
   const [doctor, me, command] = evidence;
@@ -623,9 +631,10 @@ export function validateWeeklyProviderCapability(
   capability: unknown,
   files: unknown,
   checkedAt: Date,
+  reserveCredits: number = WEEKLY_LIMITS.reserveCredits,
 ): void {
   requireState(
-    encode(resolveCurrentWeeklyCapability(files, checkedAt)) ===
+    encode(resolveCurrentWeeklyCapability(files, checkedAt, reserveCredits)) ===
       encode(capability),
     "weekly_provider_capability_replay_mismatch",
   );

@@ -1,8 +1,8 @@
 [Unit]
-Description=每周五零点更新资料观察
+Description=每月一日两点按余额增量核对团体资料
 
 [Timer]
-OnCalendar=Fri *-*-* 00:00:00 Asia/Shanghai
+OnCalendar=*-*-01 02:00:00 Asia/Shanghai
 Persistent=true
 AccuracySec=1min
 Unit=idol-maintenance@weekly.service

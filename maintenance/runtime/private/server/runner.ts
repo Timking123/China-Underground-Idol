@@ -1,7 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
-import { sha256 } from "../src/sourceCapture.ts";
+import {
+  MONTHLY_FROM,
+  profileMonth,
+  shanghaiDay,
+  showWeek,
+} from "./schedule.ts";
+import { sha256, isTimestamp } from "../src/sourceCapture.ts";
 import {
   readWeeklyRunReceipt,
   requestWeeklyRunRecovery,
@@ -10,7 +16,6 @@ import {
 import type { Incident } from "./notify.ts";
 import { sendMaintenanceIncident, sendMaintenanceNotice } from "./incident.ts";
 import {
-  listDirectories,
   privateDirectory,
   readOptional,
   safeFailure,
@@ -27,8 +32,7 @@ const BASE = "/srv/china-underground-idol/maintenance";
 const STATE = resolve(BASE, "state");
 const REPO = resolve(BASE, "repo");
 const PROFILE = resolve(STATE, "browser-profile");
-const day = (now = new Date()): string =>
-  new Date(now.getTime() + 8 * 3600_000).toISOString().slice(0, 10);
+const day = () => shanghaiDay(new Date());
 
 async function notify(incident: Omit<Incident, "message">) {
   assertMaintenanceEnabled();
@@ -42,79 +46,91 @@ async function notify(incident: Omit<Incident, "message">) {
   return result;
 }
 
+async function cycleAlert(kind: string, code: string) {
+  return notify({
+    runId: "health-" + day(),
+    kind: "health",
+    code,
+    source: kind,
+    action:
+      code === "notification_pending"
+        ? "configure_credentials"
+        : "inspect_logs",
+  });
+}
+
+function validShowReceipt(
+  receipt: Record<string, unknown>,
+  runId: string,
+  now: Date,
+) {
+  return (
+    receipt.schemaVersion === "idol-server-run-v1" &&
+    receipt.runId === runId &&
+    receipt.status === "complete" &&
+    isTimestamp(receipt.finishedAt) &&
+    Date.parse(receipt.finishedAt) <= now.getTime() &&
+    Date.parse(receipt.finishedAt) >=
+      Date.parse(runId.slice(6) + "T00:00:00+08:00")
+  );
+}
+
 async function health() {
   const now = new Date();
-  if (
-    now.getTime() >= Date.parse("2026-09-11T00:00:00+08:00") &&
-    !(await readOptional(resolve(STATE, "publish/pending.json")))
-  ) {
-    const { selectWeeklyRunId } = await import("./weeklyPreflight.ts");
-    const selected = await selectWeeklyRunId(STATE, now);
-    const receipt = await readWeeklyRunReceipt(STATE, selected, now);
-    // 每次仅处理一个槽，交由 supervisor 消费发布后，下次健康检查再处理本周。
-    if (receipt?.status !== "complete")
+  if (await readOptional(resolve(STATE, "publish/pending.json"))) {
+    await cycleAlert("publication", "publication_unconfirmed");
+    throw new Error("publication_unconfirmed");
+  }
+  // 只追当前周期，按实际观测时间采集。每轮只处理一个槽，留给 supervisor 独立消费。
+  const showId = "shows-" + showWeek(now);
+  if (showWeek(now) >= MONTHLY_FROM) {
+    const folder = resolve(STATE, "runs", showId);
+    const show = await readOptional(resolve(folder, "receipt.json"));
+    if (!show && !(await readOptional(resolve(folder, "attempt.json"))))
       return {
         status: "complete",
         checkedAt: now.toISOString(),
-        weeklyMaintenance: await maintenance("weekly"),
+        showMaintenance: await maintenance("daily"),
       };
+    if (!show || !validShowReceipt(show, showId, now))
+      await cycleAlert("shows", "scheduled_run_missing");
+    if (
+      Array.isArray(show?.notificationFailures) &&
+      show.notificationFailures.length
+    )
+      await cycleAlert("shows", "notification_pending");
   }
-  if (await readOptional(resolve(STATE, "publish/pending.json")))
-    await notify({
-      runId: `health-${day()}`,
-      kind: "health",
-      code: "publication_unconfirmed",
-      source: "publication",
-      action: "inspect_logs",
-    });
-  for (const [kind, maximumAge] of [
-    ["daily", 27 * 3600_000],
-    ["weekly", 8 * 86400_000],
-  ] as const) {
-    const names = (await listDirectories(resolve(STATE, "runs"))).filter(
-      // runs 同时保存应用意图等内部目录，只有完整日期名属于定时运行。
-      (name) =>
-        name.startsWith(`${kind}-`) &&
-        /^(?:daily|weekly)-\d{4}-\d{2}-\d{2}$/u.test(name),
-    );
-    const name = names.at(-1);
-    const receipt = name
-      ? kind === "weekly"
-        ? await readWeeklyRunReceipt(STATE, name)
-        : await readOptional(resolve(STATE, "runs", name, "receipt.json"))
-      : null;
-    if (
-      !receipt &&
-      !name &&
-      kind === "weekly" &&
-      now.getTime() < Date.parse("2026-09-12T00:00:00+08:00")
-    )
-      continue;
-    if (
-      !receipt ||
-      receipt.status !== "complete" ||
-      typeof receipt.finishedAt !== "string" ||
-      now.getTime() - Date.parse(receipt.finishedAt) > maximumAge
-    )
-      await notify({
-        runId: `health-${day()}`,
-        kind: "health",
-        code: "scheduled_run_missing",
-        source: kind,
-        action: "inspect_logs",
-      });
+  if (profileMonth(now).due) {
+    const { selectWeeklyRunId } = await import("./weeklyPreflight.ts");
+    const selected = await selectWeeklyRunId(STATE, now);
+    const receipt = await readWeeklyRunReceipt(STATE, selected, now);
+    if (receipt?.status !== "complete") {
+      if (
+        !receipt &&
+        (await readOptional(resolve(STATE, "runs", selected, "attempt.json")))
+      )
+        await cycleAlert("profiles", "scheduled_run_missing");
+      else {
+        try {
+          return {
+            status: "complete",
+            checkedAt: now.toISOString(),
+            weeklyMaintenance: await maintenance("weekly"),
+          };
+        } catch (error) {
+          // 项目月预算关闭时保留演出与站点检查，未产生意图的月份仍可在启用后补跑。
+          if (safeFailure(error) !== "monthly_budget_disabled") throw error;
+          console.log(JSON.stringify({ monthly: "disabled" }));
+        }
+      }
+    }
     if (
       Array.isArray(receipt?.notificationFailures) &&
       receipt.notificationFailures.length
     )
-      await notify({
-        runId: `health-${day()}`,
-        kind: "health",
-        code: "notification_pending",
-        source: kind,
-        action: "configure_credentials",
-      });
+      await cycleAlert("profiles", "notification_pending");
   }
+  assertMaintenanceEnabled();
   const response = await fetch("https://chikaidol.cn/manifest.sha256", {
     redirect: "error",
     signal: AbortSignal.timeout(20_000),
@@ -133,29 +149,40 @@ async function health() {
 
 async function maintenance(kind: "daily" | "weekly") {
   assertMaintenanceEnabled();
-  let slot = day();
+  const now = new Date();
+  let slot = showWeek(now);
+  requireState(slot >= MONTHLY_FROM, "schedule_not_started");
+  requireState(
+    !(await readOptional(resolve(STATE, "publish/pending.json"))),
+    "publication_unconfirmed",
+  );
   if (kind === "weekly") {
+    requireState(profileMonth(now).due, "monthly_not_due");
     const { selectWeeklyRunId } = await import("./weeklyPreflight.ts");
-    slot = (await selectWeeklyRunId(STATE)).slice(7);
-    requireState(
-      !(await readOptional(resolve(STATE, "publish/pending.json"))),
-      "publication_unconfirmed",
-    );
+    slot = (await selectWeeklyRunId(STATE, now)).slice(7);
   }
-  const runId = `${kind}-${slot}`;
+  const runId = (kind === "weekly" ? "weekly-" : "shows-") + slot;
   const folder = resolve(STATE, "runs", runId);
   const existing =
     kind === "weekly"
       ? await readWeeklyRunReceipt(STATE, runId)
       : await readOptional(resolve(folder, "receipt.json"));
   let recovery: { runId: string; expectedReceiptSha256: string } | undefined;
+  if (kind === "weekly" && existing?.status !== "complete") {
+    const { readMonthlyPolicy } = await import("./maintenanceControl.ts");
+    readMonthlyPolicy();
+  }
   if (existing) {
     if (existing.status === "complete") {
       if (kind === "weekly") {
         const { assertWeeklyApplicationReady } =
           await import("./weeklyPreflight.ts");
         await assertWeeklyApplicationReady(STAGE, STATE);
-      }
+      } else
+        requireState(
+          validShowReceipt(existing, runId, now),
+          "invalid_show_receipt",
+        );
       return { runId, reused: true, status: "complete" };
     }
     requireState(
@@ -197,6 +224,10 @@ async function maintenance(kind: "daily" | "weekly") {
         stateRoot: STATE,
         profileRoot: PROFILE,
       });
+      requireState(
+        daily.sources.some((item) => item.status === "complete"),
+        "daily_no_successful_sources",
+      );
       changed = daily.changed;
       result = daily;
       incidents.push(...daily.incidents);
@@ -218,9 +249,15 @@ async function maintenance(kind: "daily" | "weekly") {
             expectedSlot: `scheduled-${slot}`,
             ...(recovery ? { resumeSlot: `scheduled-${slot}` } : {}),
           }),
-        refreshPrice: () =>
-          refreshWeeklyPrice({ stageRoot: STAGE, profileRoot: PROFILE }),
-        reconcile: (slotId) => reconcileRecurringWeeklyBatch(slotId, PROFILE),
+        refreshPrice: async () => {
+          assertMaintenanceEnabled();
+          (await import("./maintenanceControl.ts")).readMonthlyPolicy();
+          return refreshWeeklyPrice({ stageRoot: STAGE, profileRoot: PROFILE });
+        },
+        reconcile: async (slotId) => {
+          assertMaintenanceEnabled();
+          return reconcileRecurringWeeklyBatch(slotId, PROFILE);
+        },
       });
       requireState(
         collection.status === "complete" && collection.slotId,
@@ -228,6 +265,7 @@ async function maintenance(kind: "daily" | "weekly") {
       );
       const { runWeeklyRuntimeApplication } =
         await import("../src/weeklyRuntimeApplication.ts");
+      assertMaintenanceEnabled();
       const application = await runWeeklyRuntimeApplication({
         slotId: collection.slotId,
         apply: true,
@@ -244,9 +282,22 @@ async function maintenance(kind: "daily" | "weekly") {
           cachedBatches: collection.cachedBatches,
           reused: collection.reused,
           reconciledBatches: collection.reconciledBatches,
+          deferred: collection.plan?.monthly?.deferred ?? [],
+          current: collection.plan?.monthly?.current.length ?? 0,
+          review: collection.plan?.scope.review ?? [],
         },
         application,
       };
+      if (collection.plan?.monthly?.deferred.length)
+        incidents.push({
+          code: "monthly_queue_deferred",
+          action: "check_budget",
+        });
+      if (collection.plan?.scope.review.length)
+        incidents.push({
+          code: "monthly_identity_review",
+          action: "review_changes",
+        });
       if (
         application.review.some(
           (item) =>
@@ -289,6 +340,7 @@ async function maintenance(kind: "daily" | "weekly") {
     for (const incident of new Map(
       incidents.map((item) => [item.code, item]),
     ).values()) {
+      assertMaintenanceEnabled();
       const notice = await sendMaintenanceNotice(
         {
           runId,
@@ -298,7 +350,7 @@ async function maintenance(kind: "daily" | "weekly") {
           action: incident.action ?? "inspect_logs",
         },
         { stateRoot: STATE, sendKey: process.env.SERVERCHAN_SENDKEY },
-      );
+      ).catch(() => ({ status: "blocked" as const, code: "NOTICE_FAILED" }));
       console.log(
         JSON.stringify({ notification: notice.status, code: notice.code }),
       );
@@ -347,7 +399,14 @@ async function maintenance(kind: "daily" | "weekly") {
       code: "maintenance_failed",
       source: kind,
       action: "inspect_logs",
-    });
+    }).catch(() =>
+      console.error(
+        JSON.stringify({
+          notification: "blocked",
+          code: "notification_delivery_failed",
+        }),
+      ),
+    );
     throw new Error(code, { cause: error });
   }
 }

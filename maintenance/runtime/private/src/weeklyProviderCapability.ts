@@ -103,6 +103,7 @@ function runManagement(
 export async function collectCurrentWeeklyProviderCapability(request?: {
   pendingAccounts: number;
   budgetCredits: number | "auto";
+  reserveCredits?: number;
 }): Promise<{
   capability: WeeklyCapability;
   files: Record<string, Buffer>;
@@ -122,13 +123,19 @@ export async function collectCurrentWeeklyProviderCapability(request?: {
     throw error;
   }
   const price = parseWeeklyProviderPrice(priceBytes, new Date());
+  const reserve = request?.reserveCredits ?? WEEKLY_LIMITS.reserveCredits;
+  requireState(
+    Number.isSafeInteger(reserve) && reserve >= 0,
+    "invalid_monthly_reserve",
+  );
   const maximumCredits = request
     ? request.pendingAccounts * Number(price.target.pricePerUnit)
     : 0;
   if (request)
     requireState(
       Number.isSafeInteger(request.pendingAccounts) &&
-        request.pendingAccounts > 0 &&
+        (request.pendingAccounts > 0 ||
+          (request.pendingAccounts === 0 && request.reserveCredits === 0)) &&
         Number.isSafeInteger(maximumCredits) &&
         (request.budgetCredits === "auto" ||
           (Number.isFinite(request.budgetCredits) &&
@@ -171,7 +178,12 @@ export async function collectCurrentWeeklyProviderCapability(request?: {
       stderr: "",
       projection,
     });
-    const proof = parseWeeklyManagementEvidence(bytes, kind, new Date());
+    const proof = parseWeeklyManagementEvidence(
+      bytes,
+      kind,
+      new Date(),
+      reserve,
+    );
     if (kind !== "command") {
       requireState(
         proof.projection.accountScopeHash === price.accountScopeHash,
@@ -179,14 +191,14 @@ export async function collectCurrentWeeklyProviderCapability(request?: {
       );
       const service = proof.projection.service_status as { balance: number };
       requireState(
-        service.balance - maximumCredits >= WEEKLY_LIMITS.reserveCredits,
+        service.balance - maximumCredits >= reserve,
         "weekly_budget_or_reserve_exceeded",
       );
     }
     files[WEEKLY_PROVIDER_FILES[kind]] = bytes;
   }
   return {
-    capability: resolveCurrentWeeklyCapability(files, new Date()),
+    capability: resolveCurrentWeeklyCapability(files, new Date(), reserve),
     files,
   };
 }

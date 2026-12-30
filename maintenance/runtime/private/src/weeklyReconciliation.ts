@@ -9,6 +9,7 @@ import {
   type WeeklyProfile,
   type WeeklyRawResponse,
 } from "./weeklyContract.ts";
+import { MONTHLY_FROM, shanghaiDay } from "../server/schedule.ts";
 import { WEEKLY_LIMITS, weeklySlot } from "./weeklyScope.ts";
 
 export const WITHHELD_SLOT = "manual-2026-09-09";
@@ -768,12 +769,23 @@ export function prepareRecurringWeeklyReconciliation(
       /^[a-f0-9]{64}$/u.test(plan.scope.sourceSha256) &&
       Array.isArray(plan.scope.targets) &&
       Array.isArray(plan.scope.review) &&
-      plan.scope.review.length === 0 &&
+      (object(plan.monthly) || plan.scope.review.length === 0) &&
       Array.isArray(plan.batches) &&
       plan.batches.length >= batches.length &&
       plan.batches.length <= WEEKLY_LIMITS.maximumBatches &&
       plan.maximumBatches === plan.batches.length &&
-      same(plan.limits, WEEKLY_LIMITS) &&
+      (object(plan.monthly)
+        ? typeof plan.slot.date === "string" &&
+          plan.slot.date >= MONTHLY_FROM &&
+          Number.isSafeInteger(plan.monthly.reserveCredits) &&
+          Number(plan.monthly.reserveCredits) >= 0 &&
+          Array.isArray(plan.monthly.deferred) &&
+          Array.isArray(plan.monthly.current) &&
+          same(plan.limits, {
+            ...WEEKLY_LIMITS,
+            reserveCredits: plan.monthly.reserveCredits,
+          })
+        : same(plan.limits, WEEKLY_LIMITS)) &&
       Array.isArray(plan.blockers) &&
       plan.blockers.length === 0,
     "invalid_recurring_weekly_plan",
@@ -813,7 +825,15 @@ export function prepareRecurringWeeklyReconciliation(
   );
   requireState(
     plan.maximumAccounts === expectedTargets.length &&
-      plan.scope.activeCount === expectedTargets.length &&
+      (object(plan.monthly)
+        ? Number(plan.scope.activeCount) ===
+          expectedTargets.length +
+            (plan.monthly.deferred as unknown[]).length +
+            (plan.monthly.current as unknown[]).length +
+            plan.scope.review.filter(
+              (row) => object(row) && row.reason !== "active_status_conflict",
+            ).length
+        : plan.scope.activeCount === expectedTargets.length) &&
       new Set(expectedTargets.map((row) => row.uid)).size ===
         expectedTargets.length &&
       new Set(expectedTargets.map((row) => row.id)).size ===
@@ -889,6 +909,16 @@ export function prepareRecurringWeeklyReconciliation(
     );
     const capability = guard.capability as unknown as WeeklyCapability;
     const deadline = weeklyGuardDeadline(plan.slot, guard);
+    const reserve =
+      shanghaiDay(new Date(guard.checkedAt)) >= MONTHLY_FROM
+        ? (guard.budget.reserveCredits as number)
+        : WEEKLY_LIMITS.reserveCredits;
+    requireState(
+      typeof reserve === "number" &&
+        Number.isSafeInteger(reserve) &&
+        reserve >= 0,
+      "invalid_monthly_reserve",
+    );
     requireState(
       same(
         weeklyBudget(
@@ -897,6 +927,7 @@ export function prepareRecurringWeeklyReconciliation(
           guard.budget.budgetCredits as number,
           new Date(guard.checkedAt),
           mode,
+          reserve,
         ),
         guard.budget,
       ) && capability.accountScope === proof.accountScopeHash,
@@ -944,6 +975,7 @@ export function prepareRecurringWeeklyReconciliation(
       guard.budget.budgetCredits as number,
       new Date(attempt.startedAt),
       mode,
+      reserve,
     );
     requireState(
       keys(receipt, [
@@ -1060,7 +1092,7 @@ export function prepareRecurringWeeklyReconciliation(
           recurringCreditMicros(ledgerRow.delta, true) === -charged &&
           recurringCreditMicros(ledgerRow.balanceAfter, true) ===
             balance - charged &&
-          balance - charged >= WEEKLY_LIMITS.reserveCredits * 1_000_000,
+          balance - charged >= reserve * 1_000_000,
         "official_balance_chain_mismatch",
       );
       ledgerIds.push(String(ledgerRow.id));

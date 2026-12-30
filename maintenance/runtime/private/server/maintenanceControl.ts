@@ -11,42 +11,43 @@ export interface MaintenanceControl {
     | "maintenance_control_invalid";
 }
 
+function rootRecord(filename: string): Record<string, unknown> {
+  let directory = path.dirname(filename);
+  for (;;) {
+    const info = lstatSync(directory);
+    if (
+      !info.isDirectory() ||
+      info.isSymbolicLink() ||
+      (process.platform !== "win32" &&
+        (info.uid !== 0 || (info.mode & 0o022) !== 0))
+    )
+      throw new Error("control_parent");
+    const parent = path.dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  const info = lstatSync(filename);
+  if (
+    !info.isFile() ||
+    info.nlink !== 1 ||
+    info.size > 1024 ||
+    (process.platform !== "win32" &&
+      (info.uid !== 0 || (info.mode & 0o022) !== 0))
+  )
+    throw new Error("control_file");
+  return JSON.parse(readFileSync(filename, "utf8")) as Record<string, unknown>;
+}
+
 /** 只有 root 管理的明确 enabled 才放行；缺失、损坏、链接或权限漂移均拒绝。 */
 export function readMaintenanceControl(
   filename = MAINTENANCE_CONTROL,
 ): MaintenanceControl {
   try {
-    let directory = path.dirname(filename);
-    for (;;) {
-      const info = lstatSync(directory);
-      if (
-        !info.isDirectory() ||
-        info.isSymbolicLink() ||
-        (process.platform !== "win32" &&
-          (info.uid !== 0 || (info.mode & 0o022) !== 0))
-      )
-        throw new Error("control_parent");
-      const parent = path.dirname(directory);
-      if (parent === directory) break;
-      directory = parent;
-    }
-    const info = lstatSync(filename);
-    if (
-      !info.isFile() ||
-      info.nlink !== 1 ||
-      info.size > 1024 ||
-      (process.platform !== "win32" &&
-        (info.uid !== 0 || (info.mode & 0o022) !== 0))
-    )
-      throw new Error("control_file");
-    const value = JSON.parse(readFileSync(filename, "utf8")) as Record<
-      string,
-      unknown
-    >;
+    const value = rootRecord(filename);
     if (
       Object.keys(value).sort().join(",") !== "mode,schemaVersion" ||
       value.schemaVersion !== "idol-maintenance-control-v1" ||
-      !["paused", "enabled"].includes(String(value.mode))
+      (value.mode !== "paused" && value.mode !== "enabled")
     )
       throw new Error("control_schema");
     return value.mode === "enabled"
@@ -60,4 +61,64 @@ export function readMaintenanceControl(
 export function assertMaintenanceEnabled(): void {
   const control = readMaintenanceControl();
   if (control.paused) throw new Error(control.code);
+}
+
+export interface MonthlyPolicy {
+  monthlyBudgetCredits: number | "balance";
+  reserveCredits: number;
+}
+
+/** 独立于总暂停开关。缺失、非正规文件、未知字段或零预算都不得启动收费。 */
+export function readMonthlyPolicy(
+  filename = "/etc/china-underground-idol/maintenance-monthly.json",
+): MonthlyPolicy {
+  try {
+    const value = rootRecord(filename);
+    const { monthlyBudgetCredits, reserveCredits } = value;
+    const valid = (n: unknown): n is number =>
+      typeof n === "number" &&
+      Number.isSafeInteger(n) &&
+      n >= 0 &&
+      Number.isSafeInteger(n * 1_000_000);
+    if (
+      Object.keys(value).sort().join(",") !==
+        "monthlyBudgetCredits,reserveCredits,schemaVersion" ||
+      value.schemaVersion !== "idol-maintenance-monthly-v1" ||
+      !valid(reserveCredits) ||
+      !(monthlyBudgetCredits === "balance" || valid(monthlyBudgetCredits))
+    )
+      throw new Error("invalid");
+    if (monthlyBudgetCredits !== 0)
+      return { monthlyBudgetCredits, reserveCredits };
+  } catch {
+    throw new Error("monthly_policy_invalid");
+  }
+  throw new Error("monthly_budget_disabled");
+}
+
+/** 只接受已复核的旧末槽 → 新公开文件这一条边，不能跳过缺失账本、失败或未签收的应用。 */
+export function matchesApprovedBaseline(
+  priorSlot: string,
+  priorOutput: string,
+  nextInput: string,
+  filename = "/etc/china-underground-idol/maintenance-baseline.json",
+): boolean {
+  try {
+    const approval = rootRecord(filename);
+    return (
+      Object.keys(approval).sort().join(",") ===
+        "nextInput,priorOutput,priorSlot,schemaVersion" &&
+      approval.schemaVersion === "idol-maintenance-baseline-v1" &&
+      /^scheduled-\d{4}-\d{2}-\d{2}$/u.test(priorSlot) &&
+      priorSlot < "scheduled-2027-01-01" &&
+      /^[a-f0-9]{64}$/u.test(priorOutput) &&
+      /^[a-f0-9]{64}$/u.test(nextInput) &&
+      priorOutput !== nextInput &&
+      approval.priorSlot === priorSlot &&
+      approval.priorOutput === priorOutput &&
+      approval.nextInput === nextInput
+    );
+  } catch {
+    return false;
+  }
 }

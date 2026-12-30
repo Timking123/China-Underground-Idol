@@ -376,13 +376,20 @@ export function dailyWithCollectorsForTest(
   return (options) => lockedDaily(options, collectors);
 }
 export async function runDaily(options: DailyOptions): Promise<DailyResult> {
+  const { assertMaintenanceEnabled } = await import("./maintenanceControl.ts");
+  assertMaintenanceEnabled();
   return lockedDaily(options, {
-    browser: async (source, profileRoot) =>
-      (await import("./browserCollector.ts")).collectBrowserSource(
+    browser: async (source, profileRoot) => {
+      assertMaintenanceEnabled();
+      return (await import("./browserCollector.ts")).collectBrowserSource(
         source,
         profileRoot,
-      ),
-    http: collectPublicRun,
+      );
+    },
+    http: async (...args) => {
+      assertMaintenanceEnabled();
+      return collectPublicRun(...args);
+    },
   });
 }
 
