@@ -79,7 +79,7 @@ test("完整保留399个稳定ID、375条历史存续与两个独立Lumina档案
     ...ids(current.additions),
     ...ids(current.regional.newGroups),
   ]);
-  assert.equal(current.regional.edits.length, 55);
+  assert.equal(current.regional.edits.length, 57);
   assert.equal(current.regional.newGroups.length, 297);
   assert.equal(catalog.groups.length, 782);
   assert.equal(

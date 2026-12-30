@@ -96,7 +96,7 @@ export function reviewedDirectory(groups, review, mode, now = new Date()) {
     check(
       review?.revisions?.length >= 31 &&
         review?.additions?.length >= 86 &&
-        review?.regional?.edits?.length >= 55 &&
+        review?.regional?.edits?.length >= 57 &&
         review?.regional?.newGroups?.length >= 297,
       "缺少本轮复核记录",
     );
@@ -381,7 +381,7 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
             !["agency", "programme", "accountChanged"].includes(state))) &&
         Array.isArray(evidence) &&
         evidence.length &&
-        evidence.length <= 8 &&
+        evidence.length <= (hasAlsoIn ? 12 : 8) &&
         evidence.every(
           (e) =>
             keys(e, ["url", "note"]) &&
@@ -405,6 +405,15 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
               other !== city &&
               evidence.some((e) => e.note.includes(other.replace(/市$/u, ""))),
           ),
+        id,
+      );
+    // 保留原来的八条一般依据。只有独立的跨城记录可以使用额外位置。
+    if (evidence.length > 8)
+      check(
+        evidence.filter(
+          (e) =>
+            !otherCities.some((c) => e.note.includes(c.replace(/市$/u, ""))),
+        ).length <= 8,
         id,
       );
     const [status, isActive] = states.get(state) ?? [];

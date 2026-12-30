@@ -1014,7 +1014,9 @@ test("失效状态优先于是否提前，旧结束未知时不因补录过去�
   }
 });
 
-test("旧版延期只能经本人核对后更新，升级前原样导出，升级后同版订阅解锁", () => {
+test("旧版延期只能经本人核对后更新，升级前原样导出，升级后同版订阅解锁", (t) => {
+  // 恢复预览会读取本机时钟，固定在改期之前，并在下方验证结束时刻。
+  t.mock.timers.enable({ apis: ["Date"], now: now.getTime() });
   const old = snapshot({ ...first, status: "postponed" });
   delete old.dataTime;
   delete old.notes;
@@ -1059,6 +1061,13 @@ test("旧版延期只能经本人核对后更新，升级前原样导出，升�
   assert.equal(feed.conflicts([current]).size, 0);
   assert.equal(createTripGuard(disk, 2).conflicts([first]).has(first.id), true);
   assert.equal(tab.upgradeLegacy(saved, current, now).ok, false);
+
+  const restore = () =>
+    createTrips(memory(), 3).restore(raw, index, "legacy", new Set([first.id]));
+  t.mock.timers.tick(Date.parse("2026-12-30T05:59:59.999Z") - now.getTime());
+  assert.equal(restore().ok, true);
+  t.mock.timers.tick(1);
+  assert.equal(restore().ok, false);
 });
 
 test("延期复核期间出现新版证据或他页删除，旧按钮不覆盖、不复活；取消不能自动转回计划举行", () => {

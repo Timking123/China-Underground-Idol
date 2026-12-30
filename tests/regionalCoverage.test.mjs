@@ -147,13 +147,20 @@ test("省市、湾区和跨城单列，地址栏往返不增减本地团数", ()
   const other = (x) =>
     m.otherLocalGroups(groups, { ...sz, ...x }).map((g) => g.id);
   assert.deepEqual(other({}), [
+    "g134",
+    "g142",
+    "g143",
     "g145",
+    "g149",
     "g151",
     "g154",
     "g158",
+    "g161",
     "g163",
     "g167",
+    "g172",
     "g494",
+    "g498",
     "g502",
     "g511",
     "g517",
@@ -175,10 +182,14 @@ test("省市、湾区和跨城单列，地址栏往返不增减本地团数", ()
   assert.deepEqual(other({ q: "ELEWINK" }), ["g494"]);
   assert.deepEqual(other({ regionRole: "founding" }), []);
   assert.deepEqual(other({ status: "active" }), [
+    "g142",
     "g145",
+    "g149",
     "g154",
+    "g161",
     "g167",
     "g494",
+    "g498",
     "g502",
     "g511",
     "g557",
@@ -477,16 +488,19 @@ test("跨城补录不改变建团、主活动地和历史账号归属", () => {
       "g173",
       "g494",
       "g502",
+      "g516",
       "g538",
       "g563",
       "g689",
       "g690",
+      "g701",
       "g703",
       "g704",
       "g725",
     ],
     揭阳: ["g154", "g689"],
-    佛山: ["g520"],
+    佛山: ["g124", "g125", "g143", "g146", "g518", "g520"],
+    东莞: ["g163"],
     惠州: ["g163"],
   })) {
     const parsed = m.parseGroupListSearch(
@@ -501,7 +515,8 @@ test("跨城补录不改变建团、主活动地和历史账号归属", () => {
       ids,
     );
     assert.ok(!across.some((g) => local.includes(g)));
-    if (city !== "广州") assert.equal(local.length, 0);
+    const mainCounts = { 广州: 163, 东莞: 2 };
+    assert.equal(local.length, mainCounts[city] ?? 0, city);
   }
   for (const row of [
     ...current.regional.edits,
@@ -514,4 +529,64 @@ test("跨城补录不改变建团、主活动地和历史账号归属", () => {
         row.id + " " + url,
       );
   }
+});
+
+test("跨城资料保留八条一般依据，额外条目只供列明的跨城活动，链接不能重用", () => {
+  const copy = JSON.parse(JSON.stringify(current));
+  const row = copy.regional.newGroups.find((g) => g.id === "g494");
+  const project = () => reviewedDirectory(base, copy, "current");
+  const evidence = Array.from({ length: 13 }, (_, i) => ({
+    url: "https://example.org/record/" + i,
+    note: i < 8 ? "珠海本地资料" : "深圳跨城活动",
+  }));
+  delete row.alsoIn;
+  row.evidence = evidence.slice(0, 8);
+  assert.doesNotThrow(project);
+  row.evidence = evidence.slice(0, 9);
+  assert.throws(project, /g494/u);
+  row.alsoIn = "深圳市";
+  row.evidence = evidence.slice(0, 12);
+  const result = project().groups.find((g) => g.id === row.id);
+  assert.deepEqual(
+    result.regionalEvidence.map((p) => p.url),
+    row.evidence.map((p) => p.url),
+  );
+  row.evidence = evidence;
+  assert.throws(project, /g494/u);
+  row.evidence = evidence.slice(0, 12);
+  row.evidence[8] = { ...evidence[8], note: "珠海本地资料" };
+  assert.throws(project, /g494/u);
+  row.evidence[8] = { ...evidence[9] };
+  assert.throws(project, /g494/u);
+});
+
+test("跨城场次与主页归属分离，单场及港澳客演只补来源", () => {
+  for (const id of ["g505", "g530", "g570", "g579", "g580", "g699", "g742"]) {
+    const g = get(id);
+    assert.ok(
+      g.sources.some((s) => /深圳|广州/u.test(s.note)),
+      id,
+    );
+    assert.ok(!g.tags.some((t) => t.startsWith("跨城活动 · ")), id);
+  }
+  for (const id of ["g134", "g143", "g163", "g172", "g699"])
+    assert.equal(get(id).isActive, false, id);
+  for (const id of ["g149", "g161"]) {
+    assert.equal(get(id).activity.city, "广州市", id);
+    assert.ok(get(id).tags.includes("跨城活动 · 深圳市"), id);
+  }
+});
+
+test("共用团号时，三葉草旋律的旧演出不计给后续组合 AzuAru", () => {
+  for (const mid of ["5183041431404629", "5192069343875479"]) {
+    const link = "https://www.sina.cn/news/detail/" + mid + ".html";
+    const owners = groups.filter((g) => g.sources.some((s) => s.url === link));
+    assert.deepEqual(
+      owners.map((g) => g.id),
+      ["g742"],
+      mid,
+    );
+  }
+  assert.equal(get("g742").status, "原体制已结束");
+  assert.equal(get("g781").status, "暂停活动");
 });

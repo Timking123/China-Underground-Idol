@@ -1679,7 +1679,7 @@
     ],
     "regional": {
       "schemaVersion": "idol-regional-review-v1",
-      "reviewedAt": "2026-12-29T19:04:33.777Z",
+      "reviewedAt": "2026-12-30T06:12:25.970Z",
       "edits": [
         {
           "id": "g112",
@@ -2011,8 +2011,13 @@
             {
               "url": "https://wx4.sinaimg.cn/middle/008AfTw6gy1ifu9znaxh5j30xx1184fn.jpg",
               "note": "公告写明 11 月 14 日后暂停活动，直至新体制披露。"
+            },
+            {
+              "url": "https://m.weibo.cn/detail/5181460454837577",
+              "note": "团方日历将 2025 年 8 月 24 日标为佛山，2026 年 1 月 17 日另列顺德场。"
             }
-          ]
+          ],
+          "alsoIn": "佛山市"
         },
         {
           "id": "g126",
@@ -2167,8 +2172,21 @@
             {
               "url": "https://idol.schoid.cn/idols/misaku",
               "note": "地偶情报馆团体目录将该组列在广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5279657441627325.html",
+              "note": "团方公布 2026 年 3 月 21 日深圳 HOU 的演出歌单。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5335914490370808.html",
+              "note": "8 月 30 日深圳 HOU LIVE 阵容列有道咲。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5364544382705758.html",
+              "note": "团方将 11 月 15 日的演出从深圳改到广州，该场不计入深圳。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g135",
@@ -2329,8 +2347,17 @@
             {
               "url": "https://www.huayinjie.com/groups?solo=include&debutCity=%E5%B9%BF%E5%B7%9E&status=ACTIVE&sort=updated&direction=desc&page=3",
               "note": "花音街按出道城市广州筛选时收录UMINE。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5348427556197462.html",
+              "note": "团方回顾 2026 年 9 月 27 日深圳绮丽偶像日 mini Vol.10。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5350758157388829.html",
+              "note": "团方回顾 10 月 4 日深圳绮丽偶像日 Vol.03。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g143",
@@ -2355,7 +2382,15 @@
             {
               "url": "https://idol.schoid.cn/idols/mefloar",
               "note": "地偶情报馆团体目录将该组列在广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5219490940063416.html",
+              "note": "团方往期活动表列出 6 月 8 日与 8 月 10 日深圳场、5 月 3 日与 11 月 23 日佛山场。"
             }
+          ],
+          "alsoIn": [
+            "深圳市",
+            "佛山市"
           ]
         },
         {
@@ -2424,8 +2459,13 @@
             {
               "url": "https://idol.schoid.cn/idols/akeboshiflash",
               "note": "地偶情报馆团体目录将该组列在广州。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5267370366730585.html",
+              "note": "团方日历列出佛山顺德的两场活动，7 月 12 日 IDOL WAVE、次年 1 月 17 日《镜与黑桃的悖论》。"
             }
-          ]
+          ],
+          "alsoIn": "佛山市"
         },
         {
           "id": "g147",
@@ -2849,11 +2889,20 @@
             {
               "url": "https://www.sina.cn/news/detail/5336594345364402.html",
               "note": "9 月 6 日惠州惠城 VOX Livehouse 的联动名单列出该团参演成员。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5267021354506880.html",
+              "note": "团号发布东莞 Massive Livehouse 两日阵容，Smoky Candy 参加 2026 年 3 月 14 日首日场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5355084837818284.html",
+              "note": "团方公布 10 月 17 日东莞萤火虫的现场歌单与回顾。"
             }
           ],
           "alsoIn": [
             "深圳市",
-            "惠州市"
+            "惠州市",
+            "东莞市"
           ]
         },
         {
@@ -3101,8 +3150,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5153450976348058.html",
               "note": "同年 4 月，广州喜邻里场次的预告使用旧名。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5335914490370808.html",
+              "note": "青空偶像纪 Vol.7 公告将 Boundless 列入 2026 年 8 月 30 日深圳 HOU LIVE 阵容。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5369980419572359.html",
+              "note": "12 月 6 日深圳 HOU LIVE 下沙店活动阵容另列 Boundless。仅记录历史活动。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g174",
@@ -3209,8 +3267,13 @@
             {
               "url": "https://wx1.sinaimg.cn/middle/008xXelHgy1ij6hsajo13j33ob5737wi.jpg",
               "note": "2027 年 1 月 24 日为现体制最后一场演出。之后团体暂停活动，直至新阵容公布。"
+            },
+            {
+              "url": "https://m.weibo.cn/detail/5198891437524513",
+              "note": "团方日历列出佛山三场，2025 年 6 月 1 日绮丽偶像日、8 月 24 日 TrueWorld Fes 与 2026 年 1 月 17 日《镜与黑桃的悖论》。"
             }
-          ]
+          ],
+          "alsoIn": "佛山市"
         },
         {
           "id": "g173",
@@ -3242,6 +3305,48 @@
             }
           ],
           "alsoIn": "广州市"
+        },
+        {
+          "id": "g149",
+          "uid": "7982434744",
+          "city": "广州市",
+          "state": null,
+          "aliases": [],
+          "restoreProfile": false,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5178922581886903.html",
+              "note": "主办方 2025 年 6 月 29 日深圳海上世界 MAO 演出阵容列有绮幻人形并链接团号。"
+            },
+            {
+              "url": "https://m.weibo.cn/detail/5215489186071457",
+              "note": "绮丽偶像日深圳场排表将绮幻人形列在 10 月 4 日 14:20，未计次日。"
+            }
+          ],
+          "alsoIn": "深圳市"
+        },
+        {
+          "id": "g161",
+          "uid": "8314782269",
+          "city": "广州市",
+          "state": null,
+          "aliases": [],
+          "restoreProfile": false,
+          "evidence": [
+            {
+              "url": "https://www.sina.cn/news/detail/5377558719762294.html",
+              "note": "团方公布 2026 年 12 月 19 日深圳九序音乐中心与 20 日深圳 HOU LIVE 下沙店的两场活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5376769693057963.html",
+              "note": "团方将 12 月 19 日深圳九序音乐中心的上场时间更新为 16:20。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5377300595476151.html",
+              "note": "团方另发 12 月 20 日深圳福田 KK ONE 场行程，13:10 登台。"
+            }
+          ],
+          "alsoIn": "深圳市"
         }
       ],
       "newGroups": [
@@ -3646,8 +3751,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5379620166701777.html",
               "note": "跃动青空_AzuraJump_Official发布12月27日深圳演出表，出演名单含氧气种子。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5380115821497792.html",
+              "note": "团方行程列出 2026 年 12 月 26 日大中华与 27 日深圳九序音乐中心的两场演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5379002155926484.html",
+              "note": "12 月 26 日深圳福田大中华主办排表列氧气种子 14:45 登台。"
             }
-          ]
+          ],
+          "alsoIn": "深圳市"
         },
         {
           "id": "g499",
@@ -3868,6 +3982,14 @@
             {
               "url": "https://www.huayinjie.com/groups/cmvk6qd4t001701pvl9jvprsj",
               "note": "标广州出道，广东自营团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5379408540209320.html",
+              "note": "团方公布 2026 年 12 月 26 日大中华演出时间。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5379002155926484.html",
+              "note": "绮丽偶像日深圳场排表列伊甸边界 13:45 登台。此处只计 12 月 26 日一场。"
             }
           ]
         },
@@ -4162,8 +4284,21 @@
             {
               "url": "https://www.sina.cn/media/9015388081",
               "note": "深圳光盒世界主办方在 2025 年 11 月 15 日的联合场介绍中，将回声、Kaomoji、六十一秒归零和共鸣列为深圳本地团体。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5151451617952548.html",
+              "note": "团方出道周排表列出 2025 年 4 月 4 日 SD LIVEHOUSE 南馆和 5 日喜邻里两场广州演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5380161500350649.html",
+              "note": "场地核对，SD LIVEHOUSE 南馆在广州海珠区南洲路。此条只核场馆。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5151900720432516.html",
+              "note": "4 月 5 日同场公告注明广州喜邻里，活动链接与团方排表一致。"
             }
-          ]
+          ],
+          "alsoIn": "广州市"
         },
         {
           "id": "g517",
@@ -4243,9 +4378,16 @@
             {
               "url": "https://www.sina.cn/news/detail/5182143590303304.html",
               "note": "6 月 29 日另有深圳场的演出时间表。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5140981386054363.html",
+              "note": "团方 2024 年活动汇总含 5 月 18 日顺德、10 月 31 日北滘和 12 月 22 日佛山顺德场。"
             }
           ],
-          "alsoIn": "深圳市"
+          "alsoIn": [
+            "深圳市",
+            "佛山市"
+          ]
         },
         {
           "id": "g519",
@@ -4573,6 +4715,18 @@
             {
               "url": "https://anihk.com/blogs/guides/lvup-acg-macau-2026-guide",
               "note": "ANIHK 演后回顾记录天堂的海为 2026 年 12 月 26 日澳门 LVUP.ACG 偶像舞台开场团。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5376725455472578.html",
+              "note": "澳门团天堂的海公布 2026 年 12 月 19 日深圳九序音乐中心演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5380786245340181.html",
+              "note": "团方回顾 12 月 19 日青空偶像纪 mini fes vol.09。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5379620166701777.html",
+              "note": "12 月 27 日深圳九序音乐中心活动排表另列 Lanikai，时间为 12:45。"
             }
           ]
         },
@@ -5975,6 +6129,18 @@
             {
               "url": "https://www.hz-event.com/en/events/REFES08",
               "note": "香港年末 Re.Fes 开放预约，12 月 31 日拟邀该团出演。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5218179699710619.html",
+              "note": "团方回顾 2025 年 10 月 3 日广州 Ani Pro Fes。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5242402717831882.html",
+              "note": "团方回顾 12 月 6 日广州 Summer Fes。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5245005237323513.html",
+              "note": "团方另有 12 月 7 日广州 Summer Fes 回顾。"
             }
           ]
         },
@@ -6302,6 +6468,14 @@
             {
               "url": "https://hknikkei.com/?v=month&m=2026-12&ev=2026-12-20%7C%E3%83%A2%E3%83%81%E2%98%85%E3%83%9E%E3%82%AE+2nd+Anniversary+Live+%EF%BD%9E%E7%94%98%E3%81%84%E3%81%A0%E3%81%91%E3%81%AE%E4%B8%96%E7%95%8C%E3%80%9C%7C17%3A30",
               "note": "日程记录「モチ★マギ 2nd Anniversary Live ～甘いだけの世界〜」，以团体名义主办两周年现场。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5194163999214476.html",
+              "note": "团方宣布 2025 年 8 月 3 日深圳场全员出演。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5294594430605686.html",
+              "note": "团方预告 2026 年 5 月 10 日深圳活动。"
             }
           ]
         },
@@ -6331,6 +6505,14 @@
             {
               "url": "https://anicomhk-cdn.wavenex.io/wp-content/uploads/2026/07/ACGHK2026_guidemap_web_23JUL.pdf#page=15",
               "note": "香港动漫电玩节场刊印刷页 24 列为第 4 队。先前确认的活动不证明复出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5068770969649505.html",
+              "note": "团方 2024 年 8 月 18 日回顾前一天首次在深圳演出。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5195211852482666.html",
+              "note": "2025 年 8 月 2 日团号发布深圳 Idol Party 当日时间表。"
             }
           ]
         },
@@ -10475,6 +10657,18 @@
             {
               "url": "https://www.sina.cn/news/detail/5272077277857777.html",
               "note": "3 月 2 日团体回顾中将活动期记为 2024 年 2 月 25 日至 2026 年 2 月 28 日。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5140821725414899.html",
+              "note": "团方发布 2025 年 3 月 9 日广州太古仓 MAO 活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5153131316384133.html",
+              "note": "团方另列 4 月 13 日广州次元闪耀活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5156085464564148.html",
+              "note": "团号列出 4 月 20 日广州次元闪耀活动。仅记录历史行程。"
             }
           ]
         },
@@ -10539,8 +10733,17 @@
             {
               "url": "https://www.sina.cn/news/detail/5376500075334117.html",
               "note": "DOMI 的 12 月 20 日深圳场阵容也列有曜漩。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5369918232985876.html",
+              "note": "团方公告对应行程表中 2026 年 12 月 5 日广州首次远征活动。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5369952049562000.html",
+              "note": "团方另发 12 月 6 日广州披露百天特别活动出席安排。"
             }
-          ]
+          ],
+          "alsoIn": "广州市"
         },
         {
           "id": "g702",
@@ -11919,6 +12122,14 @@
             {
               "url": "https://www.sina.cn/news/detail/5217814820424807.html",
               "note": "10 月 4 日，同一运营账号公开新阵容，后续限定团活动另见 AzuAru。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5183041431404629.html",
+              "note": "三葉草旋律回顾 2025 年 6 月 28 日东莞与 29 日深圳的两场演出，附歌单并署名 Kurobamerodi。"
+            },
+            {
+              "url": "https://www.sina.cn/news/detail/5192069343875479.html",
+              "note": "三葉草旋律原体制公告，2025 年 8 月 2 日深圳 MAO 场由部分成员出演。"
             }
           ]
         },
