@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { safePath, writePublicFile } from "./mediaFiles.mjs";
-import { sha256, validateMedia } from "./validateMedia.mjs";
+import { profileAvatarId, sha256, validateMedia } from "./validateMedia.mjs";
 
 // 图集是和原缩略图一起维护的可选派生物。来源变动立即回退独立缩略图，禁止错配头像。
 const pinned = {
@@ -10,13 +10,15 @@ const pinned = {
   digest: "67f6a411a7e004548a1e9371e08edb8c2e06048ffd999e17c565ba7dc113c324",
 };
 const side = 640;
-function atlasInputs(manifest) {
+function atlasInputs(manifest, skipProfiles = false) {
   const tiles = Object.entries(manifest.images)
     .filter(
       ([src, image]) =>
+        !(skipProfiles && profileAvatarId(src)) &&
         /^assets\/(?:avatars|weibo-avatars|weibo-api-avatar-candidates)\//u.test(
           src,
-        ) && image.variants[0].width <= 96,
+        ) &&
+        image.variants[0].width <= 96,
     )
     .map(([src, image]) => [src, image.variants[0]])
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -29,8 +31,11 @@ const filename = (digest) =>
   `assets/media-optimized/${digest.slice(0, 20)}-${side}.webp`;
 
 export async function readAtlas(root, manifest) {
-  const { source, tiles } = atlasInputs(manifest);
-  if (source !== pinned.source) return null;
+  // 新头像可独立加载。只有旧图集合、顺序与逐图摘要仍完全匹配时才复用旧图集。
+  let inputs = atlasInputs(manifest);
+  if (inputs.source !== pinned.source) inputs = atlasInputs(manifest, true);
+  if (inputs.source !== pinned.source) return null;
+  const { tiles } = inputs;
   const file = filename(pinned.digest);
   const content = await readFile(await safePath(root, file));
   if (sha256(content) !== pinned.digest) throw Error("头像图集校验失败");

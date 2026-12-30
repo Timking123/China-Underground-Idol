@@ -6,6 +6,30 @@ export const MEDIA_MANIFEST = "assets/media-optimized/manifest.v1.json";
 export const sha256 = (bytes) =>
   createHash("sha256").update(bytes).digest("hex");
 
+// 全国补录的小图按档号、正式主页与观察出处联合核对，旧图路径继续沿用原契约。
+export function profileAvatarId(src) {
+  return /^assets\/avatars\/(g\d{3,8})-profile\.jpg$/u.exec(src)?.[1];
+}
+
+export function checkProfileAvatar(src, sources, group) {
+  const id = profileAvatarId(src);
+  if (!id) return;
+  const uid =
+    Array.isArray(sources) &&
+    sources.length === 1 &&
+    typeof sources[0] === "string" &&
+    /^https:\/\/www\.sina\.cn\/media\/([1-9]\d{5,19})$/u.exec(sources[0])?.[1];
+  if (
+    !uid ||
+    (group &&
+      (id !== group.id ||
+        group.officialUrl !== "https://weibo.com/u/" + uid ||
+        group.avatar?.src !== src ||
+        group.avatar.sourceUrl !== sources[0]))
+  )
+    throw new Error("公开档头头像的档号、官号或来源不符：" + id);
+}
+
 /** 无 Python 的发布校验；来源或任一变体改变均须重建，不能静默退回错误素材。 */
 export async function validateMedia(root) {
   const manifest = await readJson(root, MEDIA_MANIFEST);
@@ -36,6 +60,19 @@ export async function validateMedia(root) {
       !Array.isArray(entry.sources)
     )
       throw new Error(`图片尺寸或来源无效：${src}`);
+    checkProfileAvatar(src, entry.sources);
+    if (
+      profileAvatarId(src) &&
+      (entry.width !== entry.height ||
+        entry.width > 320 ||
+        entry.width < 40 ||
+        entry.bytes > 64 * 1024 ||
+        bytes.length < 4 ||
+        bytes.readUInt16BE(0) !== 0xffd8 ||
+        bytes.readUInt16BE(bytes.length - 2) !== 0xffd9 ||
+        entry.variants[0]?.width !== Math.min(96, entry.width))
+    )
+      throw new Error("公开档头头像尺寸或格式不符：" + src);
     let previous = 0;
     for (const variant of entry.variants) {
       if (
