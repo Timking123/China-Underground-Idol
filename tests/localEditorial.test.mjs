@@ -1,16 +1,123 @@
 import assert from "node:assert/strict";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
-import { applyLocalEditorial } from "../maintenance/localEditorial.mjs";
+import {
+  applyLocalEditorial,
+  loadLocalEditorialRuntime,
+  localEditorialSite,
+  verifyLocalEditorialPublication,
+} from "../maintenance/localEditorial.mjs";
 import { localEditorialFixture, root } from "./localEditorialFixtures.mjs";
 import {
   recoverLocalEditorialLock,
   localLockName,
 } from "../maintenance/localEditorialLock.mjs";
+
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+test("本地快照包型由版本锁定，未知版本、混合字段和缺摘要一律拒绝", () => {
+  const current = {
+    schemaVersion: "idol-local-editorial-snapshot-v2",
+    packageKind: "site-vault",
+    publicManifestSha256: "a".repeat(64),
+    originalsManifestSha256: "b".repeat(64),
+  };
+  for (const value of [
+    null,
+    { ...current, schemaVersion: "idol-local-editorial-snapshot-v1" },
+    { ...current, schemaVersion: "idol-local-editorial-snapshot-v3" },
+    { ...current, packageKind: "site" },
+    { ...current, packageKind: "../site-vault" },
+    { ...current, packageKind: undefined },
+    { ...current, publicManifestSha256: undefined },
+    { ...current, originalsManifestSha256: "" },
+  ])
+    assert.throws(() => localEditorialSite(root, value), /包型或清单摘要/u);
+});
+
+test("本地编辑微样本双验新旧包，拒绝原图损坏、清单跨版和目录回退", async () => {
+  const { withTinySite } = await import("./packageSiteFixture.mjs");
+  const { packageSite } = await import("../scripts/packageSite.mjs");
+  const runtime = await loadLocalEditorialRuntime();
+  await withTinySite(async ({ root: source, at, put, read }) => {
+    const avatar = "assets/avatars/g001.webp";
+    const pixel = await readFile(at(avatar));
+    const records = [
+      { path: avatar, sha256: digest(pixel), bytes: pixel.length },
+    ];
+    const check = (snapshot, extra = {}) =>
+      verifyLocalEditorialPublication({
+        runtime,
+        source,
+        records,
+        snapshot,
+        ...extra,
+      });
+    await packageSite(source);
+    await packageSite(source, { mediaVault: true });
+    const old = {
+      schemaVersion: "idol-local-editorial-snapshot-v1",
+      publicManifestSha256: digest(await read(".build/site/manifest.sha256")),
+    };
+    const current = {
+      schemaVersion: "idol-local-editorial-snapshot-v2",
+      packageKind: "site-vault",
+      ...(await check()),
+    };
+    assert.equal(
+      current.originalsManifestSha256,
+      digest(await read(".build/site-vault/assets/media-originals.v1.json")),
+    );
+    await check(old);
+    await check(current);
+    await assert.rejects(
+      check({ ...current, publicManifestSha256: old.publicManifestSha256 }),
+      /封口发行候选/u,
+    );
+    await assert.rejects(
+      check({ ...current, originalsManifestSha256: "f".repeat(64) }),
+      /原图清单已变化/u,
+    );
+    await assert.rejects(
+      check(current, {
+        records: [
+          ...records,
+          { ...records[0], path: "assets/avatars/g002.webp" },
+        ],
+      }),
+      /原图清单与封口源码不一致/u,
+    );
+    // 精简目录完全不动，单独改变源码位图，必须由 Python 的逐文件校验检出。
+    for (const [reason, bytes] of [
+      ["changed", Buffer.alloc(pixel.length)],
+      ["short", pixel.subarray(1)],
+    ]) {
+      const log = at(reason + ".log");
+      await put(avatar, bytes);
+      await assert.rejects(check(current, { log }), /本地维护验证失败/u);
+      assert.match(await read(reason + ".log"), /local_original_changed/u);
+    }
+    await put(avatar, pixel);
+    await rename(at(avatar), at(avatar + ".missing"));
+    await assert.rejects(
+      check(current, { log: at("missing-image.log") }),
+      /本地维护验证失败/u,
+    );
+    assert.match(await read("missing-image.log"), /FileNotFoundError/u);
+    await rename(at(avatar + ".missing"), at(avatar));
+    await rename(at(".build/site-vault"), at(".build/missing-vault"));
+    await assert.rejects(check(current), { code: "ENOENT" });
+    await check(old);
+    await rename(at(".build/missing-vault"), at(".build/site-vault"));
+    await rename(at(".build/site"), at(".build/missing-site"));
+    await assert.rejects(check(old), { code: "ENOENT" });
+    await check(current);
+  });
+});
 
 test("本地维护拒绝未归档证据和提交前撤回，不改主档或伪造应用回执", async () => {
   const f = await localEditorialFixture();
@@ -142,7 +249,31 @@ test("四层资料在封口快照构建并通过两级发布校验，重复应�
       await readFile(path.join(source, "data/updates.v1.json")),
     );
     assert.ok(updates.entries.length > 0);
-    const release = path.join(source, ".build/site");
+    const snapshot = JSON.parse(
+      await readFile(path.join(result.output, "snapshot.json")),
+    );
+    assert.equal(snapshot.schemaVersion, "idol-local-editorial-snapshot-v2");
+    assert.equal(snapshot.packageKind, "site-vault");
+    const release = localEditorialSite(source, snapshot);
+    assert.equal(release, path.join(source, ".build/site-vault"));
+    assert.equal(
+      snapshot.publicManifestSha256,
+      digest(await readFile(path.join(release, "manifest.sha256"))),
+    );
+    assert.equal(
+      snapshot.originalsManifestSha256,
+      digest(
+        await readFile(path.join(release, "assets/media-originals.v1.json")),
+      ),
+    );
+    for (const name of [
+      "publisher-python.log",
+      "publisher-python-precommit.log",
+    ])
+      assert.match(
+        await readFile(path.join(result.output, name), "utf8"),
+        /Python candidate verification: PASS/u,
+      );
     const publishedBytes = await readFile(
       path.join(release, "data/events.v1.json"),
     );

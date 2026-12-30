@@ -16,6 +16,7 @@ import { build } from "esbuild";
 import { ConsoleStore } from "../store.ts";
 import { hashPassword } from "../crypto.ts";
 import { createConsoleServer } from "../server.ts";
+import { localEditorialSite } from "../../localEditorial.mjs";
 
 // 只复制已完成的合成测试库；生产库、原测试库及发布目录均不写入。
 const root = path.resolve(".");
@@ -95,7 +96,10 @@ const server = createConsoleServer({
   trustedProxy: false,
   devStatic: true,
   adminDirectory: admin,
-  siteDirectory: path.join(success.output, "source/.build/site"),
+  siteDirectory: localEditorialSite(
+    path.join(success.output, "source"),
+    JSON.parse(snapshotBytes),
+  ),
   geo: {
     ready: false,
     locate: async () => ({ country: "未知", province: "未知", city: "未知" }),

@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { originalsManifestPath } from "../scripts/siteManifest.mjs";
 import { eventGroupIds, parseReview } from "../scripts/reviewedGroups.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -154,11 +155,114 @@ async function run(file, args, cwd, log) {
     child.stdout.on("data", (value) => chunks.push(value));
     child.stderr.on("data", (value) => chunks.push(value));
     child.once("error", reject);
-    child.once("exit", resolve);
+    // 等待子进程输出管道关闭，完整保留双验日志。
+    child.once("close", resolve);
   });
-  await writeFile(log, Buffer.concat(chunks));
+  if (log) await writeFile(log, Buffer.concat(chunks), { flag: "wx" });
   if (code !== 0)
-    throw new Error(`本地维护验证失败：${path.basename(log)}（${code}）`);
+    throw new Error(
+      `本地维护验证失败：${log ? path.basename(log) : "回放 Python 校验"}（${code}）`,
+    );
+}
+
+const SNAPSHOT_V1 = "idol-local-editorial-snapshot-v1";
+const SNAPSHOT_V2 = "idol-local-editorial-snapshot-v2";
+const isDigest = (value) =>
+  typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+
+// 只认提交时封口的版本与包型。两个目录同时存在或缺少其中一个都不能改变选择。
+export function localEditorialSite(source, snapshot) {
+  if (isDigest(snapshot?.publicManifestSha256)) {
+    if (
+      snapshot.schemaVersion === SNAPSHOT_V1 &&
+      !Object.hasOwn(snapshot, "packageKind") &&
+      !Object.hasOwn(snapshot, "originalsManifestSha256")
+    )
+      return path.join(source, ".build/site");
+    if (
+      snapshot.schemaVersion === SNAPSHOT_V2 &&
+      snapshot.packageKind === "site-vault" &&
+      isDigest(snapshot.originalsManifestSha256)
+    )
+      return path.join(source, ".build/site-vault");
+  }
+  throw new Error("本地快照包型或清单摘要无效");
+}
+
+/** 初验、提交前重验和回放都须通过实际的两级校验。 */
+export async function verifyLocalEditorialPublication({
+  source,
+  records,
+  runtime,
+  snapshot,
+  log,
+}) {
+  const site =
+    snapshot === undefined
+      ? path.join(source, ".build/site-vault")
+      : localEditorialSite(source, snapshot);
+  const publication = await runtime.inspectPublicationCandidate(site);
+  const sealed = { publicManifestSha256: publication.manifestSha256 };
+  if (path.basename(site) === "site-vault") {
+    const { originalManifest } = await import("../scripts/rehearseMedia.mjs");
+    const { readEventAssets } = await import("../scripts/eventAssets.mjs");
+    // 与正常打包一致，团体原图全部留存，活动海报只计本版实际引用。
+    const { localPosters } = await readEventAssets(source);
+    const expected = originalManifest(
+      records.filter(
+        (item) =>
+          !item.path.startsWith("assets/event-posters/") ||
+          localPosters.includes(item.path),
+      ),
+    );
+    sealed.originalsManifestSha256 = hash(expected);
+    if (
+      publication.files[originalsManifestPath] !==
+      sealed.originalsManifestSha256
+    )
+      throw new Error("发行原图清单与封口源码不一致");
+  }
+  if (
+    snapshot &&
+    (sealed.publicManifestSha256 !== snapshot.publicManifestSha256 ||
+      sealed.originalsManifestSha256 !== snapshot.originalsManifestSha256)
+  )
+    throw new Error("封口发行候选或原图清单已变化");
+  await run(
+    "python",
+    [
+      "-I",
+      "-B",
+      "-S",
+      path.join(ROOT, "maintenance/localEditorialVerify.py"),
+      site,
+      sealed.publicManifestSha256,
+      String(publication.publicFileCount),
+      sealed.originalsManifestSha256 ?? "-",
+    ],
+    ROOT,
+    log,
+  );
+  return sealed;
+}
+
+async function verifySealedSnapshot(output, expected, runtime, log) {
+  const raw = await ordinary(output, "snapshot.json");
+  if (hash(raw) !== expected) throw new Error("封口快照已变化");
+  const snapshot = JSON.parse(raw);
+  const manifest = await ordinary(output, "source-manifest.json");
+  if (hash(manifest) !== snapshot.sourceManifestSha256)
+    throw new Error("源码清单变化");
+  const { files } = JSON.parse(manifest);
+  const source = path.join(output, "source");
+  await verifySources(source, files);
+  await verifyLocalEditorialPublication({
+    source,
+    records: files,
+    runtime,
+    snapshot,
+    log,
+  });
 }
 
 export async function verifySources(source, entries) {
@@ -283,25 +387,19 @@ export async function applyLocalEditorial({
     if (!candidate) throw new Error("修订没有已交付候选");
     const output = path.join(workspace, candidate.candidateId);
     const completion = path.join(output, "completed.json");
-    try {
-      const saved = JSON.parse(await readFile(completion, "utf8"));
+    const completedFile = await lstat(completion).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (completedFile) {
+      const saved = JSON.parse(await ordinary(output, "completed.json"));
       if (saved.candidateSha256 !== revision.candidateSha256)
         throw new Error("重复应用候选不一致");
-      const snapshotRaw = await ordinary(output, "snapshot.json");
-      if (hash(snapshotRaw) !== saved.receipt.snapshotManifestSha256)
-        throw new Error("重复应用快照变化");
-      const snapshot = JSON.parse(snapshotRaw);
-      const sourceManifest = JSON.parse(
-        await ordinary(output, "source-manifest.json"),
+      await verifySealedSnapshot(
+        output,
+        saved.receipt.snapshotManifestSha256,
+        runtime,
       );
-      if (hash(encode(sourceManifest)) !== snapshot.sourceManifestSha256)
-        throw new Error("源码清单变化");
-      await verifySources(path.join(output, "source"), sourceManifest.files);
-      const publication = await runtime.inspectPublicationCandidate(
-        path.join(output, "source/.build/site"),
-      );
-      if (publication.manifestSha256 !== snapshot.publicManifestSha256)
-        throw new Error("重复应用发行物变化");
       runtime.recordEditorialReceipt(
         store,
         revisionId,
@@ -310,8 +408,6 @@ export async function applyLocalEditorial({
         Date.now(),
       );
       return { ...saved, output, replayed: true };
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
     }
     const baseline = Object.fromEntries(
       await Promise.all(
@@ -352,27 +448,20 @@ export async function applyLocalEditorial({
     );
     await run(
       process.execPath,
-      [path.join(source, "scripts/packageSite.mjs")],
+      [path.join(source, "scripts/packageSite.mjs"), "--media-vault"],
       source,
       path.join(output, "package.log"),
     );
     await verifySources(source, records);
-    const publication = await runtime.inspectPublicationCandidate(
-      path.join(source, ".build/site"),
-    );
-    // 第二级只调用纯校验函数，不创建生产发布器，不连接服务器。
-    await run(
-      "python",
-      [
-        "-c",
-        "import sys; from pathlib import Path; from maintenance.publish import verify_site,digest; p=Path(sys.argv[1]); raw=(p/'manifest.sha256').read_bytes(); verify_site(p,digest(raw)); print('Python candidate verification: PASS')",
-        path.join(source, ".build/site"),
-      ],
-      root,
-      path.join(output, "publisher-python.log"),
-    );
+    const publication = await verifyLocalEditorialPublication({
+      source,
+      records,
+      runtime,
+      log: path.join(output, "publisher-python.log"),
+    });
     const snapshot = {
-      schemaVersion: "idol-local-editorial-snapshot-v1",
+      schemaVersion: SNAPSHOT_V2,
+      packageKind: "site-vault",
       candidateId: candidate.candidateId,
       candidateSha256: handoff.candidateSha256,
       baseFiles: INPUTS.map((name) => ({
@@ -380,7 +469,7 @@ export async function applyLocalEditorial({
         sha256: hash(baseline[name]),
       })),
       sourceManifestSha256: hash(encode(sourceManifest)),
-      publicManifestSha256: publication.manifestSha256,
+      ...publication,
       resultSha256: hash(update.bytes),
       completedAt: new Date().toISOString(),
     };
@@ -400,15 +489,12 @@ export async function applyLocalEditorial({
       completedAt: snapshot.completedAt,
     };
     if (beforeCommit) await beforeCommit({ output, source, snapshot });
-    await verifySources(source, records);
-    if (
-      (
-        await runtime.inspectPublicationCandidate(
-          path.join(source, ".build/site"),
-        )
-      ).manifestSha256 !== publication.manifestSha256
-    )
-      throw new Error("提交前发行候选已变化");
+    await verifySealedSnapshot(
+      output,
+      snapshotManifestSha256,
+      runtime,
+      path.join(output, "publisher-python-precommit.log"),
+    );
     const completed = { candidateSha256: handoff.candidateSha256, receipt };
     // SQLite 写事务阻止撤回与提交点交错；完成标识是唯一不可撤回点。
     store.transaction(() => {
