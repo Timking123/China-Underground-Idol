@@ -2056,3 +2056,176 @@
  .map-workspace .chart-tools { padding: 6px 0; }
  .map-workspace .site-evidence-details { margin: 4px 0; }
 }
+
+/* 全国图分区标签与图位共用 SVG 坐标，避免缩放时盖住相邻分区。 */
+.catalog-map .map-row-title,
+.catalog-map .map-axis-title,
+.catalog-map .map-row-total {
+  fill: var(--text-soft);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 84px;
+}
+
+.catalog-map .map-axis-title {
+  font-size: 76px;
+  fill: var(--accent-hot);
+}
+
+.catalog-map .map-row-total {
+  font-size: 56px;
+  font-weight: 400;
+  fill: var(--muted);
+}
+
+.catalog-map .node-disc {
+  stroke-width: 1.25;
+  fill: var(--surface-3);
+}
+
+.catalog-map .has-avatar .node-disc {
+  fill: color-mix(in oklch, var(--accent) 22%, var(--surface-3));
+  stroke: color-mix(in oklch, var(--accent-hot) 47%, var(--line));
+}
+
+.catalog-map .idol-node.is-selected .node-disc {
+  fill: var(--accent-soft);
+  stroke: var(--accent-hot);
+  stroke-width: 3;
+}
+
+.catalog-map .idol-node.is-non-active:not(.is-selected) {
+  opacity: 0.74;
+}
+
+#idol-map.catalog-map.is-overview .node-name {
+  display: none;
+}
+
+#idol-map.catalog-map:not(.is-overview) .idol-node:is(.is-selected, :focus, :hover) .node-name {
+  font-size: 16px;
+  transform: none;
+}
+
+.catalog-map .node-name {
+  stroke: var(--surface-1);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.map-selection {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.6;
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.map-selection:has([hidden]) {
+  display: none;
+}
+
+#map-selection {
+  overflow-wrap: anywhere;
+}
+
+.map-selection a {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent-hot);
+  text-underline-offset: 4px;
+}
+
+.detail-title-block h2,
+.detail-tags span,
+.status-stamp,
+.detail-note,
+.review-update p {
+  overflow-wrap: anywhere;
+}
+
+.detail-title-block h2 {
+  line-height: 1.18;
+}
+
+.detail-facts dd,
+.result-copy strong {
+  font-size: 14px;
+}
+
+.result-meta {
+  white-space: normal;
+  max-width: 7em;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.result-meta small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.result-copy span {
+  white-space: normal;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 861px) {
+  .search-panel {
+    width: min(420px, 100vw - 48px);
+  }
+}
+
+@media (max-width: 860px) {
+  .chart-frame:has(.catalog-map) {
+    aspect-ratio: 1.42;
+    min-height: 216px;
+  }
+
+  .map-selection {
+    align-items: baseline;
+  }
+
+  .map-selection a {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+#map-jump {
+  min-width: 0;
+  max-width: 10em;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  color: var(--text-soft);
+  background: var(--surface-2);
+  font: inherit;
+}
+
+.poster-stage:has(.poster-fallback:not([hidden])) .poster-label,
+.detail-actions .secondary-link.is-disabled {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .map-selection {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  #map-selection {
+    order: 1;
+    width: 100%;
+  }
+}

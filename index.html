@@ -9,14 +9,14 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="探索中国地下偶像的风格、团体档案与演出日历。风格图保留 399 个历史图位，团体名录可按主要活动地查找广东、香港和澳门的团体。"
+      content="探索中国地下偶像的风格、团体档案与演出日历。风格图覆盖全国名录的全部状态，可按团名、别名、官号和活动城市定位，查看风格依据与粉丝观察时间。"
     />
     <link rel="icon" href="data:," />
     <title>中国地下偶像资料档案 · 演出与风格图</title>
     <!-- prettier-ignore -->
     <style data-reading>@layer reading{:root{color-scheme:dark;--canvas:#0b0c0e;--surface-1:#101114;--surface-2:#17181c;--surface-3:#1d1f24;--text:#ece8e7;--text-soft:#c4bdbc;--muted:#938c8f;--dim:#9a9295;--accent:#e24343;--accent-hot:#ff6464;--accent-soft:#e2434324;--line-soft:#ffffff0e;--line:#ffffff17;--line-strong:#ffffff29;--focus:#ff9292;--radius-xs:4px;--radius-sm:8px;--radius-md:12px;--radius-pill:999px;--font-mono:monospace;--font-display:sans-serif;--font-body:sans-serif}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:var(--text);background:var(--canvas);font-family:var(--font-body)}button,input,a{font:inherit}button,a{color:inherit}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.skip-link{position:fixed;z-index:100;top:8px;left:8px;background:var(--surface-3);transform:translateY(-150%)}.skip-link:focus{transform:none}:focus-visible{outline:2px solid var(--focus);outline-offset:3px}}</style>
     <link rel="stylesheet" href="styles/site.css?v=base3" />
-    <link rel="stylesheet" href="app.css?v=map4" />
+    <link rel="stylesheet" href="app.css?v=nation1" />
     <script src="assets/metrics.js" defer></script>
   </head>
   <body>
@@ -64,9 +64,7 @@
       ></p>
       <header class="topbar">
         <div class="identity-block">
-          <p class="archive-code">
-            CN-IDOL / FIELD MAP · 风格图基线 2026.09.01
-          </p>
+          <p class="archive-code">CN-IDOL / FIELD MAP · 全国名录</p>
           <div class="title-row">
             <span class="signal-mark" aria-hidden="true"></span>
             <h1>地下偶像风格分布图</h1>
@@ -74,13 +72,12 @@
           <details class="map-help">
             <summary>横轴看粉丝量，纵轴看风格 · 读图说明</summary>
             <p class="map-instructions">
-              横轴为归档时的公开粉丝量。五个主带呈现宽口径编辑风格，轴外与未判定结论在同一横轴的分类带中独立归档。严格音乐定位仅在团体详情中展示。
+              横向按名录最新记录的粉丝量分区，区内从左到右、同列从上到下排列。纵向按团体自述或有来源的编辑判断分类，带内高度不表示风格强度。左侧留给粉丝量未知的团体，风格待核的团体在最下方。
             </p>
           </details>
           <p class="freshness-line">
-            图位与图中粉丝量保留 2026-09-01 历史基线 · 全国近况复核至 2026-12-26
-            · 粤港澳补录至 2026-12-29 ·
-            <a href="groups.html?status=all">全部档案与最新关注数</a>
+            每团一个图位 · 粉丝量以各团观察时间为准 ·
+            <a href="groups.html?status=all">查看全国名录</a>
           </p>
         </div>
 
@@ -90,7 +87,8 @@
               >搜索团名、别名或官号</label
             >
             <span id="search-help" class="sr-only">
-              方向键和回车在图上选团，按 Tab 查看所有地区和状态的名录结果。
+              输入团名、别名、官号或城市。用上下键选团，回车定位。按 Tab
+              可查看全部状态的名录。
             </span>
             <div class="search-box">
               <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -120,12 +118,12 @@
               </button>
             </div>
             <div id="search-panel" class="search-panel" hidden>
-              <div class="search-heading">图上定位 · 历史粉丝量</div>
+              <div class="search-heading">图上定位 · 当前筛选</div>
               <ul
                 id="search-results"
                 class="search-results"
                 role="listbox"
-                aria-label="当前筛选内的历史图位"
+                aria-label="当前筛选内的团体"
                 hidden
               ></ul>
               <div class="search-heading">
@@ -172,7 +170,7 @@
                 </div>
               </div>
               <p id="region-filter-help" class="region-filter-help">
-                仅统计历史图位。省市可混选，按并集显示。
+                省市可混选，任一口径也包含名录标记的跨城活动。
                 <a class="region-directory-link" hidden></a>
               </p>
               <fieldset class="region-scope-control">
@@ -218,11 +216,11 @@
           </div>
 
           <div class="scope-switch" aria-label="显示范围">
-            <button type="button" data-scope="active" aria-pressed="true">
+            <button type="button" data-scope="active" aria-pressed="false">
               存续 <span id="scope-active-count">—</span>
             </button>
-            <button type="button" data-scope="all" aria-pressed="false">
-              全部 <span id="scope-total-count">399</span>
+            <button type="button" data-scope="all" aria-pressed="true">
+              全部 <span id="scope-total-count">—</span>
             </button>
           </div>
           <button class="tool-button" id="reset-filters" type="button">
@@ -285,10 +283,39 @@
               <div class="evidence-filter-options">
                 <button
                   type="button"
+                  data-evidence-filter="official"
+                  aria-pressed="false"
+                >
+                  官方自述 <span data-filter-count="official">0</span>
+                </button>
+                <button
+                  type="button"
+                  data-evidence-filter="editorial"
+                  aria-pressed="false"
+                >
+                  编辑分类 <span data-filter-count="editorial">0</span>
+                </button>
+                <button
+                  type="button"
+                  data-evidence-filter="unknown_style"
+                  aria-pressed="false"
+                >
+                  风格待核 <span data-filter-count="unknown_style">0</span>
+                </button>
+                <button
+                  type="button"
+                  data-evidence-filter="unknown_followers"
+                  aria-pressed="false"
+                >
+                  粉丝量待核
+                  <span data-filter-count="unknown_followers">0</span>
+                </button>
+                <button
+                  type="button"
                   data-evidence-filter="strict_uid_match"
                   aria-pressed="false"
                 >
-                  API 严格匹配
+                  历史账号匹配
                   <span data-filter-count="strict_uid_match">0</span>
                 </button>
                 <button
@@ -303,7 +330,7 @@
                   data-evidence-filter="timeline_available"
                   aria-pressed="false"
                 >
-                  有官号动态
+                  有历史动态
                   <span data-filter-count="timeline_available">0</span>
                 </button>
                 <button
@@ -370,7 +397,7 @@
             >
               <title id="chart-title">中国地下偶像粉丝量与风格分布图</title>
               <desc id="chart-description">
-                圆形节点代表团体。越向右，归档时的公开粉丝量越多。五个宽口径编辑风格主带中越向上越偏摇滚、越向下越偏王道。轴外编辑风格与未判定结论位于主带之外的分类带，分类带内部的纵向位置不表示程度。粉丝量未知的团体位于左侧独立区域。
+                每团一个圆点。粉丝量按区间从左到右递增，未知的在左侧独立区。风格按自述或编辑依据分行，待核的在下方独立区。用方向键移动，回车或空格查看详情。
               </desc>
               <defs>
                 <pattern
@@ -423,18 +450,23 @@
             <p id="chart-live" class="sr-only" aria-live="polite"></p>
           </div>
 
+          <div class="map-selection">
+            <select
+              id="map-jump"
+              aria-label="定位到分区内首个可见团体"
+              aria-controls="idol-map"
+            ></select
+            ><span id="map-selection" hidden></span
+            ><a href="#detail-panel">查看详情 ↓</a>
+          </div>
           <div class="legend" aria-label="图例与口径">
             <span
               ><i class="legend-dot known" aria-hidden="true"></i
-              >已取得头像</span
+              >放大查看头像</span
             >
             <span
               ><i class="legend-dot initial" aria-hidden="true">A</i
-              >首字母替代</span
-            >
-            <span
-              ><i class="legend-ring medium-identity" aria-hidden="true"></i>UID
-              中置信候选</span
+              >无头像时显示首字</span
             >
             <span
               ><i class="legend-ring non-active" aria-hidden="true"></i
@@ -442,24 +474,25 @@
             >
             <span
               ><i class="legend-swatch comparable" aria-hidden="true"></i
-              >宽口径编辑风格主带 · 可纵向比较</span
+              >官方自述或编辑分类</span
             >
             <span
               ><i class="legend-swatch axis-out" aria-hidden="true"></i
-              >轴外编辑风格 · 仅分类</span
+              >其他风格</span
             >
             <span
               ><i class="legend-swatch unresolved" aria-hidden="true"></i
-              >未判定／阻塞 · 仅分类</span
+              >风格待核</span
             >
             <span class="legend-note"
-              >粉丝量采用对数轴；“万”级数据为公开页显示的近似值。</span
+              >左侧为粉丝量待核区 · “万”级数值沿用公开页的约数。</span
             >
           </div>
         </section>
 
         <aside
           id="detail-panel"
+          tabindex="-1"
           class="detail-panel"
           aria-labelledby="detail-name"
         >
@@ -494,7 +527,7 @@
 
           <dl class="detail-facts">
             <div>
-              <dt>历史粉丝量</dt>
+              <dt>粉丝量</dt>
               <dd id="detail-followers">—</dd>
             </div>
             <div>
@@ -506,7 +539,7 @@
               <dd id="detail-activity-region">—</dd>
             </div>
             <div>
-              <dt>严格音乐定位</dt>
+              <dt>风格</dt>
               <dd id="detail-style">—</dd>
             </div>
             <div>
@@ -514,11 +547,11 @@
               <dd id="detail-band">—</dd>
             </div>
             <div>
-              <dt>宽口径风格</dt>
+              <dt>风格依据</dt>
               <dd id="detail-editorial-style">—</dd>
             </div>
             <div>
-              <dt>口径／置信</dt>
+              <dt>别名</dt>
               <dd id="detail-editorial-status">—</dd>
             </div>
             <div id="detail-profile-supplement-row" hidden>
@@ -526,7 +559,7 @@
               <dd id="detail-profile-supplement">—</dd>
             </div>
             <div>
-              <dt>判定／行程日期</dt>
+              <dt>粉丝观察时间</dt>
               <dd id="detail-date">—</dd>
             </div>
           </dl>
@@ -550,11 +583,11 @@
 
           <details id="candidate-evidence" class="candidate-evidence">
             <summary>
-              <span>微博 API 候选证据</span>
+              <span>历史候选证据</span>
               <span id="candidate-evidence-state">未载入</span>
             </summary>
             <p class="candidate-evidence-boundary">
-              原始缓存候选不会自动覆盖严格主档或风格纵轴；仅在团体身份经独立证据接受后，同一账号的粉丝量与头像才会进入编辑展示层，并在此处明确标记。
+              以下为早期存档的候选资料，仅供回查。当前账号、粉丝量和风格请以上方名录信息为准。
             </p>
 
             <section id="candidate-profile-section" class="candidate-section">
@@ -584,7 +617,7 @@
                     >暂无本地候选头像</strong
                   >
                   <span id="candidate-profile-avatar-note"
-                    >仅作候选证据预览，未替换主头像</span
+                    >仅作历史候选证据预览</span
                   >
                 </div>
               </div>
@@ -740,15 +773,14 @@
           <a href="about.html">关于本站</a>
         </nav>
         <p>
-          <strong>口径：</strong><span id="method-total-count">399</span>
-          个历史图位，按近期复核结果默认显示
+          全国名录共 <span id="method-total-count">—</span> 个图位，其中
           <span id="method-active-count">—</span>
-          个在列团体。新增团体先在<a href="groups.html?status=all">团体目录</a
-          >收录，待风格核实后再确定图位。短虚线外圈表示账号身份尚需核实。
+          个标记为存续。默认显示全部状态，每个团体可通过搜索框定位到图中。
         </p>
         <p>
-          <strong>边界：</strong
-          >本站是公开资料索引与非商业研究参考，收录范围来自发现清单，不是全国地下偶像普查。五条主带属于宽口径编辑展示，严格音乐定位另列于详情。轴外与未判定分类带不参与纵向程度比较；首选视觉保留来源，不代表完成逐人成员核验。
+          本站收录公开资料，覆盖范围以<a href="groups.html?status=all"
+            >全国名录</a
+          >为准。各团资料观察时间不同。图中分区只用于查找，不能据此推断人气排名、风格强度或当前阵容。
         </p>
         <section class="footer-contact" aria-labelledby="contact-heading">
           <h2 id="contact-heading">一起完善这份档案</h2>
@@ -786,7 +818,8 @@
       >此页面需要浏览器启用 JavaScript 才能完成搜索、缩放和团体选择。</noscript
     >
     <template id="offline-map-source"><script src="data.js"></script></template>
+    <script src="assets/groups-data.js" id="nation-catalog"></script>
     <script src="assets/site.js"></script>
-    <script src="app.js?v=map3"></script>
+    <script src="app.js?v=nation1"></script>
   </body>
 </html>

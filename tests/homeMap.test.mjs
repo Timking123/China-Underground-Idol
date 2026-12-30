@@ -1,0 +1,301 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { buildGroupCatalog } from "../scripts/groupCatalog.mjs";
+
+const root = new URL("../", import.meta.url);
+const [script, html, source] = await Promise.all(
+  ["app.js", "index.html", "assets/groups-data.js"].map((file) =>
+    readFile(new URL(file, root), "utf8"),
+  ),
+);
+const holder = { window: {} };
+vm.runInNewContext(source, holder);
+const catalog = holder.window.IDOL_GROUPS_DATA;
+
+// 与旧图测试使用相同启动断点。被测脚本真实建立投影、搜索索引、地域树与筛选计数。
+function openMap(directory, history = []) {
+  const element = () => ({
+    value: "",
+    setAttribute() {},
+    querySelector() {
+      return this;
+    },
+  });
+  const buttons = Array.from(
+    html.matchAll(/data-evidence-filter="([^"]+)"/gu),
+    ([, evidenceFilter]) => ({ ...element(), dataset: { evidenceFilter } }),
+  );
+  const window = {
+    IDOL_GROUPS_DATA: directory,
+    IDOL_MAP_DATA: { groups: history },
+    matchMedia: () => ({}),
+  };
+  const document = {
+    getElementById: (id) => (id === "nation-catalog" ? {} : null),
+    querySelector: element,
+    querySelectorAll: (selector) =>
+      selector === "[data-evidence-filter]" ? buttons : [],
+  };
+  vm.runInNewContext(
+    script.replace(
+      "  configureWorld();",
+      "  window.map={data,state,applyFilters,searchGroups,formatRegionSlot,preferredAvatarPath,renderRegionChips,buildRegionCatalog,formatObservedDate}; return;",
+    ),
+    { window, document, URL, URLSearchParams },
+  );
+  window.map?.applyFilters();
+  return window.map;
+}
+
+function checkGrid(data, records) {
+  assert.deepEqual(
+    Array.from(data.groups, (g) => g.id).sort(),
+    Array.from(records, (g) => g.id).sort(),
+  );
+  assert.equal(new Set(data.groups.map((g) => g.id)).size, records.length);
+  const cells = new Map();
+  for (const group of data.groups) {
+    const { x, y, style } = group;
+    assert.ok(Number.isFinite(x) && Number.isFinite(y));
+    assert.ok(
+      x >= 48 &&
+        x <= data.world.width - 48 &&
+        y >= 48 &&
+        y <= data.world.height - 48,
+    );
+    const band = data.bands.find((b) => b.label === style.lane);
+    assert.ok(y >= band.top + 48 && y <= band.bottom - 48);
+    const col = data.columns.find(
+      (c) => x >= c.left + 48 && x <= c.left + c.width - 48,
+    );
+    assert.equal(col.unknown, !group.followersKnown);
+    // 头像、选中环及短名需要各自的留白。邻近格同时检查，捕获跨格碰撞。
+    const i = Math.floor(x / 100),
+      j = Math.floor(y / 100);
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++) {
+        const neighbor = cells.get(a + "," + b);
+        if (neighbor)
+          assert.ok(
+            Math.abs(x - neighbor.x) >= 100 || Math.abs(y - neighbor.y) >= 100,
+            group.id + " 与 " + neighbor.id + " 重叠",
+          );
+      }
+    cells.set(i + "," + j, group);
+  }
+  for (const band of data.bands) {
+    const same = data.groups
+      .filter((g) => g.style.lane === band.label && g.followersKnown)
+      .sort((a, b) => a.x - b.x || a.y - b.y);
+    for (let i = 1; i < same.length; i++)
+      assert.ok(same[i].followersValue >= same[i - 1].followersValue);
+  }
+}
+
+test("首页正式入口的图位、状态、城市、账号、风格、头像、粉丝与构建出的名录同源", async () => {
+  const built = await buildGroupCatalog(fileURLToPath(root));
+  assert.ok(html.includes('src="assets/groups-data.js"'));
+  assert.ok(
+    html.indexOf('src="assets/groups-data.js"') < html.indexOf('src="app.js?'),
+  );
+  assert.doesNotMatch(html, /399|历史图位|历史粉丝量/u);
+  const map = openMap(catalog);
+  const { data, state, applyFilters, searchGroups, preferredAvatarPath } = map;
+  checkGrid(data, built.groups);
+  assert.equal(state.scope, "all");
+  assert.equal(state.visibleGroups.size, built.groups.length);
+  const plotted = new Map(data.groups.map((g) => [g.id, g]));
+  for (const record of built.groups) {
+    const group = plotted.get(record.id);
+    assert.equal(group.name, record.name);
+    assert.equal(group.handle, record.handle);
+    assert.equal(group.status, record.status);
+    assert.equal(group.isActive, record.isActive);
+    assert.deepEqual(Array.from(group.record.aliases), record.aliases);
+    assert.equal(preferredAvatarPath(group), record.avatar?.src ?? null);
+    assert.equal(group.regionPlacement.activity?.city, record.activity.city);
+    assert.equal(
+      group.regionPlacement.activity?.province,
+      record.activity.province,
+    );
+    assert.equal(group.followersValue, record.followers?.value ?? null);
+    assert.equal(
+      group.record.followers?.observedAt,
+      record.followers?.observedAt,
+    );
+    if (record.profileInfo)
+      assert.equal(group.style.basis, record.profileInfo.styleBasis);
+  }
+  for (const [query, id] of [
+    ["心象", "g153"],
+    ["绘梦青空", "g487"],
+    ["繪夢青空", "g487"],
+    ["Azura Dream", "g487"],
+  ]) {
+    const group = searchGroups(query)[0];
+    assert.equal(group.id, id);
+    assert.match(map.formatRegionSlot(group, "activity"), /深圳/u);
+    assert.equal(searchGroups(group.handle)[0].id, id);
+  }
+  state.scope = "active";
+  applyFilters();
+  assert.equal(
+    state.visibleGroups.size,
+    built.groups.filter((g) => g.isActive).length,
+  );
+  state.scope = "all";
+  state.regionScope = "activity";
+  state.selectedCities.add("广东/深圳");
+  applyFilters();
+  const primary = built.groups.filter(
+    (g) => g.activity.province === "广东省" && g.activity.city === "深圳市",
+  );
+  assert.deepEqual(
+    Array.from(state.visibleGroups, (g) => g.id).sort(),
+    primary.map((g) => g.id).sort(),
+  );
+  state.regionScope = "any";
+  applyFilters();
+  for (const g of built.groups.filter((g) =>
+    g.tags.includes("跨城活动 · 深圳市"),
+  ))
+    assert.ok(state.visibleGroups.has(plotted.get(g.id)));
+  state.selectedCities.clear();
+  state.selectedEvidenceFilters.add("unknown_followers");
+  applyFilters();
+  assert.equal(
+    state.visibleGroups.size,
+    built.groups.filter((g) => !g.followers).length,
+  );
+});
+
+const sample = (i, patch = {}) => ({
+  id: "g" + String(i).padStart(3, "0"),
+  name: "示例组合" + i,
+  handle: "@示例" + i,
+  aliases: [],
+  tags: [],
+  activity: { province: null, city: null },
+  founding: { province: null, city: null },
+  status: "已解散",
+  isActive: false,
+  followers: null,
+  styleState: "uncertain",
+  styleLabel: "风格暂未判定",
+  sources: [],
+  ...patch,
+});
+const records = (groups) => ({ ...catalog, groups });
+const follower = (value) => ({
+  value,
+  display: String(value),
+  observedAt: "2026-12-29T16:01:00Z",
+});
+test("旧快照仅补充历史候选，缺失名录或编号重复不能静默退回历史子集", () => {
+  const old = sample(1, {
+    name: "历史名",
+    isActive: true,
+    followersValue: 99999,
+    avatarPath: "assets/avatars/g001.jpg",
+    regionPlacement: { activity: { city: "旧城" } },
+  });
+  assert.equal(openMap(null, [old]), undefined);
+  assert.equal(openMap(records([]), [old]), undefined);
+  assert.equal(openMap(records([sample(1), sample(1)]), [old]), undefined);
+  const map = openMap(
+    records([sample(1), sample(2, { followers: follower(0) })]),
+    [old],
+  );
+  const [first, second] = map.data.groups;
+  assert.equal(first.followersKnown, false);
+  assert.equal(map.preferredAvatarPath(first), null);
+  assert.equal(map.formatRegionSlot(first, "activity"), "暂无记录");
+  assert.equal(map.searchGroups("历史名").length, 0);
+  assert.equal(map.state.visibleGroups.size, 2);
+  assert.equal(second.followersText, "0");
+  assert.match(
+    map.formatObservedDate(second.record.followers.observedAt),
+    /2026.12.30.*00:01/u,
+  );
+  assert.ok(first.x < second.x);
+});
+test("风格依据优先取正式名录，未知、无依据、轴外与官宣编辑各自归类", () => {
+  const profileInfo = {
+    styleBasis: "official",
+    styleUrl: "https://example.org/post",
+    styleNote: "公开说明",
+  };
+  const label = { styleLabel: "电子摇滚", styleState: "editorial" };
+  const groups = [
+    sample(1, { ...label, profileInfo }),
+    sample(2, {
+      ...label,
+      profileInfo: { ...profileInfo, styleBasis: "editorial" },
+    }),
+    sample(3, {
+      ...label,
+      profileInfo: { ...profileInfo, styleBasis: "unknown" },
+    }),
+    sample(4, label),
+    sample(5, { styleLabel: "国风（摇滚—王道轴外）", profileInfo }),
+    sample(6, {
+      ...label,
+      sources: [{ label: "编辑风格参考", url: "https://example.org/style" }],
+    }),
+  ];
+  const map = openMap(records(groups));
+  checkGrid(map.data, groups);
+  assert.deepEqual(
+    Array.from(map.data.groups, (g) => g.style.basis),
+    ["official", "editorial", "unknown", "unknown", "official", "editorial"],
+  );
+  assert.equal(map.data.groups[4].style.lane, "其他风格");
+  for (const [filter, n] of [
+    ["official", 2],
+    ["editorial", 2],
+    ["unknown_style", 2],
+    ["unknown_followers", 6],
+  ]) {
+    map.state.selectedEvidenceFilters.clear();
+    map.state.selectedEvidenceFilters.add(filter);
+    map.applyFilters();
+    assert.equal(map.state.visibleGroups.size, n);
+  }
+});
+test("全未知、全部同值、零值和跨分区边界在小样本与密集图中无重叠且次序稳定", () => {
+  for (const values of [
+    [null],
+    [
+      0,
+      1,
+      99,
+      100,
+      299,
+      300,
+      999,
+      1000,
+      2999,
+      3000,
+      9999,
+      10000,
+      29999,
+      30000,
+      Number.MAX_SAFE_INTEGER,
+    ],
+    Array(1024).fill(0),
+    Array(1024).fill(null),
+  ]) {
+    const rows = values.map((v, i) =>
+      sample(i + 1, { followers: v === null ? null : follower(v) }),
+    );
+    const { data } = openMap(records(rows));
+    checkGrid(data, rows);
+    const reversed = openMap(records([...rows].reverse())).data;
+    const coordinates = (d) =>
+      Array.from(d.groups, (g) => [g.id, g.x, g.y]).sort();
+    assert.deepEqual(coordinates(reversed), coordinates(data));
+  }
+});

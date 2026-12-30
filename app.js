@@ -1,7 +1,13 @@
 (() => {
   "use strict";
 
-  const data = window.IDOL_MAP_DATA;
+  // 新入口缺名录时保留重试和静态索引，避免把历史子集误标成全国图。
+  const catalog = window.IDOL_GROUPS_DATA;
+  const archive = window.IDOL_MAP_DATA;
+  const data =
+    catalog || document.getElementById?.("nation-catalog")
+      ? buildCatalogMap(catalog, archive)
+      : archive;
   const mapHelp = document.querySelector("#map-loading-help");
   if (!Array.isArray(data?.groups) || !data.groups.length) {
     // 兼容旧版页面，保留导航、静态档案与备案入口。
@@ -14,6 +20,334 @@
       }
     }
     return;
+  }
+
+  if (data.catalog) window.IDOL_MAP_DATA = data;
+  const defaultScope = data.catalog ? "all" : "active";
+  const preferredGroup =
+    data.groups.find((g) => g.name === "惑星VORTEX") ||
+    data.groups.find((g) => g.isActive) ||
+    data.groups[0];
+
+  function catalogStyle(record) {
+    const { profileInfo, styleLabel, styleState, sources } = record;
+    const source = profileInfo
+      ? profileInfo.styleUrl
+      : sources?.find((s) => s.label === "编辑风格参考")?.url;
+    // 新版名录已按证据定性。旧版只能用明确带来源的编辑分类，绝不从团名、简介或城市猜测。
+    let basis =
+      profileInfo?.styleBasis ??
+      (styleState === "editorial" && safeHttpsUrl(source)
+        ? "editorial"
+        : "unknown");
+    if (
+      !["official", "editorial"].includes(basis) ||
+      !styleLabel?.trim() ||
+      /未判定|待核|未确定|不明|未知|无法判断/u.test(styleLabel)
+    )
+      basis = "unknown";
+    const label = basis === "unknown" ? "风格待核" : styleLabel;
+    let lane = "其他风格";
+    if (basis === "unknown") lane = "风格待核";
+    else if (!/轴外/u.test(label)) {
+      if (/重型|硬核|金属|朋克|metal|hardcore|punk/iu.test(label))
+        lane = "重型";
+      else if (/摇滚|搖滾|实验|rock/iu.test(label)) lane = "摇滚实验";
+      else if (/主题|企划|中性/u.test(label)) lane = "主题企划";
+      else if (/梦幻|治愈/u.test(label)) lane = "梦幻治愈";
+      else if (/王道|甜美|元气/u.test(label)) lane = "王道元气";
+    }
+    const basisLabel = {
+      official: "官方自述",
+      editorial: "编辑分类",
+      unknown: "依据不足",
+    }[basis];
+    return {
+      basis,
+      basisLabel,
+      label,
+      lane,
+      source: basis === "unknown" ? null : source,
+    };
+  }
+
+  function buildCatalogMap(catalog, archive) {
+    if (
+      catalog?.schemaVersion !== "idol-catalog-v1" ||
+      !Array.isArray(catalog.groups) ||
+      !catalog.groups.length
+    )
+      return null;
+    const seen = new Set();
+    for (const record of catalog.groups) {
+      if (
+        !/^g\d{3,8}$/u.test(record?.id) ||
+        seen.has(record.id) ||
+        typeof record.name !== "string" ||
+        !record.name.trim() ||
+        !Array.isArray(record.aliases) ||
+        !Array.isArray(record.tags) ||
+        typeof record.isActive !== "boolean"
+      )
+        return null;
+      seen.add(record.id);
+    }
+    const old = new Map(
+      Array.isArray(archive?.groups)
+        ? archive.groups.map((group) => [group.id, group])
+        : [],
+    );
+    const groups = catalog.groups.map((record, index) => {
+      const {
+        id,
+        name,
+        handle,
+        activity,
+        founding,
+        followers,
+        visual,
+        avatar,
+        status,
+        isActive,
+      } = record;
+      const retiredAccount = handle === "原账号用途已变";
+      const historical = retiredAccount ? null : old.get(id);
+      const style = catalogStyle(record);
+      const value = followers?.value;
+      const followersKnown =
+        !retiredAccount && Number.isSafeInteger(value) && value >= 0;
+      const letters = Array.from(name);
+      const kind =
+        style.basis === "unknown"
+          ? "unresolved"
+          : style.lane === "其他风格"
+            ? "axis_out"
+            : "verified_axis";
+      return {
+        id,
+        name,
+        handle,
+        status,
+        isActive,
+        retiredAccount,
+        record,
+        historical,
+        style,
+        sourceOrder: index + 1,
+        initials: letters[0],
+        shortName:
+          letters.length > 5 ? letters.slice(0, 4).join("") + "…" : name,
+        regionPlacement: { ...activity, activity, founding },
+        secondaryTags: record.tags,
+        followersKnown,
+        followersValue: followersKnown ? value : null,
+        followersText: followersKnown
+          ? followers.display || String(value)
+          : "待核实",
+        stylePlacement: {
+          kind,
+          label: style.lane,
+          lane: style.lane,
+          comparable: false,
+        },
+        editorialStyle: {
+          displayLabel: style.label,
+          epistemicStatus: style.basis,
+        },
+        candidateEvidence: historical?.candidateEvidence,
+        preferredVisual:
+          !retiredAccount && visual
+            ? {
+                state: "selected",
+                assetPath: visual.src,
+                sourceUrl: visual.sourceUrl,
+                label: visual.label,
+              }
+            : null,
+        avatarSourcePage: avatar?.sourceUrl,
+        profileUrl: record.officialUrl,
+      };
+    });
+    return {
+      catalog,
+      groups,
+      detail320: archive?.detail320,
+      ...layoutCatalog(groups),
+    };
+  }
+
+  function layoutCatalog(groups) {
+    // 粉丝量是离散区间。格数跟随实际数据分布，未知量单列，0 是有效观测值。
+    const bands = [
+      "重型",
+      "摇滚实验",
+      "主题企划",
+      "梦幻治愈",
+      "王道元气",
+      "其他风格",
+      "风格待核",
+    ].map((label) => ({ label, count: 0 }));
+    const ranges = [
+      { label: "待核", limit: 0 },
+      { label: "0–99", limit: 100 },
+      { label: "100+", limit: 300 },
+      { label: "300+", limit: 1000 },
+      { label: "1千+", limit: 3000 },
+      { label: "3千+", limit: 10000 },
+      { label: "1万+", limit: 30000 },
+      { label: "3万+", limit: Infinity },
+    ].map((range) => ({ ...range, cells: bands.map(() => []), count: 0 }));
+    for (const group of groups) {
+      const index = bands.findIndex((band) => band.label === group.style.lane);
+      const range = group.followersKnown
+        ? ranges.find((item) => group.followersValue < item.limit)
+        : ranges[0];
+      range.cells[index].push(group);
+      range.count++;
+      bands[index].count++;
+    }
+    // 每个区间独立扩列，单一风格或同值极端集中时仍接近横屏比例。先分栏再分行，无碰撞迭代。
+    const pitch = 108;
+    const columns = ranges.filter((item) => item.count);
+    const scale = Math.sqrt(groups.length * 3.6);
+    const weight = columns.reduce(
+      (sum, item) => sum + Math.sqrt(item.count),
+      0,
+    );
+    let x = 500;
+    for (const col of columns) {
+      col.left = x;
+      col.slots = Math.max(
+        3,
+        Math.round((scale * Math.sqrt(col.count)) / weight),
+      );
+      col.width = col.slots * pitch + 32;
+      x += col.width;
+    }
+    let y = 156;
+    bands.forEach((band, index) => {
+      if (!band.count) return;
+      const rows = Math.max(
+        ...columns.map((col) => Math.ceil(col.cells[index].length / col.slots)),
+      );
+      band.top = y;
+      band.bottom = y + Math.max(210, rows * pitch + 48);
+      for (const col of columns) {
+        const items = col.cells[index];
+        if (!items.length) continue;
+        items.sort(
+          (a, b) =>
+            a.followersValue - b.followersValue ||
+            a.id.localeCompare(b.id, "en"),
+        );
+        const depth = Math.ceil(items.length / col.slots);
+        const across = Math.ceil(items.length / depth);
+        const dx = Math.min(pitch * 1.35, (col.width - 32) / across);
+        items.forEach((group, i) => {
+          const cx =
+            col.left +
+            col.width / 2 +
+            (Math.floor(i / depth) - (across - 1) / 2) * dx;
+          const cy =
+            (band.top + band.bottom) / 2 +
+            ((i % depth) - (depth - 1) / 2) * pitch -
+            10;
+          group.x = group.baseX = cx;
+          group.y = group.baseY = cy;
+        });
+      }
+      y = band.bottom;
+    });
+    return {
+      world: { width: x + 32, height: y + 52 },
+      bands: bands.filter((b) => b.count),
+      columns: columns.map(({ label, left, width, count, limit }) => ({
+        label,
+        left,
+        width,
+        count,
+        unknown: limit === 0,
+      })),
+    };
+  }
+
+  function renderCatalogGrid() {
+    const { columns, bands, world } = data;
+    const bottom = bands.at(-1).bottom;
+    const start = columns[0].left;
+    elements.svg.classList.add("catalog-map");
+    bands.forEach((band, index) => {
+      const fill =
+        band.label === "风格待核"
+          ? "unresolved-style-fill"
+          : band.label === "其他风格"
+            ? "axis-out-style-fill"
+            : `band-fill${index % 2 ? " band-alternate" : ""}`;
+      elements.bandLayer.append(
+        svgElement("rect", {
+          x: start,
+          y: band.top,
+          width: world.width - start - 32,
+          height: band.bottom - band.top,
+          class: fill,
+        }),
+      );
+      elements.bandLayer.append(
+        svgElement("line", {
+          x1: 32,
+          y1: band.top,
+          x2: world.width - 32,
+          y2: band.top,
+          class: "band-rule",
+        }),
+      );
+      const center = (band.top + band.bottom) / 2;
+      appendSvgText(elements.bandLayer, band.label, {
+        x: start - 48,
+        y: center,
+        class: "map-row-title",
+        "text-anchor": "end",
+      });
+      appendSvgText(elements.bandLayer, `${band.count} 团`, {
+        x: start - 48,
+        y: center + 68,
+        class: "map-row-total",
+        "text-anchor": "end",
+      });
+    });
+    appendSvgText(elements.axisLayer, "粉丝量 →", {
+      x: start - 48,
+      y: 103,
+      class: "map-axis-title",
+      "text-anchor": "end",
+    });
+    columns.forEach((col) => {
+      if (col.unknown)
+        elements.bandLayer.append(
+          svgElement("rect", {
+            x: col.left,
+            y: bands[0].top,
+            width: col.width,
+            height: bottom - bands[0].top,
+            class: "unknown-followers-fill",
+          }),
+        );
+      elements.axisLayer.append(
+        svgElement("line", {
+          x1: col.left,
+          x2: col.left,
+          y1: 36,
+          y2: bottom,
+          class: "axis-tick",
+        }),
+      );
+      appendSvgText(elements.axisLayer, col.label, {
+        x: col.left + col.width / 2,
+        y: 103,
+        class: "map-axis-title",
+        "text-anchor": "middle",
+      });
+    });
   }
 
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -80,6 +414,8 @@
     mapTouch: document.querySelector("#map-touch"),
     viewportNote: document.querySelector("#viewport-note"),
     detailPanel: document.querySelector("#detail-panel"),
+    jump: document.getElementById?.("map-jump"),
+    selectionSummary: document.querySelector("#map-selection"),
     detailIndex: document.querySelector("#detail-index"),
     detailStatus: document.querySelector("#detail-status"),
     posterStage: document.querySelector(".poster-stage"),
@@ -159,7 +495,7 @@
     height: data.world.height + 200,
   };
   const state = {
-    scope: "active",
+    scope: defaultScope,
     regionScope: "any",
     selectedProvinces: new Set(),
     selectedCities: new Set(),
@@ -184,10 +520,34 @@
   const categories = elements.evidenceFilterButtons.map(
     (button) => button.dataset.evidenceFilter,
   );
+  const cityProvinces = new Map();
+  if (data.catalog)
+    for (const { activity, founding } of data.catalog.groups) {
+      for (const slot of [activity, founding]) {
+        if (!slot?.city || !slot.province) continue;
+        const key = regionKey(slot.city);
+        const prior = cityProvinces.get(key);
+        cityProvinces.set(
+          key,
+          prior === undefined || regionKey(prior) === regionKey(slot.province)
+            ? slot.province
+            : null,
+        );
+      }
+    }
   const filterRows = data.groups.map((group) => {
     const founding = normalizedRegionSlot(group, "founding");
     const activity = normalizedRegionSlot(group, "activity");
     const any = [founding, activity].filter(Boolean);
+    // 仅“任一”纳入额外活动地。跨省时按名录唯一明确归属查省，不能一律套用主场省份。
+    if (group.record && activity?.city) {
+      for (const tag of group.record.tags) {
+        const city = /^跨城活动 · (\p{Script=Han}{2,}市)$/u.exec(tag)?.[1];
+        const province = city && cityProvinces.get(regionKey(city));
+        if (province && regionKey(city) !== activity.cityKey)
+          any.push(normalizedPlacement({ province, city }));
+      }
+    }
     const region = normalizedGroupRegion(group);
     return {
       group,
@@ -201,9 +561,9 @@
         groupMatchesEvidenceCategory(group, key),
       ),
       hasAvatar: Boolean(preferredAvatarPath(group)),
-      hasCover: Boolean(
-        safeAssetPath(group.profileCoverPath, "profile-covers"),
-      ),
+      hasCover: group.record
+        ? Boolean(group.preferredVisual)
+        : Boolean(safeAssetPath(group.profileCoverPath, "profile-covers")),
     };
   });
   const allRegionCatalog = buildRegionCatalog("any");
@@ -436,6 +796,14 @@
   }
 
   function formatRegionSlot(group, role) {
+    if (group.record) {
+      const slot = group.record[role];
+      if (!slot?.city)
+        return slot?.province ? slot.province + " · 城市待核实" : "暂无记录";
+      if (!slot.province || regionKey(slot.province) === regionKey(slot.city))
+        return slot.city;
+      return slot.province + " · " + slot.city;
+    }
     const normalized = normalizedRegionSlot(group, role);
     if (!normalized) return "待核实（未提供该城市资料）";
     const cityReliable = reliableNormalizedCity(normalized);
@@ -548,6 +916,15 @@
   }
 
   function preferredAvatarPath(group) {
+    if (group.record) {
+      const src = group.record.avatar?.src;
+      return group.retiredAccount
+        ? null
+        : safeAssetPath(src, "avatars") ||
+            safeAssetPath(src, "weibo-avatars") ||
+            safeAssetPath(src, "weibo-api-avatar-candidates") ||
+            safeVisualAssetPath(src);
+    }
     return (
       safeAssetPath(group.weiboAvatarPath, "weibo-avatars") ||
       safeAssetPath(group.weiboAvatarPath, "weibo-api-avatar-candidates") ||
@@ -817,6 +1194,8 @@
   }
 
   function followersLabel(group) {
+    if (group.record)
+      return group.retiredAccount ? "账号已变更" : group.followersText;
     if (group.retiredAccount) return "历史图位 · 账号已变更";
     if (!group.followersKnown) return group.followersText;
     return group.uidConfidence === "medium"
@@ -841,6 +1220,24 @@
   }
 
   function searchFields(group, region) {
+    if (group.record) {
+      const { name, handle, aliases, activity, founding, status, tags } =
+        group.record;
+      return [
+        name,
+        handle,
+        ...aliases,
+        group.id,
+        activity?.city,
+        activity?.province,
+        founding?.city,
+        founding?.province,
+        group.style.label,
+        group.style.lane,
+        status,
+        ...tags,
+      ].filter(Boolean);
+    }
     return [
       group.name,
       group.handle,
@@ -876,7 +1273,16 @@
         // 同一团体的重复字段只保留最早出现的权重。前三项按过滤空值后的原顺序计算。
         const targets = entries.get(text);
         if (targets.at(-1)?.index !== index) {
-          targets.push({ index, bonus: position < 3 ? 40 : 0 });
+          const bonus = group.record
+            ? position === 0
+              ? 100
+              : position <= group.record.aliases.length + 1
+                ? 60
+                : 0
+            : position < 3
+              ? 40
+              : 0;
+          targets.push({ index, bonus });
         }
       });
     });
@@ -977,6 +1383,7 @@
   }
 
   function renderBands() {
+    if (data.catalog) return renderCatalogGrid();
     const { world } = data;
     data.bands.forEach((band, index) => {
       const placementKind = bandPlacementKind(band);
@@ -1070,6 +1477,7 @@
   }
 
   function renderAxes() {
+    if (data.catalog) return;
     const { world, followerDomain } = data;
     elements.axisLayer.append(
       svgElement("line", {
@@ -1157,17 +1565,14 @@
       image.addEventListener("load", () => previous.remove(), { once: true });
     visual.append(image);
   }
+  let atlasUnavailable = false;
   function updateAvatarResolution() {
     if (!tiles.size) return;
     clearTimeout(tileTimer);
     tileTimer = setTimeout(() => {
       const { x, y, width, height } = state.view;
-      if (
-        (elements.svg.clientWidth * 50 * (window.devicePixelRatio || 1)) /
-          width <=
-        Math.floor(atlas.side / atlas.columns)
-      )
-        return;
+      const size = (elements.svg.clientWidth * 50) / width;
+      if (size < 14) return;
       for (const [group, upgrade] of tiles) {
         if (
           group.x < x - 30 ||
@@ -1177,11 +1582,19 @@
           !groupIsVisible(group)
         )
           continue;
+        if (
+          upgrade.tiled &&
+          !atlasUnavailable &&
+          size * (window.devicePixelRatio || 1) <=
+            Math.floor(atlas.side / atlas.columns)
+        )
+          continue;
         upgrade();
         tiles.delete(group);
       }
     }, 120);
   }
+
   function renderNodes() {
     if (atlas) {
       const shared = svgElement("image", {
@@ -1193,8 +1606,8 @@
       shared.addEventListener(
         "error",
         () => {
-          for (const upgrade of tiles.values()) upgrade();
-          tiles.clear();
+          atlasUnavailable = true;
+          updateAvatarResolution();
         },
         { once: true },
       );
@@ -1229,7 +1642,9 @@
         tabindex: "-1",
         role: "button",
         "data-id": group.id,
-        "aria-label": `${group.name}，${followersLabel(group)}，宽口径编辑风格：${editorialStyle.displayLabel}，图上位置：${placement.label}`,
+        "aria-label": group.record
+          ? `${group.name}，${group.status}，${formatRegionSlot(group, "activity")}，粉丝量${followersLabel(group)}，${group.style.basisLabel}，${group.style.label}`
+          : `${group.name}，${followersLabel(group)}，宽口径编辑风格：${editorialStyle.displayLabel}，图上位置：${placement.label}`,
       });
       const title = svgElement("title");
       title.textContent = `${group.name}｜${followersLabel(group)}｜${placement.label}｜${editorialStyle.displayLabel}`;
@@ -1249,6 +1664,7 @@
       initials.setAttribute("aria-hidden", "true");
 
       const avatarPath = preferredAvatarPath(group);
+      if (group.record && avatarPath) node.classList.add("has-avatar");
       if (avatarPath) {
         const index = atlas?.positions[avatarPath];
         if (Number.isInteger(index)) {
@@ -1273,8 +1689,12 @@
           });
           clipped.append(viewport);
           visual.append(clipped);
-          tiles.set(group, () => loadAvatar(visual, avatarPath, clipped));
-        } else loadAvatar(visual, avatarPath);
+          const upgrade = () => loadAvatar(visual, avatarPath, clipped);
+          upgrade.tiled = true;
+          tiles.set(group, upgrade);
+        } else if (group.record)
+          tiles.set(group, () => loadAvatar(visual, avatarPath));
+        else loadAvatar(visual, avatarPath);
       }
 
       appendSvgText(visual, group.shortName || group.name, {
@@ -1364,6 +1784,7 @@
   let observationFormatter;
   function formatObservedDate(value) {
     if (!value) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/u.test(value)) return value;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
     observationFormatter ??= new Intl.DateTimeFormat("zh-CN", {
@@ -1523,7 +1944,9 @@
         path: group.preferredVisual.assetPath,
         kind: group.preferredVisual.kind || "profile_cover",
         groupScope: group.preferredVisual.groupScope || null,
-        label: preferredVisualLabel(group.preferredVisual),
+        label: group.record
+          ? group.preferredVisual.label || "名录资料图"
+          : preferredVisualLabel(group.preferredVisual),
         sourceUrl: group.preferredVisual.sourceUrl || null,
         rationale: group.preferredVisual.rationale || null,
       });
@@ -1585,7 +2008,9 @@
       path: preferredAvatarPath(group),
       kind: "official_profile_avatar_fallback",
       groupScope: "profile_identity_only",
-      label: "官号头像兜底（尚未找到可核验团体海报）",
+      label: group.record
+        ? "名录头像"
+        : "官号头像兜底（尚未找到可核验团体海报）",
       sourceUrl:
         group.fieldEvidence?.avatar?.sourceUrl ||
         group.avatarSourcePage ||
@@ -1914,7 +2339,140 @@
     );
   }
 
+  function renderHistory(group) {
+    const history = group.historical;
+    if (!history || !elements.candidateEvidence.open) return;
+    if (!history.mapSummary) return renderCandidateEvidence(history);
+    clearCandidateEvidence("正在读取历史资料…");
+    window.IDOL_SITE.mapDetail(history)
+      .then((detail) => {
+        if (state.selectedId === group.id && elements.candidateEvidence.open)
+          renderCandidateEvidence(detail);
+      })
+      .catch(() => {
+        window.IDOL_SITE.forgetDetail(group.id);
+        if (state.selectedId === group.id)
+          clearCandidateEvidence("历史资料暂不可用，收起后再展开可重试。");
+      });
+  }
+
+  function updateCatalogDetails(group) {
+    const { record, style } = group;
+    const { profileInfo, followers, sources = [], aliases } = record;
+    const observed = group.followersKnown
+      ? formatObservedDate(followers.observedAt)
+      : null;
+    const source =
+      sources.find((s) => s.label === "近况复核" || s.label === "收录依据") ||
+      sources.find((s) => s.label === "原始清单资料来源");
+    const followerSource = sources.find((s) => s.label === "粉丝独立观察来源");
+    const profileSource = sources.find((s) => s.url === record.officialUrl);
+    const reviewed = profileInfo?.observedAt || profileSource?.observedAt;
+    elements.detailIndex.textContent = group.id.toUpperCase();
+    elements.detailStatus.textContent = group.status;
+    elements.detailStatus.classList.toggle("is-active", group.isActive);
+    elements.detailName.textContent = group.name;
+    elements.detailHandle.textContent = group.handle || "暂无公开账号";
+    elements.detailFollowers.textContent = followersLabel(group);
+    elements.detailDate.textContent = observed
+      ? `${observed}（北京时间）`
+      : group.followersKnown
+        ? "时间未记录"
+        : "暂无记录";
+    elements.detailFoundingRegion.textContent = formatRegionSlot(
+      group,
+      "founding",
+    );
+    elements.detailActivityRegion.textContent = formatRegionSlot(
+      group,
+      "activity",
+    );
+    elements.detailStyle.textContent = style.label;
+    elements.detailBand.textContent = `${style.lane} · ${group.followersKnown ? "粉丝量 " + group.followersText : "粉丝量待核区"}`;
+    elements.detailEditorialStyle.textContent = style.basisLabel;
+    elements.detailEditorialStatus.textContent =
+      aliases.join("、") || "暂无记录";
+    elements.detailProfileSupplementRow.hidden = true;
+    elements.detailTags.replaceChildren();
+    for (const tag of record.tags.length ? record.tags : ["暂无补充标签"]) {
+      const item = document.createElement("span");
+      item.textContent = tag;
+      elements.detailTags.append(item);
+    }
+    elements.reviewUpdate.hidden = !source?.note;
+    elements.reviewUpdateHeading.textContent = source
+      ? [source.label, formatObservedDate(source.observedAt)]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
+    elements.reviewUpdateSummary.textContent = source?.note || "";
+    elements.reviewUpdateLinks.replaceChildren();
+    elements.detailNote.textContent = [
+      profileInfo?.intro,
+      profileInfo?.styleNote || record.styleNote,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    renderPoster(group);
+    setLink(
+      elements.profileLink,
+      group.retiredAccount ? null : record.officialUrl,
+      "打开收录账号 ↗",
+      "暂无可用账号主页",
+    );
+    setLink(
+      elements.evidenceLink,
+      source?.url,
+      "查看收录依据 ↗",
+      "暂无独立收录依据",
+    );
+    setLink(
+      elements.styleSourceLink,
+      style.source,
+      "查看风格依据 ↗",
+      "暂无直接风格依据",
+    );
+    const website = group.retiredAccount
+      ? null
+      : safeHttpsUrl(profileInfo?.website);
+    elements.profileSupplementLink.hidden = !website;
+    setLink(elements.profileSupplementLink, website, "查看官方网站 ↗");
+    elements.editorialSourceLink.hidden =
+      !group.followersKnown || !safeHttpsUrl(followerSource?.url);
+    setLink(
+      elements.editorialSourceLink,
+      group.followersKnown ? followerSource?.url : null,
+      "查看粉丝量来源 ↗",
+    );
+    setLink(
+      elements.wikiLink,
+      record.wikiUrl,
+      "社区资料页 ↗",
+      "暂无已核对的资料页",
+    );
+    setLink(
+      elements.avatarSourceLink,
+      group.retiredAccount ? null : record.avatar?.sourceUrl,
+      "查看头像来源 ↗",
+      "暂无头像来源",
+    );
+    elements.profileObserved.textContent = reviewed
+      ? `资料观察时间 ${formatObservedDate(reviewed)}（北京时间）`
+      : "资料观察时间未记录";
+    elements.candidateEvidence.hidden = !group.historical;
+    clearCandidateEvidence(
+      group.historical ? "展开查看早期存档" : "暂无历史候选资料",
+    );
+    renderHistory(group);
+    const card = elements.selectionSummary;
+    if (card) {
+      card.hidden = false;
+      card.textContent = `${group.name} · ${formatRegionSlot(group, "activity")} · ${group.status} · ${style.label} · ${group.followersKnown ? group.followersText + " 粉丝" : "粉丝量待核"}`;
+    }
+  }
+
   function updateDetails(group) {
+    if (group.record) return updateCatalogDetails(group);
     const placement = normalizedStylePlacement(group);
     const editorialStyle = normalizedEditorialStyle(group);
     elements.detailIndex.textContent = `NO. ${String(group.sourceOrder).padStart(3, "0")}`;
@@ -2269,7 +2827,9 @@
     window.IDOL_SITE?.renderGroupEvents(group.id);
     const placement = normalizedStylePlacement(group);
     const editorialStyle = normalizedEditorialStyle(group);
-    elements.chartLive.textContent = `已选择${group.name}，${group.retiredAccount ? "" : "历史粉丝量"}${followersLabel(group)}，宽口径编辑风格${editorialStyle.displayLabel}，图上位置${placement.label}${placement.comparable ? "，可纵向比较" : "，仅作分类"}。严格音乐定位请在团体详情查看。`;
+    elements.chartLive.textContent = group.record
+      ? `已选择${group.name}，${group.status}，${formatRegionSlot(group, "activity")}，粉丝量${followersLabel(group)}，${group.style.basisLabel}，${group.style.label}。`
+      : `已选择${group.name}，${group.retiredAccount ? "" : "历史粉丝量"}${followersLabel(group)}，宽口径编辑风格${editorialStyle.displayLabel}，图上位置${placement.label}${placement.comparable ? "，可纵向比较" : "，仅作分类"}。严格音乐定位请在团体详情查看。`;
 
     if (options.focus) focusGroup(group);
     if (
@@ -2303,6 +2863,14 @@
   }
 
   function groupHasDataGap(group) {
+    if (group.record)
+      return (
+        !group.followersKnown ||
+        group.style.basis === "unknown" ||
+        !group.record.activity?.city ||
+        !preferredAvatarPath(group) ||
+        !group.record.officialUrl
+      );
     const editorial = normalizedEditorialStyle(group);
     const unresolvedStyle = [
       "guess",
@@ -2330,6 +2898,12 @@
   }
 
   function groupMatchesEvidenceCategory(group, category) {
+    if (group.record) {
+      if (category === "unknown_followers") return !group.followersKnown;
+      if (category === "unknown_style") return group.style.basis === "unknown";
+      if (category === "official" || category === "editorial")
+        return group.style.basis === category;
+    }
     const evidence = candidateEvidenceFor(group);
     const profileGate = evidence.profile?.gateState;
     if (category === "strict_uid_match") {
@@ -2602,6 +3176,8 @@
     state.emptyFilterSelection = true;
     elements.selectionRing.classList.remove("is-visible");
     elements.detailPanel.removeAttribute("aria-busy");
+    if (elements.selectionSummary) elements.selectionSummary.hidden = true;
+    elements.chartLive.textContent = "当前筛选无匹配团体";
     resetDetailFields();
   }
   function resetDetailFields(message) {
@@ -2652,6 +3228,36 @@
     clearCandidateEvidence(message);
   }
 
+  // 小屏上无需辨认全景中的小字。跳至当前筛选内的首个可见团，保持筛选不变。
+  function populateMapJump() {
+    if (!data.catalog || !elements.jump) return;
+    const prompt = document.createElement("option");
+    prompt.textContent = "按分区定位";
+    prompt.value = "";
+    elements.jump.replaceChildren(prompt);
+    for (const band of [...data.bands, ...data.columns]) {
+      const column = band.left !== undefined;
+      const matches = data.groups.filter(
+        (g) =>
+          groupIsVisible(g) &&
+          (column
+            ? g.x >= band.left && g.x < band.left + band.width
+            : g.style.lane === band.label),
+      );
+      if (!matches.length) continue;
+      const option = document.createElement("option");
+      option.value = matches[0].id;
+      option.textContent =
+        (column ? "粉丝量 " : "风格 ") +
+        band.label +
+        " · " +
+        matches.length +
+        " 团";
+      elements.jump.append(option);
+    }
+    elements.jump.disabled = !state.visibleGroups.size;
+  }
+
   function applyFilters() {
     const regionCount = selectedRegionCount();
     const evidenceFilterCount = state.selectedEvidenceFilters.size;
@@ -2692,13 +3298,18 @@
     });
 
     renderEvidenceFilterControls(counts);
+    populateMapJump();
     updateAvatarResolution();
     const visibleCount = state.visibleGroups.size;
-    elements.publicCoverageLine.textContent = `已显示 ${visibleCount}/${data.groups.length} 个历史图位${evidenceFilterCount ? ` · 已选 ${evidenceFilterCount} 项资料条件` : ""}`;
+    elements.publicCoverageLine.textContent = data.catalog
+      ? `已显示 ${visibleCount} / ${data.groups.length} 团 · 有粉丝记录 ${visibleFollowers} 团`
+      : `已显示 ${visibleCount}/${data.groups.length} 个历史图位${evidenceFilterCount ? ` · 已选 ${evidenceFilterCount} 项资料条件` : ""}`;
     elements.evidenceSelectionNote.textContent = evidenceFilterCount
       ? `（已选 ${evidenceFilterCount} 项）`
       : "";
-    elements.coverageLine.textContent = `已显示 ${visibleCount}/${data.groups.length} 个历史图位${evidenceFilterCount ? ` · 资料筛选 ${evidenceFilterCount} 项` : ""} · 有历史粉丝量 ${visibleFollowers}（UID 高置信 ${visibleHighUid} / 中置信 ${visibleMediumUid}） · 头像 ${visibleAvatars} · 官号背景 ${visibleProfileCovers}`;
+    elements.coverageLine.textContent = data.catalog
+      ? `当前 ${visibleCount} 团 · 粉丝量待核 ${visibleCount - visibleFollowers} · 有头像 ${visibleAvatars} · 有资料图 ${visibleProfileCovers}。同类筛选取并集，数字按所选地域与状态统计。`
+      : `已显示 ${visibleCount}/${data.groups.length} 个历史图位${evidenceFilterCount ? ` · 资料筛选 ${evidenceFilterCount} 项` : ""} · 有历史粉丝量 ${visibleFollowers}（UID 高置信 ${visibleHighUid} / 中置信 ${visibleMediumUid}） · 头像 ${visibleAvatars} · 官号背景 ${visibleProfileCovers}`;
     const regionScopeLabel = {
       any: "任一",
       founding: "建团城市",
@@ -2707,7 +3318,7 @@
     elements.regionFilterSummary.textContent = regionCount
       ? `${visibleCount} 图位 · ${regionCount} 项`
       : `${visibleCount} 个图位`;
-    elements.regionMatchCount.textContent = `${regionScopeLabel} · ${visibleCount} 个历史图位`;
+    elements.regionMatchCount.textContent = `${regionScopeLabel} · ${visibleCount} 个图位`;
 
     const hasSearchQuery = Boolean(elements.searchInput.value.trim());
     if (hasSearchQuery) {
@@ -2718,7 +3329,7 @@
     }
     const selected = groupsById.get(state.selectedId);
     if (selected ? !groupIsVisible(selected) : state.emptyFilterSelection) {
-      // 名录独有的团体没有历史图位，仍为地图保留一个可用键盘访问的可见节点。
+      // 筛选改变时保留一个可用键盘访问的可见节点。
       const replacement =
         (hasSearchQuery ? state.searchMatches[0] : undefined) ??
         data.groups.find(groupIsVisible);
@@ -2803,6 +3414,30 @@
     elements.catalogResults.replaceChildren();
     elements.catalogResults.scrollTop = 0;
     elements.catalogStatus.textContent = "正在查全站名录…";
+    if (data.catalog) {
+      // 全国图与名录同源，不再下载第二套索引。保留跨筛选的独立档案直达入口。
+      const key = normalizeSearch(query);
+      const matches =
+        key && state.visibleGroups.size !== data.groups.length
+          ? data.groups.filter(
+              (group) =>
+                !groupIsVisible(group) &&
+                [group.name, group.handle, ...group.record.aliases].some(
+                  (field) => normalizeSearch(field).includes(key),
+                ),
+            )
+          : [];
+      elements.catalogStatus.textContent = matches.length
+        ? `筛选外另有 ${matches.length} 团`
+        : "全国名录";
+      for (const group of matches.slice(0, 3)) {
+        const link = document.createElement("a");
+        link.href = "group.html?group=" + encodeURIComponent(group.id);
+        link.textContent = group.name + " · " + group.status + " ↗";
+        elements.catalogResults.append(link);
+      }
+      return;
+    }
     if (window.location.protocol === "file:") {
       elements.catalogStatus.textContent = "离线请前往名录";
       return;
@@ -2908,12 +3543,27 @@
         name.textContent = group.name;
         const handle = document.createElement("span");
         const normalizedRegion = normalizedGroupRegion(group);
-        handle.textContent = `${group.retiredAccount ? "原账号用途已变" : group.handle || "无官号"} · ${regionCaption(normalizedRegion.province, normalizedRegion.city, "／")} · ${normalizedEditorialStyle(group).displayLabel}`;
+        handle.textContent = group.record
+          ? [
+              formatRegionSlot(group, "activity"),
+              group.status,
+              group.handle,
+              group.style.label,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : `${group.retiredAccount ? "原账号用途已变" : group.handle || "无官号"} · ${regionCaption(normalizedRegion.province, normalizedRegion.city, "／")} · ${normalizedEditorialStyle(group).displayLabel}`;
         copy.append(name, handle);
 
         const meta = document.createElement("span");
         meta.className = "result-meta";
         meta.textContent = followersLabel(group);
+        if (group.record && group.followersKnown) {
+          const time = document.createElement("small");
+          const date = formatObservedDate(group.record.followers.observedAt);
+          time.textContent = date ? date.split(" ")[0] : "时间未记录";
+          meta.append(time);
+        }
         button.append(avatar, copy, meta);
         // 同一团在下一次搜索中的次序可能变化，不能捕获旧下标。
         button.addEventListener("pointermove", () => {
@@ -2999,6 +3649,8 @@
     selectGroup(group.id, { focus: true, scrollDetail: false });
     elements.searchInput.focus({ preventScroll: true });
     closeSearchResults();
+    if (group.record && touchControls.matches)
+      elements.svg.scrollIntoView({ block: "nearest" });
   }
 
   function viewportAspect() {
@@ -3429,6 +4081,19 @@
   }
 
   function bindInteractions() {
+    elements.jump?.addEventListener("change", () => {
+      const group = groupsById.get(elements.jump.value);
+      elements.jump.value = "";
+      if (group && groupIsVisible(group)) {
+        selectGroup(group.id, { focus: true });
+        elements.svg.scrollIntoView({ block: "nearest" });
+      }
+    });
+    if (data.catalog)
+      elements.candidateEvidence.addEventListener("toggle", () => {
+        const group = groupsById.get(state.selectedId);
+        if (group) renderHistory(group);
+      });
     elements.scopeButtons.forEach((button) => {
       button.addEventListener("click", () => applyScope(button.dataset.scope));
     });
@@ -3469,7 +4134,7 @@
       state.selectedCities.clear();
       state.selectedEvidenceFilters.clear();
       state.expandedProvinces.clear();
-      applyScope("active", false);
+      applyScope(defaultScope, false);
       applyRegionScope("any");
     });
     elements.clearSearch.addEventListener("click", () => {
@@ -3576,8 +4241,9 @@
       notice.textContent = "";
       return;
     }
-    const message =
-      !group.isActive && state.visibleGroups.size === data.groups.length
+    const message = data.catalog
+      ? `已定位 ${group.name}。当前显示 ${state.visibleGroups.size} / ${data.groups.length} 团。`
+      : !group.isActive && state.visibleGroups.size === data.groups.length
         ? `已定位 ${group.name}。筛选已切换为图中的全部 ${data.groups.length} 条档案。`
         : `已定位 ${group.name}。`;
     if (notice.textContent !== message) notice.textContent = message;
@@ -3599,12 +4265,9 @@
       state.selectedEvidenceFilters.clear();
       renderRegionTree();
       renderRegionChips();
-      applyScope("active");
+      applyScope(defaultScope);
       if (!initial) fitWorld(false);
-      const preferred =
-        data.groups.find((group) => group.name === "惑星VORTEX") ||
-        data.groups.find((group) => group.isActive);
-      if (preferred) selectGroup(preferred.id);
+      if (preferredGroup) selectGroup(preferredGroup.id);
     }
     if (result.state === "none") {
       if (notice) {
@@ -3627,7 +4290,7 @@
     state.selectedEvidenceFilters.clear();
     renderRegionTree();
     renderRegionChips();
-    applyScope(group.isActive ? "active" : "all");
+    applyScope(group.isActive ? defaultScope : "all");
     state.linkedGroup = group;
     selectGroup(group.id, { focus: true });
     return true;
@@ -3651,11 +4314,8 @@
     if (applyGroupDeepLink(true)) return;
     renderRegionTree();
     renderRegionChips();
-    applyScope("active");
-    const preferred =
-      data.groups.find((group) => group.name === "惑星VORTEX") ||
-      data.groups.find((group) => group.isActive);
-    if (preferred) selectGroup(preferred.id);
+    applyScope(defaultScope);
+    if (preferredGroup) selectGroup(preferredGroup.id);
   });
   // 页内跳转也会触发 popstate，只有查询变化才重新定位并清空手动筛选。
   let lastSearch = window.location.search;
