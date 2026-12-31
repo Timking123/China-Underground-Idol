@@ -198,7 +198,7 @@ async function compactCandidate(root, files = [image], extra = {}) {
   return hash(raw);
 }
 
-async function setupFeeds(f) {
+async function setupFeeds(f, national = false) {
   const { eventVerificationSnapshot, VERIFICATION_FIELDS } =
     await import("../../site/src/events/verification.ts");
   const { createFeedRevision } =
@@ -298,9 +298,9 @@ async function setupFeeds(f) {
     meta: { archiveCutoffDate: "2026-09-01", population: { total: 1 } },
     groups: [
       {
-        id: "g1001",
-        name: "模拟团",
-        handle: "@sample",
+        id: national ? "g001" : "g1001",
+        name: national ? "模拟旧团" : "模拟团",
+        handle: national ? "@older" : "@sample",
         isActive: true,
         status: "确认存续",
       },
@@ -310,6 +310,46 @@ async function setupFeeds(f) {
     f.options.repoRoot,
     path.join(f.options.stageRoot, "site"),
   ]) {
+    if (national) {
+      await put(
+        root,
+        "data/nation-reviewed.v1.json",
+        text({
+          schemaVersion: "nation-reviewed-v1",
+          records: [
+            {
+              id: "g1001",
+              op: "new",
+              state: "active",
+              name: "模拟团",
+              province: "广东",
+              city: "深圳",
+              handle: "@sample",
+              profileUrl: "https://weibo.com/u/1000000000",
+              observedAt: at,
+              evidence: [
+                {
+                  url: "https://example.com/simulated",
+                  note: "离线模拟官号核准。",
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      await put(
+        root,
+        "data/geography/cities.v1.json",
+        text({
+          schemaVersion: "idol-geography-v1",
+          provinces: Array.from({ length: 34 }, (_, i) => ({
+            id: "p" + i,
+            name: i === 0 ? "广东" : "模拟省" + i,
+          })),
+          cities: [{ name: "深圳", provinceId: "p0" }],
+        }),
+      );
+    }
     await put(
       root,
       "data.js",
@@ -363,7 +403,7 @@ test("单份演出签收派生订阅更新，免费新增保持待确认，已�
         );
     },
   });
-  await setupFeeds(f);
+  await setupFeeds(f, true);
   const { requestPath } = await f.prepare(f.options);
   const { repoRoot, stageRoot } = f.options;
   for (const name of [INPUT, ...FEEDS])
@@ -415,9 +455,122 @@ test("单份演出签收派生订阅更新，免费新增保持待确认，已�
     signed: undefined,
   });
   assert.equal(check.baseSha, NEW);
+  // 复用首轮工作副本和发布链。只替换 Git、打包命令与浏览器，真实派生、签收、来源校验不替换。
+  const stage = path.join(stageRoot, "site");
+  const runNext = async (
+    runId,
+    baseSha,
+    newSha,
+    file,
+    value,
+    derived,
+    recordedAt,
+  ) => {
+    let head = baseSha;
+    const changedNames = [file, ...derived, "assets/events.js"];
+    const prepare = createPublicationPreparer({
+      ...f.deps,
+      now: () => new Date(recordedAt),
+      command: async (cmd, args, cwd) => {
+        if (cmd === "git") {
+          const op = args[2];
+          if (op === "rev-parse") return head + "\n";
+          if (op === "ls-remote") return head + "\trefs/heads/main\n";
+          if (
+            op === "diff" &&
+            (!args.includes("--cached") || args.includes("-z"))
+          )
+            return changedNames.join("\0") + "\0";
+          if (op === "commit") head = newSha;
+        }
+        return f.deps.command(cmd, args, cwd);
+      },
+    });
+    const options = {
+      ...f.options,
+      runId,
+      expectedHead: baseSha,
+      signed: undefined,
+    };
+    assert.equal(
+      (await prepare({ ...options, inspectOnly: true })).baseSha,
+      baseSha,
+    );
+    const beforeSha256 = hash(await readFile(path.join(repoRoot, file)));
+    await put(stage, file, value);
+    const { requestPath } = await prepare({
+      ...options,
+      signed: { runId, path: file, beforeSha256, afterSha256: hash(value) },
+    });
+    await finish(f, requestPath);
+    for (const name of [INPUT, FOLLOWERS, ...FEEDS])
+      assert.deepEqual(
+        await readFile(path.join(stage, name)),
+        await readFile(path.join(repoRoot, name)),
+      );
+  };
+  const monthHead = "c".repeat(40),
+    nextHead = "d".repeat(40);
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2027-01-08T02:00:00.000Z"),
+  });
+  const observedAt = "2027-01-01T01:00:00.000Z";
+  const monthly = text({
+    schemaVersion: "idol-follower-observations-v2",
+    updatedAt: observedAt,
+    records: [
+      {
+        groupId: "g1001",
+        uid: "1000000000",
+        followersValue: 123,
+        followersDisplay: "123",
+        followersApproximate: false,
+        followersObservedAt: observedAt,
+        sourceUrl: "https://weibo.com/u/1000000000",
+        slotId: "scheduled-2027-01-01",
+        identityGate: "reviewed_directory",
+        entityKind: "团体账号",
+        scopeNote: null,
+        responseSha256: "a".repeat(64),
+      },
+    ],
+  });
+  await runNext(
+    "weekly-2027-01-01",
+    NEW,
+    monthHead,
+    FOLLOWERS,
+    monthly,
+    [],
+    observedAt,
+  );
+  assert.deepEqual(await read(FEEDS[1]), state);
+  assert.deepEqual(await read(FEEDS[2]), history);
+  const next = await read(INPUT);
+  next.updatedAt = "2027-01-08T01:00:00.000Z";
+  const extra = structuredClone(
+    next.events.find((e) => e.id.startsWith("e-board-")),
+  );
+  extra.id = "e-board-" + "8".repeat(32);
+  extra.title = "模拟下轮揭示板";
+  extra.date = "2027-01-10";
+  extra.sources[0].observedAt = next.updatedAt;
+  next.events.push(extra);
+  await runNext(
+    "shows-2027-01-08",
+    monthHead,
+    nextHead,
+    INPUT,
+    text(next),
+    FEEDS.slice(1),
+    next.updatedAt,
+  );
+  assert.equal((await read(FEEDS[2])).entries.length, 3);
+  assert.equal((await read(FOLLOWERS)).records[0].followersValue, 123);
   await put(path.join(stageRoot, "site"), FEEDS[1], "来源漂移");
   await assert.rejects(
-    f.prepare({ ...f.options, expectedHead: NEW, inspectOnly: true }),
+    f.prepare({ ...f.options, expectedHead: nextHead, inspectOnly: true }),
     /unexpected_maintenance_change/u,
   );
 });

@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import fixture from "./serverEventPolicy.fixture.mjs";
+import { original as reviewedEvents } from "./serverPipelineFixtures.mjs";
 
 const runtimeRoot = fileURLToPath(new URL("../../", import.meta.url));
 const NOW = "2026-09-09T17:00:00.000Z";
@@ -352,6 +353,169 @@ async function setup(t, sourceIds = ["weibo-freya"], { seed = true } = {}) {
     eventsFile: join(stageRoot, "site/data/events.v1.json"),
   };
 }
+
+for (const mode of [
+  "valid",
+  "unknown",
+  "invalidIdentity",
+  "duplicate",
+  "nationDrift",
+  "geographyDrift",
+])
+  test(
+    "全国新增团已关联场次后，免费揭示板仍走正式身份门 " + mode,
+    async (t) => {
+      const env = await setup(t, ["weibo-board"]);
+      const data = join(env.stageRoot, "site/data");
+      const old = JSON.parse(reviewedEvents);
+      old.events = old.events.slice(0, 1);
+      old.events[0].performers[0].groupId =
+        mode === "unknown" ? "g9999999" : "g1001";
+      await writeJson(env.eventsFile, old);
+      const row = {
+        id: "g1001",
+        op: "new",
+        name: "合成团体",
+        state: "active",
+        province: "模拟省0",
+        city: "模拟市",
+        observedAt: BEFORE,
+        evidence: [
+          { url: "https://example.com/nation-a", note: "合成主办证据" },
+          { url: "https://example.com/nation-b", note: "合成场馆证据" },
+        ],
+      };
+      if (mode === "invalidIdentity") row.state = "agency";
+      const nation = {
+        schemaVersion: "nation-reviewed-v1",
+        records: mode === "duplicate" ? [row, row] : [row],
+      };
+      const geography = {
+        schemaVersion: "idol-geography-v1",
+        provinces: Array.from({ length: 34 }, (_, i) => ({
+          id: "p" + i,
+          name: "模拟省" + i,
+        })),
+        cities: [{ name: "模拟市", provinceId: "p0" }],
+      };
+      const nationPath = join(data, "nation-reviewed.v1.json");
+      const geographyPath = join(data, "geography/cities.v1.json");
+      await mkdir(join(data, "geography"));
+      await writeJson(nationPath, nation);
+      await writeJson(geographyPath, geography);
+      const before = await readFile(env.eventsFile);
+      const change = (date, title, reference) =>
+        env.mutations.set("weibo-board", (source, at, build) =>
+          build(
+            source,
+            at,
+            "活动信息\n2026年\n9/10 上海 舫Freya Fes 微博正文\n" +
+              date +
+              " 上海 " +
+              title +
+              " 微博正文\n更多活动随后更新",
+            [
+              {
+                text: "微博正文",
+                href: "https://weibo.com/7716940453/" + reference,
+              },
+            ],
+          ),
+        );
+      change("9/11", "免费样本甲", "5340128614550286");
+      if (mode.endsWith("Drift")) {
+        // 独立的正式 apply 路径注入计划已落盘、尚未覆盖演出文件的目录漂移。
+        const {
+          fixture: input,
+          registry,
+          now,
+        } = await import("./serverPipelineFixtures.mjs");
+        const imported = structuredClone(input);
+        imported.draft.baselineSha256 = env.captures.sha256(before);
+        for (const item of imported.draft.changes)
+          item.event.performers[0].groupId = "g1001";
+        await env.pipeline.archiveImport(
+          env.store,
+          Buffer.from(env.captures.encode(imported)),
+          registry,
+          "group-drift",
+          now,
+        );
+        const store = {
+          withStoreLock: env.store.withStoreLock.bind(env.store),
+          readRun: env.store.readRun.bind(env.store),
+          commitRun: async (...args) => {
+            const committed = await env.store.commitRun(...args);
+            if (args[0] === "application-plans") {
+              const file = mode === "nationDrift" ? nationPath : geographyPath;
+              await writeFile(file, (await readFile(file, "utf8")) + " ");
+            }
+            return committed;
+          },
+        };
+        await assert.rejects(
+          env.pipeline.applyActivityRun(
+            env.stageRoot,
+            store,
+            registry,
+            "group-drift",
+          ),
+          /display_review_drift/u,
+        );
+        assert.deepEqual(await readFile(env.eventsFile), before);
+        return;
+      }
+      const result = await env.run(env.options);
+      if (mode !== "valid") {
+        assert.equal(result.changed, false);
+        assert.ok(result.incidents.length > 0);
+        assert.equal(result.signed, undefined);
+        assert.deepEqual(await readFile(env.eventsFile), before);
+        return;
+      }
+      assert.equal(result.changed, true, JSON.stringify(result.incidents));
+      assert.equal(result.signed.beforeSha256, env.captures.sha256(before));
+      const first = await readFile(env.eventsFile);
+      assert.equal(result.signed.afterSha256, env.captures.sha256(first));
+      const feed = JSON.parse(first);
+      assert.deepEqual(feed.events[0], old.events[0]);
+      const created = feed.events.find((e) => e.title === "免费样本甲");
+      assert.equal(created.status, "unconfirmed");
+      assert.deepEqual(created.performers, []);
+      // 模拟两次免费采集之间的独立公开 v2 签收，演出来源不应把粉丝观察当成目录前像。
+      const monthly = join(data, "follower-observations.v2.json");
+      await writeJson(monthly, {
+        schemaVersion: "idol-follower-observations-v2",
+        updatedAt: null,
+        records: [],
+      });
+      const observation = await readFile(monthly);
+      env.setTime("2026-09-10T17:00:00.000Z");
+      change("9/12", "免费样本乙", "5340128614550287");
+      const next = await env.run(env.options);
+      assert.equal(next.changed, true, JSON.stringify(next.incidents));
+      assert.equal(next.signed.beforeSha256, result.signed.afterSha256);
+      assert.ok(
+        (await jsonFile(env.eventsFile)).events.some(
+          (e) => e.title === "免费样本乙",
+        ),
+      );
+      assert.deepEqual(await readFile(monthly), observation);
+      const plans = await env.store.listRuns("application-plans");
+      assert.equal(plans.length, 2);
+      for (const plan of plans) {
+        assert.equal(plan.status, "complete");
+        assert.equal(
+          plan.metadata.nationSha256,
+          env.captures.sha256(await readFile(nationPath)),
+        );
+        assert.equal(
+          plan.metadata.geographySha256,
+          env.captures.sha256(await readFile(geographyPath)),
+        );
+      }
+    },
+  );
 
 test("完整前像与全部原文不变：只归档私有运行，正式字节不变", async (t) => {
   const env = await setup(t, ["weibo-freya", "weibo-season"]);

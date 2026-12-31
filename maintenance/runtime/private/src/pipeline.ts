@@ -1,7 +1,7 @@
 import { lstat, readFile } from "node:fs/promises";
 import {
   eventGroupIds,
-  parseReview,
+  readCurrentReview,
 } from "../../site/scripts/reviewedGroups.mjs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
@@ -353,21 +353,43 @@ export async function applyActivityRun(
     const applicationId = `${runId.slice(0, 60)}-${draftHash.slice(0, 20)}`;
     const eventsPath = "site/data/events.v1.json";
     const baseline = await readStageFile(stageRoot, eventsPath);
-    const readReview = async () => {
+    const reviewHash = async (name: string) => {
       try {
-        return await readStageFile(stageRoot, "site/data/公开补充复核.json");
+        return sha256(await readStageFile(stageRoot, "site/data/" + name));
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
         throw error;
       }
     };
     const groupBytes = await readStageFile(stageRoot, "site/data.js");
-    const reviewBytes = await readReview();
+    // 与公开日历、目录共用正式复核入口。全国补证、城市字典均绑定原字节，月度粉丝观察不改变活动身份。
+    const reviewSnapshot = async () => {
+      const nationSha256 = await reviewHash("nation-reviewed.v1.json");
+      return {
+        reviewSha256: await reviewHash("公开补充复核.json"),
+        nationSha256,
+        geographySha256: nationSha256
+          ? await reviewHash("geography/cities.v1.json")
+          : null,
+      };
+    };
+    const snapshot = await reviewSnapshot();
+    const verifyDirectory = async () => {
+      requireState(
+        sha256(await readStageFile(stageRoot, "site/data.js")) ===
+          sha256(groupBytes),
+        "display_groups_drift",
+      );
+      requireState(
+        encode(await reviewSnapshot()) === encode(snapshot),
+        "display_review_drift",
+      );
+    };
     const groupIds = eventGroupIds(
       groupBytes.toString("utf8"),
-      reviewBytes ? parseReview(reviewBytes.toString("utf8")) : undefined,
+      await readCurrentReview(resolve(stageRoot, "site")),
     );
-    const reviewSha256 = reviewBytes ? sha256(reviewBytes) : null;
+    await verifyDirectory();
     const previous = await store.readRun("applications", applicationId);
     if (previous.status === "complete") {
       requireState(
@@ -396,7 +418,10 @@ export async function applyActivityRun(
         options.recoverWrittenOutput === true &&
           sha256(savedPlan.files["reviewed-draft.json"]) === draftHash &&
           savedPlan.metadata.groupSha256 === sha256(groupBytes) &&
-          (savedPlan.metadata.reviewSha256 ?? null) === reviewSha256,
+          (savedPlan.metadata.reviewSha256 ?? null) === snapshot.reviewSha256 &&
+          (savedPlan.metadata.nationSha256 ?? null) === snapshot.nationSha256 &&
+          (savedPlan.metadata.geographySha256 ?? null) ===
+            snapshot.geographySha256,
         "written_output_requires_explicit_recovery",
       );
       const outputSha256 = sha256(baseline);
@@ -446,21 +471,10 @@ export async function applyActivityRun(
         outputSha256,
         baselineSha256: sha256(baseline),
         groupSha256: sha256(groupBytes),
-        reviewSha256,
+        ...snapshot,
       },
     );
-    requireState(
-      sha256(await readStageFile(stageRoot, "site/data.js")) ===
-        sha256(groupBytes),
-      "display_groups_drift",
-    );
-    const reviewAfter = await readReview();
-    requireState(
-      reviewBytes
-        ? !!reviewAfter && reviewBytes.equals(reviewAfter)
-        : reviewAfter === null,
-      "display_review_drift",
-    );
+    await verifyDirectory();
     const stageStore = await createPipelineStore(stageRoot);
     await stageStore.withStoreLock("public-events", () =>
       stageStore.atomicReplace(eventsPath, prepared.bytes, sha256(baseline)),
