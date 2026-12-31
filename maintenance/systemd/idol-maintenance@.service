@@ -16,7 +16,7 @@ Environment=TZ=Asia/Shanghai
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH PYTHONPATH PYTHONHOME NODE_OPTIONS BASH_ENV ENV
 UMask=0077
 ExecStart=/usr/bin/flock --wait 1800 /srv/china-underground-idol/deployments/.maintenance.lock /usr/local/libexec/idol-maintenance-supervisor.sh %i
-ExecStopPost=/usr/sbin/runuser -u idol-maint -- /usr/bin/node --experimental-strip-types private/server/runner.ts service-failure %i
+ExecStopPost=/usr/sbin/runuser -u idol-maint -- /usr/bin/env PATH=/srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin:/srv/china-underground-idol/maintenance/vendor/npm-10.9.9/bin:/usr/sbin:/usr/bin:/sbin:/bin /srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin/node --experimental-strip-types private/server/runner.ts service-failure %i
 TimeoutStartSec=45min
 TimeoutStopSec=45s
 KillMode=control-group

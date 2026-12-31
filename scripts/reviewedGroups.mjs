@@ -57,21 +57,36 @@ async function readReviewFile(dir, name) {
   });
   if (!info) return undefined;
   check(info.isFile() && !info.isSymbolicLink(), "复核源");
-  return readFile(filename, "utf8");
+  return readFile(filename);
 }
 
 // 只有在全国补证存在时才依赖城市字典，旧版独立活动档案仍可单独读取。
-export async function readCurrentReview(root, through = "nation") {
+export async function readCurrentReview(root, through = "nation", capture) {
   const dir = path.join(root, "data");
   const parent = await lstat(dir).catch((error) => {
     if (error.code !== "ENOENT") throw error;
   });
   if (!parent) return undefined;
   check(parent.isDirectory() && !parent.isSymbolicLink(), "data");
-  const original = await readReviewFile(dir, "公开补充复核.json");
+  // 快照必须封存解析所用的原字节，不能再读一次可能已经换版的文件。
+  return readReviewLayers(async (name) => {
+    if (name.startsWith("geography/")) {
+      const folder = await lstat(path.join(dir, "geography"));
+      check(folder.isDirectory() && !folder.isSymbolicLink(), "地理目录");
+    }
+    const bytes = await readReviewFile(dir, name);
+    if (bytes === undefined) return undefined;
+    capture?.("data/" + name, bytes);
+    return bytes.toString("utf8");
+  }, through);
+}
+
+// 维护端的独立合成基线与真实文件沿用完全相同的解析规则。
+export async function readReviewLayers(read, through = "nation") {
+  const original = await read("公开补充复核.json");
   const review = original === undefined ? undefined : parseReview(original);
   if (through === "regional") return review;
-  const supplement = await readReviewFile(dir, "nation-reviewed.v1.json");
+  const supplement = await read("nation-reviewed.v1.json");
   if (supplement === undefined) return review;
   const nation = JSON.parse(supplement);
   check(
@@ -81,10 +96,7 @@ export async function readCurrentReview(root, through = "nation") {
     "全国复核清单",
   );
   if (!nation.records.length) return review;
-  const geo = path.join(dir, "geography");
-  const folder = await lstat(geo);
-  check(folder.isDirectory() && !folder.isSymbolicLink(), "地理目录");
-  const cities = await readReviewFile(geo, "cities.v1.json");
+  const cities = await read("geography/cities.v1.json");
   check(cities, "缺少地理字典");
   return { ...review, nation, geography: JSON.parse(cities) };
 }

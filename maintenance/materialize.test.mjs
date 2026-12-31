@@ -128,6 +128,10 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
   // 已更新的发行文件保留首次迁移指纹，同时固定实际打包内容。
   const packagedChanges = new Map(
     Object.entries({
+      "maintenance/runtime/private/src/weeklyContract.ts": [
+        "8e1a7446bd00a275e3b70f80a69b7800dec94da7095a5f7db86444c593b39da7",
+        "08ed78dc0aee3f96c1b365ea1afd31b07bc35f1408078b43ff1abc20ce659423",
+      ],
       "maintenance/runtime/private/src/eventApplication.ts": [
         "e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d",
         "b908f45568aa0e94fde9e1e990e5f970dcd6a9a17dad45fe806c537c0df24278",
@@ -138,15 +142,15 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
       ],
       "maintenance/runtime/private/src/pipeline.ts": [
         "f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887",
-        "e99d05db23ede76d3b61c783ee42f58da8b829ddd4bae357559e4691852a7052",
+        "d18b47d26af3c575f291b4b043089896299e8dc798e1c25a4f64ae525efb7727",
       ],
       "maintenance/runtime/private/src/weeklyProviderCapability.ts": [
         "3a2989f5d91dff0834e94a03bc6a315d67edb22fa81ede6fb3948fb2af55be2b",
-        "a1792709556ff3c6a38b1a0d584d0fd56329a7b98997d6b7cd7c1e87f6138778",
+        "02534d81d8ee7966c5c4a8bd6f2572d01b2d3882c60daa439fe28ca92a9b68e2",
       ],
       "maintenance/runtime/private/src/weeklyScope.ts": [
         "e60c51e6a067d68b360e104a923724309ebc9a97923844b8121243c6411344ae",
-        "8f1bd1673aa82891c38ac138b13d7f7b6217c719c30e25699f7525a0567fa47a",
+        "5cc416379383a7e6084b973b71d264fc8eed28c25f25889ee20511346928a9db",
       ],
       "maintenance/runtime/private/tests/weeklyProviderCapability.test.mjs": [
         "0cc65a8c91b192e817f2a9f8be1c88048e9104d64fdfe96173c9fec108f0d709",

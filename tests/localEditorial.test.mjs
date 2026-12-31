@@ -9,6 +9,9 @@ import {
   applyLocalEditorial,
   loadLocalEditorialRuntime,
   localEditorialSite,
+  prepareLocalEditorialData,
+  readLocalEditorialBaseline,
+  verifyLocalEditorialBaseline,
   verifyLocalEditorialPublication,
 } from "../maintenance/localEditorial.mjs";
 import { localEditorialFixture, root } from "./localEditorialFixtures.mjs";
@@ -116,6 +119,39 @@ test("本地编辑微样本双验新旧包，拒绝原图损坏、清单跨版�
     await rename(at(".build/site"), at(".build/missing-site"));
     await assert.rejects(check(old), { code: "ENOENT" });
     await check(current);
+
+    // 未启用全国层时不依赖城市表，出现新文件也必须按基线变化处理。
+    const nation = "data/nation-reviewed.v1.json";
+    const cities = "data/geography/cities.v1.json";
+    const oldBase = await readLocalEditorialBaseline(source);
+    verifyLocalEditorialBaseline(source, oldBase.baseline);
+    const supplement = { schemaVersion: "nation-reviewed-v1", records: [] };
+    await put(nation, supplement);
+    assert.throws(
+      () => verifyLocalEditorialBaseline(source, oldBase.baseline),
+      /公开基线已变化/u,
+    );
+    const empty = await readLocalEditorialBaseline(source);
+    assert.ok(Object.hasOwn(empty.baseline, nation));
+    assert.equal(Object.hasOwn(empty.baseline, cities), false);
+    await put(nation, { ...supplement, records: [{}] });
+    await assert.rejects(
+      readLocalEditorialBaseline(source),
+      /ENOENT|地理字典/u,
+    );
+    await put(cities, await readFile(path.join(root, cities)));
+    const loaded = await readLocalEditorialBaseline(source);
+    for (const file of [nation, cities]) {
+      const raw = loaded.baseline[file];
+      assert.deepEqual(raw, await readFile(at(file)));
+      await put(file, Buffer.concat([raw, Buffer.from("\n")]));
+      assert.throws(
+        () => verifyLocalEditorialBaseline(source, loaded.baseline),
+        /公开基线已变化/u,
+      );
+      await put(file, raw);
+    }
+    verifyLocalEditorialBaseline(source, loaded.baseline);
   });
 });
 
@@ -165,6 +201,35 @@ test("本地维护拒绝未归档证据和提交前撤回，不改主档或伪�
 test("四层资料在封口快照构建并通过两级发布校验，重复应用回读同一快照", async () => {
   const f = await localEditorialFixture();
   try {
+    // 即使主档暂时没有指向新增团体的活动，也要走真实更新门验证全量团号。
+    const { baseline } = await readLocalEditorialBaseline(root);
+    const nation = "data/nation-reviewed.v1.json";
+    const cities = "data/geography/cities.v1.json";
+    if (baseline[nation]) {
+      const added = JSON.parse(baseline[nation]).records.find(
+        (row) => row.op === "new",
+      );
+      if (added) {
+        await prepareLocalEditorialData({
+          ...f.options,
+          baseline,
+          runtime: {
+            ...f.runtime,
+            prepareEventUpdate(...args) {
+              assert.ok(args[4].includes(added.id));
+              return f.runtime.prepareEventUpdate(...args);
+            },
+          },
+        });
+        await assert.rejects(
+          prepareLocalEditorialData({
+            ...f.options,
+            baseline: { ...baseline, [cities]: undefined },
+          }),
+          /缺少地理字典/u,
+        );
+      }
+    }
     await writeFile(path.join(f.directory, "synthetic.key"), f.key, {
       mode: 0o600,
     });
@@ -254,6 +319,16 @@ test("四层资料在封口快照构建并通过两级发布校验，重复应�
     );
     assert.equal(snapshot.schemaVersion, "idol-local-editorial-snapshot-v2");
     assert.equal(snapshot.packageKind, "site-vault");
+    for (const name of [nation, cities]) {
+      const entry = snapshot.baseFiles.find((item) => item.path === name);
+      if (baseline[name]) {
+        assert.equal(entry.sha256, digest(baseline[name]));
+        assert.equal(
+          digest(await readFile(path.join(source, name))),
+          entry.sha256,
+        );
+      } else assert.equal(entry, undefined);
+    }
     const release = localEditorialSite(source, snapshot);
     assert.equal(release, path.join(source, ".build/site-vault"));
     assert.equal(

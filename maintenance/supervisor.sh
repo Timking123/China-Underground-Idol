@@ -11,11 +11,11 @@ cd /srv/china-underground-idol/maintenance/workspace/work/phase3-20260909
 if ! /usr/bin/python3 -I /usr/local/libexec/idol-maintenance-publish.py --check-maintenance; then
   # 暂停健康入口只读报告；绝不继续调用 publisher 或消费发布回执。
   if [ "$1" = health ]; then
-    /usr/sbin/runuser -u idol-maint -- /usr/bin/node --experimental-strip-types private/server/runner.ts health
+    /usr/sbin/runuser -u idol-maint -- /usr/bin/env PATH=/srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin:/srv/china-underground-idol/maintenance/vendor/npm-10.9.9/bin:/usr/sbin:/usr/bin:/sbin:/bin /srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin/node --experimental-strip-types private/server/runner.ts health
     exit 0
   fi
   exit 75
 fi
-/usr/sbin/runuser -u idol-maint -- /usr/bin/node --experimental-strip-types private/server/runner.ts "$1"
+/usr/sbin/runuser -u idol-maint -- /usr/bin/env PATH=/srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin:/srv/china-underground-idol/maintenance/vendor/npm-10.9.9/bin:/usr/sbin:/usr/bin:/sbin:/bin /srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin/node --experimental-strip-types private/server/runner.ts "$1"
 /usr/bin/python3 -I /usr/local/libexec/idol-maintenance-publish.py
-/usr/sbin/runuser -u idol-maint -- /usr/bin/node --experimental-strip-types private/server/runner.ts publish-result
+/usr/sbin/runuser -u idol-maint -- /usr/bin/env PATH=/srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin:/srv/china-underground-idol/maintenance/vendor/npm-10.9.9/bin:/usr/sbin:/usr/bin:/sbin:/bin /srv/china-underground-idol/maintenance/vendor/node-v22.23.4/bin/node --experimental-strip-types private/server/runner.ts publish-result

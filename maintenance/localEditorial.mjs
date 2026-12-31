@@ -1,8 +1,12 @@
 import { build } from "esbuild";
 import { originalsManifestPath } from "../scripts/siteManifest.mjs";
-import { eventGroupIds, parseReview } from "../scripts/reviewedGroups.mjs";
+import {
+  eventGroupIds,
+  readCurrentReview,
+  readReviewLayers,
+} from "../scripts/reviewedGroups.mjs";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -21,9 +25,45 @@ const INPUTS = [
   "data/feed-state.v1.json",
   "data/updates.v1.json",
   "data.js",
-  "data/公开补充复核.json",
   "data/群体分布数据.json",
 ];
+const NATIONAL_REVIEW = "data/nation-reviewed.v1.json";
+
+export async function readLocalEditorialBaseline(root) {
+  const baseline = Object.fromEntries(
+    await Promise.all(
+      INPUTS.map(async (name) => [name, await ordinary(root, name)]),
+    ),
+  );
+  const review = await readCurrentReview(root, "nation", (name, bytes) => {
+    baseline[name] = bytes;
+  });
+  if (!Object.hasOwn(baseline, "data/公开补充复核.json"))
+    throw new Error("缺少本地维护公开复核基线");
+  return { baseline, review };
+}
+
+// 原先没有全国层时也检查新增，防止在复制源码时混入另一版目录。
+export function verifyLocalEditorialBaseline(root, baseline) {
+  if (
+    !Object.hasOwn(baseline, NATIONAL_REVIEW) &&
+    lstatSync(path.join(root, NATIONAL_REVIEW), { throwIfNoEntry: false })
+  )
+    throw new Error("提交前公开基线已变化");
+  for (const [name, bytes] of Object.entries(baseline)) {
+    let target = root;
+    for (const part of name.split("/")) {
+      target = path.join(target, part);
+      if (lstatSync(target).isSymbolicLink())
+        throw new Error("本地维护拒绝链接");
+    }
+    if (
+      !lstatSync(target).isFile() ||
+      hash(readFileSync(target)) !== hash(bytes)
+    )
+      throw new Error("提交前公开基线已变化");
+  }
+}
 
 /** 编译既有领域实现；维护模块的 site 引用指向当前明确选择的源码根。 */
 export async function loadLocalEditorialRuntime(
@@ -229,7 +269,7 @@ export async function verifyLocalEditorialPublication({
   )
     throw new Error("封口发行候选或原图清单已变化");
   await run(
-    "python",
+    process.platform === "linux" ? "/usr/bin/python3" : "python",
     [
       "-I",
       "-B",
@@ -277,10 +317,18 @@ export async function prepareLocalEditorialData({
   runtime,
   store,
   revisionId,
-  baseline,
+  baseline: supplied,
   evidence,
   now,
 }) {
+  const { baseline, review } = supplied
+    ? {
+        baseline: supplied,
+        review: await readReviewLayers((name) =>
+          supplied["data/" + name]?.toString("utf8"),
+        ),
+      }
+    : await readLocalEditorialBaseline(root);
   const handoff = runtime.getEditorialHandoff(
     store,
     revisionId,
@@ -296,7 +344,7 @@ export async function prepareLocalEditorialData({
   const registry = runtime.validateSourceRegistry(evidence.registry);
   const knownGroupIds = eventGroupIds(
     baseline["data.js"].toString("utf8"),
-    parseReview(baseline["data/公开补充复核.json"].toString("utf8")),
+    review,
     JSON.parse(baseline["data/群体分布数据.json"]).groups.map((g) => g.id),
   );
   const update = runtime.prepareEventUpdate(
@@ -357,7 +405,7 @@ export async function prepareLocalEditorialData({
     [INPUTS[2]]: encode(feed.state),
     [INPUTS[3]]: encode(feed.history),
   };
-  return { handoff, update, next };
+  return { handoff, update, next, baseline };
 }
 
 /** 独立候选快照只生成本地发行物；绝不写生产目录或当前资料源。 */
@@ -409,25 +457,28 @@ export async function applyLocalEditorial({
       );
       return { ...saved, output, replayed: true };
     }
-    const baseline = Object.fromEntries(
-      await Promise.all(
-        INPUTS.map(async (name) => [name, await ordinary(root, name)]),
-      ),
+    const { handoff, update, next, baseline } = await prepareLocalEditorialData(
+      {
+        root,
+        runtime,
+        store,
+        revisionId,
+        evidence,
+        now,
+      },
     );
-    const { handoff, update, next } = await prepareLocalEditorialData({
-      root,
-      runtime,
-      store,
-      revisionId,
-      baseline,
-      evidence,
-      now,
-    });
     // 已有未完成目录不接管；失败证据保留，维护者可以另选新的本地候选根。
     await mkdir(output);
     const source = path.join(output, "source");
     const records = [];
-    for (const name of await sourceFiles(root)) {
+    const files = await sourceFiles(root);
+    if (
+      files.includes(NATIONAL_REVIEW) !==
+        Object.hasOwn(baseline, NATIONAL_REVIEW) ||
+      Object.keys(baseline).some((name) => !files.includes(name))
+    )
+      throw new Error("快照公开基线已变化");
+    for (const name of files) {
       const value = Object.hasOwn(next, name)
         ? Buffer.from(next[name])
         : (baseline[name] ?? (await ordinary(root, name)));
@@ -464,7 +515,7 @@ export async function applyLocalEditorial({
       packageKind: "site-vault",
       candidateId: candidate.candidateId,
       candidateSha256: handoff.candidateSha256,
-      baseFiles: INPUTS.map((name) => ({
+      baseFiles: Object.keys(baseline).map((name) => ({
         path: name,
         sha256: hash(baseline[name]),
       })),
@@ -505,9 +556,7 @@ export async function applyLocalEditorial({
       );
       if (current.candidateSha256 !== handoff.candidateSha256)
         throw new Error("提交前候选已变化");
-      for (const name of INPUTS)
-        if (hash(readFileSync(path.join(root, name))) !== hash(baseline[name]))
-          throw new Error("提交前公开基线已变化");
+      verifyLocalEditorialBaseline(root, baseline);
       writeFileSync(completion, encode(completed), {
         encoding: "utf8",
         flag: "wx",

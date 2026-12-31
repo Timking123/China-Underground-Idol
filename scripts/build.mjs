@@ -174,5 +174,24 @@ async function generateSite(root, partial) {
 if (
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
-)
-  await buildSite(undefined, { partial: process.argv.includes("--partial") });
+) {
+  const partial = process.argv.includes("--partial");
+  await buildSite(undefined, { partial });
+  // 维护服务先核本轮实际输出，避免编辑测试的临时包遮住真超限原因。
+  // 正式发布仍会执行完整测试、源文件复验和打包，预检不写候选目录。
+  if (
+    !partial &&
+    process.env.IDOL_MEDIA_VAULT === "1" &&
+    process.env.npm_lifecycle_event === "build"
+  ) {
+    const { planSite } = await import("./packageSite.mjs");
+    const { projectMediaVault } = await import("./rehearseMedia.mjs");
+    const { checkVaultSize } = await import("./siteBudget.mjs");
+    const plan = await planSite();
+    const { vault } = projectMediaVault(plan);
+    checkVaultSize(vault.totalBytes);
+    console.log(
+      `维护容量预检通过，完整清单 ${plan.records.length} 项，紧凑包含清单 ${vault.totalBytes} 字节。`,
+    );
+  }
+}

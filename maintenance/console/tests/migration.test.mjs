@@ -18,6 +18,8 @@ import { spawnSync } from "node:child_process";
 import { ConsoleStore } from "../store.ts";
 import { packageMigration } from "../../../scripts/packageMigration.mjs";
 
+const python = process.platform === "linux" ? "/usr/bin/python3" : "python";
+
 // 只在本次合成夹具内模拟工具安装，不改共享构建目录的权限或属主。
 function privateTools(root, tools) {
   const directory = path.join(root, "tools");
@@ -99,7 +101,7 @@ test("在线 backup 纳入 WAL，原 key 验证旧新 bucket 与原始到期；�
     const py =
       "import importlib.util,sys;from pathlib import Path;s=importlib.util.spec_from_file_location('migration',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);m.online_database_copy(Path(sys.argv[2]),Path(sys.argv[3]))";
     const result = spawnSync(
-      "python",
+      python,
       [
         "-B",
         "-c",
@@ -147,7 +149,7 @@ test("在线 backup 纳入 WAL，原 key 验证旧新 bucket 与原始到期；�
     const validate =
       "import importlib.util,sys,json;from pathlib import Path;s=importlib.util.spec_from_file_location('migration',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(json.dumps(m.inspect_database(Path(sys.argv[2]),Path(sys.argv[3]),Path(sys.argv[4]),sys.argv[5])))";
     const cli = spawnSync(
-      "python",
+      python,
       [
         "-B",
         "-c",

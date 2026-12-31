@@ -398,14 +398,29 @@ export async function readDisplayMap(
       null,
     );
   }
-  current.groups = followers.overlayCombinedFollowerObservations(
-    current.groups,
-    legacy,
-    scoped,
-    now,
-    mode,
-    source.groups,
-  );
+  if (mode === "archive") {
+    // 与离线地图同序。修订先按原始档案校验，再叠到历史观察的展示结果上。
+    const revisions = new Map(current.changes.map((row) => [row.id, row]));
+    current.groups = followers
+      .overlayCombinedFollowerObservations(
+        source.groups,
+        legacy,
+        scoped,
+        now,
+        mode,
+      )
+      .filter((group) => !group.directoryOnly)
+      .map((group) => ({ ...group, ...revisions.get(group.id) }));
+  } else {
+    current.groups = followers.overlayCombinedFollowerObservations(
+      current.groups,
+      legacy,
+      scoped,
+      now,
+      mode,
+      source.groups,
+    );
+  }
   const total = current.groups.length,
     active = current.groups.filter((g) => g.isActive).length;
   return {

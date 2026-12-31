@@ -452,6 +452,12 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
   const previous = await buildGroupCatalog(root, { through: "regional" });
   const current = await buildGroupCatalog(root);
   const records = (await readCurrentReview(root))?.nation?.records ?? [];
+  const observations = JSON.parse(
+    await readFile(
+      path.join(root, "data/follower-observations.v2.json"),
+      "utf8",
+    ),
+  ).records;
   const byId = new Map(previous.groups.map((g) => [g.id, g]));
   const recordsById = new Map(records.map((r) => [r.id, r]));
   const expectedIds = [
@@ -504,14 +510,26 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
         : old.isActive,
       g.id,
     );
+    // 以已签收观察与补证的真实时间独立判定，保留精确零值。
+    const observed = observations.find(
+      (item) => item.groupId === g.id && item.sourceUrl === g.officialUrl,
+    );
+    const newer =
+      observed &&
+      (!row.capturedAt ||
+        Date.parse(observed.followersObservedAt) >= Date.parse(row.capturedAt));
     assert.equal(
       g.followers?.value,
-      row.followers ?? old?.followers?.value,
+      newer
+        ? observed.followersValue
+        : (row.followers ?? old?.followers?.value),
       g.id,
     );
     assert.equal(
       g.followers?.observedAt,
-      row.capturedAt ?? old?.followers?.observedAt,
+      newer
+        ? observed.followersObservedAt
+        : (row.capturedAt ?? old?.followers?.observedAt),
       g.id,
     );
     if (!row.styleUrl) {
