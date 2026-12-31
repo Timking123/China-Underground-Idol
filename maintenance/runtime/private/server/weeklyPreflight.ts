@@ -3,6 +3,10 @@ import {
   matchesApprovedBaseline,
 } from "./maintenanceControl.ts";
 import { MONTHLY_FROM } from "./schedule.ts";
+import {
+  assertMonthlyReviewSnapshot,
+  readMonthlyProfileReview,
+} from "./monthlyProfiles.ts";
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
@@ -465,6 +469,7 @@ export async function selectWeeklyRunId(
 async function priorRuns(
   stateRoot: string,
   now: Date,
+  monthlySlots: Set<string>,
   recovery?: WeeklyPreflightRecovery,
 ) {
   const root = resolve(stateRoot, "runs");
@@ -544,6 +549,15 @@ async function priorRuns(
         receipt.changed === application.changed,
       "prior_weekly_server_application_uncertain",
     );
+    if (id >= "weekly-" + MONTHLY_FROM) {
+      requireState(
+        /^weekly-\d{4}-\d{2}-01$/u.test(id) &&
+          object(receipt.monthly) &&
+          object(receipt.monthly.profileReview),
+        "monthly_review_missing_receipt",
+      );
+      monthlySlots.add(id.replace(/^weekly-/u, "scheduled-"));
+    }
     if (original.status === "blocked")
       recoveredSlots.push(id.replace(/^weekly-/u, "scheduled-"));
   }
@@ -569,9 +583,17 @@ export async function assertWeeklyApplicationReady(
     "weekly_preflight_invalid_root",
   );
   await regularPath(stageRoot);
+  const monthlySlots = new Set<string>();
   const recoveredSlots = stateRoot
-    ? await priorRuns(stateRoot, now, recovery)
+    ? await priorRuns(stateRoot, now, monthlySlots, recovery)
     : [];
+  // 必须从已受理的运行回执反查文件。只扫描现存文件无法发现整月漏迁。
+  if (stateRoot) {
+    const queue = resolve(stateRoot, "monthly-profile-review");
+    const actual = (await exists(queue)) ? await names(queue) : [];
+    const expected = [...monthlySlots].map((id) => id + ".json").sort();
+    requireState(same(actual, expected), "monthly_review_queue_mismatch");
+  }
   const publicLocks = resolve(stageRoot, ".locks");
   if (await exists(publicLocks))
     requireState(
@@ -586,6 +608,7 @@ export async function assertWeeklyApplicationReady(
   const root = resolve(stageRoot, "private/weekly-application-v2");
   const output = resolve(stageRoot, "site/data/follower-observations.v2.json");
   if (!(await exists(root))) {
+    requireState(!monthlySlots.size, "monthly_review_application_missing");
     requireState(
       recoveredSlots.length === 0,
       "weekly_preflight_recovered_application_missing",
@@ -606,6 +629,7 @@ export async function assertWeeklyApplicationReady(
     );
   const runs = resolve(root, "runs");
   if (!(await exists(runs))) {
+    requireState(!monthlySlots.size, "monthly_review_application_missing");
     requireState(
       recoveredSlots.length === 0,
       "weekly_preflight_recovered_application_missing",
@@ -625,6 +649,14 @@ export async function assertWeeklyApplicationReady(
     (await exists(resolve(runs, kind))) ? await names(resolve(runs, kind)) : [];
   const plans = await ids(PLAN),
     receipts = await ids(RECEIPT);
+  if (stateRoot)
+    requireState(
+      same(
+        plans.filter((id) => id >= "scheduled-" + MONTHLY_FROM),
+        [...monthlySlots].sort(),
+      ),
+      "monthly_review_application_mismatch",
+    );
   requireState(
     plans.every((id) => SLOT.test(id)) && same(plans, receipts),
     "prior_weekly_application_incomplete",
@@ -636,7 +668,12 @@ export async function assertWeeklyApplicationReady(
   await auxiliaryState(root, plans);
   const completed = [];
   for (const id of plans) {
-    const plan = validatePlan(await archive(root, PLAN, id), id, now);
+    const files = await archive(root, PLAN, id);
+    const plan = validatePlan(files, id, now);
+    if (stateRoot && monthlySlots.has(id)) {
+      const review = await readMonthlyProfileReview(stateRoot, id, true, now);
+      assertMonthlyReviewSnapshot(review, parse(files["snapshot.json"]));
+    }
     const receiptFiles = await archive(root, RECEIPT, id);
     const expected = {
       schemaVersion: "idol-weekly-application-receipt-v2",

@@ -232,7 +232,93 @@ async function addApplication(
         { mode: "provider" },
       );
   });
-  return { slotId: plan.slot.id, application };
+  return { slotId: plan.slot.id, application, snapshot };
+}
+
+for (const problem of [
+  "ok",
+  "missing-folder",
+  "missing-month",
+  "corrupt",
+  "wrong-generation",
+  "wrong-plan",
+  "orphan-month",
+  "missing-signature",
+]) {
+  test("月度回执反查队列 " + problem + "，异常早于价目和请求", async (t) => {
+    const h = await fixture(t);
+    const now = new Date("2027-02-01T00:00:00.000Z");
+    t.mock.timers.setTime(now.getTime());
+    const { slotId, snapshot } = await addApplication(h, "2027-01-01");
+    const runId = "weekly-2027-01-01";
+    const queue = path.join(h.stateRoot, "monthly-profile-review");
+    const file = path.join(queue, slotId + ".json");
+    const body = encode({
+      schemaVersion: "idol-monthly-profile-review-v1",
+      slotId,
+      planSha256:
+        problem === "wrong-plan" ? "e".repeat(64) : snapshot.planSha256,
+      candidateOnly: true,
+      automaticPublishing: false,
+      records: snapshot.candidates.map((row, n) => ({
+        id: row.id,
+        identitySha256: sha256(
+          encode([problem === "wrong-generation" ? "g999" : row.id, row.uid]),
+        ),
+        observedAt: row.followersObservedAt,
+        requestKey: row.requestKey,
+        responseSha256: row.responseSha256,
+        fields: {},
+        rowIndex: n,
+      })),
+      pending: [],
+    });
+    if (problem !== "missing-folder") await mkdir(queue, { mode: 0o700 });
+    if (!problem.startsWith("missing-") || problem === "missing-signature")
+      await writeFile(file, problem === "corrupt" ? body + " " : body);
+    if (problem === "orphan-month")
+      await writeFile(path.join(queue, "scheduled-2027-02-01.json"), body);
+    const folder = path.join(h.stateRoot, "runs", runId);
+    await writeOnce(path.join(folder, "attempt.json"), {
+      schemaVersion: "idol-server-attempt-v1",
+      runId,
+      kind: "weekly",
+      startedAt: "2027-01-01T00:00:00.000Z",
+    });
+    await writeOnce(path.join(folder, "receipt.json"), {
+      schemaVersion: "idol-server-run-v1",
+      runId,
+      status: "complete",
+      finishedAt: "2027-01-01T00:05:00.000Z",
+      changed: true,
+      monthly:
+        problem === "missing-signature"
+          ? {}
+          : { profileReview: { count: 0, sha256: sha256(body) } },
+      result: {
+        collection: { slotId },
+        application: {
+          slotId,
+          status: "complete",
+          changed: true,
+          publicWrites: 1,
+        },
+      },
+    });
+    const before = await tree(h.temporary);
+    const check = async () => {
+      await assertWeeklyApplicationReady(h.stageRoot, h.stateRoot, now);
+      h.calls.prices++;
+      h.calls.queries++;
+    };
+    if (problem === "ok") await check();
+    else await assert.rejects(check(), /monthly_review_/u);
+    assert.deepEqual(
+      h.calls,
+      problem === "ok" ? { prices: 1, queries: 1 } : { prices: 0, queries: 0 },
+    );
+    assert.deepEqual(await tree(h.temporary), before);
+  });
 }
 
 async function tree(root) {

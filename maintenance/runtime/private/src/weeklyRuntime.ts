@@ -17,6 +17,7 @@ import {
   buildWeeklyRuntimePlan,
   parseWeeklyRuntimeInputs,
   readWeeklyRuntimeInputs,
+  readMonthlyInputs,
   weeklySlot,
   WEEKLY_STAGE,
   WEEKLY_LIMITS,
@@ -578,7 +579,7 @@ interface WeeklyLedger {
   latestResponse: string | null;
 }
 
-// 只统计真实查询。跨月续采引用不重复扣预算，已实查的账号本月不再查询。
+// 只统计本账本的真实请求。公开 v2 和人工实查由来源重放，不能把外部证据算成自动扣款。
 function monthlyHistory(
   ledger: WeeklyLedger,
   date: string,
@@ -1581,7 +1582,10 @@ async function execute(
       };
       let assessed: CapabilityBundle | undefined;
       const saved = ledger.plans.get(slot.id);
-      const inputs = recoveredPlan ? undefined : await driver.inputs();
+      const inputs =
+        recoveredPlan || (saved?.monthly && ledger.completed.has(slot.id))
+          ? undefined
+          : await driver.inputs();
       if (saved) {
         plan = saved;
         if (recoveredPlan)
@@ -1589,7 +1593,7 @@ async function execute(
             same(recoveredPlan, saved),
             "frozen_weekly_scope_changed",
           );
-        else assertFrozenInputs(saved, inputs!);
+        else if (inputs) assertFrozenInputs(saved, inputs);
       } else {
         requireState(
           !options.recoverCollection && options.resumeSlot === undefined,
@@ -2057,12 +2061,23 @@ export async function runWeeklyRuntime(options: {
     !Object.hasOwn(options, "evidence"),
     "external_weekly_provider_evidence_rejected",
   );
+  // 手动触发同样走 systemd 的维护锁与已核发布前像。旧 CLI 没有签收入口，不得另起收费。
+  requireState(
+    !options.live ||
+      (options.trigger === "scheduled" &&
+        /^scheduled-\d{4}-\d{2}-01$/u.test(options.expectedSlot ?? "") &&
+        /^[0-9a-f]{40}$/u.test(options.expectedHead ?? "")),
+    "monthly_supervised_run_required",
+  );
   const store = await createPipelineStore(WEEKLY_RUNTIME_ROOT);
   const driver: Driver = {
     mode: "provider",
     now: () => new Date(),
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
-    inputs: readWeeklyRuntimeInputs,
+    inputs: () =>
+      options.trigger === "scheduled" && shanghaiDay(new Date()) >= MONTHLY_FROM
+        ? readMonthlyInputs()
+        : readWeeklyRuntimeInputs(),
     monthlyPolicy: () => {
       assertMaintenanceEnabled();
       requireState(profileMonth(new Date()).due, "monthly_not_due");

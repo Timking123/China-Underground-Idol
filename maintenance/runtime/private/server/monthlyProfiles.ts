@@ -189,11 +189,13 @@ export async function readMonthlyProfileReview(
   stateRoot: string,
   slotId: string,
   completedOnly = false,
+  now = new Date(),
 ): Promise<Review> {
   requireState(slot.test(slotId), "monthly_review_invalid_slot");
   const receipt = await readWeeklyRunReceipt(
     stateRoot,
     slotId.replace("scheduled-", "weekly-"),
+    now,
   );
   const summary = object(receipt?.monthly)
     ? receipt.monthly.profileReview
@@ -213,14 +215,45 @@ export async function readMonthlyProfileReview(
   requireState(
     review.schemaVersion === schemaVersion &&
       review.slotId === slotId &&
-      review.candidateOnly &&
+      review.candidateOnly === true &&
       review.automaticPublishing === false &&
+      typeof review.planSha256 === "string" &&
+      hash.test(review.planSha256) &&
       Array.isArray(review.records) &&
       Array.isArray(review.pending) &&
       review.pending.length === summary.count,
     "monthly_review_prior_mismatch",
   );
   return review;
+}
+
+/** 一份回执只能签收同代、同计划、同响应的队列，不能拿别的月份或同号上一代顶替。 */
+export function assertMonthlyReviewSnapshot(
+  review: Review,
+  snapshot: Record<string, unknown>,
+) {
+  requireState(
+    snapshot.slotId === review.slotId &&
+      snapshot.planSha256 === review.planSha256 &&
+      Array.isArray(snapshot.candidates) &&
+      snapshot.candidates.length === review.records.length,
+    "monthly_review_snapshot_mismatch",
+  );
+  const expected = new Map(snapshot.candidates.map((row) => [row.id, row]));
+  for (const record of review.records) {
+    const candidate = expected.get(record.id);
+    requireState(
+      candidate &&
+        record.identitySha256 ===
+          sha256(encode([candidate.id, candidate.uid])) &&
+        record.observedAt === candidate.followersObservedAt &&
+        record.requestKey === candidate.requestKey &&
+        record.responseSha256 === candidate.responseSha256,
+      "monthly_review_snapshot_mismatch",
+    );
+    expected.delete(record.id);
+  }
+  requireState(!expected.size, "monthly_review_snapshot_mismatch");
 }
 
 export async function persistMonthlyProfileReview(

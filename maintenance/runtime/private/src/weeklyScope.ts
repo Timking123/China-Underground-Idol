@@ -9,7 +9,10 @@ import { reviewedDirectory } from "../../site/scripts/reviewedGroups.mjs";
 import {
   directoryFollowerUid,
   scopedFollowerBaselineSources,
+  scopedFollowerIdentity,
+  validateScopedFollowerObservations,
 } from "../../site/src/catalog/scopedFollowerObservations.ts";
+import { readMonthlyHandoff } from "../server/maintenanceControl.ts";
 import { readStageFile } from "./pipeline.ts";
 import { encode, isTimestamp, sha256 } from "./sourceCapture.ts";
 import { object, requireState } from "./sourceRegistry.ts";
@@ -188,6 +191,19 @@ export async function readWeeklyRuntimeInputs(): Promise<WeeklyInputs> {
   return parseWeeklyRuntimeInputs(files);
 }
 
+/** 只给月采集计划追加两份字节。应用会更新公开 v2，自身重放仍用原十份基础来源。 */
+export async function readMonthlyInputs(): Promise<WeeklyInputs> {
+  const { files } = await readWeeklyRuntimeInputs();
+  return parseWeeklyRuntimeInputs({
+    ...files,
+    "monthly-public.json": await readStageFile(
+      WEEKLY_STAGE,
+      "site/data/follower-observations.v2.json",
+    ),
+    "monthly-handoff.json": readMonthlyHandoff(),
+  });
+}
+
 export function parseWeeklyRuntimeInputs(
   files: Record<string, Buffer>,
 ): WeeklyInputs {
@@ -203,6 +219,8 @@ export function parseWeeklyRuntimeInputs(
   ];
   if ("nation.json" in files || "cities.json" in files)
     expected.push("nation.json", "cities.json");
+  if ("monthly-public.json" in files || "monthly-handoff.json" in files)
+    expected.push("monthly-public.json", "monthly-handoff.json");
   requireState(
     same(Object.keys(files).sort(), expected.sort()),
     "incomplete_weekly_source_files",
@@ -544,6 +562,71 @@ export interface MonthlySelection {
   observed: Record<string, string>;
 }
 
+/** 同一个账号换代时必须重新观察。旧代、已退役和待核账号不能替新代命中。 */
+function monthlyEvidence(inputs: WeeklyInputs, scope: WeeklyScope, now: Date) {
+  const recent = new Map<string, number>();
+  if (!inputs.files["monthly-handoff.json"]) return recent;
+  const display = indexed(
+    weeklyDisplayGroups(parseWeeklyRuntimeInputs(inputs.files), now),
+  );
+  const targets = new Map(scope.targets.map((item) => [item.id, item]));
+  const capture = (id: string, uid: string, observedAt: string) => {
+    if (targets.get(id)?.uid === uid)
+      recent.set(id, Math.max(recent.get(id) ?? 0, Date.parse(observedAt)));
+  };
+  const checked = validateScopedFollowerObservations(
+    JSON.parse(inputs.files["monthly-public.json"].toString("utf8")),
+    now,
+  );
+  requireState(checked.valid, "monthly_invalid_public_observations");
+  for (const row of checked.data.records) {
+    const target = targets.get(row.groupId);
+    if (!target) continue;
+    requireState(
+      target.uid === row.uid &&
+        target.identityGate === row.identityGate &&
+        target.entityKind === row.entityKind &&
+        target.scopeNote === row.scopeNote &&
+        scopedFollowerIdentity(display.get(row.groupId), row),
+      "monthly_public_identity_mismatch",
+    );
+    capture(row.groupId, row.uid, row.followersObservedAt);
+  }
+  const handoff: unknown = JSON.parse(
+    inputs.files["monthly-handoff.json"].toString("utf8"),
+  );
+  requireState(
+    object(handoff) &&
+      handoff.schemaVersion === "idol-maintenance-recent-v1" &&
+      Object.keys(handoff).length === 2 &&
+      Array.isArray(handoff.records) &&
+      handoff.records.length <= 10000,
+    "monthly_invalid_handoff",
+  );
+  const seen = new Set<string>();
+  for (const row of handoff.records) {
+    requireState(
+      object(row) &&
+        Object.keys(row).length === 4 &&
+        typeof row.groupId === "string" &&
+        /^g\d{3,8}$/u.test(row.groupId) &&
+        typeof row.uid === "string" &&
+        /^[1-9]\d{3,19}$/u.test(row.uid) &&
+        isTimestamp(row.observedAt) &&
+        new Date(row.observedAt).toISOString() === row.observedAt &&
+        Date.parse(row.observedAt) <= now.getTime() &&
+        typeof row.responseSha256 === "string" &&
+        /^[a-f0-9]{64}$/u.test(row.responseSha256),
+      "monthly_invalid_handoff",
+    );
+    const key = row.groupId + ":" + row.uid;
+    requireState(!seen.has(key), "monthly_duplicate_handoff");
+    seen.add(key);
+    capture(row.groupId, row.uid, row.observedAt);
+  }
+  return recent;
+}
+
 export function buildWeeklyRuntimePlan(
   inputs: WeeklyInputs,
   slot: WeeklySlot,
@@ -576,19 +659,23 @@ export function buildWeeklyRuntimePlan(
         object(observed) &&
         Object.entries(observed).every(
           ([uid, at]) =>
-            /^(?:g\d+:)?\d{4,20}$/u.test(uid) &&
+            /^g\d+:\d{4,20}$/u.test(uid) &&
             isTimestamp(at) &&
             Date.parse(at) <= Date.parse(frozenAt),
         ),
       "invalid_monthly_selection",
     );
-    const cutoff = Date.parse(slot.startsAt);
+    const recent = monthlyEvidence(inputs, scope, new Date(frozenAt));
+    // 上海当月内不重复。跨月满 28 天才到期，恰满 28 天的二月窗口正常采集。
+    const cutoff = Math.min(
+      Date.parse(slot.startsAt),
+      Date.parse(frozenAt) - 28 * DAY + 1,
+    );
     const latest = (row: WeeklyTarget) =>
       Math.max(
         row.previous?.time ?? 0,
-        Date.parse(
-          observed[row.id + ":" + row.uid] ?? observed[row.uid] ?? "",
-        ) || 0,
+        recent.get(row.id) ?? 0,
+        Date.parse(observed[row.id + ":" + row.uid] ?? "") || 0,
       );
     const reference = ({ id, uid }: WeeklyTarget) => ({ id, uid });
     const queue = scope.targets

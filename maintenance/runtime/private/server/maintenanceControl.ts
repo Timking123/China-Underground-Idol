@@ -11,7 +11,7 @@ export interface MaintenanceControl {
     | "maintenance_control_invalid";
 }
 
-function rootRecord(filename: string): Record<string, unknown> {
+function rootBytes(filename: string, maxBytes = 1024): Buffer {
   let directory = path.dirname(filename);
   for (;;) {
     const info = lstatSync(directory);
@@ -30,12 +30,30 @@ function rootRecord(filename: string): Record<string, unknown> {
   if (
     !info.isFile() ||
     info.nlink !== 1 ||
-    info.size > 1024 ||
+    info.size > maxBytes ||
     (process.platform !== "win32" &&
       (info.uid !== 0 || (info.mode & 0o022) !== 0))
   )
     throw new Error("control_file");
-  return JSON.parse(readFileSync(filename, "utf8")) as Record<string, unknown>;
+  return readFileSync(filename);
+}
+
+function rootRecord(filename: string): Record<string, unknown> {
+  return JSON.parse(rootBytes(filename).toString("utf8")) as Record<
+    string,
+    unknown
+  >;
+}
+
+/** 独立人工实查交接只读。缺失与合法空清单不同，内容随月计划冻结。 */
+export function readMonthlyHandoff(
+  filename = "/etc/china-underground-idol/maintenance-recent.json",
+): Buffer {
+  try {
+    return rootBytes(filename, 2 * 1024 * 1024);
+  } catch {
+    throw new Error("monthly_handoff_unavailable");
+  }
 }
 
 /** 只有 root 管理的明确 enabled 才放行；缺失、损坏、链接或权限漂移均拒绝。 */

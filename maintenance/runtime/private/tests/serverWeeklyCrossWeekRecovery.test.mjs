@@ -996,7 +996,8 @@ test("月度增量按较小余额和月上限截取；待查次月优先，重�
     first.plan.monthly.deferred[0].uid,
   ]);
   assert.equal(h.state.balance, 1);
-  assert.equal(next.plan.monthly.deferred.length, 3);
+  assert.equal(next.plan.monthly.current.length, 2);
+  assert.equal(next.plan.monthly.deferred.length, 1);
 });
 
 test("余额不足一条保全待查，已有当月观察和争议项不发请求", async () => {
@@ -1045,15 +1046,162 @@ test("同月部分响应核账后只续未查，跨月续查不重复计入本�
   assert.equal(recovery.status, "complete", recovery.blocker);
   const next = await settled(h, command, 2);
   assert.equal(next.status, "complete", next.blocker);
-  assert.equal(next.plan.monthly.current.length, 1);
+  assert.equal(next.plan.monthly.current.length, 51);
   assert.deepEqual(
     h.state.requests.map((row) => row.uids.length),
-    [50, 1, 50],
+    [50, 1],
   );
+});
+
+function handoff(h, records, publicRecords = []) {
+  const source = h.source.inputs.bind(h.source);
+  h.source.inputs = () => {
+    const input = source();
+    input.files["monthly-public.json"] = bytes({
+      schemaVersion: "idol-follower-observations-v2",
+      updatedAt: publicRecords[0]?.followersObservedAt ?? null,
+      records: publicRecords,
+    });
+    input.files["monthly-handoff.json"] = bytes({
+      schemaVersion: "idol-maintenance-recent-v1",
+      records,
+    });
+    return input;
+  };
+}
+const evidence = (group, observedAt = "2026-12-31T01:23:45.000Z") => ({
+  groupId: group.id,
+  uid: group.weiboUid,
+  observedAt,
+  responseSha256: "b".repeat(64),
+});
+const observed = (g) => ({
+  groupId: g.id,
+  uid: g.weiboUid,
+  followersValue: 1000,
+  followersDisplay: "1000",
+  followersApproximate: false,
+  followersObservedAt: "2026-12-25T16:24:31.518Z",
+  sourceUrl: g.profileUrl,
+  slotId: "manual-2026-12-26",
+  identityGate: "strict_uid_match",
+  entityKind: "团体账号",
+  scopeNote: null,
+  responseSha256: "c".repeat(64),
+});
+
+test("元旦按同代去重公开、人工和静态来源，28天到期补缺，次月重算", async () => {
+  const h = await harness(8);
+  h.state.partialRequests.clear();
+  h.state.time = Date.parse("2027-01-01T02:00:00+08:00");
+  const groups = h.source.model.display.groups;
+  groups[2].followersObservedAt = "2026-12-31T01:30:00.000Z";
+  handoff(
+    h,
+    [
+      evidence(groups[1]),
+      evidence(groups[0]),
+      { ...evidence(groups[3]), groupId: "g991" },
+      { ...evidence(groups[4]), uid: "123456789" },
+      evidence(
+        groups[5],
+        new Date(h.state.time - 28 * 86400000 + 1).toISOString(),
+      ),
+      evidence(groups[6], new Date(h.state.time - 28 * 86400000).toISOString()),
+    ],
+    [observed(groups[0]), observed(groups[7])],
+  );
+  const command = { trigger: "scheduled", live: true, budgetCredits: "auto" };
+  const preview = await h.runtime.run({ ...command, live: false });
+  assert.equal(preview.status, "planned", preview.blocker);
+  assert.equal(h.state.probes, 0);
+  assert.deepEqual(preview.plan.scope.targets.map((row) => row.id).sort(), [
+    "g004",
+    "g005",
+    "g007",
+  ]);
+  const result = await settled(h, command);
+  assert.equal(result.status, "complete", result.blocker);
+  assert.equal(result.plan.monthly.current.length, 5);
+  assert.equal(result.snapshot.policy.actualChargedCredits, 9);
+  assert.equal(result.plan.scope.sourceFiles.length, 10);
   assert.equal(
-    h.state.requests[2].uids.includes(h.state.requests[1].uids[0]),
-    false,
+    (await h.runtime.inspect(result.slotId)).snapshot.candidates.length,
+    3,
   );
+  h.state.time = Date.parse("2027-02-01T02:00:00+08:00");
+  const next = await h.runtime.run({ ...command, live: false });
+  assert.equal(next.plan.maximumAccounts, 8);
+  assert.equal(h.state.requests.length, 1);
+});
+
+test("全部新鲜不探价不发请求，不会将账号单号当成换代命中", async () => {
+  const h = await harness(1);
+  h.state.time = Date.parse("2027-01-01T02:00:00+08:00");
+  const g = h.source.model.display.groups[0];
+  handoff(h, [evidence(g)]);
+  const result = await settled(h, {
+    trigger: "scheduled",
+    budgetCredits: "auto",
+  });
+  assert.equal(result.status, "complete", result.blocker);
+  assert.equal(result.snapshot.policy.actualChargedCredits, 0);
+  assert.equal(result.plan.monthly.current.length, 1);
+  assert.equal(h.state.probes, 0);
+  assert.equal(h.state.requests.length, 0);
+  const { buildWeeklyRuntimePlan } = await import("../src/weeklyScope.ts");
+  assert.throws(
+    () =>
+      buildWeeklyRuntimePlan(
+        h.source.inputs(),
+        result.plan.slot,
+        h.now().toISOString(),
+        {
+          capacity: 1,
+          reserveCredits: 0,
+          observed: { [g.weiboUid]: h.now().toISOString() },
+        },
+      ),
+    /invalid_monthly_selection/u,
+  );
+});
+
+test("人工交接未来时间、摘要错误、重复键、额外字段与公开身份漂移均早于探价", async () => {
+  const h = await harness(1);
+  h.state.time = Date.parse("2027-01-01T02:00:00+08:00");
+  const g = h.source.model.display.groups[0];
+  const valid = evidence(g);
+  const records = [],
+    publicRecords = [];
+  handoff(h, records, publicRecords);
+  for (const items of [
+    [{ ...valid, observedAt: "2027-01-01T16:00:00.000Z" }],
+    [{ ...valid, responseSha256: "abc" }],
+    [valid, valid],
+    [{ ...valid, extra: "forbidden" }],
+    [],
+  ]) {
+    records.splice(0, records.length, ...items);
+    if (!items.length)
+      publicRecords.push({
+        ...observed(g),
+        uid: "1234567",
+        sourceUrl: "https://weibo.com/u/1234567",
+      });
+    const result = await h.runtime.run({
+      trigger: "scheduled",
+      live: true,
+      budgetCredits: "auto",
+    });
+    assert.equal(result.status, "blocked");
+    assert.match(
+      result.blocker,
+      /^monthly_(invalid_handoff|duplicate_handoff|public_identity_mismatch)$/u,
+    );
+  }
+  assert.equal(h.state.probes, 0);
+  assert.equal(h.state.requests.length, 0);
+  assert.equal((await h.runtime.store.listRuns("weekly-plans")).length, 0);
 });
 
 test("月内配置变化在请求前熔断", async () => {
