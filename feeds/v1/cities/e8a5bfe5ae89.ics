@@ -4,6 +4,33 @@ PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:西安 · 地偶演出
 BEGIN:VEVENT
+UID:e-board-0712e5bd8326a709aa6852bc7f3e6c25@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270103
+SUMMARY:【安排待确认】音动vol.8（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：西安；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5381735992264329\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:西安
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-0712e5bd8326a709aa6
+ 852bc7f3e6c25
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-663f8e2b95800088dd89e0237b2281e9@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -30,6 +57,33 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-663f8e2b95800088dd8
  9e0237b2281e9
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-953c589a618db1fcc401ca3de23be9f2@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】偶像回响（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：西安；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382108815822062\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:西安
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-953c589a618db1fcc40
+ 1ca3de23be9f2
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-b41ab45133af26788b760a815725fd08@idol-events.local

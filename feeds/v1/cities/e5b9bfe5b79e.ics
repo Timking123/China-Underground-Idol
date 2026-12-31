@@ -4,6 +4,33 @@ PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:广州 · 地偶演出
 BEGIN:VEVENT
+UID:e-board-04f6c5eb3667058873c19aee930a8928@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270101
+SUMMARY:【安排待确认】Summer Fes（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382109100245294\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-04f6c5eb3667058873c
+ 19aee930a8928
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-09fc214e323b59b3f97d12894f236639@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -89,6 +116,88 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-1adeb2536c1ac9bd68d
  3d3121d91562a
 END:VEVENT
 BEGIN:VEVENT
+UID:e-board-1d6357351abd4a72f37fdfe5be474f14@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270103
+SUMMARY:【安排待确认】Dramatic Fes Vol.14（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382182889850380\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-1d6357351abd4a72f37
+ fdfe5be474f14
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-29bb0e7aeb385f533cdf038cd1034187@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】Dramatic Fes Vol.13（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382183086725766\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-29bb0e7aeb385f533cd
+ f038cd1034187
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-3109817a62532d039a3b2b785467c246@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270124
+SUMMARY:【安排待确认】凉時Uri生诞祭&Rever BANDSET（日期占
+ 位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5371611126694266\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-3109817a62532d039a3
+ b2b785467c246
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-373996c3e5d2a9b787a6e58f5ee060ae@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -141,6 +250,60 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-3aca7a162ee083730fb
  c2d0032b8d38f
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-4349d07f3ecd52424a84b6b516ce325e@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270115
+SUMMARY:【安排待确认】624光年 Yours Final OneMan（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5381737191571567\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-4349d07f3ecd52424a8
+ 4b6b516ce325e
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-43b54e8d45ec6f16f8825a9a3bdbf537@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270103
+SUMMARY:【安排待确认】Mini Starry Fes（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5381517922799576\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-43b54e8d45ec6f16f88
+ 25a9a3bdbf537
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-4ed201fe1647ef93051a88a76c55b532@idol-events.local
@@ -223,6 +386,34 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-6e2a5f821460b00c75e
  bb3fcc9827f00
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-76cbc562b62dd2fe5d1f25c83e45717e@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270116
+SUMMARY:【安排待确认】VERGE · 永昼Eternal Mini Oneman-Live（日
+ 期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5368473141379492\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-76cbc562b62dd2fe5d1
+ f25c83e45717e
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-96058ca060dd861b8f2bacdc210b5817@idol-events.local
@@ -337,6 +528,33 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-ae4a5b4d5b0c8ec0b94
  3f547eb62aed4
 END:VEVENT
 BEGIN:VEVENT
+UID:e-board-af6833f22935b90d3cf37d18f7377a24@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】MOMENTIA LAND（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5381149199436007\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-af6833f22935b90d3cf
+ 37d18f7377a24
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-b3e3e1861b0d4dc65c39eb2c9c22a960@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -364,6 +582,33 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-b3e3e1861b0d4dc65c3
  9eb2c9c22a960
 END:VEVENT
 BEGIN:VEVENT
+UID:e-board-bea468762f16871ce5731d53800c957e@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】7.in GuangZhou Fes Vol.2（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5380773213373213\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-bea468762f16871ce57
+ 31d53800c957e
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-d8890b505aaed96f5400dbc79c040d6c@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -389,6 +634,33 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-d8890b505aaed96f540
  0dbc79c040d6c
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-d928a7cd399e5f75401b627565ec2ccd@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270101
+SUMMARY:【安排待确认】Nemuless IDOL World（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5381000880458949\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-d928a7cd399e5f75401
+ b627565ec2ccd
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-d9c10b31000bd00f300f0852483a9295@idol-events.local
@@ -497,6 +769,33 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-f4a7c3f60e6065943af
  a3b55d2655139
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-f4e35c5cefe63637af1e082f894f37c1@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270110
+SUMMARY:【安排待确认】Starry Fes ACG Special In GZ（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：广州；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5381737216478361\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:广州
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-f4e35c5cefe63637af1
+ e082f894f37c1
 END:VEVENT
 BEGIN:VEVENT
 UID:e-weibo-5378638465993485@idol-events.local

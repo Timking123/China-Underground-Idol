@@ -4,6 +4,33 @@ PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:上海 · 地偶演出
 BEGIN:VEVENT
+UID:e-board-000f882802ecda378252255d95d3bf1f@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270101
+SUMMARY:【安排待确认】YGG IDOL Fes（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382183007294924\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-000f882802ecda37825
+ 2255d95d3bf1f
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-00ad893a0d34840fa7bf00a39eb7a77d@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -164,6 +191,33 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-298e1a938b0aca55388
  e566cf0b7f0a1
 END:VEVENT
 BEGIN:VEVENT
+UID:e-board-2c7a20d4db69a5fdbd1db470c04741fa@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270103
+SUMMARY:【安排待确认】绮丽偶像日mini Vol.229（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382108941125919\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-2c7a20d4db69a5fdbd1
+ db470c04741fa
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-2eab244c2ece106f50a0de72cb27621a@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -246,6 +300,33 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-3802977020e622c5703
  0593f5a2decf3
 END:VEVENT
 BEGIN:VEVENT
+UID:e-board-44736c976d5073af4fca3ae915113e14@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】ULTIMATUM GAME（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5378275096398175\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-44736c976d5073af4fc
+ a3ae915113e14
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-44c2a6e6695d9ea9a39ac73c7856d60d@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -270,6 +351,33 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-44c2a6e6695d9ea9a39
  ac73c7856d60d
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-583ff58e3189657d6449590ccbe52abe@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270103
+SUMMARY:【安排待确认】萌趣厂live（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382108290744583\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-583ff58e3189657d644
+ 9590ccbe52abe
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-59f277d0395bb2d38e64872d515227f0@idol-events.local
@@ -351,6 +459,61 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-76d977f2ccfdee5656e
  5430e5d54a90d
 END:VEVENT
 BEGIN:VEVENT
+UID:e-board-7af96e4caa11d0b6ca08b789eaa7e586@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270103
+SUMMARY:【安排待确认】2️⃣ @ JAM上海 POP Vol.11（日期占位
+ ）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5380326186287849\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-7af96e4caa11d0b6ca0
+ 8b789eaa7e586
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-92ff714f44bf966653b882dba588bf3a@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270101
+SUMMARY:【安排待确认】萌趣厂live（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382108290744583\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-92ff714f44bf966653b
+ 882dba588bf3a
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-9c93b165766d23c0ec76d38784330d05@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -404,6 +567,34 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-9f41bf419b0df8d362e
  de9bbf18adb85
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-a60877b15adcdb1f3a5096395a7465b2@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】2️⃣ @ JAM上海 POP Vol.11（日期占位
+ ）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5380326186287849\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-a60877b15adcdb1f3a5
+ 096395a7465b2
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-acde36f73361d7413f6f6a8eea1ec27d@idol-events.local
@@ -464,6 +655,33 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-ae471b5dccc388ac880
  395645b568171
 END:VEVENT
 BEGIN:VEVENT
+UID:e-board-bc34bf2009bff1dfd0daa13d95d5bea4@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270108
+SUMMARY:【安排待确认】视差 * PARALLAX（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5378612129696032\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-bc34bf2009bff1dfd0d
+ aa13d95d5bea4
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-c1c6537f735db424c588c266946eb4ee@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
@@ -489,6 +707,60 @@ STATUS:TENTATIVE
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-c1c6537f735db424c58
  8c266946eb4ee
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-c4dc16bfefb9dc1869efc4ee6e063a58@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】绮丽偶像日mini Vol.230（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382108882666587\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-c4dc16bfefb9dc1869e
+ fc4ee6e063a58
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-ccc43fd948212f8e9d0291f4a02692d2@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270117
+SUMMARY:【安排待确认】地下偶像相关自白书（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382109004302156\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-ccc43fd948212f8e9d0
+ 291f4a02692d2
 END:VEVENT
 BEGIN:VEVENT
 UID:e-board-d850d32d9b06ea2bfce5ee4e87799cad@idol-events.local
@@ -678,6 +950,33 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-board-fbed584ad9ad7ffb61d
  825ce099d8744
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-fee7c29316a6001b5498161ad1f312bf@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270102
+SUMMARY:【安排待确认】萌趣厂live（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5382108290744583\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:上海
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-fee7c29316a6001b549
+ 8161ad1f312bf
 END:VEVENT
 BEGIN:VEVENT
 UID:e-weibo-5378623508055620@idol-events.local

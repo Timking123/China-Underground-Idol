@@ -1,6 +1,6 @@
 {
   "schemaVersion": "idol-events-v1",
-  "updatedAt": "2026-12-29T12:16:16.581Z",
+  "updatedAt": "2026-12-31T18:50:05.003Z",
   "coverage": "partial",
   "events": [
     {
@@ -6471,6 +6471,1254 @@
         }
       ],
       "notes": "主办预告 15:20 开场，15:30 开演。终演时间尚未公布。",
+      "poster": null
+    },
+    {
+      "id": "e-board-000f882802ecda378252255d95d3bf1f",
+      "title": "YGG IDOL Fes",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382183007294924",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-92ff714f44bf966653b882dba588bf3a",
+      "title": "萌趣厂live",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108290744583",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-d928a7cd399e5f75401b627565ec2ccd",
+      "title": "Nemuless IDOL World",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381000880458949",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-04f6c5eb3667058873c19aee930a8928",
+      "title": "Summer Fes",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382109100245294",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-fb697b469a930e130175bf9671f858d6",
+      "title": "勇者赞歌 × comPONent PON! 3rd Anniversary",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "成都",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108605843121",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-3267e78ffe6607a2548a9ccbf7a14839",
+      "title": "7.in XIAMEN Vol.12.0",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "厦门",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108479750233",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-8cf7cdf72d8782634a9db9c567b0cb0c",
+      "title": "一番星・初响",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "深圳",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5376143907622887",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-5fd65a4b48a3b361ab99f61cc316b1f9",
+      "title": "生长计划16",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "呼和浩特",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5380681957905104",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-193c082c3dbe8a0c22b30fca79ec7c61",
+      "title": "银河系LIVE",
+      "date": "2027-01-01",
+      "province": null,
+      "city": "沈阳",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381176631758524",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-44736c976d5073af4fca3ae915113e14",
+      "title": "ULTIMATUM GAME",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5378275096398175",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-a60877b15adcdb1f3a5096395a7465b2",
+      "title": "2️⃣ @ JAM上海 POP Vol.11",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5380326186287849",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-c4dc16bfefb9dc1869efc4ee6e063a58",
+      "title": "绮丽偶像日mini Vol.230",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108882666587",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-fee7c29316a6001b5498161ad1f312bf",
+      "title": "萌趣厂live",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108290744583",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-c6b8b2b64875fdd07639e36ebee358fd",
+      "title": "绮星现场v1",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "北京",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381149260254232",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-72432fc008498eef074756e536bf71be",
+      "title": "DOKIFES!Vol.81",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "北京",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381149478358130",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-af6833f22935b90d3cf37d18f7377a24",
+      "title": "MOMENTIA LAND",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381149199436007",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-bea468762f16871ce5731d53800c957e",
+      "title": "7.in GuangZhou Fes Vol.2",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5380773213373213",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-29bb0e7aeb385f533cdf038cd1034187",
+      "title": "Dramatic Fes Vol.13",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382183086725766",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-953c589a618db1fcc401ca3de23be9f2",
+      "title": "偶像回响",
+      "date": "2027-01-02",
+      "province": null,
+      "city": "西安",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108815822062",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-7af96e4caa11d0b6ca08b789eaa7e586",
+      "title": "2️⃣ @ JAM上海 POP Vol.11",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5380326186287849",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-2c7a20d4db69a5fdbd1db470c04741fa",
+      "title": "绮丽偶像日mini Vol.229",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108941125919",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-583ff58e3189657d6449590ccbe52abe",
+      "title": "萌趣厂live",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382108290744583",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-3d56549d1f4a91dbc2609e3f900afd30",
+      "title": "DOKIFES!Vol.82",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "北京",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381518005639250",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-43b54e8d45ec6f16f8825a9a3bdbf537",
+      "title": "Mini Starry Fes",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381517922799576",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-1d6357351abd4a72f37fdfe5be474f14",
+      "title": "Dramatic Fes Vol.14",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382182889850380",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-b42a6d5d9c2ac595c1ad64b23b0dd818",
+      "title": "星映津湾Special Vol.02",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "天津",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381432857855260",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-0712e5bd8326a709aa6852bc7f3e6c25",
+      "title": "音动vol.8",
+      "date": "2027-01-03",
+      "province": null,
+      "city": "西安",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381735992264329",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-bc34bf2009bff1dfd0daa13d95d5bea4",
+      "title": "视差 * PARALLAX",
+      "date": "2027-01-08",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5378612129696032",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-f1b479a8ede11abe455aebed818adbbf",
+      "title": "CROSSING IDOL FES VOL.01",
+      "date": "2027-01-09",
+      "province": null,
+      "city": "郑州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5378275704834890",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-25199b6689879881ad577209d1e60d9b",
+      "title": "2️⃣ VOLT FES 3.0V",
+      "date": "2027-01-09",
+      "province": null,
+      "city": "长沙",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5377130848060956",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-f4e35c5cefe63637af1e082f894f37c1",
+      "title": "Starry Fes ACG Special In GZ",
+      "date": "2027-01-10",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381737216478361",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-0e6b643e3921e5e2ec099662c5668af2",
+      "title": "2️⃣ VOLT FES 3.0V",
+      "date": "2027-01-10",
+      "province": null,
+      "city": "长沙",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5377130848060956",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-a52dafd9f156970282569e6fff402b02",
+      "title": "创世Fes in深圳 Vol.01",
+      "date": "2027-01-10",
+      "province": null,
+      "city": "深圳",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382183204422543",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-4349d07f3ecd52424a84b6b516ce325e",
+      "title": "624光年 Yours Final OneMan",
+      "date": "2027-01-15",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381737191571567",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-76cbc562b62dd2fe5d1f25c83e45717e",
+      "title": "VERGE · 永昼Eternal Mini Oneman-Live",
+      "date": "2027-01-16",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5368473141379492",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-ccc43fd948212f8e9d0291f4a02692d2",
+      "title": "地下偶像相关自白书",
+      "date": "2027-01-17",
+      "province": null,
+      "city": "上海",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382109004302156",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-146f9f15d105caa12320a114b170d20f",
+      "title": "「弹珠逆行」波子汽水_Ramune 二周年ONEMAN Live",
+      "date": "2027-01-17",
+      "province": null,
+      "city": "沈阳",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5382106517080757",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-3109817a62532d039a3b2b785467c246",
+      "title": "凉時Uri生诞祭&Rever BANDSET",
+      "date": "2027-01-24",
+      "province": null,
+      "city": "广州",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5371611126694266",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
+      "poster": null
+    },
+    {
+      "id": "e-board-5d67bae48d5052c19249b672056f661d",
+      "title": "洛可Evolution03 Last Stage",
+      "date": "2027-01-24",
+      "province": null,
+      "city": "南京",
+      "venue": null,
+      "address": null,
+      "opensAt": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "unconfirmed",
+      "performers": [],
+      "sources": [
+        {
+          "url": "https://weibo.com/7716940453/Rjxbxzfrn",
+          "label": "地下偶像相关揭示板活动汇总",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        },
+        {
+          "url": "https://weibo.com/7716940453/5381432693752834",
+          "label": "揭示板所附详情（正文未核验）",
+          "publisher": "地下偶像相关揭示板",
+          "observedAt": "2026-12-31T16:41:54.401Z",
+          "kind": "aggregator"
+        }
+      ],
+      "notes": "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。",
       "poster": null
     }
   ]

@@ -6,7 +6,7 @@
       "id": "上海",
       "label": "上海",
       "path": "feeds/v1/cities/e4b88ae6b5b7.ics",
-      "eventCount": 41
+      "eventCount": 52
     },
     {
       "type": "city",
@@ -34,14 +34,14 @@
       "id": "北京",
       "label": "北京",
       "path": "feeds/v1/cities/e58c97e4baac.ics",
-      "eventCount": 26
+      "eventCount": 29
     },
     {
       "type": "city",
       "id": "南京",
       "label": "南京",
       "path": "feeds/v1/cities/e58d97e4baac.ics",
-      "eventCount": 2
+      "eventCount": 3
     },
     {
       "type": "city",
@@ -62,7 +62,7 @@
       "id": "厦门",
       "label": "厦门",
       "path": "feeds/v1/cities/e58ea6e997a8.ics",
-      "eventCount": 2
+      "eventCount": 3
     },
     {
       "type": "city",
@@ -90,7 +90,7 @@
       "id": "呼和浩特",
       "label": "呼和浩特",
       "path": "feeds/v1/cities/e591bce5928ce6b5a9e789b9.ics",
-      "eventCount": 1
+      "eventCount": 2
     },
     {
       "type": "city",
@@ -118,7 +118,7 @@
       "id": "天津",
       "label": "天津",
       "path": "feeds/v1/cities/e5a4a9e6b4a5.ics",
-      "eventCount": 4
+      "eventCount": 5
     },
     {
       "type": "city",
@@ -153,14 +153,14 @@
       "id": "广州",
       "label": "广州",
       "path": "feeds/v1/cities/e5b9bfe5b79e.ics",
-      "eventCount": 25
+      "eventCount": 36
     },
     {
       "type": "city",
       "id": "成都",
       "label": "成都",
       "path": "feeds/v1/cities/e68890e983bd.ics",
-      "eventCount": 7
+      "eventCount": 8
     },
     {
       "type": "city",
@@ -209,7 +209,7 @@
       "id": "沈阳",
       "label": "沈阳",
       "path": "feeds/v1/cities/e6b288e998b3.ics",
-      "eventCount": 3
+      "eventCount": 5
     },
     {
       "type": "city",
@@ -230,7 +230,7 @@
       "id": "深圳",
       "label": "深圳",
       "path": "feeds/v1/cities/e6b7b1e59cb3.ics",
-      "eventCount": 5
+      "eventCount": 7
     },
     {
       "type": "city",
@@ -286,7 +286,7 @@
       "id": "西安",
       "label": "西安",
       "path": "feeds/v1/cities/e8a5bfe5ae89.ics",
-      "eventCount": 6
+      "eventCount": 8
     },
     {
       "type": "city",
@@ -300,7 +300,7 @@
       "id": "郑州",
       "label": "郑州",
       "path": "feeds/v1/cities/e98391e5b79e.ics",
-      "eventCount": 4
+      "eventCount": 5
     },
     {
       "type": "city",
@@ -342,7 +342,7 @@
       "id": "长沙",
       "label": "长沙",
       "path": "feeds/v1/cities/e995bfe6b299.ics",
-      "eventCount": 5
+      "eventCount": 7
     },
     {
       "type": "city",

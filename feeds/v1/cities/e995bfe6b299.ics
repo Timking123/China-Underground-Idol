@@ -4,6 +4,60 @@ PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:长沙 · 地偶演出
 BEGIN:VEVENT
+UID:e-board-0e6b643e3921e5e2ec099662c5668af2@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270110
+SUMMARY:【安排待确认】2️⃣ VOLT FES 3.0V（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：长沙；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5377130848060956\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:长沙
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-0e6b643e3921e5e2ec0
+ 99662c5668af2
+END:VEVENT
+BEGIN:VEVENT
+UID:e-board-25199b6689879881ad577209d1e60d9b@idol-events.local
+DTSTAMP:20261231T185856Z
+CREATED:20261231T185856Z
+LAST-MODIFIED:20261231T185856Z
+SEQUENCE:0
+DTSTART;VALUE=DATE:20270109
+SUMMARY:【安排待确认】2️⃣ VOLT FES 3.0V（日期占位）
+DESCRIPTION:状态：安排待确认。日期经过不等于实际举办。
+ \n中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n
+ 字段核验：尚未核实；不改变主档日程状态。\n整场开演
+ 时刻未知；日历中的日期占位不表示全天演出。\n收录阵
+ 容：尚未收录\n当前城市：长沙；订阅保留曾归属范围以
+ 传达更正。\n揭示板收录线索，活动安排待确认；场地、
+ 地址、入场及演出时刻、出演阵容和海报尚未核实，请
+ 查阅来源并在出发前确认。\n地下偶像相关揭示板活动汇
+ 总（地下偶像相关揭示板；观察于 2026-12-31T16:41:54.401Z）
+ ：https://weibo.com/7716940453/Rjxbxzfrn\n揭示板所附详情（正文
+ 未核验）（地下偶像相关揭示板；观察于 2026-12-31T16:41:54
+ .401Z）：https://weibo.com/7716940453/5377130848060956\n资料修订：2
+ 026-12-31T18:58:56.804Z；序号 0
+LOCATION:长沙
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-board-25199b6689879881ad5
+ 77209d1e60d9b
+END:VEVENT
+BEGIN:VEVENT
 UID:e-board-4aa1bfed01450eca30c1d5ffacc99bb7@idol-events.local
 DTSTAMP:20260924T143239Z
 CREATED:20260924T143239Z
