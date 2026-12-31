@@ -21,7 +21,7 @@ import {
   safeFailure,
   writeOnce,
 } from "./state.ts";
-import { requireState } from "../src/sourceRegistry.ts";
+import { object, requireState } from "../src/sourceRegistry.ts";
 import {
   readMaintenanceControl,
   assertMaintenanceEnabled,
@@ -83,7 +83,71 @@ async function cycleAlert(kind: string, code: string) {
       code === "notification_pending"
         ? "configure_credentials"
         : "inspect_logs",
+  }).catch((error) => {
+    // 外推通道故障不能掩盖缺回执、发布未决等实际事项。
+    console.error(
+      JSON.stringify({ source: kind, code, delivery: safeFailure(error) }),
+    );
+    throw error;
   });
+}
+
+// 仅已核实的完成回执可以转本地提醒。月度应用与槽位由 readWeeklyRunReceipt 校验。
+async function checkNotices(
+  source: "shows" | "profiles",
+  receipt: Record<string, unknown>,
+) {
+  const {
+    notificationFailures: failures,
+    notices,
+    publication,
+    result,
+  } = receipt;
+  if (!Array.isArray(failures) || !failures.length) return;
+  if (
+    !sendKey &&
+    receipt.status === "complete" &&
+    receipt.code === undefined &&
+    typeof receipt.changed === "boolean" &&
+    object(publication) &&
+    publication.changed === receipt.changed &&
+    object(result) &&
+    (source === "profiles" ||
+      (result.changed === receipt.changed &&
+        Array.isArray(result.sources) &&
+        result.sources.some(
+          (item) => object(item) && item.status === "complete",
+        ))) &&
+    Array.isArray(notices) &&
+    notices.length === failures.length &&
+    failures.every((failure, index) => {
+      const notice = notices[index];
+      return (
+        object(failure) &&
+        object(notice) &&
+        typeof failure.code === "string" &&
+        !!failure.code &&
+        failure.code === notice.code &&
+        failure.status === "blocked" &&
+        notice.status === "blocked" &&
+        failure.notificationCode === "SEND_KEY_MISSING" &&
+        notice.notificationCode === "SEND_KEY_MISSING"
+      );
+    })
+  ) {
+    console.log(
+      JSON.stringify({
+        source,
+        runId: receipt.runId,
+        notification: "blocked",
+        code: "SEND_KEY_MISSING",
+        localOnly: true,
+        count: failures.length,
+      }),
+    );
+    return;
+  }
+  await cycleAlert(source, "notification_pending");
 }
 
 function validShowReceipt(
@@ -127,11 +191,7 @@ async function scheduledHealth() {
       };
     if (!show || !validShowReceipt(show, showId, now))
       await cycleAlert("shows", "scheduled_run_missing");
-    if (
-      Array.isArray(show?.notificationFailures) &&
-      show.notificationFailures.length
-    )
-      await cycleAlert("shows", "notification_pending");
+    if (show) await checkNotices("shows", show);
   }
   if (profileMonth(now).due) {
     const { selectWeeklyRunId } = await import("./weeklyPreflight.ts");
@@ -157,11 +217,7 @@ async function scheduledHealth() {
         }
       }
     }
-    if (
-      Array.isArray(receipt?.notificationFailures) &&
-      receipt.notificationFailures.length
-    )
-      await cycleAlert("profiles", "notification_pending");
+    if (receipt) await checkNotices("profiles", receipt);
   }
   return null;
 }
