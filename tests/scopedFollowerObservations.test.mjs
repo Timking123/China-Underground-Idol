@@ -828,6 +828,14 @@ test("构建缺失 v2 在普通及 partial 模式先拒绝，partial 仍可暂�
       {
         name: "scoped-build-guard",
         setup(builder) {
+          // 只测试导出的 buildSite。若误入 CLI 的动态打包入口，内存模块无法解析相对路径，应直接失败。
+          builder.onResolve(
+            { filter: /^\.\/(packageSite|rehearseMedia|siteBudget)\.mjs$/ },
+            (args) =>
+              args.kind === "dynamic-import"
+                ? { path: args.path, external: true }
+                : undefined,
+          );
           builder.onResolve(
             {
               filter:

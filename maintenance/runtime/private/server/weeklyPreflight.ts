@@ -7,6 +7,7 @@ import {
   assertMonthlyReviewSnapshot,
   readMonthlyProfileReview,
 } from "./monthlyProfiles.ts";
+import { hostname } from "node:os";
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
@@ -294,6 +295,86 @@ function validatePlan(
     "weekly_preflight_plan_content_mismatch",
   );
   return rebuilt;
+}
+
+/** 只读核验 PipelineStore 在应用根留下的完整恢复对。原锁授权仍由恢复入口核对。 */
+async function applicationRecoveries(root: string, now: Date) {
+  const base = resolve(root, ".lock-recoveries");
+  const scope = "weekly-application";
+  const code = "weekly_preflight_invalid_lock_recovery";
+  const uuid =
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
+  const canonical = (value: Record<string, unknown>) =>
+    Buffer.from(JSON.stringify(value, Object.keys(value).sort()) + "\n");
+  requireState(same(await names(base), [scope]), code);
+  const folder = resolve(base, scope);
+  const files = await names(folder);
+  requireState(files.length > 0 && files.length % 2 === 0, code);
+  const originals = new Set<string>();
+  const nonces = new Set<string>();
+  for (let i = 0; i < files.length; i += 2) {
+    const id = files[i].slice(0, 36);
+    requireState(
+      uuid.test(id) &&
+        files[i] === id + ".complete.json" &&
+        files[i + 1] === id + ".intent.json",
+      code,
+    );
+    const raw = await read(resolve(folder, files[i + 1]));
+    const intent = parse(raw);
+    const done = await read(resolve(folder, files[i]));
+    const complete = parse(done);
+    requireState(
+      exact(intent, [
+        "schemaVersion",
+        "scope",
+        "expectedSha256",
+        "originalPid",
+        "originalHost",
+        "originalNonce",
+        "recoveryPid",
+        "recoveryId",
+        "requestedAt",
+      ]) &&
+        intent.schemaVersion === "pipeline-lock-recovery-intent-v1" &&
+        intent.scope === scope &&
+        intent.recoveryId === id &&
+        typeof intent.expectedSha256 === "string" &&
+        HASH.test(intent.expectedSha256) &&
+        !originals.has(intent.expectedSha256) &&
+        typeof intent.originalNonce === "string" &&
+        uuid.test(intent.originalNonce) &&
+        !nonces.has(intent.originalNonce) &&
+        intent.originalHost === hostname() &&
+        Number.isSafeInteger(intent.originalPid) &&
+        Number(intent.originalPid) > 0 &&
+        Number.isSafeInteger(intent.recoveryPid) &&
+        Number(intent.recoveryPid) > 0 &&
+        intent.originalPid !== intent.recoveryPid &&
+        isTimestamp(intent.requestedAt) &&
+        new Date(intent.requestedAt).toISOString() === intent.requestedAt &&
+        raw.equals(canonical(intent)) &&
+        exact(complete, [
+          "schemaVersion",
+          "scope",
+          "expectedSha256",
+          "intentSha256",
+          "recoveredAt",
+        ]) &&
+        complete.schemaVersion === "pipeline-lock-recovery-complete-v1" &&
+        complete.scope === scope &&
+        complete.expectedSha256 === intent.expectedSha256 &&
+        complete.intentSha256 === sha256(raw) &&
+        isTimestamp(complete.recoveredAt) &&
+        new Date(complete.recoveredAt).toISOString() === complete.recoveredAt &&
+        complete.recoveredAt >= intent.requestedAt &&
+        Date.parse(complete.recoveredAt) <= now.getTime() &&
+        done.equals(canonical(complete)),
+      code,
+    );
+    originals.add(intent.expectedSha256);
+    nonces.add(intent.originalNonce);
+  }
 }
 
 async function auxiliaryState(root: string, planIds: string[]) {
@@ -616,9 +697,14 @@ export async function assertWeeklyApplicationReady(
     await emptyOutput(output, now);
     return;
   }
+  const entries = await names(root);
   const allowed = new Set(["runs", ".locks", ".staging", ".run-failures"]);
+  if (entries.includes(".lock-recoveries")) {
+    await applicationRecoveries(root, now);
+    allowed.add(".lock-recoveries");
+  }
   requireState(
-    (await names(root)).every((name) => allowed.has(name)),
+    entries.every((name) => allowed.has(name)),
     "weekly_preflight_invalid_application_root",
   );
   const locks = resolve(root, ".locks");

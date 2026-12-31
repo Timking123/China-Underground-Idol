@@ -67,7 +67,8 @@ export async function readCurrentReview(root, through = "nation", capture) {
     if (error.code !== "ENOENT") throw error;
   });
   if (!parent) return undefined;
-  check(parent.isDirectory() && !parent.isSymbolicLink(), "data");
+  check(!parent.isSymbolicLink(), "data 禁止符号链接");
+  check(parent.isDirectory(), "data");
   // 快照必须封存解析所用的原字节，不能再读一次可能已经换版的文件。
   return readReviewLayers(async (name) => {
     if (name.startsWith("geography/")) {

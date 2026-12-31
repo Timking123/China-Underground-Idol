@@ -27,6 +27,33 @@ import {
   assertMaintenanceEnabled,
 } from "./maintenanceControl.ts";
 
+// 只允许本服务需要的运行环境流入 npm、Git、原图库助手和浏览器。
+// 通知凭据和 systemd 退出状态仅在当前模块内使用，手动入口也走同一处。
+const { sendKey, serviceFailed } = (() => {
+  const sendKey = process.env.SERVERCHAN_SENDKEY;
+  const result = process.env.SERVICE_RESULT;
+  const keep = new Set([
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "APPDATA",
+    "NODE_ENV",
+    "PLAYWRIGHT_BROWSERS_PATH",
+    "IDOL_MEDIA_VAULT",
+  ]);
+  for (const name of Object.keys(process.env))
+    if (!keep.has(name)) delete process.env[name];
+  return { sendKey, serviceFailed: Boolean(result && result !== "success") };
+})();
+
 const STAGE = fileURLToPath(new URL("../../", import.meta.url));
 const BASE = "/srv/china-underground-idol/maintenance";
 const STATE = resolve(BASE, "state");
@@ -38,7 +65,7 @@ async function notify(incident: Omit<Incident, "message">) {
   assertMaintenanceEnabled();
   const result = await sendMaintenanceIncident(incident, {
     stateRoot: STATE,
-    sendKey: process.env.SERVERCHAN_SENDKEY,
+    sendKey,
   });
   console.log(
     JSON.stringify({ notification: result.status, code: result.code }),
@@ -282,7 +309,7 @@ async function maintenance(kind: "daily" | "weekly") {
           source: kind,
           action: incident.action ?? "inspect_logs",
         },
-        { stateRoot: STATE, sendKey: process.env.SERVERCHAN_SENDKEY },
+        { stateRoot: STATE, sendKey },
       ).catch(() => ({ status: "blocked" as const, code: "NOTICE_FAILED" }));
       console.log(
         JSON.stringify({ notification: notice.status, code: notice.code }),
@@ -673,7 +700,7 @@ async function main() {
     return;
   }
   if (command === "service-failure") {
-    if (process.env.SERVICE_RESULT && process.env.SERVICE_RESULT !== "success")
+    if (serviceFailed)
       await notify({
         runId: `service-${day()}`,
         kind: "service",
