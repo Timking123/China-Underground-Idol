@@ -20,7 +20,16 @@ const isGroup = (g) => !["事务所账号", "企划账号"].includes(g.status);
 function openMap(directory, history = []) {
   const element = () => ({
     value: "",
-    setAttribute() {},
+    children: [],
+    append(child) {
+      this.children.push(child);
+    },
+    replaceChildren(...children) {
+      this.children = children;
+    },
+    setAttribute(key, value) {
+      this[key] = value;
+    },
     querySelector() {
       return this;
     },
@@ -29,25 +38,42 @@ function openMap(directory, history = []) {
     html.matchAll(/data-evidence-filter="([^"]+)"/gu),
     ([, evidenceFilter]) => ({ ...element(), dataset: { evidenceFilter } }),
   );
+  const scopes = Array.from(
+    html.matchAll(/data-scope="([^"]+)"/gu),
+    ([, scope]) => ({
+      ...element(),
+      dataset: { scope },
+    }),
+  );
+  const controls = {
+    "nation-catalog": {},
+    "map-status": { ...element(), parentElement: { hidden: true } },
+    "map-jump": element(),
+  };
   const window = {
     IDOL_GROUPS_DATA: directory,
     IDOL_MAP_DATA: { groups: history },
     matchMedia: () => ({}),
   };
   const document = {
-    getElementById: (id) => (id === "nation-catalog" ? {} : null),
+    getElementById: (id) => controls[id],
+    createElement: element,
     querySelector: element,
     querySelectorAll: (selector) =>
-      selector === "[data-evidence-filter]" ? buttons : [],
+      selector === "[data-evidence-filter]"
+        ? buttons
+        : selector === "[data-scope]"
+          ? scopes
+          : [],
   };
   vm.runInNewContext(
     script.replace(
       "  configureWorld();",
-      "  window.map={data,state,elements,applyFilters,searchGroups,formatRegionSlot,preferredAvatarPath,renderRegionChips,buildRegionCatalog,formatObservedDate}; return;",
+      "  window.map={data,state,elements,applyScope,applyFilters,searchGroups,formatRegionSlot,preferredAvatarPath,renderRegionChips,buildRegionCatalog,formatObservedDate}; return;",
     ),
     { window, document, URL, URLSearchParams },
   );
-  window.map?.applyFilters();
+  window.map?.applyScope(window.map.state.scope);
   return window.map;
 }
 
@@ -216,6 +242,101 @@ const follower = (value) => ({
   display: String(value),
   observedAt: "2026-12-29T16:01:00Z",
 });
+test("档案状态按原值逐项统计，与存续、全档案互斥，保留地域和资料筛选", () => {
+  assert.match(html, /<select id="map-status" aria-controls="idol-map"/u);
+  const { elements, state, applyScope, searchGroups } = openMap(catalog);
+  const select = elements.statusSelect;
+  assert.equal(select.parentElement.hidden, false);
+  assert.equal(select.value, "all");
+  const expected = Map.groupBy(catalog.groups, (g) => g.status);
+  const options = select.children[2].children;
+  assert.deepEqual(
+    options.map((o) => o.value).sort(),
+    [...expected.keys()].sort(),
+  );
+  const checkScope = (scope, records) => {
+    applyScope(scope);
+    assert.equal(select.value, scope);
+    for (const button of elements.scopeButtons)
+      assert.equal(
+        button["aria-pressed"],
+        String(button.dataset.scope === scope),
+      );
+    assert.deepEqual(
+      Array.from(state.visibleGroups, (g) => g.id).sort(),
+      Array.from(records, (g) => g.id).sort(),
+    );
+  };
+  for (const option of options) {
+    const rows = expected.get(option.value);
+    const unit = isGroup(rows[0]) ? "团" : "份";
+    assert.equal(
+      option.textContent,
+      `${option.value} · ${rows.length} ${unit}`,
+    );
+    checkScope(option.value, rows);
+    assert.equal(searchGroups(rows[0].id)[0]?.id, rows[0].id);
+  }
+  checkScope(
+    "active",
+    catalog.groups.filter((g) => isGroup(g) && g.isActive),
+  );
+  checkScope("all", catalog.groups);
+  state.regionScope = "activity";
+  state.selectedCities.add("广东/深圳");
+  state.selectedEvidenceFilters.add("unknown_followers");
+  for (const [status, rows] of expected)
+    checkScope(
+      status,
+      rows.filter(
+        (g) => isGroup(g) && g.activity.city === "深圳市" && !g.followers,
+      ),
+    );
+});
+
+test("待核分区优先定位独占样本，交叉样本在单筛、并集和空结果恢复后仍可查找", () => {
+  const rows = [
+    sample(1),
+    sample(2, { followers: follower(0), status: "暂停活动" }),
+    sample(3, {
+      status: "暂停活动／待恢复",
+      styleLabel: "摇滚",
+      profileInfo: { styleBasis: "official" },
+    }),
+    sample(4, { status: "企划账号" }),
+  ];
+  const { state, elements, applyFilters, applyScope, searchGroups } = openMap(
+    records(rows),
+  );
+  const jump = (label) =>
+    elements.jump.children.find((o) => o.textContent === label)?.value;
+  assert.equal(jump("风格 风格待核 · 2 团"), "g002");
+  assert.equal(jump("粉丝量 待核 · 2 团"), "g003");
+  assert.equal(jump("风格与粉丝量均待核 · 1 团"), "g001");
+  for (const [filter, label] of [
+    ["unknown_style", "粉丝量 待核 · 1 团"],
+    ["unknown_followers", "风格 风格待核 · 1 团"],
+  ]) {
+    state.selectedEvidenceFilters = new Set([filter]);
+    applyFilters();
+    assert.equal(jump(label), "g001");
+    assert.equal(searchGroups("示例组合1")[0]?.id, "g001");
+  }
+  state.selectedEvidenceFilters.add("unknown_style");
+  applyScope("企划账号");
+  assert.equal(elements.jump.disabled, true);
+  applyScope("all");
+  assert.equal(state.visibleGroups.size, 3);
+  assert.equal(jump("风格与粉丝量均待核 · 1 团"), "g001");
+  applyScope("暂停活动");
+  assert.equal(state.visibleGroups.size, 1);
+  assert.equal(jump("风格 风格待核 · 1 团"), "g002");
+  assert.equal(
+    searchGroups("g003").some((g) => g.id === "g003"),
+    false,
+  );
+});
+
 test("旧快照仅补充历史候选，缺失名录或编号重复不能静默退回历史子集", () => {
   const old = sample(1, {
     name: "历史名",

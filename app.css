@@ -94,9 +94,40 @@
 
 .topbar-controls {
   display: grid;
-  grid-template-columns: minmax(192px, 1fr) minmax(160px, 0.9fr) auto auto;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(206px, 1fr) auto;
+  gap: 8px 12px;
   align-items: center;
+  min-width: 0;
+}
+
+.map-status-filter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+#map-status {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+@media (min-width: 861px) {
+  .region-filter {
+    grid-column: 2 / -1;
+  }
 }
 
 .search-control {
@@ -1816,7 +1847,7 @@
 
 @media (max-width: 1180px) {
   .topbar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(530px, 62vw);
     gap: 13px;
     min-height: auto;
   }
@@ -1832,6 +1863,7 @@
 
 @media (max-width: 860px) {
   .topbar {
+    grid-template-columns: minmax(0, 1fr);
     position: relative;
     padding: 16px;
   }
@@ -1845,7 +1877,8 @@
   }
 
   .search-control,
-  .region-filter {
+  .region-filter,
+  .map-status-filter {
     grid-column: 1 / -1;
   }
 

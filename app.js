@@ -456,6 +456,7 @@
     clearEvidenceFilter: document.querySelector("#clear-evidence-filter"),
     apiCoverageLine: document.querySelector("#api-coverage-line"),
     scopeButtons: [...document.querySelectorAll("[data-scope]")],
+    statusSelect: document.getElementById?.("map-status"),
     zoomIn: document.querySelector("#zoom-in"),
     zoomOut: document.querySelector("#zoom-out"),
     zoomFit: document.querySelector("#zoom-fit"),
@@ -536,6 +537,7 @@
   elements.methodActiveCount.textContent = String(activeGroupCount);
   elements.methodTotalCount.textContent = String(data.groups.length);
   if (data.catalog) {
+    populateStatusSelect();
     document.querySelector("#method-group-count").textContent = String(
       data.groups.length - accountCount,
     );
@@ -2862,7 +2864,7 @@
   function selectGroup(id, options = {}) {
     const group = groupsById.get(id);
     if (!group) return;
-    if (!group.isActive && state.scope === "active") applyScope("all");
+    if (!groupMatchesScope(group)) applyScope("all");
 
     if (state.selectedId && nodeElements.has(state.selectedId)) {
       const previous = nodeElements.get(state.selectedId);
@@ -3327,13 +3329,51 @@
     clearCandidateEvidence(message);
   }
 
-  // 小屏上无需辨认全景中的小字。跳至当前筛选内的首个可见团，保持筛选不变。
+  // 两个快捷按钮与具体状态共用同一范围。数字均取全国名录，当前交集另见图位统计。
+  function populateStatusSelect() {
+    const select = elements.statusSelect;
+    if (!select) return;
+    const counts = new Map();
+    for (const { status } of data.groups) {
+      if (status) counts.set(status, (counts.get(status) || 0) + 1);
+    }
+    const add = (parent, value, label) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      parent.append(option);
+    };
+    add(select, "all", `全档案 · ${data.groups.length} 份`);
+    add(select, "active", `存续 · ${activeGroupCount} 团`);
+    const details = document.createElement("optgroup");
+    details.label = "具体状态 · 全国计数";
+    // 仅将常查项排在前面，不合并近似状态，也不补造名录中没有的选项。
+    const priority = ["筹备中", "暂停活动", "暂停活动／待恢复", "已解散"];
+    for (const status of new Set([...priority, ...counts.keys()])) {
+      if (!counts.has(status)) continue;
+      const unit = isGroupRecord({ status }) ? "团" : "份";
+      add(details, status, `${status} · ${counts.get(status)} ${unit}`);
+    }
+    select.append(details);
+    select.parentElement.hidden = false;
+  }
+
+  function groupMatchesScope(group) {
+    if (state.scope === "all") return true;
+    if (state.scope === "active") return group.isActive;
+    return group.status === state.scope;
+  }
+
+  // 在当前可见范围内优先定位单项待核的团，并为两项均待核的团保留独立入口。
   function populateMapJump() {
     if (!data.catalog || !elements.jump) return;
     const prompt = document.createElement("option");
     prompt.textContent = "按分区定位";
     prompt.value = "";
     elements.jump.replaceChildren(prompt);
+    // 账号已变更时详情会明确隐藏粉丝量，优先用普通缺值样本说明待核区。
+    const representative = (rows) =>
+      rows.find((g) => !g.retiredAccount) ?? rows[0];
     for (const band of [
       ...data.bands,
       ...data.columns,
@@ -3349,7 +3389,13 @@
       );
       if (!matches.length) continue;
       const option = document.createElement("option");
-      option.value = matches[0].id;
+      const unknownStyle = band.label === "风格待核";
+      const exclusive = unknownStyle
+        ? matches.filter((g) => g.followersKnown)
+        : band.unknown
+          ? matches.filter((g) => g.style.basis !== "unknown")
+          : [];
+      option.value = representative(exclusive.length ? exclusive : matches).id;
       option.textContent = band.isAccount
         ? `机构与企划 · ${matches.length} 份`
         : (column ? "粉丝量 " : "风格 ") +
@@ -3358,6 +3404,14 @@
           matches.length +
           " 团";
       elements.jump.append(option);
+      if (unknownStyle) {
+        const both = matches.filter((g) => !g.followersKnown);
+        if (!both.length) continue;
+        const intersection = document.createElement("option");
+        intersection.value = representative(both).id;
+        intersection.textContent = `风格与粉丝量均待核 · ${both.length} 团`;
+        elements.jump.append(intersection);
+      }
     }
     elements.jump.disabled = !state.visibleGroups.size;
   }
@@ -3374,7 +3428,7 @@
     let visibleProfileCovers = 0;
     filterRows.forEach(({ group, regions, evidence, hasAvatar, hasCover }) => {
       const inScope =
-        (state.scope === "all" || group.isActive) &&
+        groupMatchesScope(group) &&
         (!regionCount || groupMatchesRegion(regions));
       let visible = inScope && !evidenceFilterCount;
       if (inScope) {
@@ -3453,6 +3507,7 @@
 
   function applyScope(scope, refresh = true) {
     state.scope = scope;
+    if (elements.statusSelect) elements.statusSelect.value = scope;
     elements.scopeButtons.forEach((button) => {
       button.setAttribute(
         "aria-pressed",
@@ -4206,6 +4261,9 @@
     elements.scopeButtons.forEach((button) => {
       button.addEventListener("click", () => applyScope(button.dataset.scope));
     });
+    elements.statusSelect?.addEventListener("change", () =>
+      applyScope(elements.statusSelect.value),
+    );
 
     elements.searchInput.addEventListener("input", () =>
       renderSearchResults(elements.searchInput.value),

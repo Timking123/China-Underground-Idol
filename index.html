@@ -16,7 +16,7 @@
     <!-- prettier-ignore -->
     <style data-reading>@layer reading{:root{color-scheme:dark;--canvas:#0b0c0e;--surface-1:#101114;--surface-2:#17181c;--surface-3:#1d1f24;--text:#ece8e7;--text-soft:#c4bdbc;--muted:#938c8f;--dim:#9a9295;--accent:#e24343;--accent-hot:#ff6464;--accent-soft:#e2434324;--line-soft:#ffffff0e;--line:#ffffff17;--line-strong:#ffffff29;--focus:#ff9292;--radius-xs:4px;--radius-sm:8px;--radius-md:12px;--radius-pill:999px;--font-mono:monospace;--font-display:sans-serif;--font-body:sans-serif}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:var(--text);background:var(--canvas);font-family:var(--font-body)}button,input,a{font:inherit}button,a{color:inherit}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.skip-link{position:fixed;z-index:100;top:8px;left:8px;background:var(--surface-3);transform:translateY(-150%)}.skip-link:focus{transform:none}:focus-visible{outline:2px solid var(--focus);outline-offset:3px}}</style>
     <link rel="stylesheet" href="styles/site.css?v=base3" />
-    <link rel="stylesheet" href="app.css?v=nation2" />
+    <link rel="stylesheet" href="app.css?v=nation3" />
     <script src="assets/metrics.js" defer></script>
   </head>
   <body>
@@ -73,6 +73,7 @@
             <summary>横轴看粉丝量，纵轴看风格 · 读图说明</summary>
             <p class="map-instructions">
               横向按名录最新记录的粉丝量分区，区内从左到右、同列从上到下排列。纵向按团体自述或有来源的编辑判断分类，带内高度不表示风格强度。左侧留给粉丝量未知的团体，风格待核的团体在主图下方。机构与企划账号单列在图底，不参与团体统计。
+              档案状态按全国计数。查找休止团体可分别选择「暂停活动」或「暂停活动／待恢复」，筛选结果以图位统计为准。
             </p>
           </details>
           <p class="freshness-line">
@@ -215,6 +216,10 @@
             </div>
           </div>
 
+          <label class="map-status-filter" for="map-status" hidden>
+            档案状态
+            <select id="map-status" aria-controls="idol-map"></select>
+          </label>
           <div class="scope-switch" aria-label="显示范围">
             <button type="button" data-scope="active" aria-pressed="false">
               存续 <span id="scope-active-count">—</span>
@@ -460,7 +465,7 @@
           <div class="map-selection">
             <select
               id="map-jump"
-              aria-label="定位到分区内首份可见档案"
+              aria-label="定位到分区内的可见档案"
               aria-controls="idol-map"
             ></select
             ><span id="map-selection" hidden></span
@@ -831,6 +836,6 @@
     <template id="offline-map-source"><script src="data.js"></script></template>
     <script src="assets/groups-data.js" id="nation-catalog"></script>
     <script src="assets/site.js"></script>
-    <script src="app.js?v=nation2"></script>
+    <script src="app.js?v=nation3"></script>
   </body>
 </html>
