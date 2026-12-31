@@ -4,6 +4,7 @@ import { sha256 } from "../src/sourceCapture.ts";
 import { requireState } from "../src/sourceRegistry.ts";
 import { readOptional, regularPath, writeOnce } from "./state.ts";
 import { assertMaintenanceEnabled } from "./maintenanceControl.ts";
+import { closeDeferredPublication } from "./publicationCapacity.ts";
 
 /** 仅消费与root发布回执逐字节绑定的pending；失败或未知结果保留供人工处理。 */
 export async function consumePublication(
@@ -64,6 +65,7 @@ export async function consumePublication(
   );
   await regularPath(pendingPath);
   assertEnabled();
+  await closeDeferredPublication(stateRoot, pending.runId, requestSha256);
   await unlink(pendingPath);
   return {
     status: "published",

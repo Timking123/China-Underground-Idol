@@ -15,6 +15,13 @@ import path from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import {
+  deferPublication,
+  publicationCapacityCode,
+  resumePublication,
+} from "../server/publicationCapacity.ts";
+import { consumePublication } from "../server/publicationReceipt.ts";
+import { writeOnce, readOptional } from "../server/state.ts";
+import {
   createPublicationPreparer,
   inspectPublicationCandidate,
   PUBLIC_FILES,
@@ -24,8 +31,14 @@ import {
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const INPUT = "data/events.v1.json";
 const FOLLOWERS = "data/follower-observations.v2.json";
+const FEEDS = [
+  "data/event-verifications.v1.json",
+  "data/feed-state.v1.json",
+  "data/updates.v1.json",
+];
 const OLD = "a".repeat(40);
 const NEW = "b".repeat(40);
+const text = (item) => JSON.stringify(item, null, 2) + "\n";
 async function put(root, name, value) {
   const target = path.join(root, name);
   await mkdir(path.dirname(target), { recursive: true });
@@ -60,7 +73,13 @@ async function fixture(t, overrides = {}) {
     "maintenance/workspace/work/phase3-20260909",
   );
   await mkdir(stateRoot, { recursive: true });
-  const tracked = [INPUT, FOLLOWERS, "index.html", "assets/events.js"];
+  const tracked = [
+    INPUT,
+    FOLLOWERS,
+    ...FEEDS,
+    "index.html",
+    "assets/events.js",
+  ];
   for (const name of tracked) {
     await put(repoRoot, name, "original\n");
     await put(
@@ -75,8 +94,9 @@ async function fixture(t, overrides = {}) {
   );
   const calls = [];
   let committed = false;
-  const changed = [INPUT, "assets/events.js"];
+  const changed = overrides.changed ?? [INPUT, "assets/events.js"];
   const deps = {
+    deriveFeeds: overrides.realFeeds ? undefined : async () => [],
     mediaVault: overrides.mediaVault,
     assertEnabled: () => {},
     base,
@@ -177,6 +197,436 @@ async function compactCandidate(root, files = [image], extra = {}) {
   await put(root, "manifest.sha256", checksums + added);
   return hash(raw);
 }
+
+async function setupFeeds(f) {
+  const { eventVerificationSnapshot, VERIFICATION_FIELDS } =
+    await import("../../site/src/events/verification.ts");
+  const { createFeedRevision } =
+    await import("../../site/scripts/generateSubscriptions.mjs");
+  const at = "2026-09-08T00:00:00.000Z";
+  const event = {
+    id: "e-simulated-organizer",
+    title: "隔离复核场次",
+    date: "2026-09-19",
+    province: "广东",
+    city: "深圳",
+    venue: "测试场馆",
+    address: "测试街1号",
+    opensAt: null,
+    startsAt: "12:00",
+    endsAt: null,
+    status: "scheduled",
+    performers: [{ groupId: "g1001", name: "模拟团" }],
+    notes: "",
+    poster: null,
+    sources: [
+      {
+        url: "https://weibo.com/1000000000/SimulatedOnly",
+        publisher: "测试主办",
+        kind: "organizer",
+        label: "测试预告",
+        observedAt: at,
+      },
+    ],
+  };
+  const verification = {
+    schemaVersion: "idol-event-verifications-v1",
+    updatedAt: at,
+    coverage: "partial",
+    records: [
+      {
+        eventId: event.id,
+        snapshot: eventVerificationSnapshot(event),
+        checkedAt: at,
+        verifiedAt: at,
+        outcome: "verified",
+        summary: "合成核验样本，仅用于离线回归。",
+        fields: Object.fromEntries(
+          VERIFICATION_FIELDS.map((field) => [
+            field,
+            ["opensAt", "endsAt"].includes(field) ? "unverified" : "verified",
+          ]),
+        ),
+        evidence: [
+          {
+            url: event.sources[0].url,
+            publisher: "测试主办",
+            role: "organizer",
+            observedAt: at,
+            result: "read",
+            fields: ["date", "status", "venue", "address", "startsAt"],
+            note: "仅模拟主办场次。",
+          },
+        ],
+        changes: [],
+      },
+    ],
+  };
+  const base = {
+    schemaVersion: "idol-events-v1",
+    coverage: "partial",
+    updatedAt: at,
+    events: [event],
+  };
+  const old = createFeedRevision({
+    events: base,
+    verification,
+    recordedAt: at,
+    reason: "合成样本原有订阅",
+  });
+  const board = {
+    ...event,
+    id: "e-board-" + "5".repeat(32),
+    title: "模拟揭示板新增",
+    status: "unconfirmed",
+    province: null,
+    city: "上海",
+    performers: [],
+    venue: null,
+    address: null,
+    startsAt: null,
+    sources: [
+      { ...event.sources[0], kind: "aggregator", label: "合成聚合来源" },
+    ],
+  };
+  const next = {
+    ...base,
+    updatedAt: "2026-09-09T00:00:00.000Z",
+    events: [{ ...event, startsAt: "13:00" }, board],
+  };
+  const display = {
+    meta: { archiveCutoffDate: "2026-09-01", population: { total: 1 } },
+    groups: [
+      {
+        id: "g1001",
+        name: "模拟团",
+        handle: "@sample",
+        isActive: true,
+        status: "确认存续",
+      },
+    ],
+  };
+  for (const root of [
+    f.options.repoRoot,
+    path.join(f.options.stageRoot, "site"),
+  ]) {
+    await put(
+      root,
+      "data.js",
+      "window.IDOL_MAP_DATA=" + JSON.stringify(display) + ";\n",
+    );
+    for (const [name, data] of [
+      [INPUT, root === f.options.repoRoot ? base : next],
+      [FEEDS[0], verification],
+      [FEEDS[1], old.state],
+      [FEEDS[2], old.history],
+    ])
+      await put(root, name, text(data));
+    await put(
+      root,
+      FOLLOWERS,
+      text({
+        schemaVersion: "idol-follower-observations-v2",
+        updatedAt: null,
+        records: [],
+      }),
+    );
+  }
+  f.options.signed.beforeSha256 = hash(text(base));
+  f.options.signed.afterSha256 = hash(text(next));
+  return { base, next };
+}
+
+test("单份演出签收派生订阅更新，免费新增保持待确认，已核时间变更先失效，下一轮不误判生成页", async (t) => {
+  let second = false;
+  const generated = "feeds/v1/groups/g1001.ics";
+  const f = await fixture(t, {
+    realFeeds: true,
+    changed: [INPUT, ...FEEDS, "assets/events.js"],
+    command: async (file, args) => {
+      if (
+        second &&
+        file === "git" &&
+        args[0] === "ls-files" &&
+        !args.includes("--others")
+      )
+        return (
+          [
+            INPUT,
+            FOLLOWERS,
+            ...FEEDS,
+            "index.html",
+            "assets/events.js",
+            "assets/public-artifacts.v1.json",
+            generated,
+          ].join("\0") + "\0"
+        );
+    },
+  });
+  await setupFeeds(f);
+  const { requestPath } = await f.prepare(f.options);
+  const { repoRoot, stageRoot } = f.options;
+  for (const name of [INPUT, ...FEEDS])
+    assert.deepEqual(
+      await readFile(path.join(repoRoot, name)),
+      await readFile(path.join(stageRoot, "site", name)),
+    );
+  const read = async (name) =>
+    JSON.parse(await readFile(path.join(repoRoot, name)));
+  assert.equal((await read(FEEDS[0])).records.length, 0);
+  const state = await read(FEEDS[1]),
+    history = await read(FEEDS[2]);
+  assert.equal(history.entries.length, 2);
+  const added = state.records.find((row) =>
+    row.snapshot.event.id.startsWith("e-board-"),
+  );
+  assert.equal(added.snapshot.event.status, "unconfirmed");
+  assert.deepEqual(added.snapshot.event.performers, []);
+  const changed = state.records.find(
+    (row) => row.snapshot.event.id === "e-simulated-organizer",
+  );
+  assert.equal(changed.snapshot.verification, null);
+  assert.equal(changed.sequence, 1);
+  assert.equal(changed.snapshot.event.startsAt, "13:00");
+  const { generateFeeds } =
+    await import("../../site/scripts/generateSubscriptions.mjs");
+  const feed = await generateFeeds(repoRoot, {
+    outputRoot: path.join(f.base, "feed-test"),
+  });
+  assert.ok(feed.files.includes(generated));
+  const value = await readFile(path.join(f.base, "feed-test", generated));
+  await put(repoRoot, generated, value);
+  await put(
+    repoRoot,
+    "assets/public-artifacts.v1.json",
+    text({
+      schemaVersion: "idol-public-artifacts-v1",
+      files: [{ path: generated, bytes: value.length, sha256: hash(value) }],
+    }),
+  );
+  await put(path.join(stageRoot, "site"), generated, "上一轮旧日历");
+  await finish(f, requestPath);
+  second = true;
+  const check = await f.prepare({
+    ...f.options,
+    expectedHead: NEW,
+    inspectOnly: true,
+    runId: "weekly-2027-01-01",
+    signed: undefined,
+  });
+  assert.equal(check.baseSha, NEW);
+  await put(path.join(stageRoot, "site"), FEEDS[1], "来源漂移");
+  await assert.rejects(
+    f.prepare({ ...f.options, expectedHead: NEW, inspectOnly: true }),
+    /unexpected_maintenance_change/u,
+  );
+});
+
+for (const missing of [true, false])
+  test(
+    "既有订阅台账拒绝重新初始化" + (missing ? "缺卷" : "篡改"),
+    async (t) => {
+      const f = await fixture(t, { realFeeds: true });
+      await setupFeeds(f);
+      for (const root of [
+        f.options.repoRoot,
+        path.join(f.options.stageRoot, "site"),
+      ]) {
+        if (missing) await unlink(path.join(root, FEEDS[2]));
+        else await put(root, FEEDS[2], "{}");
+      }
+      await assert.rejects(f.prepare(f.options));
+      assert.equal(
+        f.calls.some(([file, op]) => file === "npm" || op === "push"),
+        false,
+      );
+    },
+  );
+
+async function finish(f, requestPath) {
+  const raw = await readFile(requestPath);
+  const request = JSON.parse(raw);
+  const receipts = path.join(f.base, "receipts");
+  const value = {
+    schemaVersion: "idol-publication-receipt-v1",
+    status: "published",
+    requestSha256: hash(raw),
+    newSha: request.newSha,
+    manifestSha256: request.manifestSha256,
+    runId: request.runId,
+  };
+  await writeOnce(path.join(receipts, request.release + ".json"), value);
+  assert.equal(
+    (await consumePublication(f.options.stateRoot, receipts, () => {})).status,
+    "published",
+  );
+}
+
+test("容量分类只保留确定的固定失败码，不泄露 npm 输出", () => {
+  for (const [reason, code] of [
+    ["发布清单超过 10000 项", "entries"],
+    ["发布单文件字节数无效或超限", "file"],
+    ["发布清单过大", "manifest"],
+    ["紧凑候选含清单必须小于 60 MB", "vault"],
+    ["发布容量超限，停止写入。发布包 512000001 / 512000000 字节", "bytes"],
+  ]) {
+    assert.equal(
+      publicationCapacityCode(
+        Object.assign(Error(), {
+          stderr: "敏感上下文\nError: " + reason + "\n",
+        }),
+      ),
+      "publication_capacity_" + code,
+    );
+  }
+  assert.equal(publicationCapacityCode({ stderr: "其他错误\n" }), null);
+});
+
+for (const monthly of [false, true])
+  test(
+    "容量待办保持中止，只续发签收差量并等待 root 回执 " +
+      (monthly ? "月度" : "周演出"),
+    async (t) => {
+      let blocked = true;
+      const file = monthly ? FOLLOWERS : INPUT;
+      const runId = monthly ? "weekly-2027-01-01" : "shows-2027-01-01";
+      const f = await fixture(t, {
+        realFeeds: !monthly,
+        changed: [file, ...(monthly ? [] : FEEDS), "assets/events.js"],
+        command: async (cmd, _args, { source, repoRoot }) => {
+          if (cmd === "npm" && blocked) {
+            // 仅构造清单文本，真实检查器在枚举文件、调用浏览器和推送前拒绝超项。
+            const manifest = Array.from(
+              { length: 10001 },
+              (_, i) =>
+                "c".repeat(64) +
+                "  groups/g" +
+                String(i).padStart(5, "0") +
+                ".html\n",
+            ).join("");
+            await put(source, "manifest.sha256", manifest);
+            await put(repoRoot, "assets/events.js", "generated\n");
+            return "synthetic";
+          }
+        },
+      });
+      const stage = path.join(f.options.stageRoot, "site");
+      const original = monthly ? null : await setupFeeds(f);
+      if (monthly) {
+        await put(stage, INPUT, "original\n");
+        await put(stage, FOLLOWERS, "updated\n");
+      }
+      const options = {
+        ...f.options,
+        runId,
+        signed: { ...f.options.signed, runId, path: file },
+      };
+      const root = options.stateRoot;
+      await writeOnce(path.join(root, "runs", runId, "attempt.json"), {
+        runId,
+        kind: monthly ? "weekly" : "daily",
+      });
+      const queue = text({ slotId: "scheduled-2027-01-01", pending: [] });
+      if (monthly)
+        await put(
+          root,
+          "monthly-profile-review/scheduled-2027-01-01.json",
+          queue,
+        );
+      await assert.rejects(f.prepare(options), /publication_capacity_entries/u);
+      const ticket = await deferPublication(options, {
+        signed: options.signed,
+        expectedHead: OLD,
+        code: "publication_capacity_entries",
+        result: { changed: true },
+        notices: [],
+        notificationFailures: [],
+        monthly: monthly
+          ? {
+              actualChargedCredits: 3,
+              profileReview: { sha256: hash(queue), count: 0 },
+            }
+          : undefined,
+      });
+      const receipt = path.join(root, "runs", runId, "receipt.json");
+      assert.equal(await readOptional(receipt), null);
+      assert.equal(
+        f.calls.some(
+          ([cmd, op]) => cmd === "browser" || op === "commit" || op === "push",
+        ),
+        false,
+      );
+      await assert.rejects(
+        f.prepare({ ...options, inspectOnly: true }),
+        /preparing_requires_review/u,
+      );
+      await assert.rejects(
+        resumePublication(options, "e".repeat(64), OLD, f.prepare),
+        /ticket_mismatch/u,
+      );
+      // 模拟封存失败工作副本、从校验过的干净前像重新建立维护树。原业务输入仍保留。
+      const expectedFeeds = new Map();
+      if (original) {
+        await put(options.repoRoot, file, text(original.base));
+        for (const name of FEEDS) {
+          expectedFeeds.set(
+            name,
+            await readFile(path.join(options.repoRoot, name)),
+          );
+          await put(
+            options.repoRoot,
+            name,
+            await readFile(path.join(stage, name)),
+          );
+        }
+      } else await put(options.repoRoot, file, "original\n");
+      blocked = false;
+      if (monthly) {
+        await put(
+          root,
+          "monthly-profile-review/scheduled-2027-01-01.json",
+          queue + " ",
+        );
+        await assert.rejects(
+          resumePublication(options, ticket, OLD, f.prepare),
+          /review_mismatch/u,
+        );
+        await put(
+          root,
+          "monthly-profile-review/scheduled-2027-01-01.json",
+          queue,
+        );
+      }
+      await assert.rejects(
+        resumePublication(options, ticket, NEW, f.prepare),
+        /publication_head_changed/u,
+      );
+      assert.equal(
+        (await resumePublication(options, ticket, OLD, f.prepare)).status,
+        "awaiting_publication",
+      );
+      for (const [name, bytes] of expectedFeeds) {
+        assert.deepEqual(await readFile(path.join(stage, name)), bytes);
+        assert.deepEqual(
+          await readFile(path.join(options.repoRoot, name)),
+          bytes,
+        );
+      }
+      assert.equal(await readOptional(receipt), null);
+      await assert.rejects(
+        consumePublication(root, path.join(f.base, "receipts"), () => {}),
+        /not_confirmed/u,
+      );
+      assert.equal(await readOptional(receipt), null);
+      await finish(f, path.join(root, "publish/pending.json"));
+      const closed = await readOptional(receipt);
+      assert.equal(closed.status, "complete");
+      assert.equal(closed.publication.capacityTicketSha256, ticket);
+      if (monthly) assert.equal(closed.monthly.actualChargedCredits, 3);
+      await assert.rejects(resumePublication(options, ticket, OLD, f.prepare));
+      assert.equal(f.calls.filter(([, op]) => op === "push").length, 1);
+    },
+  );
 
 test("紧凑发布显式开启，已入仓版本全验通过才允许预览和提交", async (t) => {
   for (const available of [true, false]) {
@@ -632,6 +1082,7 @@ test("提交后的后台专属文件缺席于独立site不会导致ENOENT，公�
           [
             INPUT,
             FOLLOWERS,
+            ...FEEDS,
             "index.html",
             "assets/events.js",
             ...CONSOLE_ONLY_FILES,

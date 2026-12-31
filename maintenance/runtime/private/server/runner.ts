@@ -303,10 +303,10 @@ async function maintenance(kind: "daily" | "weekly") {
         });
     }
   };
+  let result: unknown;
+  let signed: import("./publisher.ts").SignedUpdate | undefined;
   try {
     let changed = false;
-    let result: unknown;
-    let signed: import("./publisher.ts").SignedUpdate | undefined;
     if (kind === "daily") {
       const { runDaily } = await import("./daily.ts");
       const daily = await runDaily({
@@ -517,9 +517,57 @@ async function maintenance(kind: "daily" | "weekly") {
         receipt,
       );
     else await writeOnce(resolve(folder, "receipt.json"), receipt);
-    return { runId, status: "complete", changed, incidents: incidents.length };
+    return {
+      runId,
+      status: changed ? "awaiting_publication" : "complete",
+      changed,
+      incidents: incidents.length,
+    };
   } catch (error) {
     const code = safeFailure(error);
+    if (signed && result && code.startsWith("publication_capacity_")) {
+      const { deferPublication, isPublicationCapacity } =
+        await import("./publicationCapacity.ts");
+      if (isPublicationCapacity(code)) {
+        // 不写“已完成”，也不覆盖原有恢复回执。待办只允许重走同一份已签收结果的发布。
+        incidents.push({ code, action: "resolve_capacity" });
+        await deliver().catch(() => {
+          console.error(
+            JSON.stringify({ notification: "blocked", cause: code }),
+          );
+        });
+        try {
+          const ticketSha256 = await deferPublication(roots, {
+            signed,
+            result,
+            code,
+            expectedHead,
+            notificationFailures,
+            notices,
+            monthly,
+            recovery,
+          });
+          console.error(
+            JSON.stringify({
+              status: "blocked",
+              runId,
+              code,
+              ticketSha256,
+              action: "resume_publication_only",
+            }),
+          );
+        } catch (ticketError) {
+          console.error(
+            JSON.stringify({
+              failure: "capacity_ticket_failed",
+              code: safeFailure(ticketError),
+              cause: code,
+            }),
+          );
+        }
+        throw new Error(code, { cause: error });
+      }
+    }
     const failure = {
       schemaVersion: "idol-server-run-v1",
       runId,
@@ -586,6 +634,32 @@ async function main() {
     throw new Error(control.code);
   }
   await privateDirectory(STATE);
+  if (command === "resume-publication") {
+    requireState(process.argv.length === 6, "publication_capacity_arguments");
+    const { readMonthlyPolicy } = await import("./maintenanceControl.ts");
+    let disabled = false;
+    try {
+      readMonthlyPolicy();
+    } catch (error) {
+      if (safeFailure(error) !== "monthly_budget_disabled") throw error;
+      disabled = true;
+    }
+    requireState(disabled, "publication_resume_requires_zero_budget");
+    const { resumePublication } = await import("./publicationCapacity.ts");
+    const { preparePublication } = await import("./publisher.ts");
+    const [, , , runId, ticketSha256, expectedHead] = process.argv;
+    console.log(
+      JSON.stringify(
+        await resumePublication(
+          { stageRoot: STAGE, repoRoot: REPO, stateRoot: STATE, runId },
+          ticketSha256,
+          expectedHead,
+          preparePublication,
+        ),
+      ),
+    );
+    return;
+  }
   if (command === "publish-result") {
     const { consumePublication } = await import("./publicationReceipt.ts");
     console.log(

@@ -697,11 +697,14 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
     "pending",
     "preparing",
     "build_failed",
+    "capacity",
     "notice_failed",
   ]) {
     const existingPending =
       ["pending", "preparing"].includes(scenario) && scenario;
-    const budget = ["build_failed", "notice_failed"].includes(scenario);
+    const budget = ["build_failed", "capacity", "notice_failed"].includes(
+      scenario,
+    );
     // 真实 runner 与采集编排，模块边界全部替换为内存依赖；不访问固定服务器根。
     const stubs = {
       "/server/maintenanceControl.ts": `
@@ -739,7 +742,11 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
       `,
       "/server/publisher.ts": `
         import { prepare } from 'crossweek:/server/state.ts';
-        export const preparePublication = async ({inspectOnly,signed}) => {if(inspectOnly)return {changed:false,baseSha:"a".repeat(40)}; if(!signed)throw Error("missing_signed"); if(${scenario === "build_failed"})throw Error("publication_build_failure"); prepare(); return { changed: true }; };
+        export const preparePublication = async ({inspectOnly,signed}) => {if(inspectOnly)return {changed:false,baseSha:"a".repeat(40)}; if(!signed)throw Error("missing_signed"); if(${scenario === "build_failed"})throw Error("publication_build_failure"); if(${scenario === "capacity"})throw Error("publication_capacity_vault"); prepare(); return { changed: true }; };
+      `,
+      "/server/publicationCapacity.ts": `
+        export const isPublicationCapacity=()=>true;
+        export const deferPublication=async (_,ticket)=>{console.log("TEST_TICKET "+JSON.stringify(ticket));return "e".repeat(64);};
       `,
       "/server/incident.ts": `
         export const sendMaintenanceNotice = async (incident) => {
@@ -789,8 +796,29 @@ test("health 完成一槽即交 supervisor 发布，新 pending 不被本轮告�
           "TEST_NOTICE monthly_queue_deferred",
           "TEST_NOTICE monthly_balance_exhausted",
           "TEST_NOTICE monthly_profile_review",
+          ...(scenario === "capacity"
+            ? ["TEST_NOTICE publication_capacity_vault"]
+            : []),
         ],
       );
+      if (scenario === "capacity") {
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /resume_publication_only/u);
+        assert.doesNotMatch(
+          result.stdout,
+          /TEST_RECEIPT|TEST_PUBLICATION_PREPARED/u,
+        );
+        const pending = JSON.parse(
+          lines
+            .find((line) => line.startsWith("TEST_TICKET "))
+            .slice("TEST_TICKET ".length),
+        );
+        assert.equal(pending.monthly.actualChargedCredits, 30);
+        assert.equal(pending.monthly.profileReview.count, 1);
+        assert.equal(pending.code, "publication_capacity_vault");
+        assert.equal(pending.signed.path, "data/follower-observations.v2.json");
+        continue;
+      }
       const receipt = JSON.parse(
         lines
           .find((line) => line.startsWith("TEST_RECEIPT "))

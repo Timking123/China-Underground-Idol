@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import {
   lstat,
   mkdir,
+  mkdtemp,
   open,
   readdir,
   readlink,
@@ -16,6 +17,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { assertMaintenanceEnabled } from "./maintenanceControl.ts";
+import { publicationCapacityCode } from "./publicationCapacity.ts";
 import {
   ARTIFACT_MANIFEST,
   isGeneratedPublicPath,
@@ -28,6 +30,11 @@ const INPUTS = new Set([
   "data/events.v1.json",
   "data/follower-observations.v2.json",
 ]);
+const FEED_DERIVED = [
+  "data/event-verifications.v1.json",
+  "data/feed-state.v1.json",
+  "data/updates.v1.json",
+];
 // 与物化器保持逐项一致：这些后台文件不属于独立 site，不能从 stage 回写。
 export const CONSOLE_ONLY_FILES = new Set([
   "src/admin/page.ts",
@@ -215,6 +222,87 @@ async function replaceOwned(target: string, next: Buffer, previous: Buffer) {
     if (await exists(temporary)) await unlink(temporary);
   }
 }
+interface Update {
+  name: string;
+  previous: Buffer;
+  next: Buffer;
+}
+
+/** 业务只签活动文件。先失效不再匹配的旧核验，再由站点自己的订阅构造器计算和复核两份派生源。 */
+export async function deriveEventUpdates(
+  repoRoot: string,
+  publishRoot: string,
+  event: Update,
+  recordedAt: string,
+): Promise<Update[]> {
+  const { invalidateEventVerifications, validateEventVerificationDataset } =
+    await import("../../site/src/events/verification.ts");
+  const helpers = new URL(
+    "../../site/scripts/generateSubscriptions.mjs",
+    import.meta.url,
+  );
+  const { prepareFeedRevision, verifyFeedCandidate } = await import(
+    helpers.href
+  );
+  const [verification, ...ledgers] = FEED_DERIVED;
+  const previous = await bytes(path.join(repoRoot, verification));
+  const prior = JSON.parse(event.previous.toString("utf8"));
+  const current = JSON.parse(event.next.toString("utf8"));
+  const old = validateEventVerificationDataset(
+    JSON.parse(previous.toString("utf8")),
+    prior.events,
+  );
+  requireState(old.valid, "publication_old_verification_invalid");
+  const next = invalidateEventVerifications(
+    old.data,
+    prior.events,
+    current.events,
+  );
+  const updates: Update[] = [];
+  if (next.records.length !== old.data.records.length) {
+    const value = encode(next);
+    updates.push({ name: verification, previous, next: value });
+    await replaceOwned(path.join(repoRoot, verification), value, previous);
+  }
+  const outputRoot = await mkdtemp(path.join(publishRoot, "feed-candidate-"));
+  await prepareFeedRevision({
+    rootDir: repoRoot,
+    outputRoot,
+    recordedAt,
+    reason: "依据公开来源同步演出记录，活动确认程度以对应资料为准。",
+    bootstrap: false,
+  });
+  const { receipt } = await verifyFeedCandidate({
+    rootDir: repoRoot,
+    candidateRoot: outputRoot,
+  });
+  requireState(
+    receipt.recordedAt === recordedAt &&
+      receipt.inputHashes[event.name] === sha256(event.next) &&
+      receipt.inputHashes[verification] ===
+        sha256(await bytes(path.join(repoRoot, verification))),
+    "publication_feed_input_changed",
+  );
+  for (const name of ledgers) {
+    const before = await bytes(path.join(repoRoot, name)),
+      value = await bytes(path.join(outputRoot, name));
+    requireState(
+      receipt.baseHashes[name] === sha256(before) &&
+        receipt.outputHashes[name] === sha256(value),
+      "publication_feed_output_changed",
+    );
+    if (!before.equals(value))
+      updates.push({ name, previous: before, next: value });
+  }
+  for (const update of updates.filter((item) => item.name !== verification))
+    await replaceOwned(
+      path.join(repoRoot, update.name),
+      update.next,
+      update.previous,
+    );
+  return updates;
+}
+
 type Originals = Record<string, { sha256: string; bytes: number }>;
 export interface CandidateManifest {
   manifestSha256: string;
@@ -297,8 +385,11 @@ export async function inspectPublicationCandidate(
     files[name] = match[1];
   }
   requireState(
-    [...PUBLIC_FILES].every((name) => Object.hasOwn(files, name)) &&
-      Object.keys(files).length <= 10000,
+    Object.keys(files).length <= 10000,
+    "publication_capacity_entries",
+  );
+  requireState(
+    [...PUBLIC_FILES].every((name) => Object.hasOwn(files, name)),
     "publication_missing_entry",
   );
   const compact = path.basename(source) === "site-vault";
@@ -337,10 +428,8 @@ export async function inspectPublicationCandidate(
   for (const [name, expected] of Object.entries(files)) {
     const value = await bytes(path.join(source, name));
     total += value.length;
-    requireState(
-      total <= 512_000_000 && sha256(value) === expected,
-      "publication_candidate_hash",
-    );
+    requireState(total <= 512_000_000, "publication_capacity_bytes");
+    requireState(sha256(value) === expected, "publication_candidate_hash");
     if (name === ORIGINALS) originals = parseOriginals(value);
     if (compact && name === "assets/media-optimized/manifest.v1.json")
       mediaIndex = value;
@@ -359,7 +448,7 @@ export async function inspectPublicationCandidate(
   }
   requireState(
     !compact || total + raw.length < 60_000_000,
-    "publication_vault_size",
+    "publication_capacity_vault",
   );
   if (originals && mediaIndex) {
     const data = JSON.parse(mediaIndex.toString("utf8"));
@@ -602,6 +691,11 @@ export interface SignedUpdate {
 }
 export interface PublicationOptions {
   signed?: SignedUpdate;
+  resume?: {
+    preparationSha256: string;
+    originalHead: string;
+    recordedAt: string;
+  };
   expectedHead?: string;
   inspectOnly?: boolean;
   stageRoot: string;
@@ -615,6 +709,7 @@ export interface PublicationBaseline {
   configSha256: string;
 }
 export interface PublicationDependencies {
+  deriveFeeds?: typeof deriveEventUpdates;
   mediaVault?: boolean;
   assertEnabled?: () => void;
   base: string;
@@ -632,11 +727,16 @@ async function command(file: string, args: string[], cwd: string) {
       maxBuffer: 10_000_000,
     });
     return result.stdout;
-  } catch {
+  } catch (error) {
+    if (file === "npm") {
+      const code = publicationCapacityCode(error);
+      if (code) throw new Error(code, { cause: error });
+    }
     throw new Error(
       file === "/usr/bin/python3"
         ? "publication_vault_verify_failed"
         : `publication_command_failed_${file === "git" ? "git" : "npm"}`,
+      { cause: error },
     );
   }
 }
@@ -677,20 +777,33 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
     await ordinaryParents(publishRoot);
     const pending = path.join(publishRoot, "pending.json");
     const preparing = path.join(publishRoot, "preparing.json");
-    requireState(
-      !(await exists(preparing)),
-      "publication_preparing_requires_review",
-    );
+    const assertPreparation = async () => {
+      if (!options.resume) {
+        requireState(
+          !(await exists(preparing)),
+          "publication_preparing_requires_review",
+        );
+        return;
+      }
+      requireState(
+        !options.inspectOnly &&
+          options.signed &&
+          options.expectedHead &&
+          !(await exists(
+            path.join(publishRoot, "verified", runId + ".json"),
+          )) &&
+          sha256(await bytes(preparing)) === options.resume.preparationSha256,
+        "publication_capacity_ticket_mismatch",
+      );
+    };
+    await assertPreparation();
     requireState(!(await exists(pending)), "publication_pending_exists");
     const lockPath = path.join(publishRoot, ".prepare.lock");
     const lock = await open(lockPath, "wx", 0o600);
     await lock.writeFile(encode({ runId }));
     await lock.sync();
     try {
-      requireState(
-        !(await exists(preparing)),
-        "publication_preparing_requires_review",
-      );
+      await assertPreparation();
       requireState(!(await exists(pending)), "publication_pending_exists");
       const git = (args: string[]) =>
         deps.command(
@@ -712,11 +825,20 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
       const tracked = (await git(["ls-files", "-z"]))
         .split("\0")
         .filter(Boolean);
-      const updates: { name: string; next: Buffer; previous: Buffer }[] = [];
+      const registered = new Set(
+        tracked.includes(ARTIFACT_MANIFEST)
+          ? parsePublicArtifacts(
+              await bytes(path.join(repoRoot, ARTIFACT_MANIFEST)),
+            ).map((row) => row.path)
+          : [],
+      );
+      const updates: Update[] = [];
+      const feedBase: Record<string, string> = {};
       for (const name of tracked) {
         if (
           name.startsWith("maintenance/") ||
           GENERATED_FILES.has(name) ||
+          registered.has(name) ||
           CONSOLE_ONLY_FILES.has(name)
         )
           continue;
@@ -729,6 +851,7 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         );
         const previous = await bytes(path.join(repoRoot, name));
         const next = await bytes(path.join(stageRoot, "site", name));
+        if (FEED_DERIVED.includes(name)) feedBase[name] = sha256(previous);
         if (previous.equals(next)) continue;
         requireState(
           INPUTS.has(name),
@@ -775,19 +898,28 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         "publication_unsigned_change",
       );
       const frozenBaseline = await deps.baseline();
+      const shows = allowed === "data/events.v1.json";
+      const recordedAt = options.resume?.recordedAt ?? deps.now().toISOString();
+      if (shows)
+        requireState(
+          FEED_DERIVED.every((name) => feedBase[name]),
+          "publication_feed_not_tracked",
+        );
       // 在 fetch、维护源替换和提交推送前保存意图；失败后即使源相同也必须人工核对。
       const preparation = {
         schemaVersion: "idol-publication-preparing-v1",
         runId,
-        baseSha,
+        baseSha: options.resume?.originalHead ?? baseSha,
         repoRoot,
+        recordedAt,
+        ...(shows ? { feedBase } : {}),
         inputs: updates.map((update) => ({
           path: update.name,
           beforeSha256: sha256(update.previous),
           afterSha256: sha256(update.next),
         })),
       };
-      await exclusiveJson(preparing, preparation);
+      if (!options.resume) await exclusiveJson(preparing, preparation);
       requireState(
         (await bytes(preparing)).equals(encode(preparation)),
         "publication_preparing_drift",
@@ -809,6 +941,22 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
           update.next,
           update.previous,
         );
+      if (shows) {
+        const extra = await (deps.deriveFeeds ?? deriveEventUpdates)(
+          repoRoot,
+          publishRoot,
+          updates[0],
+          recordedAt,
+        );
+        for (const item of extra)
+          requireState(
+            FEED_DERIVED.includes(item.name) &&
+              sha256(item.previous) === feedBase[item.name] &&
+              !updates.some((row) => row.name === item.name),
+            "publication_derived_change_invalid",
+          );
+        updates.push(...extra);
+      }
       const compact = deps.mediaVault === true;
       await deps.command(
         "npm",
@@ -825,10 +973,10 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         .filter(Boolean);
       const allChanges = [...new Set([...changed, ...untracked])];
       requireState(
-        allChanges.length > 0 &&
+        updates.every((item) => allChanges.includes(item.name)) &&
           allChanges.every(
             (name) =>
-              INPUTS.has(name) ||
+              updates.some((item) => item.name === name) ||
               GENERATED_FILES.has(name) ||
               isGeneratedPublicPath(name),
           ),
@@ -859,6 +1007,12 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         compact ? "site-vault" : "site",
       );
       const candidate = await inspectPublicationCandidate(source);
+      for (const [name, digest] of frozenChanges)
+        if (isGeneratedPublicPath(name))
+          requireState(
+            candidate.files[name] === digest,
+            "publication_generated_file_unregistered",
+          );
       // 推送之前只读全验已审定版本。缺图、改图或未入仓时停止，不让业务账户写仓。
       if (compact)
         await deps.command(
@@ -892,6 +1046,17 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         "publication_head_changed",
       );
       await verifyFrozenChanges();
+      for (const item of updates) {
+        const expected = FEED_DERIVED.includes(item.name)
+          ? item.previous
+          : item.next;
+        requireState(
+          (await bytes(path.join(stageRoot, "site", item.name))).equals(
+            expected,
+          ),
+          "publication_stage_input_changed",
+        );
+      }
       await git(["add", "--", ...allChanges]);
       const staged = (await git(["diff", "--cached", "--name-only", "-z"]))
         .split("\0")
@@ -972,6 +1137,15 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         ...frozenBaseline,
         verificationSha256: sha256(encode(verified)),
       };
+      // root 只能消费完全签收的候选。上一轮的动态生成页以仓库清单为准，派生维护源必须同步。
+      for (const item of updates.filter((item) =>
+        FEED_DERIVED.includes(item.name),
+      ))
+        await replaceOwned(
+          path.join(stageRoot, "site", item.name),
+          item.next,
+          item.previous,
+        );
       await exclusiveJson(pending, request);
       requireState(
         (await bytes(pending)).equals(encode(request)),
