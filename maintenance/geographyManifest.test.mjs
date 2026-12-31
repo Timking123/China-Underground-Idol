@@ -23,6 +23,28 @@ test("全国地图构建、预览、物化与两级发布器共用最小公开�
       ),
     ],
     bundle: true,
+    // 源码树尚未物化，按真实部署映射解析发布器引用的公开核验模块。
+    plugins: [
+      {
+        name: "materialized-event-verification",
+        setup(context) {
+          context.onResolve(
+            { filter: /^\.\.\/\.\.\/site\/src\/events\/verification\.ts$/ },
+            ({ importer }) => {
+              assert.equal(
+                importer,
+                fileURLToPath(
+                  new URL("maintenance/runtime/private/server/publisher.ts", root),
+                ),
+              );
+              return {
+                path: fileURLToPath(new URL("src/events/verification.ts", root)),
+              };
+            },
+          );
+        },
+      },
+    ],
     packages: "external",
     platform: "node",
     format: "esm",
