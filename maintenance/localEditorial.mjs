@@ -90,6 +90,11 @@ export async function loadLocalEditorialRuntime(
       {
         name: "维护站点路径",
         setup(builder) {
+          // 维护代码在物化树中从 site 导入复核模块，源码仓库使用相同的脚本。
+          builder.onResolve(
+            { filter: /^\.\.\/\.\.\/site\/scripts\/reviewedGroups\.mjs$/ },
+            () => ({ path: path.join(root, "scripts", "reviewedGroups.mjs") }),
+          );
           builder.onResolve({ filter: /site\/src\// }, (args) => ({
             path: path.join(root, "src", args.path.split("site/src/")[1]),
           }));

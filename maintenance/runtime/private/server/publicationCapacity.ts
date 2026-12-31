@@ -273,8 +273,11 @@ export async function closeDeferredPublication(
         typeof ticket.recovery.expectedReceiptSha256 === "string",
       "publication_capacity_recovery_mismatch",
     );
-    const { completeWeeklyRunRecovery } =
-      await import("./weeklyRunRecovery.ts");
+    // 月度恢复仅在物化的服务端调用，公开清单检查不装载业务运行树。
+    const recovery = new URL("./weeklyRunRecovery.ts", import.meta.url);
+    const {
+      completeWeeklyRunRecovery,
+    }: typeof import("./weeklyRunRecovery.ts") = await import(recovery.href);
     await completeWeeklyRunRecovery(
       stateRoot,
       runId,

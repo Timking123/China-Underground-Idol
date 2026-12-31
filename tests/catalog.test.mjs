@@ -15,7 +15,7 @@ import {
 } from "../scripts/reviewedGroups.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const report = path.resolve(root, "../reports/w1/test-tmp");
+const report = path.resolve(root, ".build/input-tests/catalog");
 await mkdir(report, { recursive: true });
 const modelText = await readFile(
   new URL("../src/catalog/model.ts", import.meta.url),

@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { lstat, readdir } from "node:fs/promises";
 import {
   eventGroupIds,
   readCurrentReview,
@@ -28,7 +29,7 @@ import {
 } from "./publicationCapacity.ts";
 import type { PublicationOptions, preparePublication } from "./publisher.ts";
 import { shanghaiDay } from "./schedule.ts";
-import { readOptional, safeFailure, writeOnce } from "./state.ts";
+import { readOptional, regularPath, safeFailure, writeOnce } from "./state.ts";
 
 type Roots = Pick<
   PublicationOptions,
@@ -242,7 +243,175 @@ async function confirmation(
   };
 }
 
-// 首次准备、容量续发和推送均复核同一张人工核准的应用回执。
+async function present(file: string) {
+  await regularPath(file, true);
+  return lstat(file).catch((error) => {
+    if (object(error) && error.code === "ENOENT") return null;
+    throw error;
+  });
+}
+
+// 限于尚未提交的 npm 失败。人工核准绑定原始三份字节以及本次获准的修复版本。
+async function npmFailure(
+  roots: Roots,
+  approvalSha256: string,
+  expectedHead: string,
+  now: Date,
+) {
+  const { runId, stateRoot, repoRoot } = roots;
+  const day = checkDay(runId, now);
+  const publish = resolve(stateRoot, "publish");
+  const error = "discovery_npm_retry_mismatch";
+  requireState(
+    /^[a-f0-9]{64}$/u.test(approvalSha256) &&
+      /^[a-f0-9]{40}$/u.test(expectedHead) &&
+      !(await present(resolve(publish, "pending.json"))) &&
+      !(await present(resolve(publish, "verified", runId + ".json"))) &&
+      !(await present(resolve(publish, "capacity", runId))),
+    error,
+  );
+  const consumed = resolve(publish, "consumed");
+  if (await present(consumed)) {
+    for (const entry of await readdir(consumed)) {
+      const previous = await readOptional(resolve(consumed, entry));
+      requireState(previous && previous.runId !== runId, error);
+    }
+  }
+  const read = (path: string) => readStageFile(stateRoot, path, 1024 * 1024);
+  const attemptBytes = await read("runs/" + runId + "/attempt.json");
+  const receiptBytes = await read("runs/" + runId + "/receipt.json");
+  const preparation = await read("publish/preparing.json");
+  const attempt = parse(attemptBytes);
+  const failed = parse(receiptBytes);
+  const guard = parse(preparation);
+  const preparationSha256 = sha256(preparation);
+  const approved = sha256(
+    [
+      "idol-discovery-npm-retry-v1",
+      runId,
+      sha256(attemptBytes),
+      sha256(receiptBytes),
+      preparationSha256,
+      expectedHead,
+      "",
+    ].join("\n"),
+  );
+  requireState(
+    approved === approvalSha256 &&
+      object(attempt) &&
+      object(attempt.result) &&
+      typeof attempt.result.approvedSha256 === "string" &&
+      typeof attempt.expectedHead === "string" &&
+      /^[a-f0-9]{40}$/u.test(attempt.expectedHead) &&
+      object(failed) &&
+      object(guard) &&
+      guard.schemaVersion === "idol-publication-preparing-v1" &&
+      guard.runId === runId &&
+      guard.repoRoot === repoRoot &&
+      guard.baseSha === attempt.expectedHead &&
+      isTimestamp(attempt.startedAt) &&
+      isTimestamp(guard.recordedAt) &&
+      isTimestamp(failed.finishedAt) &&
+      shanghaiDay(new Date(attempt.startedAt)) === day &&
+      Date.parse(attempt.startedAt) <= Date.parse(guard.recordedAt) &&
+      Date.parse(guard.recordedAt) <= Date.parse(failed.finishedAt) &&
+      Date.parse(failed.finishedAt) <= now.getTime() &&
+      attemptBytes.equals(
+        Buffer.from(
+          encode({
+            schemaVersion: "idol-server-attempt-v1",
+            runId,
+            kind: "discover-events",
+            startedAt: attempt.startedAt,
+            expectedHead: attempt.expectedHead,
+            result: attempt.result,
+          }),
+        ),
+      ) &&
+      receiptBytes.equals(
+        Buffer.from(
+          encode({
+            schemaVersion: "idol-server-run-v1",
+            runId,
+            result: attempt.result,
+            notificationFailures: [],
+            notices: [],
+            status: "blocked",
+            code: "publication_command_failed_npm",
+            finishedAt: failed.finishedAt,
+          }),
+        ),
+      ),
+    error,
+  );
+  return {
+    resume: {
+      originalHead: attempt.expectedHead,
+      preparationSha256,
+      recordedAt: guard.recordedAt,
+      discoveryNpmSha256: approvalSha256,
+    },
+    approvedSha256: attempt.result.approvedSha256,
+    result: attempt.result,
+  };
+}
+
+/** 仅重走签收后的发布。原失败回执永不覆盖，最终上线以原 root 发布和消费回执为准。 */
+export async function resumeDiscoveryNpmPublication(
+  roots: Roots,
+  approvalSha256: string,
+  expectedHead: string,
+  prepare: typeof preparePublication,
+) {
+  const { stateRoot, runId } = roots;
+  const now = new Date();
+  checkDay(runId, now);
+  const folder = resolve(stateRoot, "publish/discovery-npm", runId);
+  requireState(!(await present(folder)), "discovery_npm_retry_used");
+  const retry = await npmFailure(roots, approvalSha256, expectedHead, now);
+  const { signed, result } = await confirmation(
+    roots,
+    retry.approvedSha256,
+    now,
+  );
+  requireState(
+    encode(result) === encode(retry.result),
+    "discovery_publication_signature_mismatch",
+  );
+  const publication = await prepare({
+    ...roots,
+    signed,
+    expectedHead,
+    resume: retry.resume,
+  });
+  const pending = await readStageFile(
+    stateRoot,
+    "publish/pending.json",
+    64_000,
+  );
+  const request = parse(pending);
+  requireState(
+    publication.changed &&
+      publication.requestPath === resolve(stateRoot, "publish/pending.json") &&
+      object(request) &&
+      request.runId === runId &&
+      request.baseSha === expectedHead &&
+      sha256(await readStageFile(folder, "preparing.json")) ===
+        retry.resume.preparationSha256,
+    "discovery_npm_retry_pending_mismatch",
+  );
+  await writeOnce(resolve(folder, "prepared.json"), {
+    schemaVersion: "idol-discovery-npm-prepared-v1",
+    runId,
+    approvalSha256,
+    expectedHead,
+    requestSha256: sha256(pending),
+    preparedAt: new Date().toISOString(),
+  });
+  return { runId, status: "awaiting_publication", changed: true, requests: 0 };
+}
+
+// 首次准备、容量续发、已审 npm 续发和推送均复核同一张人工核准的应用回执。
 export async function assertDiscoveryPublication(
   options: PublicationOptions,
   now: Date,
@@ -252,6 +421,8 @@ export async function assertDiscoveryPublication(
   const day = checkDay(runId, now);
   const folder = resolve(stateRoot, "runs", runId);
   const attempt = await readOptional(resolve(folder, "attempt.json"));
+  const receipt = await readOptional(resolve(folder, "receipt.json"));
+  const npmRetry = resume?.discoveryNpmSha256 !== undefined;
   requireState(
     signed &&
       signed.runId === runId &&
@@ -266,12 +437,26 @@ export async function assertDiscoveryPublication(
       attempt.expectedHead === (resume?.originalHead ?? expectedHead) &&
       object(attempt.result) &&
       typeof attempt.result.approvedSha256 === "string" &&
-      !(await readOptional(resolve(folder, "receipt.json"))) &&
+      (npmRetry ? Boolean(receipt) : !receipt) &&
       !(await readOptional(
         resolve(stateRoot, "publish/verified", runId + ".json"),
       )),
     "discovery_publication_attempt_mismatch",
   );
+  if (npmRetry) {
+    const retry = await npmFailure(
+      options,
+      resume.discoveryNpmSha256!,
+      expectedHead,
+      now,
+    );
+    requireState(
+      ticketResult === undefined &&
+        encode(retry.resume) === encode(resume) &&
+        encode(retry.result) === encode(attempt.result),
+      "discovery_npm_retry_mismatch",
+    );
+  }
   const confirmed = await confirmation(
     options,
     attempt.result.approvedSha256,

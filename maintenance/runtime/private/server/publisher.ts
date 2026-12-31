@@ -699,6 +699,7 @@ export interface PublicationOptions {
     preparationSha256: string;
     originalHead: string;
     recordedAt: string;
+    discoveryNpmSha256?: string;
   };
   expectedHead?: string;
   inspectOnly?: boolean;
@@ -802,7 +803,9 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
             path.join(publishRoot, "verified", runId + ".json"),
           )) &&
           sha256(await bytes(preparing)) === options.resume.preparationSha256,
-        "publication_capacity_ticket_mismatch",
+        options.resume.discoveryNpmSha256 === undefined
+          ? "publication_capacity_ticket_mismatch"
+          : "discovery_npm_retry_mismatch",
       );
     };
     await assertPreparation();
@@ -890,9 +893,65 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
       const discovery = /^server-discovery-bootstrap-\d{4}-\d{2}-\d{2}$/u.test(
         runId,
       );
+      const npmRetry = options.resume?.discoveryNpmSha256 !== undefined;
+      const retryRoot = path.join(publishRoot, "discovery-npm", runId);
+      if (npmRetry) {
+        requireState(
+          discovery && !(await exists(retryRoot)),
+          "discovery_npm_retry_used",
+        );
+      }
       const checkDiscovery = () =>
         checkDiscoveryPublication(options, deps.now());
       if (discovery) await checkDiscovery();
+      if (
+        npmRetry &&
+        options.resume &&
+        options.resume.originalHead !== baseSha
+      ) {
+        // 只接受人工核准的单父修复提交。原提交后不得夹带其他业务或新的公开数据。
+        const parent = options.resume.originalHead;
+        const code = "discovery_npm_retry_revision";
+        requireState(
+          (await gitValue(["rev-parse", "HEAD^@"])) === parent,
+          code,
+        );
+        const raw = (
+          await git([
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--raw",
+            "--no-abbrev",
+            "-z",
+            parent,
+            "HEAD",
+            "--",
+          ])
+        ).split("\0");
+        requireState(
+          raw.pop() === "" && raw.length > 0 && raw.length % 2 === 0,
+          code,
+        );
+        for (let i = 0; i < raw.length; i += 2) {
+          const name = raw[i + 1];
+          requireState(
+            /^:(?:100644 100644 [a-f0-9]{40} [a-f0-9]{40} M|000000 100644 0{40} [a-f0-9]{40} A)$/u.test(
+              raw[i],
+            ) &&
+              (/^maintenance\/runtime\/private\/(?:server\/[a-zA-Z0-9_-]+\.ts|tests\/server[a-zA-Z0-9_.-]+\.mjs)$/u.test(
+                name,
+              ) ||
+                [
+                  "maintenance/README.md",
+                  "maintenance/localEditorial.mjs",
+                  "tests/catalog.test.mjs",
+                  "tests/followerObservations.test.mjs",
+                ].includes(name)),
+            code,
+          );
+        }
+      }
       if (!updates.length) {
         requireState(!signed, "publication_signed_change_missing");
         return { changed: false };
@@ -951,6 +1010,38 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         "publication_repo_preimage_changed",
       );
       (deps.assertEnabled ?? assertMaintenanceEnabled)();
+      // 通过主分支、原签收和全部前像检查后只准进入一次。即使 npm 再失败也不自动重试。
+      const retryRecord = {
+        schemaVersion: "idol-discovery-npm-retry-v1",
+        runId,
+        expectedHead: baseSha,
+        ...options.resume,
+      };
+      if (npmRetry) {
+        await checkDiscovery();
+        await mkdir(path.dirname(retryRoot), { recursive: true, mode: 0o700 });
+        await ordinaryParents(path.dirname(retryRoot));
+        await mkdir(retryRoot, { mode: 0o700 });
+        await exclusiveJson(
+          path.join(retryRoot, "preparing.json"),
+          preparation,
+        );
+        await exclusiveJson(path.join(retryRoot, "request.json"), retryRecord);
+      }
+      const verifyRetry = async () => {
+        if (!npmRetry) return;
+        requireState(
+          (await bytes(preparing)).equals(encode(preparation)) &&
+            (await bytes(path.join(retryRoot, "preparing.json"))).equals(
+              encode(preparation),
+            ) &&
+            (await bytes(path.join(retryRoot, "request.json"))).equals(
+              encode(retryRecord),
+            ),
+          "discovery_npm_retry_drift",
+        );
+      };
+      await verifyRetry();
       for (const update of updates)
         await replaceOwned(
           path.join(repoRoot, update.name),
@@ -1073,6 +1164,10 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
           "publication_stage_input_changed",
         );
       }
+      if (npmRetry) {
+        await verifyRetry();
+        await checkDiscovery();
+      }
       await git(["add", "--", ...allChanges]);
       const staged = (await git(["diff", "--cached", "--name-only", "-z"]))
         .split("\0")
@@ -1101,6 +1196,7 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
       (deps.assertEnabled ?? assertMaintenanceEnabled)();
       // 构建、浏览器校验可能跨日；推送前仍须是原签收和同日归档。
       if (discovery) await checkDiscovery();
+      await verifyRetry();
       await git(["push", "origin", "HEAD:main"]);
       requireState(
         (await gitValue(["ls-remote", "origin", "refs/heads/main"])).split(
@@ -1113,6 +1209,10 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
           (await gitValue(["status", "--porcelain=v1", "-uall"])) === "",
         "publication_post_push_drift",
       );
+      if (npmRetry) {
+        await verifyRetry();
+        await checkDiscovery();
+      }
       const date = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Shanghai",
         year: "numeric",
@@ -1173,6 +1273,7 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         (await bytes(preparing)).equals(encode(preparation)),
         "publication_preparing_drift",
       );
+      await verifyRetry();
       await unlink(preparing);
       return { changed: true, requestPath: pending };
     } finally {

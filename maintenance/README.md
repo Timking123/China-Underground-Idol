@@ -138,3 +138,22 @@ systemctl disable --now idol-maintenance-daily.timer idol-maintenance-weekly.tim
 ```
 
 该操作保留站点、历史 release 和全部账本。旧 Codex 定时任务已经退出本套调度，不作为服务器故障的自动替代写入者。
+
+## 独立补录在构建失败后的同日续发
+
+仅限已签收并应用的独立补录发生 `publication_command_failed_npm`。保留原 `state/runs/<runId>/attempt.json`、同目录的 `receipt.json` 和 `state/publish/preparing.json`。先停三个时钟，在零预算和维护锁内核清全部差量，封存失败现场。只还原维护仓中可逐项核对的构建输出，物化站点保留已应用的活动和其余四份输入原件。原提交或经过复核的单一直接修复子提交须与远端、维护仓及运行源码相符。正式操作前务必用同一输入、身份和时限在隔离副本中通过构建。
+
+负责人签收原编号、尝试、失败、准备记录和目标提交。将下列六行按 ASCII 编码，每行含一个结尾 LF，计算整段的小写 SHA-256。摘要和运行材料只留在维护侧。
+
+```text
+idol-discovery-npm-retry-v1
+<runId>
+<attempt.json 的 SHA-256>
+<receipt.json 的 SHA-256>
+<preparing.json 的 SHA-256>
+<目标提交的完整 SHA>
+```
+
+按正式发布环境和原紧凑包开关，用维护身份执行一次 `runner.ts resume-publication <runId> <签收摘要> <目标提交>`。保留原记录时间和业务编号，不重做采集、应用或计费。申请目录 `state/publish/discovery-npm/<runId>/` 只允许创建一次。若已存在或再遇异常，保留现场，先查最后成功阶段和远端，禁止重放。旧失败回执保留原义。
+
+续发准备通过后，核对申请目录下的 `request.json`、原样封存的 `preparing.json`、`prepared.json` 和全局待发布、推送验证记录。沿用原 root 发布和 `publish-result` 核销。以正式回执、线上同版和访客实测确认交付，单独记录周期任务的状态。

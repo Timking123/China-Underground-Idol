@@ -323,7 +323,7 @@ test("团体索引实际入口采用新观察且不刷新主页来源观察时�
   sample.avatarPath = null;
   sample.preferredVisual = null;
   const output = fileURLToPath(
-    new URL("../../reports/weekly-application/site-fixtures/", import.meta.url),
+    new URL("../.build/input-tests/followers/", import.meta.url),
   );
   await mkdir(output, { recursive: true });
   const root = await mkdtemp(path.join(output, "catalog-"));

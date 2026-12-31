@@ -764,6 +764,25 @@ async function main() {
       );
       return;
     }
+    // 已有非容量失败回执的同日补录只能走原件核准，不能借用容量票。
+    if (
+      /^server-discovery-bootstrap-\d{4}-\d{2}-\d{2}$/u.test(runId) &&
+      (await readOptional(resolve(STATE, "runs", runId, "receipt.json")))
+    ) {
+      const { resumeDiscoveryNpmPublication } =
+        await import("./discoveryPublication.ts");
+      console.log(
+        JSON.stringify(
+          await resumeDiscoveryNpmPublication(
+            roots,
+            approvalSha256,
+            expectedHead,
+            preparePublication,
+          ),
+        ),
+      );
+      return;
+    }
     const { resumePublication } = await import("./publicationCapacity.ts");
     console.log(
       JSON.stringify(
