@@ -308,6 +308,99 @@ export interface AggregationExtraction {
   };
 }
 
+const YEAR_FRAMES = [
+  "【】",
+  "〔〕",
+  "[]",
+  "()",
+  "「」",
+  "『』",
+  "《》",
+  "〖〗",
+];
+
+/** 只接受明确的年份标题。裸年份、破损括号与附注不能继承前一段年份。 */
+export function aggregationYear(line: string): string | null | undefined {
+  const text = line.normalize("NFKC").trim();
+  if (/^\d{1,2}\//u.test(text)) return undefined;
+  const framed = YEAR_FRAMES.some(
+    ([left, right]) => text.startsWith(left) && text.endsWith(right),
+  );
+  const heading = framed ? text.slice(1, -1).trim() : text;
+  const year = /^(20\d{2})\s*年$/u.exec(heading);
+  if (year) return year[1];
+  return /^[\p{P}\p{S}\s]*[\d?xX]{4}(?!\d)|[\d?xX零〇一二三四五六七八九]{4}\s*年|年份/u.test(
+    text,
+  )
+    ? null
+    : undefined;
+}
+
+function uncertainListing(value: string): boolean {
+  const text = value.normalize("NFKC");
+  const words = text.replace(/[^\p{L}\p{N}]/gu, "");
+  return (
+    !words ||
+    /[?‽⁇⁈⁉]|待定|待确认|待公布|未公布|未确认|暂定|延期|取消|占位/u.test(
+      text,
+    ) ||
+    /^(?:未知|未定|待核|待补|待公开|未公开|未解禁|待解禁|敬请期待|暂无|未命名|tba|tbd|tbc|na|comingsoon|tobeannounced|tobeconfirmed)$/iu.test(
+      words,
+    )
+  );
+}
+
+/** 推荐与正式日程共用同一行语法。月日不含年份，不能单独作为活动日期。 */
+export function parseAggregationLine(
+  line: string,
+  link: SourceLink | undefined,
+  sourceUrl: string,
+) {
+  const match = /^(\d{1,2})\/(\d{1,2})\s+([\p{Script=Han}·]+)\s+(.+)$/u.exec(
+    line,
+  );
+  requireState(match, "unparsed_or_yearless_date_row");
+  const hasLink = /\s微博正文$/u.test(match[4]);
+  const detailUrl = hasLink ? link?.href : null;
+  requireState(
+    !hasLink ||
+      (safePublicUrl(detailUrl) &&
+        /^https:\/\/weibo\.com\/\d{4,20}\/[a-zA-Z0-9]+$/u.test(detailUrl) &&
+        new URL(detailUrl).pathname.split("/")[1] ===
+          new URL(sourceUrl).pathname.split("/")[1]),
+    "aggregation_detail_link_mismatch",
+  );
+  const title = match[4]
+    .replace(/\s微博正文$/u, "")
+    .replace(/^[🎂🆓🎸\s]+/u, "")
+    .trim();
+  // 取消、延期等行仍可证明同一日期、城市和详情存在争议。
+  const issue =
+    !title || title.length > 160 || title === "微博正文"
+      ? "invalid_aggregation_title"
+      : uncertainListing(title) || uncertainListing(match[3])
+        ? "aggregation_uncertain_listing"
+        : null;
+  return {
+    issue,
+    monthDay: match[1].padStart(2, "0") + "-" + match[2].padStart(2, "0"),
+    city: match[3],
+    title,
+    detailUrl: detailUrl ?? null,
+  };
+}
+
+export function aggregationDate(year: string, monthDay: string): string {
+  const date = year + "-" + monthDay;
+  const value = new Date(date + "T00:00:00Z");
+  requireState(
+    Number.isFinite(value.getTime()) &&
+      value.toISOString().slice(0, 10) === date,
+    "invalid_aggregation_date",
+  );
+  return date;
+}
+
 /** 先把全部日期行与DOM锚点配对，再去推荐重复；不会把共用详情的多日活动合并。 */
 export function extractAggregation(
   capture: SourceCapture,
@@ -320,46 +413,29 @@ export function extractAggregation(
   const links = capture.links.filter((link) => link.text.trim() === "微博正文");
   const window = getCollectionWindow(now);
   let year: string | null = null;
+  let yearText = "";
   let linkIndex = 0;
   const rows: AggregationExtraction["rows"] = [];
   const items: EventCandidateInput[] = [];
   const seen = new Map<string, number>();
   for (const [index, raw] of capture.bodyText.split(/\r?\n/u).entries()) {
     const line = raw.trim();
-    const yearMatch = /^(20\d{2})年$/u.exec(line);
-    if (yearMatch) {
-      year = yearMatch[1];
+    const heading = aggregationYear(line);
+    if (heading !== undefined) {
+      year = heading;
+      yearText = raw;
       continue;
     }
     if (!/^\d{1,2}\//u.test(line)) continue;
-    const match = /^(\d{1,2})\/(\d{1,2})\s+([\p{Script=Han}·]+)\s+(.+)$/u.exec(
+    requireState(year, "unparsed_or_yearless_date_row");
+    const { monthDay, city, title, detailUrl, issue } = parseAggregationLine(
       line,
+      /\s微博正文$/u.test(line) ? links[linkIndex++] : undefined,
+      capture.source.sourceUrl,
     );
-    requireState(match && year, "unparsed_or_yearless_date_row");
-    const date = `${year}-${match[1].padStart(2, "0")}-${match[2].padStart(2, "0")}`;
-    requireState(
-      new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date,
-      "invalid_aggregation_date",
-    );
-    const hasLink = /\s微博正文$/u.test(match[4]);
-    const detailUrl = hasLink ? links[linkIndex++]?.href : null;
-    requireState(
-      !hasLink ||
-        (safePublicUrl(detailUrl) &&
-          /^https:\/\/weibo\.com\/\d{4,20}\/[a-zA-Z0-9]+$/u.test(detailUrl) &&
-          new URL(detailUrl).pathname.split("/")[1] ===
-            new URL(capture.source.sourceUrl).pathname.split("/")[1]),
-      "aggregation_detail_link_mismatch",
-    );
-    const title = match[4]
-      .replace(/\s微博正文$/u, "")
-      .replace(/^[🎂🆓🎸\s]+/u, "")
-      .trim();
-    requireState(
-      title.length > 0 && title.length <= 160,
-      "invalid_aggregation_title",
-    );
-    const key = encode({ date, city: match[3], title, detailUrl });
+    if (issue) requireState(false, issue);
+    const date = aggregationDate(year, monthDay);
+    const key = encode({ date, city, title, detailUrl });
     const candidateId = `c-${sha256(capture.source.sourceId + capture.source.bodySha256 + key).slice(0, 32)}`;
     const duplicateOfLine = seen.get(key) ?? null;
     const inWindow = date >= window.fromInclusive && date < window.toExclusive;
@@ -369,9 +445,9 @@ export function extractAggregation(
       line: index + 1,
       text: raw,
       date,
-      city: match[3],
+      city,
       title,
-      detailUrl: detailUrl ?? null,
+      detailUrl,
       candidateId,
       duplicateOfLine,
       inWindow,
@@ -387,14 +463,14 @@ export function extractAggregation(
       fields: {
         title,
         date,
-        city: match[3],
+        city,
         status: "unconfirmed",
         notes:
           "投稿聚合线索，尚未完成原发布者及临期变更复核；未知场地、时刻、阵容保持为空。",
       },
       fieldExcerpts: {
         title: raw,
-        date: `${year}年\n${raw}`,
+        date: `${yearText}\n${raw}`,
         city: raw,
         status: "聚合源角色与候选策略，不是官宣状态结论。",
       },

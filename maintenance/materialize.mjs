@@ -53,7 +53,7 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/sources.v1.json",
     sha256: "3813cbb452f709f048f2b0b8ab7e3adc99630d0e64c780a1653f4d9be8c0d4ff",
     packagedSha256:
-      "3813cbb452f709f048f2b0b8ab7e3adc99630d0e64c780a1653f4d9be8c0d4ff",
+      "0318e16385877312eb39373dc9baea8d33d74b69da44a9be439b62c4a7b1ada9",
     bytes: 5127,
   },
   {
@@ -107,7 +107,7 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/sourceCapture.ts",
     sha256: "85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc",
     packagedSha256:
-      "227b48a2ebf2649749e2da810a6b3bbf292eaf1d6fd2c350d920f332cec431f4",
+      "56b566f26b569082b91e56e3ffd76d99f6c23ac5c9174fdbbdd898f9ce99b9fc",
     bytes: 12616,
   },
   {
@@ -116,7 +116,7 @@ export const SOURCE_PROVENANCE = Object.freeze([
     source: "private/src/sourceRegistry.ts",
     sha256: "3f52e9e00a647df8394c3396af89062be639373e67391e0402b72568c05e0cd9",
     packagedSha256:
-      "3f52e9e00a647df8394c3396af89062be639373e67391e0402b72568c05e0cd9",
+      "9b8d6eaee24846cf22def0f3987d60220b1bd0dc155404c026377a58d2c66471",
     bytes: 6321,
   },
   {

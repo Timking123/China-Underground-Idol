@@ -179,3 +179,36 @@ export function approvedPriceRetry(
     return false;
   }
 }
+
+/** 仅限人工核明旧种子缺失且零扣费的当月首次故障。价格故障白名单保持独立。 */
+export function approvedUnstartedRetry(
+  runId: string,
+  attemptSha256: string,
+  receiptSha256: string,
+  filename = "/etc/china-underground-idol/maintenance-retry-" + runId + ".json",
+) {
+  if (
+    !/^weekly-\d{4}-(?:0[1-9]|1[0-2])-01$/u.test(runId) ||
+    ![attemptSha256, receiptSha256].every((hash) =>
+      /^[a-f0-9]{64}$/u.test(hash),
+    )
+  )
+    return false;
+  try {
+    const value = rootRecord(filename);
+    return (
+      Object.keys(value).sort().join(",") ===
+        "attemptSha256,cause,code,priceUnchanged,receiptSha256,runId,schemaVersion,zeroCharge" &&
+      value.schemaVersion === "idol-maintenance-unstarted-retry-v1" &&
+      value.runId === runId &&
+      value.code === "weekly_runtime_failed" &&
+      value.cause === "legacy_seed_enoent" &&
+      value.attemptSha256 === attemptSha256 &&
+      value.receiptSha256 === receiptSha256 &&
+      value.priceUnchanged === true &&
+      value.zeroCharge === true
+    );
+  } catch {
+    return false;
+  }
+}

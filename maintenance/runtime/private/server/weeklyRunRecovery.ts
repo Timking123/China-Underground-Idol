@@ -8,6 +8,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { encode, isTimestamp, sha256 } from "../src/sourceCapture.ts";
 import { requireState } from "../src/sourceRegistry.ts";
 import { regularPath, writeOnce } from "./state.ts";
+import { profileMonth, shanghaiDay } from "./schedule.ts";
 
 export interface WeeklyRunRecoveryRequest {
   schemaVersion: "idol-weekly-run-recovery-request-v1";
@@ -15,6 +16,7 @@ export interface WeeklyRunRecoveryRequest {
   originalAttemptSha256: string;
   originalReceiptSha256: string;
   requestedAt: string;
+  cause?: "legacy_seed_enoent";
 }
 interface RecordFile {
   value: Record<string, unknown>;
@@ -96,11 +98,25 @@ function completed(
   runId: string,
   earliest: string,
   now: number,
+  unstarted = false,
 ): asserts value is Record<string, unknown> {
   requireState(object(value), "weekly_run_recovery_invalid_completion");
   const result = value.result;
   const application = object(result) ? result.application : null;
   const collection = object(result) ? result.collection : null;
+  if (unstarted) {
+    const review = object(value.monthly) ? value.monthly.profileReview : null;
+    requireState(
+      object(review) &&
+        Number.isSafeInteger(review.count) &&
+        Number(review.count) >= 0 &&
+        typeof review.sha256 === "string" &&
+        hashPattern.test(review.sha256) &&
+        object(value.publication) &&
+        value.publication.changed === value.changed,
+      "weekly_run_recovery_invalid_completion",
+    );
+  }
   requireState(
     value.schemaVersion === "idol-server-run-v1" &&
       value.runId === runId &&
@@ -119,6 +135,41 @@ function completed(
       application.changed === (application.publicWrites === 1) &&
       value.changed === application.changed,
     "weekly_run_recovery_invalid_completion",
+  );
+}
+
+// 在初次准入和历史链上使用同一规则。审批移开后仍能校验原始失败及批准当时的槽。
+function unstartedOriginal(
+  runId: string,
+  attempt: Record<string, unknown>,
+  original: Record<string, unknown>,
+  requestedAt: Date,
+) {
+  const started = new Date(String(attempt.startedAt));
+  const month = profileMonth(requestedAt);
+  requireState(
+    exactKeys(attempt, ["schemaVersion", "runId", "kind", "startedAt"]) &&
+      exactKeys(original, [
+        "schemaVersion",
+        "runId",
+        "status",
+        "code",
+        "finishedAt",
+        "notificationFailures",
+        "notices",
+      ]) &&
+      original.status === "blocked" &&
+      original.code === "weekly_runtime_failed" &&
+      Array.isArray(original.notificationFailures) &&
+      original.notificationFailures.length === 0 &&
+      Array.isArray(original.notices) &&
+      original.notices.length === 0 &&
+      month.due &&
+      "weekly-" + month.date === runId &&
+      profileMonth(started).due &&
+      shanghaiDay(started) === month.date &&
+      shanghaiDay(new Date(String(original.finishedAt))) === month.date,
+    "weekly_unstarted_original_invalid",
   );
 }
 
@@ -168,9 +219,11 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
     );
   if (request || recovery) {
     requireState(request, "weekly_run_recovery_orphaned");
+    const unstarted = original.value.code === "weekly_runtime_failed";
     requireState(
       original.value.status === "blocked" &&
-        (original.value.code === "incomplete_weekly_response" ||
+        (unstarted ||
+          original.value.code === "incomplete_weekly_response" ||
           isPriceReadFailure(original.value.code)),
       "weekly_run_recovery_ineligible_original",
     );
@@ -182,7 +235,9 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
         "originalAttemptSha256",
         "originalReceiptSha256",
         "requestedAt",
+        ...(unstarted ? ["cause"] : []),
       ]) &&
+        (!unstarted || value.cause === "legacy_seed_enoent") &&
         value.schemaVersion === "idol-weekly-run-recovery-request-v1" &&
         value.runId === runId &&
         value.originalAttemptSha256 === attempt.sha256 &&
@@ -193,6 +248,13 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
         Date.parse(value.requestedAt) <= now,
       "weekly_run_recovery_request_mismatch",
     );
+    if (unstarted)
+      unstartedOriginal(
+        runId,
+        attempt.value,
+        original.value,
+        new Date(value.requestedAt),
+      );
     if (blocked) {
       const stopped = blocked.value;
       requireState(
@@ -235,7 +297,13 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
           receipt.originalReceiptSha256 === original.sha256,
         "weekly_run_recovery_receipt_mismatch",
       );
-      completed(receipt.completedReceipt, runId, value.requestedAt, now);
+      completed(
+        receipt.completedReceipt,
+        runId,
+        value.requestedAt,
+        now,
+        unstarted,
+      );
       return {
         files,
         attempt,
@@ -256,11 +324,32 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
   };
 }
 
+/** 只核首次签收前的原件。正常补跑后价目和运行档会更新，不能再以空槽为完成条件。 */
+export async function approvedUnstartedOriginal(
+  stateRoot: string,
+  runId: string,
+  now: Date,
+) {
+  const state = await inspect(stateRoot, runId, now);
+  requireState(
+    state.attempt && state.original && !state.request,
+    "weekly_unstarted_already_requested",
+  );
+  unstartedOriginal(runId, state.attempt.value, state.original.value, now);
+  const { approvedUnstartedRetry } = await import("./maintenanceControl.ts");
+  requireState(
+    approvedUnstartedRetry(runId, state.attempt.sha256, state.original.sha256),
+    "prior_weekly_server_run_failed",
+  );
+  return { attempt: state.attempt, original: state.original };
+}
+
 async function eligible(
   stateRoot: string,
   runId: string,
   expectedReceiptSha256: string,
   now = new Date(),
+  creatingUnstarted = false,
 ) {
   requireState(
     hashPattern.test(expectedReceiptSha256),
@@ -277,12 +366,16 @@ async function eligible(
   );
   requireState(
     state.original.value.status === "blocked" &&
-      (state.original.value.code === "incomplete_weekly_response" ||
-        approvedPriceRetry(
-          runId,
-          state.original.value.code,
-          expectedReceiptSha256,
-        )) &&
+      (creatingUnstarted
+        ? state.original.value.code === "weekly_runtime_failed"
+        : (state.original.value.code === "weekly_runtime_failed" &&
+            state.request) ||
+          state.original.value.code === "incomplete_weekly_response" ||
+          approvedPriceRetry(
+            runId,
+            state.original.value.code,
+            expectedReceiptSha256,
+          )) &&
       state.attempt,
     "weekly_run_recovery_ineligible_original",
   );
@@ -294,8 +387,40 @@ export async function requestWeeklyRunRecovery(
   stateRoot: string,
   runId: string,
   expectedReceiptSha256: string,
+  unstarted = false,
 ): Promise<WeeklyRunRecoveryRequest> {
-  const state = await eligible(stateRoot, runId, expectedReceiptSha256);
+  const state = await eligible(
+    stateRoot,
+    runId,
+    expectedReceiptSha256,
+    new Date(),
+    unstarted,
+  );
+  if (state.original.value.code === "weekly_runtime_failed") {
+    requireState(
+      unstarted && !state.request,
+      "weekly_unstarted_already_requested",
+    );
+    // 一次性请求必须在当前分支核准且完整应用预检通过后才写。预检也供暂停窗口复用。
+    const { assertWeeklyApplicationReady, selectWeeklyRunId } =
+      await import("./weeklyPreflight.ts");
+    const { WEEKLY_STAGE } = await import("../src/weeklyScope.ts");
+    requireState(
+      (await selectWeeklyRunId(stateRoot)) === runId,
+      "prior_weekly_server_run_failed",
+    );
+    await assertWeeklyApplicationReady(WEEKLY_STAGE, stateRoot);
+    const approved = await approvedUnstartedOriginal(
+      stateRoot,
+      runId,
+      new Date(),
+    );
+    requireState(
+      approved.attempt.sha256 === state.attempt.sha256 &&
+        approved.original.sha256 === expectedReceiptSha256,
+      "weekly_run_recovery_original_hash_mismatch",
+    );
+  }
   if (state.request)
     return state.request.value as unknown as WeeklyRunRecoveryRequest;
   await writeOnce(state.files.request, {
@@ -304,6 +429,7 @@ export async function requestWeeklyRunRecovery(
     originalAttemptSha256: state.attempt.sha256,
     originalReceiptSha256: state.original.sha256,
     requestedAt: new Date().toISOString(),
+    ...(unstarted ? { cause: "legacy_seed_enoent" } : {}),
   });
   return assertWeeklyRunRecovery(stateRoot, runId, expectedReceiptSha256);
 }
@@ -365,6 +491,7 @@ export async function completeWeeklyRunRecovery(
     runId,
     String(state.request.value.requestedAt),
     Date.now(),
+    state.request.value.cause === "legacy_seed_enoent",
   );
   if (state.recovery) {
     requireState(

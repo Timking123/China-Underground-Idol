@@ -1,5 +1,8 @@
 import type { CandidateSourceKind } from "./eventCandidates.ts";
 
+export const BOARD_URL = "https://weibo.com/7716940453/Rjxbxzfrn";
+const ARCHIVED_BOARD_URL = "https://weibo.com/7716940453/R3Ka7g7s0";
+
 export interface RegisteredSource {
   id: string;
   label: string;
@@ -186,6 +189,15 @@ export function validateSourceRegistry(input: unknown): SourceRegistry {
         ),
       "invalid_source_url_prefix",
     );
+    if (source.id === "weibo-board")
+      requireState(
+        source.kind === "aggregator" &&
+          source.collector === "manual-browser" &&
+          source.pinnedUrls.length === 1 &&
+          source.pinnedUrls[0] === BOARD_URL &&
+          source.allowedUrlPrefixes.length === 0,
+        "invalid_board_scope",
+      );
     if (source.collector === "showstart-public-http")
       requireState(
         source.kind === "organizer" &&
@@ -207,6 +219,14 @@ export function requireRegisteredUrl(
   value: unknown,
 ): asserts value is string {
   requireState(safePublicUrl(value), "unsafe_source_url");
+  // 旧主帖只用于重建历史原文与证明，不能扩成同账号任意帖子。
+  if (source.id === "weibo-board") {
+    requireState(
+      value === BOARD_URL || value === ARCHIVED_BOARD_URL,
+      "source_url_outside_registry",
+    );
+    return;
+  }
   requireState(
     source.pinnedUrls.includes(value) ||
       source.allowedUrlPrefixes.some(

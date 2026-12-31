@@ -411,7 +411,9 @@ export async function runDiscoveryBootstrap(
           dayOf(new Date(capture.source.observedAt)) !== day ||
           !registry.sources.some(
             (source) =>
-              source.id === capture.registryId && source.state === "pilot",
+              source.id === capture.registryId &&
+              source.state === "pilot" &&
+              source.pinnedUrls.includes(capture.source.sourceUrl),
           )
         )
           continue;

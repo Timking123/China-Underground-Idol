@@ -8,7 +8,11 @@ import {
   type BodySelection,
   type BrowserSourceProof,
 } from "../src/sourceCapture.ts";
-import { requireState, type RegisteredSource } from "../src/sourceRegistry.ts";
+import {
+  BOARD_URL,
+  requireState,
+  type RegisteredSource,
+} from "../src/sourceRegistry.ts";
 
 export const WEIBO_PRIMARY_BODY_SELECTOR =
   ".wbpro-feed-ogText > div[class*='_wbtext_']";
@@ -50,6 +54,8 @@ export async function collectBrowserSource(
     "browser_source_not_supported",
   );
   const url = source.pinnedUrls[0];
+  if (source.id === "weibo-board")
+    requireState(url === BOARD_URL, "browser_url_rejected");
   requireState(
     /^https:\/\/weibo\.com\/\d{4,20}\/[A-Za-z0-9]+$/u.test(url),
     "browser_url_rejected",
@@ -104,6 +110,14 @@ export async function collectBrowserSource(
         href: (element as HTMLAnchorElement).href,
       })),
     );
+    if (source.id === "weibo-board") {
+      const current = new URL(page.url());
+      requireState(
+        current.origin === "https://weibo.com" &&
+          current.pathname === new URL(url).pathname,
+        "browser_source_mismatch",
+      );
+    }
     const proof: BrowserSourceProof = {
       schemaVersion: "public-browser-source-v1",
       sourceUrl: url,

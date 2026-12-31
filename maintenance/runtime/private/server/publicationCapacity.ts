@@ -7,7 +7,8 @@ import type { PublicationOptions, SignedUpdate } from "./publisher.ts";
 
 const allowed = /^publication_capacity_(entries|bytes|file|manifest|vault)$/u;
 const hash = /^[0-9a-f]{64}$/u;
-const validId = /^(?:shows|weekly)-\d{4}-\d\d-\d\d$/u;
+const validId =
+  /^(?:shows|weekly|server-discovery-bootstrap)-\d{4}-\d\d-\d\d$/u;
 
 /** 只识别既有容量门的准确错误，不向回执或通知透传命令输出。 */
 export function publicationCapacityCode(error: unknown) {
@@ -67,6 +68,35 @@ interface Ticket {
   recovery?: { runId: string; expectedReceiptSha256: string };
 }
 
+// 签收校验只在服务器物化后的目录中加载。纯检查公开包的编辑工具没有私有站点目录。
+export async function checkDiscoveryPublication(
+  options: PublicationOptions,
+  now: Date,
+  ticketResult?: unknown,
+) {
+  const entry = new URL("./discoveryPublication.ts", import.meta.url);
+  const verifier: typeof import("./discoveryPublication.ts") = await import(
+    entry.href
+  );
+  await verifier.assertDiscoveryPublication(options, now, ticketResult);
+}
+
+async function checkDiscoveryTicket(roots: Roots, ticket: Ticket) {
+  if (!roots.runId.startsWith("server-discovery-bootstrap-")) return;
+  requireState(
+    ticket.recovery === undefined &&
+      ticket.monthly === undefined &&
+      object(ticket.result) &&
+      ticket.signed.path === "data/events.v1.json",
+    "publication_capacity_discovery_ticket",
+  );
+  await checkDiscoveryPublication(
+    { ...roots, signed: ticket.signed, expectedHead: ticket.expectedHead },
+    new Date(),
+    ticket.result,
+  );
+}
+
 /** 仅在容量门确定失败之后保留已签收的业务结果。原 attempt 未闭合，常规轮次不得越过。 */
 export async function deferPublication(roots: Roots, ticket: Ticket) {
   const p = files(roots.stateRoot, roots.runId);
@@ -84,6 +114,7 @@ export async function deferPublication(roots: Roots, ticket: Ticket) {
       !(await readOptional(p.pending)),
     "publication_capacity_preimage",
   );
+  await checkDiscoveryTicket(roots, ticket);
   const value = {
     schemaVersion: "idol-publication-capacity-v1",
     status: "blocked",
@@ -131,6 +162,7 @@ export async function resumePublication(
       !(await readOptional(p.sent)),
     "publication_capacity_ticket_mismatch",
   );
+  await checkDiscoveryTicket(roots, ticket as unknown as Ticket);
   if (object(ticket.recovery))
     requireState(
       ticket.recovery.expectedReceiptSha256 ===
@@ -206,6 +238,19 @@ export async function closeDeferredPublication(
       isTimestamp(sent.preparedAt),
     "publication_capacity_completion_mismatch",
   );
+  if (runId.startsWith("server-discovery-bootstrap-"))
+    requireState(
+      ticket.recovery === undefined &&
+        ticket.monthly === undefined &&
+        object(ticket.signed) &&
+        ticket.signed.runId === runId &&
+        ticket.signed.path === "data/events.v1.json" &&
+        object(ticket.result) &&
+        ticket.result.runId === runId &&
+        encode(ticket.result) ===
+          encode((await document(p.attempt)).data.result),
+      "publication_capacity_discovery_ticket",
+    );
   const completed = {
     schemaVersion: "idol-server-run-v1",
     runId,

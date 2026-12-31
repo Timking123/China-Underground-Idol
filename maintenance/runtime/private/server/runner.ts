@@ -282,6 +282,7 @@ async function maintenance(kind: "daily" | "weekly") {
     readMonthlyPolicy();
   }
   let resume = false;
+  let unstarted = false;
   if (existing) {
     if (existing.status === "complete") {
       if (kind === "weekly") {
@@ -296,22 +297,25 @@ async function maintenance(kind: "daily" | "weekly") {
       return { runId, reused: true, status: "complete" };
     }
     requireState(kind === "weekly", "failed_run_requires_review");
+    unstarted = existing.code === "weekly_runtime_failed";
     resume =
-      existing.code === "incomplete_weekly_response" ||
-      (await (
-        await import("./weeklyPreflight.ts")
-      ).priceRecoveryMode(STATE, runId, existing.code)) === "resume";
+      !unstarted &&
+      (existing.code === "incomplete_weekly_response" ||
+        (await (
+          await import("./weeklyPreflight.ts")
+        ).priceRecoveryMode(STATE, runId, existing.code)) === "resume");
     recovery = {
       runId,
       expectedReceiptSha256: sha256(
         await readFile(resolve(folder, "receipt.json")),
       ),
     };
-    await requestWeeklyRunRecovery(
-      STATE,
-      runId,
-      recovery.expectedReceiptSha256,
-    );
+    if (!unstarted)
+      await requestWeeklyRunRecovery(
+        STATE,
+        runId,
+        recovery.expectedReceiptSha256,
+      );
   }
   const { preparePublication } = await import("./publisher.ts");
   const roots = { stageRoot: STAGE, repoRoot: REPO, stateRoot: STATE, runId };
@@ -320,6 +324,14 @@ async function maintenance(kind: "daily" | "weekly") {
     inspectOnly: true,
   });
   requireState(expectedHead, "publication_base_sha");
+  // 空槽仅在主分支和应用账本复核通过后签收一次。原失败与尝试文件保持不变。
+  if (unstarted && recovery)
+    await requestWeeklyRunRecovery(
+      STATE,
+      runId,
+      recovery.expectedReceiptSha256,
+      true,
+    );
   if (!recovery) {
     requireState(
       !(await readOptional(resolve(folder, "attempt.json"))),
@@ -409,9 +421,11 @@ async function maintenance(kind: "daily" | "weekly") {
       result = daily;
       incidents.push(...daily.incidents);
     } else {
-      const { assertWeeklyApplicationReady } =
-        await import("./weeklyPreflight.ts");
-      await assertWeeklyApplicationReady(STAGE, STATE, new Date(), recovery);
+      if (!unstarted) {
+        const { assertWeeklyApplicationReady } =
+          await import("./weeklyPreflight.ts");
+        await assertWeeklyApplicationReady(STAGE, STATE, new Date(), recovery);
+      }
       const { runWeeklyRuntime, reconcileRecurringWeeklyBatch } =
         await import("../src/weeklyRuntime.ts");
       const { collectWeeklyWithRecovery } =
@@ -717,7 +731,7 @@ async function main() {
     throw new Error(control.code);
   }
   await privateDirectory(STATE);
-  if (command === "resume-publication") {
+  if (command === "resume-publication" || command === "prepare-discovery") {
     requireState(process.argv.length === 6, "publication_capacity_arguments");
     const { readMonthlyPolicy } = await import("./maintenanceControl.ts");
     let disabled = false;
@@ -728,14 +742,34 @@ async function main() {
       disabled = true;
     }
     requireState(disabled, "publication_resume_requires_zero_budget");
-    const { resumePublication } = await import("./publicationCapacity.ts");
     const { preparePublication } = await import("./publisher.ts");
-    const [, , , runId, ticketSha256, expectedHead] = process.argv;
+    const [, , , runId, approvalSha256, expectedHead] = process.argv;
+    const roots = { stageRoot: STAGE, repoRoot: REPO, stateRoot: STATE, runId };
+    if (command === "prepare-discovery") {
+      requireState(
+        !(await outstandingPublication()),
+        "publication_unconfirmed",
+      );
+      const { prepareDiscoveryPublication } =
+        await import("./discoveryPublication.ts");
+      console.log(
+        JSON.stringify(
+          await prepareDiscoveryPublication(
+            roots,
+            approvalSha256,
+            expectedHead,
+            preparePublication,
+          ),
+        ),
+      );
+      return;
+    }
+    const { resumePublication } = await import("./publicationCapacity.ts");
     console.log(
       JSON.stringify(
         await resumePublication(
-          { stageRoot: STAGE, repoRoot: REPO, stateRoot: STATE, runId },
-          ticketSha256,
+          roots,
+          approvalSha256,
           expectedHead,
           preparePublication,
         ),

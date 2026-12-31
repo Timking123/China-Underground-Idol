@@ -18,6 +18,7 @@ import {
   type SourceCapture,
 } from "../src/sourceCapture.ts";
 import {
+  BOARD_URL,
   requireState,
   validateSourceRegistry,
   type RegisteredSource,
@@ -204,6 +205,13 @@ async function historyOf(
   }
   return result;
 }
+// 换帖后旧原文仍可验证，只从本轮比对与同日缓存中排除。
+function currentSource(capture: SourceCapture, sourceId: string): boolean {
+  return (
+    capture.registryId === sourceId &&
+    (sourceId !== "weibo-board" || capture.source.sourceUrl === BOARD_URL)
+  );
+}
 function latestCaptures(
   history: HistoricalRun[],
   sourceId: string,
@@ -213,7 +221,7 @@ function latestCaptures(
   for (const run of history)
     for (const capture of run.input.captures) {
       if (
-        capture.registryId !== sourceId ||
+        !currentSource(capture, sourceId) ||
         excludeIds.includes(capture.captureId)
       )
         continue;
@@ -310,8 +318,8 @@ function bindingsFor(
   });
 }
 function sourceImport(input: CaptureImport, sourceId: string): CaptureImport {
-  const captures = input.captures.filter(
-    (capture) => capture.registryId === sourceId,
+  const captures = input.captures.filter((capture) =>
+    currentSource(capture, sourceId),
   );
   return {
     schemaVersion: "idol-capture-import-v1",
@@ -347,12 +355,12 @@ function existingToday(
       (a, b) =>
         Math.max(
           ...b.input.captures
-            .filter((capture) => capture.registryId === source.id)
+            .filter((capture) => currentSource(capture, source.id))
             .map((capture) => Date.parse(capture.source.observedAt)),
         ) -
         Math.max(
           ...a.input.captures
-            .filter((capture) => capture.registryId === source.id)
+            .filter((capture) => currentSource(capture, source.id))
             .map((capture) => Date.parse(capture.source.observedAt)),
         ),
     )[0];
@@ -552,8 +560,9 @@ async function executeDaily(
             source.id,
           );
           requireState(
-            encode(input.captures.map((capture) => capture.captureId)) ===
-              encode(receipt.captureIds),
+            input.captures.length > 0 &&
+              encode(input.captures.map((capture) => capture.captureId)) ===
+                encode(receipt.captureIds),
             "daily_receipt_capture_mismatch",
           );
           await inspectCache(source.id, input);

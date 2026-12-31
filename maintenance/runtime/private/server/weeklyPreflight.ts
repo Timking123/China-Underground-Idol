@@ -22,6 +22,7 @@ import { prepareWeeklyRuntimeProjection } from "../src/weeklyRuntimeApplication.
 import type { WeeklyRuntimeInspection } from "../src/weeklyRuntime.ts";
 import { regularPath } from "./state.ts";
 import {
+  approvedUnstartedOriginal,
   assertWeeklyRunRecovery,
   readWeeklyRunReceipt,
 } from "./weeklyRunRecovery.ts";
@@ -501,10 +502,138 @@ export async function priceRecoveryMode(
   return "unstarted";
 }
 
+/** 只读复核已解释的首次失败。这里不启动运行器，也不把缺失的归档目录当作空账本。 */
+async function assertUnstartedSlot(
+  stageRoot: string,
+  stateRoot: string,
+  id: string,
+  now: Date,
+) {
+  const { attempt } = await approvedUnstartedOriginal(stateRoot, id, now);
+  const start = Date.parse(String(attempt.value.startedAt));
+  const slot = "scheduled-" + id.slice(7);
+  const absent = async (target: string) => {
+    await regularPath(target, true);
+    const stat = await lstat(target).catch((error) => {
+      if (!missing(error)) throw error;
+      return null;
+    });
+    requireState(!stat, "weekly_unstarted_pending");
+  };
+  await absent(resolve(stateRoot, "weekly-recoveries", id));
+  await absent(resolve(stateRoot, "monthly-profile-review", slot + ".json"));
+  for (const name of [
+    "pending.json",
+    "preparing.json",
+    ".prepare.lock",
+    "capacity/" + id,
+  ])
+    await absent(resolve(stateRoot, "publish", name));
+
+  const price = resolve(stageRoot, "private/provider-price");
+  const unchanged = async (file: string) => {
+    const bytes = await read(file);
+    const value = parse(bytes);
+    requireState(
+      value.schemaVersion === "idol-weekly-provider-price-v1" &&
+        isTimestamp(value.observedAt) &&
+        Date.parse(value.observedAt) < start &&
+        (await lstat(file)).mtimeMs < start,
+      "weekly_unstarted_price_refreshed",
+    );
+    return sha256(bytes);
+  };
+  requireState(
+    same(await names(price), ["current.json", "observations"]),
+    "weekly_unstarted_price_pending",
+  );
+  const current = await unchanged(resolve(price, "current.json"));
+  const observations = resolve(price, "observations");
+  let found = false;
+  for (const file of await names(observations)) {
+    requireState(
+      /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/u.test(file),
+      "weekly_unstarted_price_pending",
+    );
+    if ((await unchanged(resolve(observations, file))) === current)
+      found = true;
+  }
+  requireState(found, "weekly_unstarted_price_unbound");
+
+  const runtime = resolve(stageRoot, "private/weekly-runtime");
+  const runs = resolve(runtime, "runs");
+  const code = "weekly_orphan_business_intent";
+  for (const dir of [".locks", ".staging", ".run-failures"]) {
+    const folder = resolve(runtime, dir);
+    if (await exists(folder))
+      requireState(
+        dir === ".locks"
+          ? (await names(folder)).length === 0
+          : (await inventory(folder)).every((name) => name.endsWith("/")),
+        code,
+      );
+  }
+  const kinds = [
+    "weekly-plans",
+    "weekly-guards",
+    "weekly-attempts",
+    "weekly-responses",
+    "weekly-receipts",
+    "weekly-collections",
+    "weekly-reconciliations",
+  ];
+  requireState(same(await names(runs), kinds.sort()), code);
+  const plans = await names(resolve(runs, "weekly-plans"));
+  const attempts = await names(resolve(runs, "weekly-attempts"));
+  requireState(
+    plans.length > 0 &&
+      plans.every((plan) => SLOT.test(plan) && plan.slice(-10) < id.slice(7)),
+    code,
+  );
+  for (const kind of kinds) {
+    if (kind === "weekly-plans") continue;
+    const ids =
+      kind === "weekly-attempts" ? attempts : await names(resolve(runs, kind));
+    if (kind === "weekly-collections") requireState(same(plans, ids), code);
+    else if (kind === "weekly-guards") {
+      // 守卫以内容摘要命名，不能按运行号前缀排除。
+      for (const key of ids) {
+        requireState(HASH.test(key), code);
+        const files = await archive(runtime, kind, key);
+        const bytes = files["guard.json"];
+        requireState(bytes && sha256(bytes) === key, code);
+        const guard = parse(bytes);
+        requireState(
+          guard.schemaVersion === "idol-weekly-guard-v2" &&
+            typeof guard.slotId === "string" &&
+            plans.includes(guard.slotId) &&
+            isTimestamp(guard.checkedAt) &&
+            Date.parse(guard.checkedAt) < start,
+          code,
+        );
+      }
+    } else if (kind === "weekly-attempts")
+      requireState(
+        ids.every(
+          (key) =>
+            /-[a-f0-9]{16}$/u.test(key) && plans.includes(key.slice(0, -17)),
+        ),
+        code,
+      );
+    else if (kind === "weekly-reconciliations")
+      requireState(
+        ids.every((key) => attempts.includes(key)),
+        code,
+      );
+    else requireState(same(ids, attempts), code);
+  }
+}
+
 /** 只选择既存失败槽；没有旧计划时不生成往期任务，未知失败仍阻塞。 */
 export async function selectWeeklyRunId(
   stateRoot: string,
   now = new Date(),
+  stageRoot = WEEKLY_STAGE,
 ): Promise<string> {
   const current = `weekly-${weeklySlot("scheduled", now).date}`;
   const root = resolve(stateRoot, "runs");
@@ -534,9 +663,11 @@ export async function selectWeeklyRunId(
         receipt.schemaVersion !== "idol-weekly-recovery-blocked-v1",
         "weekly_run_recovery_stopped",
       );
-      if (
+      if (receipt.code === "weekly_runtime_failed")
+        await assertUnstartedSlot(stageRoot, stateRoot, id, now);
+      else if (
         receipt.code !== "incomplete_weekly_response" &&
-        (await priceRecoveryMode(stateRoot, id, receipt.code)) ===
+        (await priceRecoveryMode(stateRoot, id, receipt.code, stageRoot)) ===
           "unstarted" &&
         id < current
       )
@@ -548,6 +679,7 @@ export async function selectWeeklyRunId(
 }
 
 async function priorRuns(
+  stageRoot: string,
   stateRoot: string,
   now: Date,
   monthlySlots: Set<string>,
@@ -567,7 +699,7 @@ async function priorRuns(
       now,
     );
     requireState(
-      recovery.runId === (await selectWeeklyRunId(stateRoot, now)),
+      recovery.runId === (await selectWeeklyRunId(stateRoot, now, stageRoot)),
       "prior_weekly_server_run_failed",
     );
   }
@@ -607,8 +739,16 @@ async function priorRuns(
     if (receipt?.status === "blocked" && recovery?.runId === id) continue;
     if (
       receipt?.status === "blocked" &&
+      receipt.code === "weekly_runtime_failed"
+    ) {
+      await assertUnstartedSlot(stageRoot, stateRoot, id, now);
+      continue;
+    }
+    if (
+      receipt?.status === "blocked" &&
       receipt.code !== "incomplete_weekly_response" &&
-      (await priceRecoveryMode(stateRoot, id, receipt.code)) === "unstarted"
+      (await priceRecoveryMode(stateRoot, id, receipt.code, stageRoot)) ===
+        "unstarted"
     )
       continue;
     requireState(
@@ -666,7 +806,7 @@ export async function assertWeeklyApplicationReady(
   await regularPath(stageRoot);
   const monthlySlots = new Set<string>();
   const recoveredSlots = stateRoot
-    ? await priorRuns(stateRoot, now, monthlySlots, recovery)
+    ? await priorRuns(stageRoot, stateRoot, now, monthlySlots, recovery)
     : [];
   // 必须从已受理的运行回执反查文件。只扫描现存文件无法发现整月漏迁。
   if (stateRoot) {

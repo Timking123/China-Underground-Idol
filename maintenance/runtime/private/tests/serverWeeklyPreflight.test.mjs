@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
+  chmod,
+  utimes,
   lstat,
   mkdir,
   mkdtemp,
@@ -36,10 +39,13 @@ try {
     import.meta.url,
   );
 }
-const { assertWeeklyApplicationReady } =
+const { assertWeeklyApplicationReady, selectWeeklyRunId } =
   await import("../server/weeklyPreflight.ts");
-const { requestWeeklyRunRecovery, completeWeeklyRunRecovery } =
-  await import("../server/weeklyRunRecovery.ts");
+const {
+  requestWeeklyRunRecovery,
+  completeWeeklyRunRecovery,
+  readWeeklyRunReceipt,
+} = await import("../server/weeklyRunRecovery.ts");
 const { writeOnce } = await import("../server/state.ts");
 const { createPipelineStore } = await import("../src/pipelineStore.ts");
 const { prepareWeeklyRuntimeProjection } =
@@ -702,3 +708,289 @@ test("公开输出遗留锁在新调用前阻塞，且不清理锁或接受父�
     /weekly_preflight_invalid_root/,
   );
 });
+
+const run = "weekly-2027-01-01";
+const monthSlot = "scheduled-2027-01-01";
+async function unstarted(t) {
+  const h = await fixture(t);
+  await chmod(h.stateRoot, 0o700);
+  const now = new Date("2027-01-01T00:00:00Z");
+  t.mock.timers.setTime(now.getTime());
+  const inside = (name) => path.join(h.temporary, name);
+  const folder = inside("state/runs/" + run);
+  const original = {
+    schemaVersion: "idol-server-run-v1",
+    runId: run,
+    status: "blocked",
+    code: "weekly_runtime_failed",
+    finishedAt: "2027-01-01T02:00:04+08:00",
+    notices: [],
+    notificationFailures: [],
+  };
+  const attempt = {
+    schemaVersion: "idol-server-attempt-v1",
+    runId: run,
+    kind: "weekly",
+    startedAt: "2027-01-01T02:00:01+08:00",
+  };
+  await writeOnce(path.join(folder, "attempt.json"), attempt);
+  await writeOnce(path.join(folder, "receipt.json"), original);
+  await writeOnce(inside("state/runs/shows-2027-01-01/receipt.json"), {
+    schemaVersion: "idol-server-run-v1",
+    runId: "shows-2027-01-01",
+    status: "complete",
+    finishedAt: "2027-01-01T01:00:00+08:00",
+  });
+  const approval = {
+    schemaVersion: "idol-maintenance-unstarted-retry-v1",
+    runId: run,
+    code: original.code,
+    cause: "legacy_seed_enoent",
+    priceUnchanged: true,
+    zeroCharge: true,
+    attemptSha256: sha256(encode(attempt)),
+    receiptSha256: sha256(encode(original)),
+  };
+  await writeFile(inside("approval.json"), encode(approval));
+  const old = new Date("2026-09-15T00:00:00Z");
+  for (const name of [
+    "current.json",
+    "observations/00000000-0000-0000-0000-000000000000.json",
+  ]) {
+    const file = inside("stage/private/provider-price/" + name);
+    await writeOnce(file, {
+      schemaVersion: "idol-weekly-provider-price-v1",
+      observedAt: old.toISOString(),
+    });
+    await utimes(file, old, old);
+  }
+  const runtime = inside("stage/private/weekly-runtime");
+  const prior = "scheduled-2026-09-11";
+  const store = await createPipelineStore(runtime);
+  const guard = Buffer.from(
+    encode({
+      schemaVersion: "idol-weekly-guard-v2",
+      slotId: prior,
+      checkedAt: old.toISOString(),
+    }),
+  );
+  await store.withStoreLock("weekly", () =>
+    store.commitRun(
+      "weekly-guards",
+      sha256(guard),
+      { "guard.json": guard },
+      { mode: "provider" },
+    ),
+  );
+  for (const name of [
+    "plans",
+    "collections",
+    "attempts",
+    "responses",
+    "receipts",
+    "reconciliations",
+  ]) {
+    const suffix = ["plans", "collections"].includes(name)
+      ? ""
+      : "-" + "b".repeat(16);
+    await mkdir(path.join(runtime, "runs", "weekly-" + name, prior + suffix), {
+      recursive: true,
+    });
+  }
+  // 使用同一投影和 PipelineStore 预制应用档，模拟运行器真正交付后才移入工作区。
+  const { snapshot } = await addApplication(h, "2027-01-01");
+  await rename(h.root, inside("ready"));
+  await rename(h.output, inside("output"));
+  await writeFile(h.output, encode(empty));
+  await writeFile(
+    inside("review.json"),
+    encode({
+      schemaVersion: "idol-monthly-profile-review-v1",
+      slotId: monthSlot,
+      planSha256: snapshot.planSha256,
+      candidateOnly: true,
+      automaticPublishing: false,
+      pending: [],
+      records: snapshot.candidates.map((row, rowIndex) => ({
+        id: row.id,
+        identitySha256: sha256(encode([row.id, row.uid])),
+        observedAt: row.followersObservedAt,
+        requestKey: row.requestKey,
+        responseSha256: row.responseSha256,
+        fields: {},
+        rowIndex,
+      })),
+    }),
+  );
+  const source = await lstat(site).then(
+    () => site.href,
+    () => new URL("../../../../src/", import.meta.url).href,
+  );
+  const helper = new URL("./serverWeeklyUnstarted.fixture.mjs", import.meta.url)
+    .href;
+  const child = (mode, exit = 0) => {
+    const args = JSON.stringify([h.temporary, mode, source]);
+    const script =
+      "import { exercise } from " +
+      JSON.stringify(helper) +
+      ";await exercise(..." +
+      args +
+      ");";
+    const result = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", "--input-type=module", "-e", script],
+      {
+        env: {
+          TEMP: tmpdir(),
+          TMP: tmpdir(),
+          TMPDIR: tmpdir(),
+          NODE_DISABLE_COMPILE_CACHE: "1",
+        },
+        timeout: 35000,
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, exit, result.stdout + result.stderr);
+    return result.stdout + result.stderr;
+  };
+  const unchanged = async () => {
+    assert.equal(
+      sha256(await readFile(path.join(folder, "attempt.json"))),
+      approval.attemptSha256,
+    );
+    assert.equal(
+      sha256(await readFile(path.join(folder, "receipt.json"))),
+      approval.receiptSha256,
+    );
+  };
+  return {
+    ...h,
+    child,
+    inside,
+    unchanged,
+    approval,
+    signed: inside("state/weekly-recoveries/" + run),
+  };
+}
+
+test("空槽恢复只准本月精确双签，拒绝七类业务、旧价目变化、未决和再次申请", async (t) => {
+  const h = await unstarted(t);
+  assert.match(h.child("guards"), /GUARDS_OK/);
+  await h.unchanged();
+});
+
+test("空槽暂停检查只读，零预算和主分支检查失败均不消耗一次性请求", async (t) => {
+  const h = await unstarted(t);
+  const before = await tree(h.temporary);
+  assert.match(h.child("inspect"), /application_ledger_verified/);
+  assert.match(h.child("zero"), /"monthly":"disabled"/);
+  assert.match(h.child("git", 1), /publication_command_failed_git/);
+  assert.deepEqual(await tree(h.temporary), before);
+});
+
+test("空槽二次故障留存原失败和追加阻断，后续健康不再请求", async (t) => {
+  const h = await unstarted(t);
+  assert.match(h.child("second", 1), /DRY_FIRST/);
+  assert.doesNotMatch(
+    h.child("second", 1),
+    /HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE/,
+  );
+  assert.equal(
+    (await readWeeklyRunReceipt(h.stateRoot, run)).schemaVersion,
+    "idol-weekly-recovery-blocked-v1",
+  );
+  await assert.rejects(
+    requestWeeklyRunRecovery(h.stateRoot, run, h.approval.receiptSha256, true),
+    /recovery_stopped/,
+  );
+  await h.unchanged();
+});
+
+for (const mode of ["normal", "capacity"]) {
+  test("空槽健康补跑沿用签收、历史核验与容量续发 " + mode, async (t) => {
+    const h = await unstarted(t);
+    const log = h.child(mode, mode === "normal" ? 0 : 1);
+    assert.deepEqual(
+      log.match(/HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE|SIGNED_OK/gu),
+      [
+        "HEAD_OK",
+        "DRY_FIRST",
+        "HEAD_OK",
+        "PRICE_ONCE",
+        "LIVE_ONCE",
+        "SIGNED_OK",
+      ],
+    );
+    await rename(h.inside("approval.json"), h.inside("retired.json"));
+    if (mode === "capacity") {
+      const { resumePublication, closeDeferredPublication } =
+        await import("../server/publicationCapacity.ts");
+      const baseSha = "c".repeat(40);
+      const ticket = await readFile(
+        h.inside("state/publish/capacity/" + run + "/blocked.json"),
+      );
+      const pending = h.inside("state/publish/pending.json");
+      const roots = {
+        stateRoot: h.stateRoot,
+        stageRoot: h.stageRoot,
+        repoRoot: h.inside("repo"),
+        runId: run,
+      };
+      const prepare = async (options) => {
+        assert.equal(options.signed.runId, run);
+        await writeOnce(pending, { runId: run, baseSha });
+        return { changed: true, requestPath: pending };
+      };
+      assert.match(log, /resume_publication_only/);
+      assert.equal(
+        (await readWeeklyRunReceipt(h.stateRoot, run)).status,
+        "blocked",
+      );
+      await assert.rejects(
+        resumePublication(roots, "1".repeat(64), baseSha, prepare),
+        /ticket_mismatch/,
+      );
+      await resumePublication(roots, sha256(ticket), baseSha, prepare);
+      await closeDeferredPublication(
+        h.stateRoot,
+        run,
+        sha256(await readFile(pending)),
+      );
+    }
+    const next = new Date("2027-02-01T03:00:00+08:00");
+    const receipt = await readWeeklyRunReceipt(h.stateRoot, run, next);
+    assert.equal(receipt.status, "complete");
+    assert.equal(receipt.monthly.actualChargedCredits, 9);
+    assert.equal(receipt.monthly.balanceAfter, 11);
+    assert.equal(receipt.result.collection.requests, 1);
+    await assert.rejects(
+      completeWeeklyRunRecovery(h.stateRoot, run, h.approval.receiptSha256, {
+        ...receipt,
+        monthly: {},
+      }),
+      /invalid_completion/,
+    );
+    await assertWeeklyApplicationReady(h.stageRoot, h.stateRoot, next);
+    assert.equal(
+      await selectWeeklyRunId(h.stateRoot, next, h.stageRoot),
+      "weekly-2027-02-01",
+    );
+    await assert.rejects(
+      requestWeeklyRunRecovery(
+        h.stateRoot,
+        run,
+        h.approval.receiptSha256,
+        true,
+      ),
+      /already_requested/,
+    );
+    await h.unchanged();
+    const request = path.join(h.signed, "request.json");
+    await writeFile(request, (await readFile(request, "utf8")) + " ");
+    await assert.rejects(
+      readWeeklyRunReceipt(h.stateRoot, run, next),
+      /receipt_mismatch/,
+    );
+  });
+}

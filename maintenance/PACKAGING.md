@@ -78,14 +78,14 @@ npm --prefix maintenance/runtime ci --ignore-scripts --offline --no-audit --no-f
 | runtime/package-lock.json                               | `a7d6c3957d4c5c2b7b31e2b8bc2752690f7cc6838e289f871054420ce3c478a8` | `b6d3b2b384b881c29e4cc6660f6574b0f09d6a4955c479b5037877d926ec3bf1` |
 | runtime/package.json                                    | `e9e6a94f6c171f110f5fcc78f5e48287918056c39d02d2b062d59c7bb47f0232` | `4f98b8b6ea5548d342b35bcf4e594c85284a0be8cf74ab3c794a9dd450f29f39` |
 | runtime/private/cli.ts                                  | `dc5253d077e998b2c8a1448d68f886d92c447986c0d953e44c1f64a0f46d2e14` | 同原始                                                             |
-| runtime/private/sources.v1.json                         | `3813cbb452f709f048f2b0b8ab7e3adc99630d0e64c780a1653f4d9be8c0d4ff` | 同原始                                                             |
+| runtime/private/sources.v1.json                         | `3813cbb452f709f048f2b0b8ab7e3adc99630d0e64c780a1653f4d9be8c0d4ff` | `0318e16385877312eb39373dc9baea8d33d74b69da44a9be439b62c4a7b1ada9` |
 | runtime/private/src/eventApplication.ts                 | `e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d` | 同原始                                                             |
 | runtime/private/src/eventCandidates.ts                  | `41c3e4599111c441dacf455b22f5bb2a12f56d39fdef5600e440fc5988f43063` | 同原始                                                             |
 | runtime/private/src/pipeline.ts                         | `f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887` | `e99d05db23ede76d3b61c783ee42f58da8b829ddd4bae357559e4691852a7052` |
 | runtime/private/src/pipelineStore.ts                    | `6a034553b079964fa9b8243107d3c173d0500e5be8edcce5ea2e3a773acd56b8` | 同原始                                                             |
 | runtime/private/src/showstart.ts                        | `d49122e21fa1e682a23691d83389fd0d5ab9fdfd6917665d468c30c5e7e491bc` | 同原始                                                             |
-| runtime/private/src/sourceCapture.ts                    | `85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc` | 同原始                                                             |
-| runtime/private/src/sourceRegistry.ts                   | `3f52e9e00a647df8394c3396af89062be639373e67391e0402b72568c05e0cd9` | 同原始                                                             |
+| runtime/private/src/sourceCapture.ts                    | `85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc` | `56b566f26b569082b91e56e3ffd76d99f6c23ac5c9174fdbbdd898f9ce99b9fc` |
+| runtime/private/src/sourceRegistry.ts                   | `3f52e9e00a647df8394c3396af89062be639373e67391e0402b72568c05e0cd9` | `9b8d6eaee24846cf22def0f3987d60220b1bd0dc155404c026377a58d2c66471` |
 | runtime/private/src/weeklyApplication.ts                | `cf1a44cf38b3ec95a7ebdc0c5dbed6252d83603f948e70c820d01696cb1fdd46` | 同原始                                                             |
 | runtime/private/src/weeklyContract.ts                   | `8e1a7446bd00a275e3b70f80a69b7800dec94da7095a5f7db86444c593b39da7` | 同原始                                                             |
 | runtime/private/src/weeklyProviderCapability.ts         | `3a2989f5d91dff0834e94a03bc6a315d67edb22fa81ede6fb3948fb2af55be2b` | 同原始                                                             |

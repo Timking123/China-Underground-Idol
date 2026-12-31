@@ -4,7 +4,12 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { buildAggregationDiscoveries } from "../src/eventDiscovery.ts";
 import { prepareEventUpdate } from "../src/eventApplication.ts";
-import { captureBrowserProof, encode, sha256 } from "../src/sourceCapture.ts";
+import {
+  captureBrowserProof,
+  encode,
+  extractAggregation,
+  sha256,
+} from "../src/sourceCapture.ts";
 import {
   registrySource,
   validateSourceRegistry,
@@ -102,6 +107,146 @@ test("空格年份沿用实际年份，无法解析的新年份标题不能继�
   const partial = discover([ambiguous]);
   assert.equal(partial.changes.length, 1);
   assert.equal(partial.reviews.length, 1);
+});
+
+test("全角和成对框内的明确年份转为真实日期，保留证据原字节", () => {
+  for (const heading of [
+    "２０２８年",
+    "【2028年】",
+    "〔２０２８ 年〕",
+    "［2028年］",
+    "2028 年",
+  ]) {
+    const line = "1/12 上海 合成新年场";
+    const source = capture(
+      [
+        "12/31 深圳 年末场",
+        heading,
+        line,
+        "2029年",
+        "1/13 北京 回顾2028年专场",
+      ],
+      [],
+      { year: "2027年" },
+    );
+    const result = discover([source]);
+    assert.deepEqual(
+      result.changes.map((change) => change.event.date),
+      ["2027-12-31", "2028-01-12", "2029-01-13"],
+    );
+    assert.equal(result.changes[1].evidence[1].excerpt, heading);
+    const snapshot = extractAggregation(source, now).snapshot;
+    assert.equal(snapshot.items[1].fields.date, "2028-01-12");
+    assert.equal(snapshot.items[1].fieldExcerpts.date, heading + "\n" + line);
+    assert.equal(apply(result.changes, [source]).changedIds.length, 3);
+  }
+});
+
+test("裸年份、残框和含糊年份清空前文，直至下个明确年份恢复", () => {
+  for (const heading of [
+    "2028",
+    "２０２８",
+    "【2028】",
+    "【2028年",
+    "【2028年】待定",
+    "2028年（待核）",
+    "20XX年",
+    "二〇二八年",
+  ]) {
+    const source = capture(
+      [
+        "12/31 深圳 年末场",
+        heading,
+        "1/12 上海 未明日期",
+        "2029年",
+        "1/13 北京 后续专场",
+      ],
+      [],
+      { year: "2027年" },
+    );
+    const result = discover([source]);
+    assert.deepEqual(
+      result.changes.map((change) => change.event.date),
+      ["2027-12-31", "2029-01-13"],
+    );
+    assert.deepEqual(
+      result.reviews.map((item) => item.line),
+      [5],
+    );
+    assert.throws(() => extractAggregation(source, now), /yearless/);
+  }
+});
+
+test("同日同城同详情的取消和延期隔离双方，推荐前后顺序不影响其他场次", () => {
+  const normal = "1/12 上海 合成巡演 微博正文";
+  const otherDay = "1/13 上海 合成巡演 微博正文";
+  const otherCity = "1/12 北京 合成巡演 微博正文";
+  const independent = "1/12 上海 独立场次 微博正文";
+  for (const state of ["取消", "延期"]) {
+    const pending = "01/12 上海 合成巡演" + state + " 微博正文";
+    for (const lines of [
+      ["2027年", normal, pending],
+      ["2027年", pending, normal],
+      [pending, "2027年", normal],
+      [normal, "2027年", pending],
+      [normal, "2027年", normal, pending],
+    ]) {
+      const source = capture(
+        [...lines, otherDay, otherCity, independent],
+        [...Array(lines.length + 1).fill(detail()), detail("other")],
+        { year: "" },
+      );
+      const result = discover([source]);
+      assert.deepEqual(
+        result.reviews.map((item) => item.line).sort((a, b) => a - b),
+        lines.flatMap((line, index) => (line === "2027年" ? [] : [index + 3])),
+      );
+      assert.deepEqual(
+        result.changes.map(({ event }) => [
+          event.date,
+          event.city,
+          event.sources[1].url,
+        ]),
+        [
+          ["2027-01-13", "上海", detail()],
+          ["2027-01-12", "北京", detail()],
+          ["2027-01-12", "上海", detail("other")],
+        ],
+      );
+      assert.equal(apply(result.changes, [source]).changedIds.length, 3);
+      const forged = discover([
+        capture([normal], [detail()], { year: "2027年" }),
+      ]).changes[0];
+      for (const evidence of forged.evidence)
+        evidence.captureId = source.captureId;
+      assert.throws(() => apply([forged], [source]), /complete_primary/);
+    }
+  }
+});
+
+test("异议只影响本轮匹配身份，跨年共用详情和历史缓存不阻断新场", () => {
+  const row = "1/12 上海 同名场次 微博正文";
+  const normal = capture(["2027年", row, "2028年", row], [detail(), detail()]);
+  const cancelled = capture(["2027年", "1/12 上海 同名场次取消 微博正文"]);
+  assert.throws(
+    () => extractAggregation(cancelled, now),
+    /aggregation_uncertain_listing/,
+  );
+  for (const batch of [
+    [normal, cancelled],
+    [cancelled, normal],
+  ]) {
+    const result = discover(batch);
+    assert.deepEqual(
+      result.changes.map(({ event }) => event.date),
+      ["2028-01-12"],
+    );
+    assert.equal(result.reviews.length, 2);
+    assert.equal(
+      discover(batch, { freshCaptureIds: [normal.captureId] }).changes.length,
+      2,
+    );
+  }
 });
 
 test("当批同日期城市完整标题的不同详情身份全部复核，正常项继续", () => {
@@ -245,11 +390,9 @@ test("只接收新鲜完整主帖，缓存、详情捕获、其他聚合源均�
       .length,
     0,
   );
-  assert.equal(
-    discover([
-      capture(undefined, undefined, { sourceUrl: detail("board-copy") }),
-    ]).changes.length,
-    0,
+  assert.throws(
+    () => capture(undefined, undefined, { sourceUrl: detail("boardcopy") }),
+    /source_url_outside_registry/,
   );
   const forged = structuredClone(source);
   forged.registryId = "other-aggregator";
@@ -261,6 +404,120 @@ test("只接收新鲜完整主帖，缓存、详情捕获、其他聚合源均�
     assert.equal(result.changes.length, 0);
     assert.equal(result.reviews.length, 1);
   }
+});
+
+test("当前单一主帖与历史原文分离，同账号其他正文不能替换注册主帖", () => {
+  const archived = detail("R3Ka7g7s0");
+  assert.deepEqual(board.pinnedUrls, [detail("Rjxbxzfrn")]);
+  assert.deepEqual(board.allowedUrlPrefixes, []);
+  const history = capture(undefined, undefined, { sourceUrl: archived });
+  const replay = discover([history]);
+  assert.equal(replay.changes.length, 0);
+  assert.equal(replay.reviews[0].code, "complete_registered_board_required");
+  for (const patch of [
+    { pinnedUrls: [archived] },
+    { pinnedUrls: [detail("other")] },
+    { pinnedUrls: [...board.pinnedUrls, archived] },
+    { allowedUrlPrefixes: [detail("")] },
+  ]) {
+    assert.throws(
+      () =>
+        validateSourceRegistry({
+          ...registry,
+          sources: [{ ...board, ...patch }],
+        }),
+      /invalid_board_scope/,
+    );
+  }
+});
+
+test("跨年推荐只去重，冲突日期两端待核，同详情正式多日保留", () => {
+  const source = capture(
+    [
+      "1/2 上海 合成多日 微博正文",
+      "1/5 广州 合成待核 微博正文",
+      "1/8 北京 推荐未对应 微博正文",
+      "2026年",
+      "12/31 深圳 年末场",
+      "2027 年",
+      "01/02 上海 合成多日 微博正文",
+      "1/3 上海 合成多日 微博正文",
+      "1/15 广州 合成待核 微博正文",
+      "1/30 天津 同帖甲 微博正文",
+      "1/30 天津 同帖乙 微博正文",
+      "2028年（待核）",
+      "1/31 天津 错误年份",
+    ],
+    ["A", "B", "C", "A", "A", "B", "D", "D"].map(detail),
+    { year: "" },
+  );
+  const result = discover([source]);
+  assert.deepEqual(
+    result.changes.map((change) => change.event.date),
+    ["2026-12-31", "2027-01-02", "2027-01-03"],
+  );
+  assert.deepEqual(
+    result.reviews.map((item) => item.line).sort((a, b) => a - b),
+    [4, 5, 11, 12, 13, 15],
+  );
+  assert.deepEqual(
+    result.reviews
+      .filter((item) => item.code === "aggregation_recommendation_conflict")
+      .map((item) => item.line),
+    [4, 11],
+  );
+  assert.equal(apply(result.changes, [source]).changedIds.length, 3);
+});
+
+test("问号、纯符号、含糊标题与未定城市只复核，不能错借后一行详情", () => {
+  const unknown = [
+    "？",
+    "?",
+    "合成场？",
+    "...",
+    "—",
+    "🎤",
+    "待定",
+    "【未公布】",
+    "T.B.A.",
+    "TBD",
+    "暂定活动",
+    "原场延期",
+  ];
+  const source = capture(
+    [
+      ...unknown.map((title) => "9/12 上海 " + title + " 微博正文"),
+      "9/12 未定 普通标题",
+      "9/13 北京 明确场次 微博正文",
+    ],
+    [...unknown.map((_, i) => detail("u" + i)), detail("valid")],
+  );
+  const result = discover([source]);
+  assert.equal(result.reviews.length, unknown.length + 1);
+  assert.equal(result.changes.length, 1);
+  assert.equal(result.bindings[0].detailUrl, detail("valid"));
+  assert.equal(apply(result.changes, [source]).changedIds.length, 1);
+});
+
+test("换帖保留旧身份，不因自动绑定跨帖而放过更名冲突", () => {
+  const source = capture();
+  const first = discover([source]);
+  const previous = structuredClone(first.changes[0].event);
+  previous.id = "e-board-previous";
+  previous.sources[0].url = detail("R3Ka7g7s0");
+  const bindings = first.bindings.map((binding) => ({
+    ...binding,
+    eventId: previous.id,
+  }));
+  const result = discover([source], { events: [previous], bindings });
+  assert.equal(result.summary.existing, 1);
+  assert.equal(result.changes.length, 0);
+  const changed = discover([capture(["9/12 上海 另一个标题 微博正文"])], {
+    events: [previous],
+    bindings,
+  });
+  assert.equal(changed.reviews[0].code, "aggregation_existing_fields_conflict");
+  assert.equal(changed.changes.length, 0);
 });
 
 test("按中国当地日期只收录今天和未来，不限制为30天窗口", () => {

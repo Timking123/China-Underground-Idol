@@ -1134,6 +1134,124 @@ test("新建意图基线漂移后跨日锁住身份，保留前像与未应用�
   assert.equal((await env.store.listRuns("applications")).length, 0);
 });
 
+test("旧主帖同日原证可重建，仅新主帖可采、可补收，旧档不作取消", async (t) => {
+  const env = await setup(t, ["weibo-board"], { seed: false });
+  const current = env.registry.sources[0];
+  const archived = {
+    ...current,
+    pinnedUrls: ["https://weibo.com/7716940453/R3Ka7g7s0"],
+    allowedUrlPrefixes: ["https://weibo.com/7716940453/"],
+  };
+  const old = env.buildBrowser(
+    archived,
+    "2026-09-09T16:30:00.000Z",
+    "活动信息\n2026年\n9/12 上海 旧帖活动 微博正文\n更多活动随后更新",
+  );
+  const input = {
+    schemaVersion: "idol-capture-import-v1",
+    captures: [old.capture],
+    proofs: [old.proof],
+    snapshots: [
+      env.captures.extractAggregation(old.capture, env.options.now).snapshot,
+    ],
+    mappings: [],
+  };
+  await env.pipeline.archiveImport(
+    env.store,
+    Buffer.from(env.captures.encode(input)),
+    { ...env.registry, sources: [archived] },
+    "fixture-retired-board",
+    env.options.now,
+  );
+  const tampered = structuredClone(input);
+  tampered.proofs[0].bytesBase64 = "e30=";
+  assert.throws(
+    () =>
+      env.pipeline.validateCaptureImport(
+        tampered,
+        env.registry,
+        env.options.now,
+      ),
+    /capture_proof_hash_mismatch/,
+  );
+  await assert.rejects(
+    env.bootstrap(env.options),
+    /discovery_bootstrap_today_capture_missing/,
+  );
+  const before = JSON.parse(reviewedEvents).events[0];
+  before.performers = [];
+  before.sources = [
+    {
+      url: archived.pinnedUrls[0],
+      label: archived.label,
+      publisher: archived.publisher,
+      kind: archived.kind,
+      observedAt: old.capture.source.observedAt,
+    },
+  ];
+  before.title = "旧帖活动";
+  before.date = "2026-09-12";
+  before.city = "上海";
+  before.status = "unconfirmed";
+  const dataset = await jsonFile(env.eventsFile);
+  dataset.events = [before];
+  await writeJson(env.eventsFile, dataset);
+  env.mutations.set("weibo-board", (source, at, build) => {
+    assert.deepEqual(source.pinnedUrls, [
+      "https://weibo.com/7716940453/Rjxbxzfrn",
+    ]);
+    return build(source, at);
+  });
+  const result = await env.run(env.options);
+  assert.equal(result.changed, true, JSON.stringify(result.incidents));
+  assert.deepEqual(env.calls, ["weibo-board"]);
+  assert.equal(result.discovery.created, 1);
+  const after = (await jsonFile(env.eventsFile)).events;
+  assert.deepEqual(
+    after.find((event) => event.id === before.id),
+    before,
+  );
+  const next = await env.bootstrap(env.options);
+  assert.equal(next.changed, false);
+  assert.equal(next.discovery.existing, 1);
+  assert.deepEqual(next.reviews, []);
+  assert.deepEqual(env.calls, ["weibo-board"]);
+});
+
+test("同日混存只复用现行主帖，旧帖不进入本轮归档", async (t) => {
+  const env = await setup(t, ["weibo-board"], { seed: false });
+  const current = env.registry.sources[0];
+  const old = env.buildBrowser(
+    { ...current, pinnedUrls: ["https://weibo.com/7716940453/R3Ka7g7s0"] },
+    NOW,
+  );
+  const fresh = env.buildBrowser(current, "2026-09-09T16:30:00.000Z");
+  await env.pipeline.archiveImport(
+    env.store,
+    Buffer.from(
+      env.captures.encode({
+        schemaVersion: "idol-capture-import-v1",
+        captures: [old.capture, fresh.capture],
+        proofs: [old.proof, fresh.proof],
+        snapshots: [],
+        mappings: [],
+      }),
+    ),
+    env.registry,
+    "fixture-board-mixed",
+    env.options.now,
+  );
+  const result = await env.run(env.options);
+  assert.equal(result.changed, false);
+  assert.deepEqual(env.calls, []);
+  assert.equal(result.sources[0].reused, true);
+  assert.deepEqual(result.sources[0].observedAt, [
+    fresh.capture.source.observedAt,
+  ]);
+  const run = await env.store.readRun("activities", "server-daily-2026-09-10");
+  assert.deepEqual(JSON.parse(run.files["captures.json"]), [fresh.capture]);
+});
+
 test("免费补收选当天最新完整归档，保留已完成 daily 结果并可重复执行", async (t) => {
   const env = await setup(t, ["weibo-board", "weibo-freya"]);
   const board = env.registry.sources.find(

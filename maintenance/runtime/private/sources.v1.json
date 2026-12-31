@@ -21,8 +21,8 @@
       "kind": "aggregator",
       "state": "pilot",
       "collector": "manual-browser",
-      "pinnedUrls": ["https://weibo.com/7716940453/R3Ka7g7s0"],
-      "allowedUrlPrefixes": ["https://weibo.com/7716940453/"],
+      "pinnedUrls": ["https://weibo.com/7716940453/Rjxbxzfrn"],
+      "allowedUrlPrefixes": [],
       "note": "投稿聚合线索；整帖编辑与共用详情必须复核，不能从缺席推断取消。"
     },
     {

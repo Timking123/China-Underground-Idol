@@ -136,9 +136,17 @@ test("来源清单覆盖43个原文件，原始 SHA 与当前打包 SHA 分开�
         "e3ba7fe9042e307a3ac69e5037df2d23a06e8c3c375138503aa3ab3b7959c68d",
         "b908f45568aa0e94fde9e1e990e5f970dcd6a9a17dad45fe806c537c0df24278",
       ],
+      "maintenance/runtime/private/sources.v1.json": [
+        "3813cbb452f709f048f2b0b8ab7e3adc99630d0e64c780a1653f4d9be8c0d4ff",
+        "0318e16385877312eb39373dc9baea8d33d74b69da44a9be439b62c4a7b1ada9",
+      ],
+      "maintenance/runtime/private/src/sourceRegistry.ts": [
+        "3f52e9e00a647df8394c3396af89062be639373e67391e0402b72568c05e0cd9",
+        "9b8d6eaee24846cf22def0f3987d60220b1bd0dc155404c026377a58d2c66471",
+      ],
       "maintenance/runtime/private/src/sourceCapture.ts": [
         "85ef3436140700d3d7b2a028753f62dd5a1f8948fb2fae3c54e6a5419d07f9fc",
-        "227b48a2ebf2649749e2da810a6b3bbf292eaf1d6fd2c350d920f332cec431f4",
+        "56b566f26b569082b91e56e3ffd76d99f6c23ac5c9174fdbbdd898f9ce99b9fc",
       ],
       "maintenance/runtime/private/src/pipeline.ts": [
         "f06df34c3a4c428351bc1a7b6da7382f2908b77418c91625efdbdabf8106c887",

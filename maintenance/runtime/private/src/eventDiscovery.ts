@@ -6,14 +6,16 @@ import {
 import type { ReviewedEventChange } from "./eventApplication.ts";
 import { getCollectionWindow } from "./eventCandidates.ts";
 import {
+  aggregationDate,
+  aggregationYear,
   encode,
-  extractAggregation,
+  parseAggregationLine,
   sha256,
   verifyCapture,
-  type AggregationExtraction,
   type SourceCapture,
 } from "./sourceCapture.ts";
 import {
+  BOARD_URL,
   object,
   requireState,
   type RegisteredSource,
@@ -61,13 +63,15 @@ const BOARD: RegisteredSource = {
   kind: "aggregator",
   state: "pilot",
   collector: "manual-browser",
-  pinnedUrls: ["https://weibo.com/7716940453/R3Ka7g7s0"],
+  pinnedUrls: [BOARD_URL],
   allowedUrlPrefixes: [],
   note: "只有已审核主帖模板允许自动收录最少字段。",
 };
 const NOTES =
   "揭示板收录线索，活动安排待确认；场地、地址、入场及演出时刻、出演阵容和海报尚未核实，请查阅来源并在出发前确认。";
-type Row = AggregationExtraction["rows"][number] & { yearText: string };
+type Listing = ReturnType<typeof parseAggregationLine> & { line: number };
+type Row = Listing & { text: string; yearText: string; date: string };
+type HeldListing = Listing & { year: string | null };
 const normalize = (value: string): string =>
   value.normalize("NFKC").trim().replace(/\s+/gu, " ");
 const errorCode = (error: unknown): string =>
@@ -100,12 +104,62 @@ function verifyBoard(capture: SourceCapture, now: Date): void {
   );
 }
 
-/** 先校验全页链接数量，再固定行与锚点位置；坏行不能挪用后一条链接。 */
-function boardRows(
+/** 无年份推荐只能与明确年月段交叉核对，不能凭抓取时间推断年份。 */
+function reconcileRecommendations(
   capture: SourceCapture,
-  now: Date,
-): { rows: Row[]; reviews: AggregationDiscoveryReview[] } {
+  rows: Row[],
+  recommendations: Listing[],
+  held: HeldListing[],
+  reviews: AggregationDiscoveryReview[],
+): Row[] {
+  // 先看完整批次中的异议，不能因先后次序、推荐去重或跨帖而丢失取消信息。
+  const disputed = (item: Listing, year?: string) =>
+    held.some(
+      (other) =>
+        other.detailUrl === item.detailUrl &&
+        other.city === item.city &&
+        other.monthDay === item.monthDay &&
+        (!year || !other.year || other.year === year),
+    );
+  const conflicts = new Map<number, string>();
+  for (const row of rows)
+    if (disputed(row, row.date.slice(0, 4)))
+      conflicts.set(row.line, "aggregation_identity_conflict");
+  for (const item of recommendations) {
+    if (disputed(item)) {
+      conflicts.set(item.line, "aggregation_identity_conflict");
+      continue;
+    }
+    const sameName = (row: Row) =>
+      row.city === item.city && row.title === item.title;
+    const sameDay = (row: Row) => row.monthDay === item.monthDay;
+    const sameLink = (row: Row) => row.detailUrl === item.detailUrl;
+    if (rows.some((row) => sameDay(row) && sameName(row) && sameLink(row)))
+      continue;
+    // 单凭共用详情不合并多日场次。推荐日期冲突时隔离双方，保留无关场次。
+    const related = rows.filter(
+      (row) =>
+        (sameDay(row) && sameName(row)) ||
+        (item.detailUrl && sameLink(row) && (sameName(row) || sameDay(row))),
+    );
+    if (!related.length) {
+      reviews.push(review(capture, item.line, "unparsed_or_yearless_date_row"));
+      continue;
+    }
+    conflicts.set(item.line, "aggregation_recommendation_conflict");
+    for (const row of related)
+      conflicts.set(row.line, "aggregation_recommendation_conflict");
+  }
+  for (const [line, code] of conflicts)
+    reviews.push(review(capture, line, code));
+  return rows.filter((row) => !conflicts.has(row.line));
+}
+
+/** 先校验全页链接数量，再固定行与锚点位置；坏行不能挪用后一条链接。 */
+function boardRows(capture: SourceCapture, now: Date) {
   const rows: Row[] = [];
+  const held: HeldListing[] = [];
+  const recommendations: Listing[] = [];
   const reviews: AggregationDiscoveryReview[] = [];
   try {
     verifyBoard(capture, now);
@@ -121,29 +175,45 @@ function boardRows(
       "aggregation_link_count_mismatch",
     );
     let yearText = "";
-    let canonicalYear = "";
+    let year: string | null | undefined;
     let linkIndex = 0;
     for (const [index, raw] of lines.entries()) {
       const line = raw.trim();
-      if (/^\d{4}\s*年/u.test(line)) {
-        const year = /^(20\d{2})\s*年$/u.exec(line);
+      const heading = aggregationYear(line);
+      if (heading !== undefined) {
         // 保留真实年份原文作证据；未知年份标题清除状态，不能沿用上年。
-        yearText = year ? raw : "";
-        canonicalYear = year ? `${year[1]}年` : "";
+        year = heading;
+        yearText = raw;
         continue;
       }
       if (!/^\d{1,2}\//u.test(line)) continue;
-      const rowLinks = /\s微博正文$/u.test(line) ? [links[linkIndex++]] : [];
+      const link = /\s微博正文$/u.test(line) ? links[linkIndex++] : undefined;
       try {
-        const extracted = extractAggregation(
-          { ...capture, bodyText: `${canonicalYear}\n${raw}`, links: rowLinks },
-          now,
-        ).rows[0];
-        const row: Row = {
+        const extracted = parseAggregationLine(
+          line,
+          link,
+          capture.source.sourceUrl,
+        );
+        const item: Listing = {
           ...extracted,
           line: index + 1,
           title: normalize(extracted.title),
           city: normalize(extracted.city),
+        };
+        if (item.issue) {
+          if (item.detailUrl) held.push({ ...item, year: year ?? null });
+          reviews.push(review(capture, item.line, item.issue));
+          continue;
+        }
+        if (year === undefined) {
+          recommendations.push(item);
+          continue;
+        }
+        requireState(year, "unparsed_or_yearless_date_row");
+        const row: Row = {
+          ...item,
+          text: raw,
+          date: aggregationDate(year, item.monthDay),
           yearText,
         };
         const valid = validateEventDataset(
@@ -161,10 +231,11 @@ function boardRows(
         reviews.push(review(capture, index + 1, errorCode(error)));
       }
     }
+    return { rows, recommendations, held, reviews };
   } catch (error) {
     reviews.push(review(capture, null, errorCode(error)));
   }
-  return { rows, reviews };
+  return { rows: [], recommendations: [], held: [], reviews };
 }
 
 /** 有详情时身份含日期与城市，保留同帖多日；无详情时使用逐条规范化字段。 */
@@ -324,11 +395,23 @@ function collectAggregationDiscoveries(
         .map((capture) => [capture.captureId, capture]),
     ).values(),
   ];
-  const entries = eligible.flatMap((capture) => {
-    const parsed = boardRows(capture, now);
+  const boards = eligible.map((capture) => ({
+    capture,
+    ...boardRows(capture, now),
+  }));
+  const held = boards.flatMap((board) => board.held);
+  const entries = boards.flatMap((parsed) => {
+    const { capture } = parsed;
+    const rows = reconcileRecommendations(
+      capture,
+      parsed.rows,
+      parsed.recommendations,
+      held,
+      parsed.reviews,
+    );
     result.reviews.push(...parsed.reviews);
     result.summary.conflicts += parsed.reviews.length;
-    return parsed.rows.map((row) => ({
+    return rows.map((row) => ({
       capture,
       row,
       event: eventFor(capture, row),
@@ -415,7 +498,7 @@ function collectAggregationDiscoveries(
       if (
         target.date !== row.date ||
         target.city !== row.city ||
-        ((!explicitIds.length || target.id === event.id) &&
+        ((!explicitIds.length || target.id.startsWith("e-board-")) &&
           normalize(target.title) !== row.title)
       ) {
         conflict("aggregation_existing_fields_conflict", [target.id]);

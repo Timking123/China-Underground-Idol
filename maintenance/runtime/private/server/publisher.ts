@@ -17,7 +17,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { assertMaintenanceEnabled } from "./maintenanceControl.ts";
-import { publicationCapacityCode } from "./publicationCapacity.ts";
+import { publicationGit } from "./gitPublicationCommand.ts";
+import {
+  checkDiscoveryPublication,
+  publicationCapacityCode,
+} from "./publicationCapacity.ts";
 import {
   ARTIFACT_MANIFEST,
   isGeneratedPublicPath,
@@ -719,14 +723,19 @@ export interface PublicationDependencies {
   now: () => Date;
 }
 async function command(file: string, args: string[], cwd: string) {
-  try {
+  const execute = async (timeout: number) => {
     const result = await exec(file, args, {
       cwd,
       encoding: "utf8",
-      timeout: 600_000,
+      timeout,
       maxBuffer: 10_000_000,
     });
     return result.stdout;
+  };
+  if (file === "git")
+    return publicationGit(args, execute, assertMaintenanceEnabled);
+  try {
+    return await execute(600_000);
   } catch (error) {
     if (file === "npm") {
       const code = publicationCapacityCode(error);
@@ -735,7 +744,7 @@ async function command(file: string, args: string[], cwd: string) {
     throw new Error(
       file === "/usr/bin/python3"
         ? "publication_vault_verify_failed"
-        : `publication_command_failed_${file === "git" ? "git" : "npm"}`,
+        : "publication_command_failed_npm",
       { cause: error },
     );
   }
@@ -878,15 +887,22 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         return { changed: false, baseSha };
       }
       const signed = options.signed;
+      const discovery = /^server-discovery-bootstrap-\d{4}-\d{2}-\d{2}$/u.test(
+        runId,
+      );
+      const checkDiscovery = () =>
+        checkDiscoveryPublication(options, deps.now());
+      if (discovery) await checkDiscovery();
       if (!updates.length) {
         requireState(!signed, "publication_signed_change_missing");
         return { changed: false };
       }
-      const allowed = /^shows-\d{4}-\d{2}-\d{2}$/u.test(runId)
-        ? "data/events.v1.json"
-        : /^weekly-\d{4}-\d{2}-\d{2}$/u.test(runId)
-          ? "data/follower-observations.v2.json"
-          : null;
+      const allowed =
+        discovery || /^shows-\d{4}-\d{2}-\d{2}$/u.test(runId)
+          ? "data/events.v1.json"
+          : /^weekly-\d{4}-\d{2}-\d{2}$/u.test(runId)
+            ? "data/follower-observations.v2.json"
+            : null;
       requireState(
         signed &&
           signed.runId === runId &&
@@ -1083,6 +1099,8 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
         "publication_post_commit_manifest_drift",
       );
       (deps.assertEnabled ?? assertMaintenanceEnabled)();
+      // 构建、浏览器校验可能跨日；推送前仍须是原签收和同日归档。
+      if (discovery) await checkDiscovery();
       await git(["push", "origin", "HEAD:main"]);
       requireState(
         (await gitValue(["ls-remote", "origin", "refs/heads/main"])).split(
