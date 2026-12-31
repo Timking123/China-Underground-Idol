@@ -892,7 +892,13 @@ function nationAccount(row, old, accounts, handles) {
       profileUrl,
       handle,
       handleKey: handle.slice(1),
-      nationProfileAt: observedAt,
+      // 补充团体定位不代表重新打开过账号主页。
+      nationProfileAt:
+        row.evidence.find((e) => e.url === profileUrl)?.observedAt ??
+        row.evidence.find(
+          (e) => evidencePage(e) === evidencePage({ url: profileUrl }),
+        )?.observedAt ??
+        observedAt,
     });
   } else {
     check(

@@ -17,19 +17,15 @@ import {
   readPublicArtifactManifest,
   readOrdinaryPublicFile,
 } from "./publicArtifacts.mjs";
-import {
-  releaseBudget,
-  packagePlan,
-  releaseGzip,
-  checkVaultSize,
-} from "./siteBudget.mjs";
+import { releaseBudget, releaseGzip, checkVaultSize } from "./siteBudget.mjs";
+import { fitSitePlan } from "./siteMediaPlan.mjs";
 import { compactArchive } from "./compactArchive.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const compressible = /\.(?:html|css|js|json|ics|svg)$/u;
 
-// 旧档案已有独立的 .gz 地址，完整保留。新团尚无场次时，六行日历通常比其 gzip 还小。
+// 旧日历已有独立的 .gz 地址，完整保留。新团尚无场次时，六行日历通常比其 gzip 还小。
 // 仅识别生成器的空日历格式。出现事件、附加字段、其他类型或长内容即恢复预压缩。
 export function needsGzip(file, bytes) {
   if (!compressible.test(file)) return false;
@@ -121,7 +117,7 @@ async function planFiles(root, localPosters, inspect, proof) {
   )
     throw new Error("候选包路径重复");
   if (proof) await verifyBuildOutputs(root, proof, localPosters, sourceRecords);
-  return packagePlan(records, compressed);
+  return fitSitePlan(records, compressed);
 }
 
 export async function packageSite(

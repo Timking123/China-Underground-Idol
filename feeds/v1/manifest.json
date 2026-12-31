@@ -1340,9 +1340,58 @@
     },
     {
       "type": "group",
+      "id": "g1038",
+      "label": "THRES_NOISE",
+      "path": "feeds/v1/groups/g1038.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1039",
+      "label": "甜雾游园MistCarnival",
+      "path": "feeds/v1/groups/g1039.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
       "id": "g104",
       "label": "Dessugary午後糖霜",
       "path": "feeds/v1/groups/g104.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1040",
+      "label": "海岸线少女COASTLiNE",
+      "path": "feeds/v1/groups/g1040.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1041",
+      "label": "空庭寻响Courtecho",
+      "path": "feeds/v1/groups/g1041.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1042",
+      "label": "NOIR",
+      "path": "feeds/v1/groups/g1042.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1043",
+      "label": "Twinkle²",
+      "path": "feeds/v1/groups/g1043.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1044",
+      "label": "Utopia守护计划",
+      "path": "feeds/v1/groups/g1044.ics",
       "eventCount": 0
     },
     {

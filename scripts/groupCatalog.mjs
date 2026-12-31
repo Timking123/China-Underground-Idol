@@ -259,7 +259,8 @@ function project(group) {
   const avatarObservedAt = !image
     ? null
     : nation?.avatarPath
-      ? nation.observedAt
+      ? (nation.evidence.find((e) => e.url === nation.avatarSourceUrl)
+          ?.observedAt ?? nation.observedAt)
       : review?.profile?.avatarAssetPath === image.src
         ? (review.profile.avatarObservedAt ?? null)
         : supplement?.state === "accepted_candidate" &&

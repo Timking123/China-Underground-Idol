@@ -41,9 +41,11 @@ export function releaseBudget(totalBytes) {
   };
 }
 
-export function packagePlan(records, compressed) {
-  // 与两级发布器逐路径计数，原图、变体和预压缩副本各占一项。
-  if (records.length > 10_000) throw Error("发布清单超过 10000 项");
+export const maxEntries = 10_000;
+export const vaultLimitBytes = 60_000_000;
+
+// 与正式清单共用序列化及文件上限。投影只推迟条目数裁决，不豁免其他错误。
+export function packageContents(records) {
   for (const { bytes } of records)
     if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 20_000_000)
       throw Error("发布单文件字节数无效或超限");
@@ -56,14 +58,20 @@ export function packagePlan(records, compressed) {
   const budget = releaseBudget(
     records.reduce((sum, item) => sum + item.bytes, 0),
   );
-  return { records, compressed, manifest, budget };
+  return { manifest, budget };
+}
+
+export function packagePlan(records, compressed) {
+  // 与两级发布器逐路径计数，原图、变体和预压缩副本各占一项。
+  if (records.length > maxEntries) throw Error("发布清单超过 10000 项");
+  return { records, compressed, ...packageContents(records) };
 }
 
 export function checkVaultSize(totalBytes) {
   if (
     !Number.isSafeInteger(totalBytes) ||
     totalBytes < 0 ||
-    totalBytes >= 60_000_000
+    totalBytes >= vaultLimitBytes
   )
     throw new Error("紧凑候选含清单必须小于 60 MB");
 }

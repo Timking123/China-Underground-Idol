@@ -1,16 +1,19 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-import { releaseBudget, packagePlan, releaseGzip } from "./siteBudget.mjs";
+import { releaseBudget } from "./siteBudget.mjs";
 import { validateMedia, MEDIA_MANIFEST, sha256 } from "./validateMedia.mjs";
 import { readAtlas } from "./mapAtlas.mjs";
-import { isPublicImage, originalsManifestPath } from "./siteManifest.mjs";
+import { isOriginalMediaPath, projectMediaVault } from "./siteMediaPlan.mjs";
+export {
+  isOriginalMediaPath,
+  originalManifest,
+  projectMediaVault,
+} from "./siteMediaPlan.mjs";
 import { buildGroupCatalog } from "./groupCatalog.mjs";
-import { readEventAssets, isLocalEventPosterPath } from "./eventAssets.mjs";
+import { readEventAssets } from "./eventAssets.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const optimized = "assets/media-optimized/";
-export const isOriginalMediaPath = (name) =>
-  isPublicImage(name) || isLocalEventPosterPath(name);
 const sum = (records) =>
   records.reduce((total, record) => total + record.bytes, 0);
 
@@ -169,70 +172,6 @@ export async function auditMedia(root, records, textFiles, dataset) {
   }
   const files = mediaInventory(records, manifest, atlas, textFiles, links);
   return { files, links };
-}
-
-// SVG 保持现有普通文件与 gzip 配对。原图仓只接收逐项核准的位图，绝不按哈希合并 URL。
-export function originalManifest(records) {
-  const files = records
-    .filter(
-      ({ path: name }) => isOriginalMediaPath(name) && !name.endsWith(".svg"),
-    )
-    .map(({ path, sha256, bytes }) => ({ path, sha256, bytes }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const sizes = new Map();
-  const names = new Set();
-  if (!files.length || files.length > 10000)
-    throw new Error("原图清单条目数无效");
-  for (const item of files) {
-    const key = item.path.toLowerCase();
-    if (
-      names.has(key) ||
-      path.basename(item.path).length > 255 ||
-      !Number.isSafeInteger(item.bytes) ||
-      item.bytes < 1 ||
-      item.bytes > 20_000_000 ||
-      typeof item.sha256 !== "string" ||
-      !/^[a-f0-9]{64}$/u.test(item.sha256) ||
-      (sizes.has(item.sha256) && sizes.get(item.sha256) !== item.bytes)
-    )
-      throw new Error("原图清单条目无效");
-    sizes.set(item.sha256, item.bytes);
-    names.add(key);
-  }
-  const raw = Buffer.from(
-    JSON.stringify({ schemaVersion: "idol-media-originals-v1", files }) + "\n",
-  );
-  if (raw.length > 2_000_000) throw new Error("原图清单过大");
-  return raw;
-}
-
-// 两种候选独立保存。私有构建凭据始终核对完整输入和全部原图，拆包发生在验证之后。
-export function projectMediaVault(full) {
-  const raw = originalManifest(full.records);
-  const files = JSON.parse(raw).files;
-  const removed = new Set(files.map((file) => file.path));
-  const records = full.records.filter((file) => !removed.has(file.path));
-  const compressed = new Map(full.compressed);
-  for (const [name, bytes] of [
-    [originalsManifestPath, raw],
-    [originalsManifestPath + ".gz", releaseGzip(raw)],
-  ]) {
-    compressed.set(name, bytes);
-    records.push({ path: name, bytes: bytes.length, sha256: sha256(bytes) });
-  }
-  const plan = packagePlan(records, compressed);
-  const totalBytes = plan.budget.totalBytes + Buffer.byteLength(plan.manifest);
-  return {
-    ...plan,
-    vault: {
-      version: sha256(raw),
-      paths: files.length,
-      files: records.length,
-      totalBytes,
-      limitBytes: 60_000_000,
-      checksumSha256: sha256(plan.manifest),
-    },
-  };
 }
 
 export async function rehearseMedia(root = defaultRoot) {

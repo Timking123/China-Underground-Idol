@@ -3,6 +3,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { readOrdinaryPublicFile } from "./publicArtifacts.mjs";
 import { publicFiles } from "./siteManifest.mjs";
+import { matchesGroupGzip } from "./siteMediaPlan.mjs";
 import { safePath } from "./mediaFiles.mjs";
 import { directory, stateOf } from "./siteBuildProof.mjs";
 
@@ -51,7 +52,7 @@ async function inspect(root, files, dirs = parents(files)) {
   if (seen.size !== files.size) throw new Error("候选存在缺失文件，保留待核");
 }
 
-async function previousCandidate(root, allowed, recovery) {
+async function previousCandidate(root, allowed, recovery, omitted) {
   if (!(await stateOf(root))) return null;
   const owner = await directory(root);
   if (!(await stateOf(path.join(root, checksum))))
@@ -64,12 +65,26 @@ async function previousCandidate(root, allowed, recovery) {
     const match = /^([a-f0-9]{64}) {2}([A-Za-z0-9_./-]+)$/u.exec(line);
     if (!match || files.has(match[2]))
       throw new Error("旧候选清单行无效或重复，保留待核");
-    if (!allowed.has(match[2]))
+    if (!allowed.has(match[2]) && !omitted?.has(match[2]))
       throw new Error(`旧候选存在已撤下或非白名单文件：${match[2]}`);
     files.set(match[2], match[1]);
   }
   if (!publicFiles.every((name) => files.has(name)))
     throw new Error("旧候选清单缺少必要文件，保留待核");
+  // 仅允许本轮容量计划明确省略的单团副本。先核旧副本与旧原文同版，
+  // 新包仍要包含原文；后续 inspect 继续逐项核旧清单、文件、目录与链接。
+  for (const name of files.keys()) {
+    if (allowed.has(name)) continue;
+    const original = name.slice(0, -3);
+    if (!allowed.has(original) || !files.has(original))
+      throw new Error(`旧候选预压缩副本缺少原文：${name}`);
+    const bytes = await readOrdinaryPublicFile(root, name);
+    if (
+      digest(bytes) !== files.get(name) ||
+      !matchesGroupGzip(name, bytes, files.get(original))
+    )
+      throw new Error(`旧候选预压缩副本与清单或原文不符：${name}`);
+  }
   files.set(checksum, digest(raw));
   return { owner, files };
 }
@@ -112,7 +127,12 @@ export async function installCandidate(root, plan, checkSources) {
   await requireAbsent(backup, instructions);
   const { records, compressed, manifest } = plan;
   const expected = new Map(records.map((item) => [item.path, item.sha256]));
-  const old = await previousCandidate(output, expected, instructions);
+  const old = await previousCandidate(
+    output,
+    expected,
+    instructions,
+    plan.omittedGzip,
+  );
   if (old?.files.get(checksum) === digest(manifest)) {
     await checkSources();
     await inspect(output, old.files);

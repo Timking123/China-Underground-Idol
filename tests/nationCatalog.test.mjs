@@ -488,6 +488,27 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
       g.id,
     );
     assert.equal(g.avatar?.src, row.avatarPath ?? old?.avatar?.src, g.id);
+    // 字段证据与补录时间分离，不能挪用其他链接或粉丝观察日期。
+    for (const [label, url] of [
+      ["已复核账号主页", row.profileUrl],
+      ["资料头像来源", row.avatarSourceUrl],
+    ]) {
+      if (!url) continue;
+      const field = g.sources.filter((s) => s.label === label && s.url === url);
+      assert.equal(field.length, 1, g.id + label);
+      const source = row.evidence.find((e) => e.url === url);
+      const id =
+        label === "已复核账号主页" &&
+        /^https:\/\/weibo\.com\/u\/(\d+)$/u.exec(url)?.[1];
+      const mirror = id
+        ? row.evidence.find((e) => e.url === "https://www.sina.cn/media/" + id)
+        : null;
+      assert.equal(
+        field[0].observedAt,
+        source?.observedAt ?? mirror?.observedAt ?? row.observedAt,
+        g.id + label,
+      );
+    }
     assert.equal(
       g.activity.province,
       row.province === undefined ? old.activity.province : row.province,
