@@ -158,10 +158,20 @@ try {
         await page.locator("#groups-count").innerText(),
         `本地 ${localIds.length} 份团体档案 · 另有跨城 ${crossIds.length} 份`,
       );
-      assert.deepEqual(
-        await ids(page.locator("#groups-other-cities li a")),
-        crossIds,
-      );
+      // 同一跨城团既能开档案，也能回首页定位。逐行验两个去向，不能把链接数当团数。
+      const crossRows = page.locator("#groups-other-cities li");
+      assert.equal(await crossRows.count(), crossIds.length);
+      for (const entry of ["group.html", "index.html"]) {
+        const links = crossRows.locator(`a[href^="${entry}?group="]`);
+        assert.deepEqual(await ids(links), crossIds);
+        assert.ok(
+          await links.evaluateAll((nodes) =>
+            nodes.every(
+              (node) => node.closest("li")?.querySelectorAll("a").length === 2,
+            ),
+          ),
+        );
+      }
       // 名录可能分页。每页必须前进，且最后一页不得遗漏或多出任何团号。
       const listed = [];
       while (listed.length < localIds.length) {
