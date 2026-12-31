@@ -92,7 +92,8 @@ function makeCard(
   const map = groupMapTarget(group);
   const actions = element("div", "", "groups-detail-actions");
   actions.append(followButton("group", group.id, group.name), link(map.label, map.href));
-  if (single && !group.activity.city)
+  // 城市核实后仍可从名录直接进入该团的场次，不把机构账号当作演出团体。
+  if (single)
     actions.append(
       link(
         "查本团场次",

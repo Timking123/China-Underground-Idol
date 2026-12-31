@@ -273,17 +273,33 @@ function sourcesSection(group: CatalogGroup): HTMLElement {
   }
   if (group.sources.length) {
     const details = element("details");
-    details.append(
-      element("summary", `查看 ${group.sources.length} 项来源与观察日期`),
-    );
     const list = element("ul", "", "groups-source-list");
+    // 同一地址只建一个可点击入口，分别保留历次观察的用途、说明和时间。
+    const byUrl = new Map<string, HTMLLIElement>();
     for (const source of group.sources) {
-      const item = element("li");
-      item.append(link(source.label, source.url, true));
-      if (source.note && group.profileInfo) item.append(element("p",source.note));
-      item.append(element("p", source.observedAt ? "观察于 "+displayDate(source.observedAt) : "观察日期未记录"));
-      list.append(item);
+      let item = byUrl.get(source.url);
+      if (!item) {
+        item = element("li");
+        item.append(link(source.label, source.url, true));
+        byUrl.set(source.url, item);
+        list.append(item);
+      } else {
+        item.append(element("strong", source.label));
+      }
+      if (source.note && group.profileInfo)
+        item.append(element("p", source.note));
+      item.append(
+        element(
+          "p",
+          source.observedAt
+            ? "观察于 " + displayDate(source.observedAt)
+            : "观察日期未记录",
+        ),
+      );
     }
+    details.append(
+      element("summary", `查看 ${byUrl.size} 个来源与 ${group.sources.length} 条观察记录`),
+    );
     details.append(list);
     section.append(details);
   } else {

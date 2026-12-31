@@ -20,6 +20,9 @@ const { chromium } = await import(
     : "playwright"
 );
 const catalog = await buildGroupCatalog(root);
+const cloud = catalog.groups.find((group) => group.id === "g410");
+assert.ok(cloud);
+const activityCity = cloud.activity.city || "城市待核实";
 await writeGroupRecovery(root, catalog);
 const dataset = JSON.parse(await readFile("data/events.v1.json", "utf8"));
 const images = JSON.parse(
@@ -233,7 +236,9 @@ try {
         0,
       );
       assert.match(await page.locator("main h1").innerText(), /云梦/);
-      assert.match(await page.locator("main").innerText(), /城市待核实/);
+      assert.ok(
+        (await page.locator("main").innerText()).includes(activityCity),
+      );
       assert.equal(
         (await page.locator('main a[href="groups/g410.html"]').count()) >= 1,
         true,
@@ -271,7 +276,10 @@ try {
               .count(),
             1,
           );
-        assert.equal(await page.locator(".groups-visual").count(), 0);
+        assert.equal(
+          await page.locator(".groups-visual").count(),
+          Number(Boolean(cloud.visual || cloud.avatar)),
+        );
       }
       assert.equal(
         await page.locator(".groups-detail-hero").count(),
@@ -445,7 +453,7 @@ try {
           await page.locator("#groups-query").fill("云梦");
           await page.locator("#groups-query").press("Enter");
           const card = page.locator('[data-group-id="g410"]');
-          assert.match(await card.innerText(), /城市待核实/);
+          assert.ok((await card.innerText()).includes(activityCity));
           assert.equal(
             await card
               .locator('a[href="events.html?group=g410&period=all"]')
