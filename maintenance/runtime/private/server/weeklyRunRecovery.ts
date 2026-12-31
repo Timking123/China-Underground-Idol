@@ -40,6 +40,7 @@ function paths(stateRoot: string, runId: string) {
     original: resolve(stateRoot, "runs", runId, "receipt.json"),
     request: resolve(stateRoot, "weekly-recoveries", runId, "request.json"),
     recovery: resolve(stateRoot, "weekly-recoveries", runId, "receipt.json"),
+    blocked: resolve(stateRoot, "weekly-recoveries", runId, "blocked.json"),
   };
 }
 
@@ -131,6 +132,11 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
   const original = await read(files.original);
   const request = await read(files.request);
   const recovery = await read(files.recovery);
+  const blocked = await read(files.blocked);
+  requireState(
+    !blocked || (request && !recovery),
+    "weekly_run_recovery_conflicting_result",
+  );
   const now = at.getTime();
   if (!original) {
     requireState(!request && !recovery, "weekly_run_recovery_orphaned");
@@ -187,6 +193,30 @@ async function inspect(stateRoot: string, runId: string, at = new Date()) {
         Date.parse(value.requestedAt) <= now,
       "weekly_run_recovery_request_mismatch",
     );
+    if (blocked) {
+      const stopped = blocked.value;
+      requireState(
+        stopped.schemaVersion === "idol-weekly-recovery-blocked-v1" &&
+          stopped.status === "blocked" &&
+          stopped.runId === runId &&
+          stopped.requestSha256 === request.sha256 &&
+          stopped.originalReceiptSha256 === original.sha256 &&
+          typeof stopped.code === "string" &&
+          /^[a-z][a-z0-9_]{0,94}$/u.test(stopped.code) &&
+          isTimestamp(stopped.finishedAt) &&
+          Date.parse(stopped.finishedAt) >= Date.parse(value.requestedAt) &&
+          Date.parse(stopped.finishedAt) <= now,
+        "weekly_run_recovery_invalid_blocked",
+      );
+      return {
+        files,
+        attempt,
+        original,
+        request,
+        recovery,
+        effective: stopped,
+      };
+    }
     if (recovery) {
       const receipt = recovery.value;
       requireState(
@@ -237,6 +267,10 @@ async function eligible(
     "weekly_run_recovery_invalid_hash",
   );
   const state = await inspect(stateRoot, runId, now);
+  requireState(
+    state.effective?.schemaVersion !== "idol-weekly-recovery-blocked-v1",
+    "weekly_run_recovery_stopped",
+  );
   requireState(
     state.original?.sha256 === expectedReceiptSha256,
     "weekly_run_recovery_original_hash_mismatch",
@@ -292,6 +326,30 @@ export async function readWeeklyRunReceipt(
   now = new Date(),
 ): Promise<Record<string, unknown> | null> {
   return (await inspect(stateRoot, runId, now)).effective;
+}
+
+/** 恢复中首次故障单独签收。历史的部分响应不能掩盖后续超扣、身份或未知实扣。 */
+export async function blockWeeklyRunRecovery(
+  stateRoot: string,
+  runId: string,
+  expectedReceiptSha256: string,
+  failure: { code: string; finishedAt: string; [key: string]: unknown },
+) {
+  const state = await inspect(stateRoot, runId);
+  requireState(
+    state.request &&
+      !state.recovery &&
+      state.original?.sha256 === expectedReceiptSha256,
+    "weekly_run_recovery_request_mismatch",
+  );
+  await writeOnce(state.files.blocked, {
+    ...failure,
+    schemaVersion: "idol-weekly-recovery-blocked-v1",
+    runId,
+    status: "blocked",
+    requestSha256: state.request.sha256,
+    originalReceiptSha256: expectedReceiptSha256,
+  });
 }
 
 export async function completeWeeklyRunRecovery(

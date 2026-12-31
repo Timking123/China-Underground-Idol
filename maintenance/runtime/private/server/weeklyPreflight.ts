@@ -445,6 +445,10 @@ export async function selectWeeklyRunId(
       continue;
     }
     if (receipt.status === "blocked") {
+      requireState(
+        receipt.schemaVersion !== "idol-weekly-recovery-blocked-v1",
+        "weekly_run_recovery_stopped",
+      );
       if (
         receipt.code !== "incomplete_weekly_response" &&
         (await priceRecoveryMode(stateRoot, id, receipt.code)) ===

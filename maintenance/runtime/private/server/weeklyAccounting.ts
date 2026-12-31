@@ -253,9 +253,12 @@ export function projectWeeklyAccounting(
           row.billingType === 1 &&
           typeof row.creditsDeducted === "number" &&
           charged !== null &&
-          charged >= 0 &&
-          (maximum === undefined || (maximum !== null && charged <= maximum)),
+          charged >= 0,
         "weekly_accounting_usage_invalid",
+      );
+      requireAccounting(
+        maximum === undefined || (maximum !== null && charged <= maximum),
+        "weekly_accounting_overcharge",
       );
       // 部分账号缺失时保留实际计数及扣费，返回资料与计费契约交由 reconciliation 校验。
       const credits = row.creditsDeducted;

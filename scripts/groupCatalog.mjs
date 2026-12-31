@@ -366,10 +366,42 @@ export async function readDisplayMap(
     mode,
     now,
   );
+  const legacy = await readFollowerObservations(root);
+  const scoped = await readScopedFollowerObservations(root);
+  if (through === "regional" && mode === "current") {
+    // 区域金标只展示该代已确认的账号。先用完整全国目录逐笔验身份，不能跳过未知或错绑记录。
+    const full = reviewedDirectory(
+      observed,
+      await readCurrentReview(root),
+      mode,
+      now,
+    );
+    followers.overlayCombinedFollowerObservations(
+      full.groups,
+      legacy,
+      scoped,
+      now,
+      mode,
+      source.groups,
+    );
+    const regional = new Map(current.groups.map((group) => [group.id, group]));
+    scoped.records = scoped.records.filter(
+      (record) =>
+        record.identityGate !== "reviewed_directory" ||
+        followers.scopedFollowerIdentity(regional.get(record.groupId), record),
+    );
+    scoped.updatedAt = scoped.records.reduce(
+      (latest, record) =>
+        !latest || Date.parse(record.followersObservedAt) > Date.parse(latest)
+          ? record.followersObservedAt
+          : latest,
+      null,
+    );
+  }
   current.groups = followers.overlayCombinedFollowerObservations(
     current.groups,
-    await readFollowerObservations(root),
-    await readScopedFollowerObservations(root),
+    legacy,
+    scoped,
     now,
     mode,
     source.groups,

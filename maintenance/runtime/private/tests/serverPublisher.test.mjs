@@ -122,7 +122,8 @@ async function fixture(t, overrides = {}) {
         committed = true;
         return "committed";
       }
-      if (args[0] === "ls-remote") return `${NEW}\trefs/heads/main\n`;
+      if (args[0] === "ls-remote")
+        return `${committed ? NEW : OLD}\trefs/heads/main\n`;
       if (args[0] === "add" || args[0] === "push") return "";
       throw new Error(`unexpected fake command: ${args[0]}`);
     },
@@ -681,6 +682,35 @@ test("收费前拒绝未结准备、残留差量及维护分支漂移，无构�
   );
   await put(f.options.stateRoot, "publish/preparing.json", "{}");
   await assert.rejects(check(), /publication_preparing_requires_review/);
+  assert.ok(
+    !f.calls.some(
+      (c) => c[0] === "npm" || ["push", "fetch", "commit"].includes(c[1]),
+    ),
+  );
+});
+
+test("收费前逐次核对远端主分支，拒绝过期、缺失或多义响应", async (t) => {
+  let reply = `${OLD}\trefs/heads/main\n`;
+  const f = await fixture(t, {
+    command: async (file, args) => {
+      if (file === "git" && args[0] === "ls-remote") {
+        assert.deepEqual(args, ["ls-remote", "origin", "refs/heads/main"]);
+        return reply;
+      }
+    },
+  });
+  await put(path.join(f.options.stageRoot, "site"), INPUT, "original\n");
+  const check = () =>
+    f.prepare({ ...f.options, inspectOnly: true, runId: "weekly-2027-01-01" });
+  assert.equal((await check()).baseSha, OLD);
+  for (reply of [
+    `${NEW}\trefs/heads/main\n`,
+    "",
+    reply + reply,
+    `${OLD}\trefs/heads/other`,
+  ])
+    await assert.rejects(check(), /publication_remote_changed/);
+  assert.equal(f.calls.filter((c) => c[1] === "ls-remote").length, 5);
   assert.ok(
     !f.calls.some(
       (c) => c[0] === "npm" || ["push", "fetch", "commit"].includes(c[1]),

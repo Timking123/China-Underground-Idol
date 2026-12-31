@@ -200,12 +200,27 @@ test("省市、湾区和跨城单列，地址栏往返不增减本地团数", ()
   assert.deepEqual(matches("ELEWINK", sz), []);
   assert.equal(get("g494").activity.city, "珠海市");
 });
-test("旧团冻结，新团不继承原账号观察；港澳官号及未知值不混充微博", () => {
+test("旧团冻结，新团不继承原账号观察；港澳官号及未知值不混充微博", async () => {
   assert.deepEqual(matches("永续茶会"), ["g169"]);
   assert.equal(get("g169").officialUrl, null);
   assert.equal(get("g169").followers, null);
   assert.equal(get("g491").officialUrl, "https://weibo.com/u/7900435368");
-  assert.equal(get("g491").followers, null);
+  const own = JSON.parse(
+    await read("data/follower-observations.v2.json"),
+  ).records.find(
+    (r) =>
+      r.groupId === "g491" &&
+      r.uid === "7900435368" &&
+      r.identityGate === "reviewed_directory",
+  );
+  assert.equal(
+    get("g491").followers?.value ?? null,
+    own?.followersValue ?? null,
+  );
+  assert.equal(
+    get("g491").followers?.observedAt ?? null,
+    own?.followersObservedAt ?? null,
+  );
   for (const g of groups.filter((g) =>
     g.activity.province?.includes("特别行政区"),
   )) {

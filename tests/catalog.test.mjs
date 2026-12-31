@@ -39,6 +39,24 @@ const source = JSON.parse(
 const observations = JSON.parse(
   await readFile(path.join(root, "data/follower-observations.v2.json"), "utf8"),
 );
+function checkDirectoryFollowers(group, entry) {
+  const observed = observations.records.find(
+    (item) =>
+      item.groupId === group.id &&
+      item.identityGate === "reviewed_directory" &&
+      item.sourceUrl === group.officialUrl,
+  );
+  assert.equal(
+    group.followers?.observedAt ?? null,
+    observed?.followersObservedAt ?? entry.capturedAt,
+    group.id,
+  );
+  assert.equal(
+    group.followers?.value ?? null,
+    observed?.followersValue ?? entry.followers,
+    group.id,
+  );
+}
 const current = JSON.parse(
   await readFile(path.join(root, "data/公开补充复核.json"), "utf8"),
 ).current;
@@ -151,8 +169,7 @@ test("粉丝沿用已采用观察时间，其他来源与未知地区不变，�
         !original && !current.additions.some((item) => item.id === group.id),
       );
       assert.equal(group.officialUrl, entry.profileUrl);
-      assert.equal(group.followers?.observedAt ?? null, entry.capturedAt);
-      assert.equal(group.followers?.value ?? null, entry.followers);
+      checkDirectoryFollowers(group, entry);
       assert.equal(group.styleState, "uncertain");
       assert.deepEqual(group.founding, { province: null, city: null });
       assert.deepEqual(group.activity, {
@@ -170,8 +187,7 @@ test("粉丝沿用已采用观察时间，其他来源与未知地区不变，�
       const extra = current.additions.find((item) => item.id === group.id);
       assert.ok(extra);
       assert.equal(group.officialUrl, "https://weibo.com/u/" + extra.uid);
-      assert.equal(group.followers.observedAt, extra.capturedAt);
-      assert.equal(group.followers.value, extra.followers);
+      checkDirectoryFollowers(group, extra);
       assert.equal(group.styleState, "uncertain");
       assert.deepEqual(group.founding, { province: null, city: null });
       assert.deepEqual(group.activity, {
@@ -376,8 +392,7 @@ test("十二月复核只更新有证据的条目，不给新团虚构归档坐�
   for (const r of current.additions) {
     const g = known(r.id);
     assert.equal(g.officialUrl, "https://weibo.com/u/" + r.uid);
-    assert.equal(g.followers.observedAt, r.capturedAt);
-    assert.equal(g.followers.value, r.followers);
+    checkDirectoryFollowers(g, r);
     assert.ok(
       g.sources.some(
         (s) =>

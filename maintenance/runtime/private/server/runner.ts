@@ -249,11 +249,64 @@ async function maintenance(kind: "daily" | "weekly") {
       startedAt: new Date().toISOString(),
     });
   }
+  let monthly:
+    | {
+        deferred: number;
+        balanceAfter?: number;
+        actualChargedCredits?: number | null;
+        profileReview?: { count: number; sha256: string };
+      }
+    | undefined;
+  const incidents: { code: string; source?: string; action?: string }[] = [];
+  // 同类来源故障合并一次通知；具名来源与细节保留在私有回执。
+  const notificationFailures: {
+    code: string;
+    status: string;
+    notificationCode: string;
+  }[] = [];
+  const notices: { code: string; status: string; notificationCode: string }[] =
+    [];
+  const sent = new Set<string>();
+  const deliver = async () => {
+    for (const incident of new Map(
+      incidents.map((item) => [item.code, item]),
+    ).values()) {
+      if (sent.has(incident.code)) continue;
+      sent.add(incident.code);
+      assertMaintenanceEnabled();
+      const notice = await sendMaintenanceNotice(
+        {
+          runId,
+          kind,
+          code: incident.code,
+          source: kind,
+          action: incident.action ?? "inspect_logs",
+        },
+        { stateRoot: STATE, sendKey: process.env.SERVERCHAN_SENDKEY },
+      ).catch(() => ({ status: "blocked" as const, code: "NOTICE_FAILED" }));
+      console.log(
+        JSON.stringify({ notification: notice.status, code: notice.code }),
+      );
+      notices.push({
+        code: incident.code,
+        status: notice.status,
+        notificationCode: notice.code,
+      });
+      if (
+        notice.status === "blocked" ||
+        (notice.status === "suppressed" && notice.code !== "DUPLICATE")
+      )
+        notificationFailures.push({
+          code: incident.code,
+          status: notice.status,
+          notificationCode: notice.code,
+        });
+    }
+  };
   try {
     let changed = false;
     let result: unknown;
     let signed: import("./publisher.ts").SignedUpdate | undefined;
-    const incidents: { code: string; source?: string; action?: string }[] = [];
     if (kind === "daily") {
       const { runDaily } = await import("./daily.ts");
       const daily = await runDaily({
@@ -310,6 +363,57 @@ async function maintenance(kind: "daily" | "weekly") {
         collection.status === "complete" && collection.slotId,
         collection.blocker ?? "weekly_collection_blocked",
       );
+      if (collection.plan?.monthly) {
+        monthly = {
+          deferred: collection.plan.monthly.deferred.length,
+          balanceAfter:
+            collection.snapshot?.policy.balanceAfter ??
+            collection.unspentBalance,
+          actualChargedCredits:
+            collection.snapshot?.policy.actualChargedCredits,
+        };
+      }
+      if (collection.plan?.monthly?.deferred.length)
+        incidents.push({
+          code: "monthly_queue_deferred",
+          action: "check_budget",
+        });
+      if (
+        collection.plan?.monthly &&
+        monthly?.balanceAfter !== undefined &&
+        monthly.balanceAfter <= collection.plan.monthly.reserveCredits
+      )
+        incidents.push({
+          code: "monthly_balance_exhausted",
+          action: "balance_exhausted",
+        });
+      if (collection.plan?.scope.review.length)
+        incidents.push({
+          code: "monthly_identity_review",
+          action: "review_changes",
+        });
+      // 核账一旦完成就先通知。后续资料筛选、写入、打包或发布异常也保留已投递结果。
+      await deliver();
+      if (monthly && collection.plan && collection.snapshot) {
+        assertMaintenanceEnabled();
+        const { saveMonthlyProfileReview } =
+          await import("./monthlyProfiles.ts");
+        monthly.profileReview = await saveMonthlyProfileReview(
+          STATE,
+          collection.plan,
+          collection.snapshot,
+        );
+        if (
+          monthly.profileReview.count &&
+          !incidents.some((item) => item.action === "review_changes")
+        ) {
+          incidents.push({
+            code: "monthly_profile_review",
+            action: "review_changes",
+          });
+          await deliver();
+        }
+      }
       const { runWeeklyRuntimeApplication } =
         await import("../src/weeklyRuntimeApplication.ts");
       assertMaintenanceEnabled();
@@ -358,26 +462,6 @@ async function maintenance(kind: "daily" | "weekly") {
         },
         application,
       };
-      if (collection.plan?.monthly?.deferred.length)
-        incidents.push({
-          code: "monthly_queue_deferred",
-          action: "check_budget",
-        });
-      if (
-        collection.plan?.monthly &&
-        collection.snapshot?.policy.balanceAfter !== undefined &&
-        collection.snapshot.policy.balanceAfter <=
-          collection.plan.monthly.reserveCredits
-      )
-        incidents.push({
-          code: "monthly_balance_exhausted",
-          action: "balance_exhausted",
-        });
-      if (collection.plan?.scope.review.length)
-        incidents.push({
-          code: "monthly_identity_review",
-          action: "review_changes",
-        });
       if (
         application.review.some(
           (item) =>
@@ -390,6 +474,7 @@ async function maintenance(kind: "daily" | "weekly") {
           action: "accounts_skipped",
         });
       if (
+        !incidents.some((item) => item.action === "review_changes") &&
         application.review.some(
           (item) =>
             item.reason !== "provider_profile_unavailable_preserve_previous",
@@ -401,6 +486,7 @@ async function maintenance(kind: "daily" | "weekly") {
           action: "review_changes",
         });
     }
+    await deliver();
     requireState(changed === !!signed, "publication_missing_signature");
     const publication = await preparePublication({
       ...roots,
@@ -411,39 +497,6 @@ async function maintenance(kind: "daily" | "weekly") {
       publication.changed === changed,
       "publication_result_mismatch",
     );
-    // 同类来源故障合并一次通知；具名来源与细节保留在私有回执。
-    const notificationFailures: {
-      code: string;
-      status: string;
-      notificationCode: string;
-    }[] = [];
-    for (const incident of new Map(
-      incidents.map((item) => [item.code, item]),
-    ).values()) {
-      assertMaintenanceEnabled();
-      const notice = await sendMaintenanceNotice(
-        {
-          runId,
-          kind,
-          code: incident.code,
-          source: kind,
-          action: incident.action ?? "inspect_logs",
-        },
-        { stateRoot: STATE, sendKey: process.env.SERVERCHAN_SENDKEY },
-      ).catch(() => ({ status: "blocked" as const, code: "NOTICE_FAILED" }));
-      console.log(
-        JSON.stringify({ notification: notice.status, code: notice.code }),
-      );
-      if (
-        notice.status === "blocked" ||
-        (notice.status === "suppressed" && notice.code !== "DUPLICATE")
-      )
-        notificationFailures.push({
-          code: incident.code,
-          status: notice.status,
-          notificationCode: notice.code,
-        });
-    }
     const receipt = {
       schemaVersion: "idol-server-run-v1",
       runId,
@@ -452,6 +505,8 @@ async function maintenance(kind: "daily" | "weekly") {
       result,
       publication,
       notificationFailures,
+      notices,
+      ...(monthly ? { monthly } : {}),
       finishedAt: new Date().toISOString(),
     };
     if (recovery)
@@ -465,14 +520,36 @@ async function maintenance(kind: "daily" | "weekly") {
     return { runId, status: "complete", changed, incidents: incidents.length };
   } catch (error) {
     const code = safeFailure(error);
-    if (!recovery)
-      await writeOnce(resolve(folder, "receipt.json"), {
-        schemaVersion: "idol-server-run-v1",
-        runId,
-        status: "blocked",
-        code,
-        finishedAt: new Date().toISOString(),
-      });
+    const failure = {
+      schemaVersion: "idol-server-run-v1",
+      runId,
+      status: "blocked",
+      code,
+      notificationFailures,
+      notices,
+      ...(monthly ? { monthly } : {}),
+      finishedAt: new Date().toISOString(),
+    };
+    try {
+      if (recovery) {
+        const { blockWeeklyRunRecovery } =
+          await import("./weeklyRunRecovery.ts");
+        await blockWeeklyRunRecovery(
+          STATE,
+          runId,
+          recovery.expectedReceiptSha256,
+          failure,
+        );
+      } else await writeOnce(resolve(folder, "receipt.json"), failure);
+    } catch (receiptError) {
+      console.error(
+        JSON.stringify({
+          failure: "receipt_write_failed",
+          code: safeFailure(receiptError),
+          cause: code,
+        }),
+      );
+    }
     await notify({
       runId,
       kind: "service",

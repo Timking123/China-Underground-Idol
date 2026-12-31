@@ -746,6 +746,12 @@ export function createPublicationPreparer(deps: PublicationDependencies) {
       );
       if (options.inspectOnly) {
         requireState(!updates.length, "publication_unreceipted_change");
+        // 本地跟踪分支可能滞后。每次收费前只读查询远端主分支，发布前仍重新抓取核验。
+        requireState(
+          (await gitValue(["ls-remote", "origin", "refs/heads/main"])) ===
+            `${baseSha}\trefs/heads/main`,
+          "publication_remote_changed",
+        );
         return { changed: false, baseSha };
       }
       const signed = options.signed;

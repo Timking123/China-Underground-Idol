@@ -456,7 +456,7 @@ for (const [name, mutate, code] of [
     (f) => {
       f.usage.logs[0].creditsDeducted = 151;
     },
-    "usage_invalid",
+    "overcharge",
   ],
   [
     "负费用",
@@ -591,7 +591,7 @@ test("六位以内小数扣费及预算按百万分之一积分比较，账本�
   assert.equal(result.ledger[0].balanceAfter, "20308.500000");
   input.usage.logs[0].creditsDeducted = 147.500001;
   assert.throws(() => projectWeeklyAccounting(input), {
-    message: "weekly_accounting_usage_invalid",
+    message: "weekly_accounting_overcharge",
   });
 });
 

@@ -202,6 +202,8 @@ export interface WeeklyRuntimeResult {
   blocker?: string;
   plan?: WeeklyPlan;
   snapshot?: WeeklySnapshot;
+  /** 零请求时没有末笔流水。只透传本次读取的真实余额，不改写历史快照。 */
+  unspentBalance?: number;
   cachedBatches: number;
   pendingBatches: number;
 }
@@ -1312,9 +1314,6 @@ export async function reconcileRecurringWeeklyBatch(
         stageRoot: WEEKLY_STAGE,
         profileRoot,
         ...context,
-      }).catch((error: unknown) => {
-        // 已验证为部分账号响应；核账暂不可用不抹掉可恢复阶段。
-        throw new Error("incomplete_weekly_response", { cause: error });
       }),
   );
 }
@@ -2021,6 +2020,9 @@ async function execute(
         requests,
         plan,
         snapshot,
+        ...(assessed && !plan.batches.length
+          ? { unspentBalance: assessed.capability.balance }
+          : {}),
         cachedBatches,
         pendingBatches: 0,
       };

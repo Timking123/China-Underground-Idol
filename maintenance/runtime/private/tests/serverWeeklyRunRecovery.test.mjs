@@ -15,6 +15,7 @@ import { encode, sha256 } from "../src/sourceCapture.ts";
 import { writeOnce } from "../server/state.ts";
 import {
   assertWeeklyRunRecovery,
+  blockWeeklyRunRecovery,
   completeWeeklyRunRecovery,
   readWeeklyRunReceipt,
   requestWeeklyRunRecovery,
@@ -116,6 +117,33 @@ test("恢复请求与完成均幂等，原失败字节保留，跨日只读取�
     completeWeeklyRunRecovery(f.root, RUN, f.hash, completion(0)),
     /completion_conflict/,
   );
+});
+
+test("恢复中超扣、实扣不明或身份错配均封存首因，不沿原部分响应再次唤起", async (t) => {
+  for (const code of [
+    "weekly_accounting_overcharge",
+    "weekly_accounting_unavailable",
+    "weekly_accounting_account_mismatch",
+  ]) {
+    const f = await fixture(t);
+    await requestWeeklyRunRecovery(f.root, RUN, f.hash);
+    await blockWeeklyRunRecovery(f.root, RUN, f.hash, {
+      code,
+      finishedAt: new Date().toISOString(),
+    });
+    const stopped = await readWeeklyRunReceipt(f.root, RUN);
+    assert.equal(stopped.code, code);
+    assert.equal(stopped.originalReceiptSha256, f.hash);
+    assert.equal(sha256(await readFile(f.receipt)), f.hash);
+    await assert.rejects(
+      requestWeeklyRunRecovery(f.root, RUN, f.hash),
+      /recovery_stopped/,
+    );
+    await assert.rejects(
+      completeWeeklyRunRecovery(f.root, RUN, f.hash, completion()),
+      /recovery_stopped/,
+    );
+  }
 });
 
 test("缺少请求不能完成；历史无恢复时仍返回原始失败", async (t) => {
