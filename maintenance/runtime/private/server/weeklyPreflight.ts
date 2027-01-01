@@ -1,8 +1,9 @@
 import {
   approvedPriceRetry,
+  isPriceReadFailure,
   matchesApprovedBaseline,
 } from "./maintenanceControl.ts";
-import { MONTHLY_FROM } from "./schedule.ts";
+import { MONTHLY_FROM, profileMonth } from "./schedule.ts";
 import {
   assertMonthlyReviewSnapshot,
   readMonthlyProfileReview,
@@ -23,6 +24,7 @@ import type { WeeklyRuntimeInspection } from "../src/weeklyRuntime.ts";
 import { regularPath } from "./state.ts";
 import {
   approvedUnstartedOriginal,
+  reviewedMonthlyOriginal,
   assertWeeklyRunRecovery,
   readWeeklyRunReceipt,
 } from "./weeklyRunRecovery.ts";
@@ -508,9 +510,19 @@ async function assertUnstartedSlot(
   stateRoot: string,
   id: string,
   now: Date,
+  rollover = false,
 ) {
-  const { attempt } = await approvedUnstartedOriginal(stateRoot, id, now);
+  const { attempt } = rollover
+    ? await reviewedMonthlyOriginal(stateRoot, id, now)
+    : await approvedUnstartedOriginal(stateRoot, id, now);
   const start = Date.parse(String(attempt.value.startedAt));
+  // 后续月份可以留下独立的新价目和业务档案。旧槽始终必须没有计划和请求。
+  const next = Date.parse(profileMonth(new Date(start)).closesAt);
+  const later = (key: string) =>
+    rollover &&
+    /^scheduled-\d{4}-(?:0[1-9]|1[0-2])-01(?:-[a-f0-9]{16})?$/u.test(key) &&
+    key.slice(10, 17) > id.slice(7, 14);
+  const prior = (key: string) => !later(key);
   const slot = "scheduled-" + id.slice(7);
   const absent = async (target: string) => {
     await regularPath(target, true);
@@ -537,8 +549,11 @@ async function assertUnstartedSlot(
     requireState(
       value.schemaVersion === "idol-weekly-provider-price-v1" &&
         isTimestamp(value.observedAt) &&
-        Date.parse(value.observedAt) < start &&
-        (await lstat(file)).mtimeMs < start,
+        ((Date.parse(value.observedAt) < start &&
+          (await lstat(file)).mtimeMs < start) ||
+          (rollover &&
+            Date.parse(value.observedAt) >= next &&
+            Date.parse(value.observedAt) <= now.getTime())),
       "weekly_unstarted_price_refreshed",
     );
     return sha256(bytes);
@@ -586,15 +601,35 @@ async function assertUnstartedSlot(
   const plans = await names(resolve(runs, "weekly-plans"));
   const attempts = await names(resolve(runs, "weekly-attempts"));
   requireState(
-    plans.length > 0 &&
-      plans.every((plan) => SLOT.test(plan) && plan.slice(-10) < id.slice(7)),
+    plans.some(prior) &&
+      plans.every(
+        (plan) =>
+          SLOT.test(plan) &&
+          (plan.slice(-10) < id.slice(7) ||
+            (later(plan) && plan.slice(-10) <= profileMonth(now).date)),
+      ),
     code,
   );
+  // 后续相同日历规则也要闭合。只有已登记并待原恢复链处理的槽可暂缺响应。
+  const open = new Set<string>();
+  for (const plan of plans.filter(later)) {
+    const receipt = await readWeeklyRunReceipt(
+      stateRoot,
+      "weekly-" + plan.slice(10),
+      now,
+    );
+    if (receipt?.status === "blocked") open.add(plan);
+    else requireState(receipt?.status === "complete", code);
+  }
+  const closed = (key: string) => !open.has(key.slice(0, slot.length));
+  const history = (expected: string[], actual: string[]) =>
+    same(expected.filter(closed), actual.filter(closed)) &&
+    actual.every((key) => closed(key) || expected.includes(key));
   for (const kind of kinds) {
     if (kind === "weekly-plans") continue;
     const ids =
       kind === "weekly-attempts" ? attempts : await names(resolve(runs, kind));
-    if (kind === "weekly-collections") requireState(same(plans, ids), code);
+    if (kind === "weekly-collections") requireState(history(plans, ids), code);
     else if (kind === "weekly-guards") {
       // 守卫以内容摘要命名，不能按运行号前缀排除。
       for (const key of ids) {
@@ -608,7 +643,10 @@ async function assertUnstartedSlot(
             typeof guard.slotId === "string" &&
             plans.includes(guard.slotId) &&
             isTimestamp(guard.checkedAt) &&
-            Date.parse(guard.checkedAt) < start,
+            (later(guard.slotId)
+              ? Date.parse(guard.checkedAt) >= next &&
+                Date.parse(guard.checkedAt) <= now.getTime()
+              : Date.parse(guard.checkedAt) < start),
           code,
         );
       }
@@ -625,8 +663,129 @@ async function assertUnstartedSlot(
         ids.every((key) => attempts.includes(key)),
         code,
       );
-    else requireState(same(ids, attempts), code);
+    else requireState(history(attempts, ids), code);
   }
+}
+
+/** 旧月仅接受有独立零请求、零实扣证据的首次空槽。既有恢复和部分响应另走原链。 */
+async function retainedMonthlyFailure(
+  stageRoot: string,
+  stateRoot: string,
+  id: string,
+  current: string,
+  now: Date,
+  receipt: Record<string, unknown>,
+) {
+  if (
+    id < "weekly-" + MONTHLY_FROM ||
+    id >= current ||
+    receipt.status !== "blocked" ||
+    !(
+      receipt.code === "weekly_runtime_failed" ||
+      isPriceReadFailure(receipt.code)
+    )
+  )
+    return false;
+  requireState(
+    receipt.schemaVersion === "idol-server-run-v1",
+    "weekly_run_recovery_stopped",
+  );
+  await assertUnstartedSlot(stageRoot, stateRoot, id, now, true);
+  return true;
+}
+
+/** 选槽和应用预检共用一个双向索引。允许没有任务的月份，不把丢失服务器原件当作空月。 */
+async function checkedServerRuns(
+  stageRoot: string,
+  stateRoot: string,
+  now: Date,
+  current: string,
+) {
+  const optionalNames = async (folder: string) => {
+    await regularPath(folder, true);
+    const stat = await lstat(folder).catch((error) => {
+      if (!missing(error)) throw error;
+      return null;
+    });
+    return stat ? names(folder) : [];
+  };
+  const root = resolve(stateRoot, "runs");
+  const ids = (await optionalNames(root)).filter((name) =>
+    name.startsWith("weekly-"),
+  );
+  const effective = new Map<string, Record<string, unknown> | null>();
+  const completed: string[] = [];
+  const active = new Set<string>();
+  for (const id of ids) {
+    requireState(
+      /^weekly-\d{4}-\d{2}-\d{2}$/u.test(id) &&
+        id <= current &&
+        "weekly-" +
+          weeklySlot("scheduled", new Date(id.slice(7) + "T00:00:00+08:00"))
+            .date ===
+          id,
+      "weekly_preflight_invalid_server_run",
+    );
+    const receipt = await readWeeklyRunReceipt(stateRoot, id, now);
+    effective.set(id, receipt);
+    if (id < "weekly-" + MONTHLY_FROM) continue;
+    requireState(
+      receipt || id === current,
+      "prior_weekly_server_run_incomplete",
+    );
+    requireState(
+      receipt?.schemaVersion !== "idol-weekly-recovery-blocked-v1",
+      "weekly_run_recovery_stopped",
+    );
+    const slot = "scheduled-" + id.slice(7);
+    if (receipt?.status === "complete") completed.push(slot);
+    else if (
+      receipt?.code === "incomplete_weekly_response" ||
+      (id === current && isPriceReadFailure(receipt?.code))
+    )
+      active.add(slot);
+  }
+  const recovery = resolve(stateRoot, "weekly-recoveries");
+  for (const id of await optionalNames(recovery)) {
+    requireState(effective.has(id), "weekly_run_recovery_orphaned");
+    const files = await names(resolve(recovery, id));
+    requireState(files.length > 0, "weekly_unstarted_pending");
+    requireState(
+      files.includes("request.json") &&
+        files.every((name) =>
+          ["request.json", "receipt.json", "blocked.json"].includes(name),
+        ),
+      "weekly_run_recovery_orphaned",
+    );
+  }
+  if (current < "weekly-" + MONTHLY_FROM) return effective;
+  const monthly = async (folder: string, kind: string) =>
+    (
+      await optionalNames(resolve(stageRoot, "private", folder, "runs", kind))
+    ).filter(
+      (key) =>
+        key.startsWith("scheduled-") && key >= "scheduled-" + MONTHLY_FROM,
+    );
+  const plans = await monthly("weekly-runtime", "weekly-plans");
+  const collections = await monthly("weekly-runtime", "weekly-collections");
+  const closed = (key: string) => !active.has(key);
+  requireState(
+    same(plans.filter(closed), completed) &&
+      same(collections.filter(closed), completed) &&
+      collections.every((key) => plans.includes(key)) &&
+      [...active].every(
+        (key) =>
+          plans.includes(key) ||
+          isPriceReadFailure(effective.get("weekly-" + key.slice(10))?.code),
+      ),
+    "weekly_orphan_business_intent",
+  );
+  for (const kind of [PLAN, RECEIPT])
+    requireState(
+      same(await monthly("weekly-application-v2", kind), completed),
+      "monthly_review_application_mismatch",
+    );
+  return effective;
 }
 
 /** 只选择既存失败槽；没有旧计划时不生成往期任务，未知失败仍阻塞。 */
@@ -636,24 +795,17 @@ export async function selectWeeklyRunId(
   stageRoot = WEEKLY_STAGE,
 ): Promise<string> {
   const current = `weekly-${weeklySlot("scheduled", now).date}`;
-  const root = resolve(stateRoot, "runs");
   requireState(
     isAbsolute(stateRoot) && !stateRoot.split(/[\\/]/u).includes(".."),
     "weekly_preflight_invalid_root",
   );
-  if (!(await exists(root))) return current;
   let earliest: string | undefined;
-  for (const id of (await names(root)).filter((name) =>
-    name.startsWith("weekly-"),
+  for (const [id, receipt] of await checkedServerRuns(
+    stageRoot,
+    stateRoot,
+    now,
+    current,
   )) {
-    requireState(
-      /^weekly-\d{4}-\d{2}-\d{2}$/u.test(id) &&
-        id <= current &&
-        `weekly-${weeklySlot("scheduled", new Date(`${id.slice(7)}T00:00:00+08:00`)).date}` ===
-          id,
-      "weekly_preflight_invalid_server_run",
-    );
-    const receipt = await readWeeklyRunReceipt(stateRoot, id, now);
     if (!receipt) {
       requireState(id === current, "prior_weekly_server_run_incomplete");
       continue;
@@ -663,6 +815,17 @@ export async function selectWeeklyRunId(
         receipt.schemaVersion !== "idol-weekly-recovery-blocked-v1",
         "weekly_run_recovery_stopped",
       );
+      if (
+        await retainedMonthlyFailure(
+          stageRoot,
+          stateRoot,
+          id,
+          current,
+          now,
+          receipt,
+        )
+      )
+        continue;
       if (receipt.code === "weekly_runtime_failed")
         await assertUnstartedSlot(stageRoot, stateRoot, id, now);
       else if (
@@ -704,14 +867,12 @@ async function priorRuns(
     );
   }
   const recoveredSlots: string[] = [];
-  if (!(await exists(root))) return recoveredSlots;
-  for (const id of (await names(root)).filter((name) =>
-    name.startsWith("weekly-"),
+  for (const [id, receipt] of await checkedServerRuns(
+    stageRoot,
+    stateRoot,
+    now,
+    current,
   )) {
-    requireState(
-      /^weekly-\d{4}-\d{2}-\d{2}$/u.test(id) && id <= current,
-      "weekly_preflight_invalid_server_run",
-    );
     const folder = resolve(root, id);
     requireState(
       (await names(folder)).every((name) =>
@@ -734,9 +895,20 @@ async function priorRuns(
       "prior_weekly_server_run_incomplete",
     );
     const original = parse(await read(receiptPath));
-    const receipt = await readWeeklyRunReceipt(stateRoot, id, now);
     // 仅最早既存失败槽的哈希绑定恢复可越过原失败；应用账本检查仍执行。
     if (receipt?.status === "blocked" && recovery?.runId === id) continue;
+    if (
+      receipt &&
+      (await retainedMonthlyFailure(
+        stageRoot,
+        stateRoot,
+        id,
+        current,
+        now,
+        receipt,
+      ))
+    )
+      continue;
     if (
       receipt?.status === "blocked" &&
       receipt.code === "weekly_runtime_failed"

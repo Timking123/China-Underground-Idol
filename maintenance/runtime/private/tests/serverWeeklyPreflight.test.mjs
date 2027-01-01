@@ -256,6 +256,11 @@ for (const problem of [
     const now = new Date("2027-02-01T00:00:00.000Z");
     t.mock.timers.setTime(now.getTime());
     const { slotId, snapshot } = await addApplication(h, "2027-01-01");
+    for (const kind of ["weekly-plans", "weekly-collections"])
+      await mkdir(
+        path.join(h.stageRoot, "private/weekly-runtime/runs", kind, slotId),
+        { recursive: true },
+      );
     const runId = "weekly-2027-01-01";
     const queue = path.join(h.stateRoot, "monthly-profile-review");
     const file = path.join(queue, slotId + ".json");
@@ -711,7 +716,7 @@ test("公开输出遗留锁在新调用前阻塞，且不清理锁或接受父�
 
 const run = "weekly-2027-01-01";
 const monthSlot = "scheduled-2027-01-01";
-async function unstarted(t) {
+async function unstarted(t, rollover = false) {
   const h = await fixture(t);
   await chmod(h.stateRoot, 0o700);
   const now = new Date("2027-01-01T00:00:00Z");
@@ -752,6 +757,29 @@ async function unstarted(t) {
     receiptSha256: sha256(encode(original)),
   };
   await writeFile(inside("approval.json"), encode(approval));
+  if (rollover) {
+    await writeOnce(inside("state/runs/shows-2027-01-29/receipt.json"), {
+      schemaVersion: "idol-server-run-v1",
+      runId: "shows-2027-01-29",
+      status: "complete",
+      finishedAt: "2027-01-29T01:00:00+08:00",
+    });
+    await writeFile(
+      inside("rollover.json"),
+      encode({
+        schemaVersion: "idol-maintenance-monthly-rollover-v1",
+        runId: run,
+        code: original.code,
+        cause: approval.cause,
+        attemptSha256: approval.attemptSha256,
+        receiptSha256: approval.receiptSha256,
+        paidRequests: 0,
+        actualChargedCredits: 0,
+        reviewedBy: "test-operator",
+        reviewedAt: "2027-02-01T00:10:00+08:00",
+      }),
+    );
+  }
   const old = new Date("2026-09-15T00:00:00Z");
   for (const name of [
     "current.json",
@@ -798,7 +826,10 @@ async function unstarted(t) {
     });
   }
   // 使用同一投影和 PipelineStore 预制应用档，模拟运行器真正交付后才移入工作区。
-  const { snapshot } = await addApplication(h, "2027-01-01");
+  const { snapshot } = await addApplication(
+    h,
+    rollover ? "2027-02-01" : "2027-01-01",
+  );
   await rename(h.root, inside("ready"));
   await rename(h.output, inside("output"));
   await writeFile(h.output, encode(empty));
@@ -806,7 +837,7 @@ async function unstarted(t) {
     inside("review.json"),
     encode({
       schemaVersion: "idol-monthly-profile-review-v1",
-      slotId: monthSlot,
+      slotId: rollover ? "scheduled-2027-02-01" : monthSlot,
       planSha256: snapshot.planSha256,
       candidateOnly: true,
       automaticPublishing: false,
@@ -994,3 +1025,149 @@ for (const mode of ["normal", "capacity"]) {
     );
   });
 }
+
+test("跨月只认原件双摘要和零请求零实扣复核，跨年不吞早期未决及重试", async (t) => {
+  const h = await unstarted(t, true);
+  assert.match(h.child("rollover-guards"), /ROLLOVER_GUARDS_OK/);
+  await h.unchanged();
+});
+
+for (const mode of ["rollover-health", "rollover-service"]) {
+  test("跨月保留旧失败，只生成一次独立新月请求和核账 " + mode, async (t) => {
+    const h = await unstarted(t, true);
+    const before = await tree(h.temporary);
+    assert.doesNotMatch(
+      h.child("rollover-early"),
+      /HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE/,
+    );
+    assert.deepEqual(await tree(h.temporary), before);
+    const log = h.child(mode);
+    assert.deepEqual(
+      log.match(/HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE|SIGNED_OK/gu),
+      [
+        "HEAD_OK",
+        "DRY_FIRST",
+        "HEAD_OK",
+        "PRICE_ONCE",
+        "LIVE_ONCE",
+        "SIGNED_OK",
+      ],
+    );
+    const newId = "weekly-2027-02-01";
+    const later = new Date("2027-03-01T02:00:00+08:00");
+    const next = await readWeeklyRunReceipt(h.stateRoot, newId, later);
+    assert.equal(next.status, "complete");
+    assert.equal(next.monthly.actualChargedCredits, 9);
+    assert.equal(
+      (await readWeeklyRunReceipt(h.stateRoot, run, later)).status,
+      "blocked",
+    );
+    await assert.rejects(lstat(h.signed), { code: "ENOENT" });
+    const after = await tree(h.temporary);
+    assert.doesNotMatch(
+      h.child("rollover-service"),
+      /HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE/,
+    );
+    assert.doesNotMatch(
+      h.child("rollover-health"),
+      /HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE/,
+    );
+    assert.match(h.child("rollover-following"), /ROLLOVER_FOLLOWING_OK/);
+    assert.deepEqual(await tree(h.temporary), after);
+    if (mode === "rollover-service") {
+      const collection = h.inside(
+        "stage/private/weekly-runtime/runs/weekly-collections/scheduled-2027-02-01",
+      );
+      await rename(collection, h.inside("saved-collection"));
+      assert.match(
+        h.child("rollover-following", 1),
+        /weekly_orphan_business_intent/,
+      );
+      await rename(h.inside("saved-collection"), collection);
+    }
+    await h.unchanged();
+  });
+}
+
+test("跨月后新批再次验价失败，原故障和新首因分开，两批均不重放", async (t) => {
+  const h = await unstarted(t, true);
+  const log = h.child("rollover-failure", 1);
+  assert.match(log, /weekly_price_login_required/);
+  assert.doesNotMatch(log, /LIVE_ONCE|SIGNED_OK/);
+  const before = await tree(h.temporary);
+  assert.doesNotMatch(
+    h.child("rollover-health", 1),
+    /HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE/,
+  );
+  assert.deepEqual(await tree(h.temporary), before);
+  await h.unchanged();
+  const other = await readWeeklyRunReceipt(
+    h.stateRoot,
+    "weekly-2027-02-01",
+    new Date("2027-03-01T02:00:00+08:00"),
+  );
+  assert.equal(other.status, "blocked");
+  assert.equal(other.code, "weekly_price_login_required");
+});
+
+test("跨月证据矩阵覆盖重复键、恢复反查、月末和价格恢复", async (t) => {
+  const h = await unstarted(t, true);
+  const log = h.child("rollover-matrix");
+  const outcomes = JSON.parse(log.match(/ROLLOVER_MATRIX (.+)/u)[1]);
+  const rejectBoth = (key, code) =>
+    assert.deepEqual(outcomes[key], [code, code], key);
+  for (const key of [
+    "paidRequests",
+    "actualChargedCredits",
+    "\\u0070aidRequests",
+    "actual\\u0043hargedCredits",
+  ])
+    rejectBoth(key, "monthly_rollover_unverified");
+  rejectBoth("orphanRecovery", "weekly_run_recovery_orphaned");
+  for (const key of ["unclosedFebruary", "noFebruaryServer", "missingRuns"])
+    rejectBoth(key, "weekly_orphan_business_intent");
+  for (const key of [PLAN, RECEIPT])
+    rejectBoth(key, "monthly_review_application_mismatch");
+  rejectBoth("restoredPrice", "weekly_unstarted_price_refreshed");
+  for (const month of ["2027-02", "2028-01"]) {
+    for (const code of [
+      "weekly_price_login_required",
+      "weekly_price_timeout",
+      "weekly_price_source_http_failure",
+      "weekly_price_unavailable",
+    ])
+      assert.deepEqual(outcomes[month + ":" + code], [
+        "weekly-" + month + "-01",
+        "ready",
+      ]);
+    rejectBoth(
+      month + ":weekly_runtime_failed",
+      "weekly_unstarted_original_invalid",
+    );
+    rejectBoth(
+      month + ":weekly_price_billing_changed",
+      "prior_weekly_server_run_failed",
+    );
+  }
+  assert.deepEqual(outcomes.noFurtherTask, ["weekly-2027-03-01", "ready"]);
+  await h.unchanged();
+});
+
+test("残余旧应用计划或签收在两个入口写新月尝试前阻断", async (t) => {
+  const h = await unstarted(t, true);
+  for (const kind of [PLAN, RECEIPT]) {
+    const target = h.inside(
+      "stage/private/weekly-application-v2/runs/" + kind + "/" + monthSlot,
+    );
+    await mkdir(target, { recursive: true });
+    const before = await tree(h.temporary);
+    for (const mode of ["rollover-health", "rollover-service"]) {
+      const output = h.child(mode, 1);
+      assert.match(output, /monthly_review_application_mismatch/);
+      assert.doesNotMatch(output, /HEAD_OK|DRY_FIRST|PRICE_ONCE|LIVE_ONCE/);
+      assert.deepEqual(await tree(h.temporary), before);
+    }
+    await rename(target, h.inside("saved-" + kind));
+  }
+  await h.unchanged();
+});

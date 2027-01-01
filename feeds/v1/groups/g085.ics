@@ -5,26 +5,34 @@ CALSCALE:GREGORIAN
 X-WR-CALNAME:EMBEFUSE · 地偶演出
 BEGIN:VEVENT
 UID:e-weibo-5379294222091119@idol-events.local
-DTSTAMP:20261225T181052Z
+DTSTAMP:20261231T234129Z
 CREATED:20261225T181052Z
-LAST-MODIFIED:20261225T181052Z
-SEQUENCE:0
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
 DTSTART:20261226T034000Z
 SUMMARY:【计划举行】绮丽偶像日mini Vol.222
 DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
- 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
- 段核验：已核实；不改变主档日程状态。\n入场：11:25\n
- 收录阵容：Candycore糖果盒、K!ckBoom、NiakoNiako、霓虹信号Ne
- onEyEs、薄明Hakumei、Misty404、And&、原生体X-EobiontX、绮幻人
- 形KisMetis、知更Robin、SUEÑO、NiiCORE、末裔幻想、YUNiON、蛋
- 黄πSizzle、璨SannKa、虫信号BugEyEs、KomiPikari、烬钥LaClef、R
- AIJIN、EMBEFUSE、SUSURRO、4EYEZ、百色星河、MonoCord、她蝶效
- 应Psychelles、第六页序、拾春紀Shukiya、MetaMates、Token、ANTI
- NOMY\n当前城市：上海；订阅保留曾归属范围以传达更正
- 。\n这里列出部分参演阵容。\n演出公告原文（绮丽偶像
- 日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：https://weib
- o.com/detail/5379294222091119\n资料修订：2026-12-25T18:10:52.642Z；
- 序号 0
+ 重要变化 · 第 1 次修订\n档案关联更正 · Candycore糖果盒
+ （未绑定 → g791）\n档案关联更正 · 薄明Hakumei（未绑定 
+ → g932）\n档案关联更正 · 末裔幻想（未绑定 → g082）\n
+ 档案关联更正 · 蛋黄πSizzle（未绑定 → g050）\n档案关联
+ 更正 · KomiPikari（未绑定 → g796）\n档案关联更正 · 拾春
+ 紀Shukiya（未绑定 → g912）\n修订说明 · 核对原公告中的
+ 团名与团体档案，补充名单链接。活动时间、地点与公
+ 告状态不变。\n优先核对原文：https://weibo.com/detail/53792942
+ 22091119\n中国当地时间 UTC+8；部分收录，出发前请核对官
+ 宣。\n字段核验：已核实；不改变主档日程状态。\n入场
+ ：11:25\n收录阵容：Candycore糖果盒、K!ckBoom、NiakoNiako、霓
+ 虹信号NeonEyEs、薄明Hakumei、Misty404、And&、原生体X-EobiontX
+ 、绮幻人形KisMetis、知更Robin、SUEÑO、NiiCORE、末裔幻想、
+ YUNiON、蛋黄πSizzle、璨SannKa、虫信号BugEyEs、KomiPikari、烬
+ 钥LaClef、RAIJIN、EMBEFUSE、SUSURRO、4EYEZ、百色星河、MonoCord
+ 、她蝶效应Psychelles、第六页序、拾春紀Shukiya、MetaMates、
+ Token、ANTINOMY\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n这里列出部分参演阵容。\n演出公告原文（
+ 绮丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：
+ https://weibo.com/detail/5379294222091119\n资料修订：2026-12-31T23:41
+ :29.988Z；序号 1
 LOCATION:上海 · 聚一场8号馆 · 上海市黄浦区南京西路2-68
  号新世界城12楼
 STATUS:CONFIRMED
@@ -61,5 +69,40 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379725620413475-ha
  ll8
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-rh1kjf7tz@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20260924T143239Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20260910T103000Z
+SUMMARY:【计划举行】舫Freya Fes 6.0 · 教师节专场
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · ReRa（未绑定 
+ → g049）\n档案关联更正 · EMBEFUSE（未绑定 → g085）\n档
+ 案关联更正 · ANNIHILATE（未绑定 → g076）\n档案关联更正 
+ · Arena组合（未绑定 → g790）\n档案关联更正 · 第六页序
+ （未绑定 → g055）\n档案关联更正 · BubbleLabo（未绑定 →
+  g039）\n档案关联更正 · 心跳序曲Prologue（未绑定 → g048
+ ）\n档案关联更正 · Token（未绑定 → g052）\n档案关联更
+ 正 · RAIJIN（未绑定 → g056）\n修订说明 · 核对原公告中
+ 的团名与团体档案，补充名单链接。活动时间、地点与
+ 公告状态不变。\n优先核对原文：https://weibo.com/4028711630/R
+ h1KjF7tZ\n中国当地时间 UTC+8；部分收录，出发前请核对官
+ 宣。\n字段核验：尚未核实；不改变主档日程状态。\n入
+ 场：18:15\n收录阵容：ReRa、EMBEFUSE、ANNIHILATE、Arena组合、
+ 第六页序、BubbleLabo、心跳序曲Prologue、Token、RAIJIN\n当前
+ 城市：上海；订阅保留曾归属范围以传达更正。\n据9月7
+ 日原预告及其已编辑正文整理；仅列原文明确的9个演出
+ 团体。持教师资格证可无料入场，普通观众票种另列，
+ 不能把活动整体标作免费。结束时间未确认；出发前请
+ 核对最新变更。\n舫Freya教师节专场原预告（舫Freya；观
+ 察于 2026-09-09T07:26:58.540Z）：https://weibo.com/4028711630/Rh1KjF7t
+ Z\n资料修订：2026-12-31T23:41:29.988Z；序号 1
+LOCATION:上海 · 新歌空间 · 上海市长宁区工人文化宫三楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-rh1kjf7tz
 END:VEVENT
 END:VCALENDAR

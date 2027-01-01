@@ -3,4 +3,32 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:萌爪咨询室 · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378972967769233@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20261226T103000Z
+SUMMARY:【计划举行】绮丽偶像日 mini Vol.226
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · NovaNyx月蚀誓（
+ 未绑定 → g795）\n档案关联更正 · Astra（未绑定 → g934）
+ \n档案关联更正 · 萌爪咨询室（未绑定 → g792）\n修订说
+ 明 · 核对原公告中的团名与团体档案，补充名单链接。
+ 活动时间、地点与公告状态不变。\n优先核对原文：https:
+ //weibo.com/detail/5378972967769233\n中国当地时间 UTC+8；部分收
+ 录，出发前请核对官宣。\n字段核验：已核实；不改变主
+ 档日程状态。\n入场：18:15\n收录阵容：绝星悖论、NovaNyx
+ 月蚀誓、Astra、萌爪咨询室、终电爱丽丝、Aunova\n当前城
+ 市：上海；订阅保留曾归属范围以传达更正。\n这里列出
+ 部分参演阵容。\n演出公告原文（绮丽偶像日KileFestivalCit
+ y；观察于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/53789
+ 72967769233\n资料修订：2026-12-31T23:41:29.988Z；序号 1
+LOCATION:上海 · 聚一场5号馆 · 长宁区长宁路823号又又中心
+ B1楼104
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378972967769233
+END:VEVENT
 END:VCALENDAR

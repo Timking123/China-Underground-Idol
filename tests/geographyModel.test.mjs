@@ -309,6 +309,30 @@ test("搜索、存续状态和别名沿用公共索引，全国计数也保留�
   );
 });
 
+test("烟台全称和简称指向山东同一城市，不将同省青岛算作本地", () => {
+  const rows = [
+    group("g001", {
+      activity: { province: "山东省", city: "烟台市" },
+      tags: [],
+    }),
+    group("g002", {
+      activity: { province: "山东省", city: "青岛市" },
+      tags: [],
+    }),
+  ];
+  for (const name of ["烟台", "烟台市"]) {
+    const result = model.buildGeographyModel(
+      rows,
+      filters({ status: "all", city: [name] }),
+    );
+    assert.deepEqual(
+      result.groups.map((g) => g.id),
+      ["g001"],
+    );
+    assert.equal(result.locatedUniqueGroupCount, 1);
+  }
+});
+
 test("零项、未收录省市和无匹配搜索保留全量省市选择字典", () => {
   for (const [rows, options] of [
     [[], filters()],
@@ -327,7 +351,7 @@ test("零项、未收录省市和无匹配搜索保留全量省市选择字典",
     assert.deepEqual(result.cityGroups, []);
     assert.deepEqual(result.unlocatedGroups, []);
     assert.equal(result.provinces.length, 34);
-    assert.equal(result.cities.length, 77);
+    assert.equal(result.cities.length, 78);
   }
 });
 
@@ -484,7 +508,7 @@ test("离线字典通过验证，关键数据错误有明确失败结果", () =>
   assert.equal(model.validateGeographyData(null).valid, false);
 });
 
-test("77座城市坐标逐项对应保存的GeoNames原始记录，无坐标城市也有查询入口", async () => {
+test("78座城市坐标逐项对应保存的GeoNames原始记录，无坐标城市也有查询入口", async () => {
   const rows = (
     await readFile(
       new URL("data/geography/geonames-selected.tsv", root),
@@ -494,7 +518,7 @@ test("77座城市坐标逐项对应保存的GeoNames原始记录，无坐标城�
     .trim()
     .split("\n")
     .map((line) => line.split("\t"));
-  assert.equal(rows.length, 77);
+  assert.equal(rows.length, 78);
   const byId = new Map(rows.map((row) => [row[0], row]));
   for (const point of model.GEOGRAPHY_DATA.cities) {
     const row = byId.get(point.sourceId.replace("geonames:", ""));

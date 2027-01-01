@@ -1,22 +1,61 @@
 import path from "node:path";
 import { sha256 } from "./validateMedia.mjs";
 
+// 新浪媒体主页会随账号更名和换代一起变化。恢复入口只指向帖子、团体条目和具体视频。
+function isAccountPage(url) {
+  const { hostname, pathname } = new URL(url);
+  if (/(^|\.)weibo\.(com|cn)$/iu.test(hostname))
+    return !/^\/(?:2\/)?detail\/\d+$/u.test(pathname);
+  return (
+    (/(^|\.)sina\.cn$/iu.test(hostname) &&
+      /^\/media(?:\/|$)/u.test(pathname)) ||
+    hostname === "space.bilibili.com"
+  );
+}
+
+function isReferencePost(url) {
+  return (
+    /^https:\/\/(?:weibo\.com|m\.weibo\.cn)\/(?:2\/)?detail\/\d+$/u.test(url) ||
+    /^https:\/\/www\.sina\.cn\/news\/detail\/\d+\.html$/u.test(url)
+  );
+}
+
+function isReferencePage(url) {
+  return (
+    /^https:\/\/idol\.schoid\.cn\/idols\/[^/?#]+\/?$/u.test(url) ||
+    /^https:\/\/www\.huayinjie\.com\/groups\/[a-z0-9]+\/?$/u.test(url) ||
+    /^https:\/\/www\.bilibili\.com\/video\/BV[a-z0-9]+\/?$/iu.test(url)
+  );
+}
+
+export function recoverySource(group) {
+  const sources = group.sources.filter(
+    ({ url }) => url !== group.officialUrl && !isAccountPage(url),
+  );
+  const original = sources.find(
+    ({ label, url }) =>
+      label === "近况复核" ||
+      label === "收录依据" ||
+      url === group.wikiUrl ||
+      label === "原始清单资料来源",
+  );
+  if (original || group.handle === "原账号用途已变") return original;
+  const records = sources.filter(
+    ({ label }) => label === "相关公开记录" || label === "资料补证",
+  );
+  return (
+    records.find(({ url }) => isReferencePost(url)) ??
+    records.find(({ url }) => isReferencePage(url))
+  );
+}
+
 // 只带单团核验指纹和断网仍能展示的字段。账号可能易主，回退只给复核帖或历史资料。
 export function groupRecoveryIndex(catalog) {
   return {
     archiveDate: catalog.archiveDate,
     groups: Object.fromEntries(
       catalog.groups.map((group) => {
-        const evidence = group.sources.find(
-          ({ label, url }) =>
-            url !== group.officialUrl &&
-            (label === "近况复核" ||
-              label === "收录依据" ||
-              url === group.wikiUrl ||
-              label === "原始清单资料来源") &&
-            (!/(^|\.)weibo\.(com|cn)$/iu.test(new URL(url).hostname) ||
-              /^\/(?:2\/)?detail\/\d+$/u.test(new URL(url).pathname)),
-        );
+        const evidence = recoverySource(group);
         return [
           group.id,
           {

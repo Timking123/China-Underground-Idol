@@ -123,6 +123,10 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     digest(source.slice(0, 76).join("\n") + "\n"),
     "aeabfc69f9605e499989ab4c8cf359dc67f738bbd8c3214b27c30262fec703c0",
   );
+  assert.equal(
+    digest(source.slice(0, 77).join("\n") + "\n"),
+    "bc2b873d75990705907017682b2cc9b799fdb7fc720bfe676eea8f9496452e69",
+  );
   const byId = new Map(
     source.map((row) => [row.split("\t", 1)[0], row.split("\t")]),
   );
@@ -142,6 +146,7 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     ["大同", "2037799", "shanxi", "1402", "PPL"],
     ["博乐", "8521718", "xinjiang", "6527", "PPL"],
     ["临沂", "1803318", "shandong", "3713", "PPLA2"],
+    ["烟台", "1787093", "shandong", "3706", "PPL"],
   ]) {
     const records = cities.cities.filter((c) => c.aliases.includes(name));
     assert.equal(records.length, 1, name);
@@ -153,6 +158,11 @@ test("新增城市保留原始出处与省份，不以相邻地市、同音地�
     // 博乐的原始中文别名是简称，保留来源写法，不在摘录中补字。
     assert.ok(row[3].split(",").includes(name === "博乐" ? name : name + "市"));
     assert.deepEqual([row[6], row[7], row[11]], ["P", feature, admin2]);
+    if (id === "1787093") {
+      assert.ok(row[3].split(",").includes("烟台"));
+      assert.deepEqual([row[8], row[10]], ["CN", "25"]);
+      assert.equal(source[77], row.join("\t"));
+    }
     assert.deepEqual(
       [city.longitude, city.latitude],
       [Number(row[5]), Number(row[4])],

@@ -5,25 +5,32 @@ CALSCALE:GREGORIAN
 X-WR-CALNAME:蝉鸣骤雨之后 · 地偶演出
 BEGIN:VEVENT
 UID:e-weibo-5379015961739458@idol-events.local
-DTSTAMP:20261225T181052Z
+DTSTAMP:20261231T234129Z
 CREATED:20261225T181052Z
-LAST-MODIFIED:20261225T181052Z
-SEQUENCE:0
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
 DTSTART;VALUE=DATE:20261227
 SUMMARY:【计划举行】合群·跨年饺子大会（日期占位）
 DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
- 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
- 段核验：部分核实；不改变主档日程状态。\n整场开演时
- 刻未知；日历中的日期占位不表示全天演出。\n收录阵容
- ：kayo_kilig、失重100%、Tasumi_粟米、OROCHI、Oyasumi*zzz、契约
- 魔女、Nanami_init、STEP ONE、MIX UP! 缤纷派、V-Dream 仮想夢、
- 为终焉之旅献上微光 Glimmers、末日倒计时、溺夜时分 OBoL
- eTe、蝉鸣骤雨之后、Hatsutori、Rimiri_TypeC、忍者刀 NinjaBlade
- \n当前城市：天津；订阅保留曾归属范围以传达更正。\n
- 原文标注 12:40 开场，入场和开演时刻未分列。\n演出公
- 告原文（FlyAstra飞星_official；观察于 2026-12-25T16:31:15.974Z
- ）：https://weibo.com/detail/5379015961739458\n资料修订：2026-12-25
- T18:10:52.642Z；序号 0
+ 重要变化 · 第 1 次修订\n档案关联更正 · Oyasumi*zzz（未
+ 绑定 → g916）\n档案关联更正 · 契约魔女（未绑定 → g97
+ 5）\n档案关联更正 · MIX UP! 缤纷派（未绑定 → g319）\n档
+ 案关联更正 · 为终焉之旅献上微光 Glimmers（未绑定 → g8
+ 31）\n修订说明 · 核对原公告中的团名与团体档案，补充
+ 名单链接。活动时间、地点与公告状态不变。\n优先核对
+ 原文：https://weibo.com/detail/5379015961739458\n中国当地时间 UTC
+ +8；部分收录，出发前请核对官宣。\n字段核验：部分核
+ 实；不改变主档日程状态。\n整场开演时刻未知；日历中
+ 的日期占位不表示全天演出。\n收录阵容：kayo_kilig、失
+ 重100%、Tasumi_粟米、OROCHI、Oyasumi*zzz、契约魔女、Nanami_ini
+ t、STEP ONE、MIX UP! 缤纷派、V-Dream 仮想夢、为终焉之旅献
+ 上微光 Glimmers、末日倒计时、溺夜时分 OBoLeTe、蝉鸣骤雨
+ 之后、Hatsutori、Rimiri_TypeC、忍者刀 NinjaBlade\n当前城市：
+ 天津；订阅保留曾归属范围以传达更正。\n原文标注 12:40
+  开场，入场和开演时刻未分列。\n演出公告原文（FlyAstra
+ 飞星_official；观察于 2026-12-25T16:31:15.974Z）：https://weibo.co
+ m/detail/5379015961739458\n资料修订：2026-12-31T23:41:29.988Z；序
+ 号 1
 LOCATION:天津 · 游声空间 USound Space · 天津市南开区中南道
  46号
 STATUS:CONFIRMED

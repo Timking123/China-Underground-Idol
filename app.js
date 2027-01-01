@@ -55,7 +55,10 @@
     if (
       !["official", "editorial"].includes(basis) ||
       !styleLabel?.trim() ||
-      /未判定|待核|未确定|不明|未知|无法判断/u.test(styleLabel)
+      // 与名录一致，只拦完整的待核占位语。自述中的“未知的可能性”是概念的一部分。
+      /^(?:音乐)?(?:风格)?(?:暂未判定|未判定|未确定|待判定|待核实|待核|未知|不详|未分类|暂无|unknown|不明|无法判断)(?:\(猜测\))?$/iu.test(
+        styleLabel.normalize("NFKC").replace(/\s+/gu, ""),
+      )
     )
       basis = "unknown";
     const label = basis === "unknown" ? "风格待核" : styleLabel;
@@ -940,6 +943,12 @@
     if (!value) return null;
     try {
       const url = new URL(value);
+      // 历史图保留原始文字，已跳转门户、误指同名剧集的两个旧链接停止跳转。
+      if (
+        url.href === "https://www.sina.cn/news/detail/5323208208425079.html" ||
+        url.href === "https://www.sina.cn/news/detail/5331516628666453.html"
+      )
+        return null;
       return url.protocol === "https:" &&
         !url.username &&
         !url.password &&
@@ -2090,7 +2099,11 @@
       clearPreview(elements.detailPoster);
       elements.detailPoster.hidden = true;
       elements.posterFallback.hidden = false;
-      elements.posterStage.classList.remove("is-poster-art", "is-cover-visual");
+      elements.posterStage.classList.remove(
+        "is-poster-art",
+        "is-cover-visual",
+        "is-avatar-visual",
+      );
       elements.posterLabel.textContent = label;
       setLink(
         elements.posterSourceLink,
@@ -2115,6 +2128,10 @@
       const contain = visualUsesContain(candidate);
       elements.posterStage.classList.toggle("is-poster-art", contain);
       elements.posterStage.classList.toggle("is-cover-visual", !contain);
+      elements.posterStage.classList.toggle(
+        "is-avatar-visual",
+        candidate.avatarFallback === true,
+      );
       elements.detailPoster.hidden = false;
       elements.posterFallback.hidden = true;
       const caption = group.retiredAccount
@@ -2431,9 +2448,22 @@
     const historySource = group.isAccount
       ? sources.find((s) => s.label.startsWith("补充复核说明"))
       : null;
-    const source =
-      sources.find((s) => s.label === "近况复核" || s.label === "收录依据") ||
-      sources.find((s) => s.label === "原始清单资料来源");
+    // 生成器已将独立依据排首位。兼容旧缓存时也不能把易变账号当成收录原文。
+    const source = sources.find(
+      ({ url, label }) =>
+        url !== record.officialUrl &&
+        !/^https:\/\/(?:(?:[^/]+\.)?sina\.cn\/media(?:\/|$)|space\.bilibili\.com\/|(?:[^/]+\.)?weibo\.(?:com|cn)\/(?!(?:2\/)?detail\/\d+$))/iu.test(
+          url,
+        ) &&
+        (url === record.wikiUrl ||
+          [
+            "收录依据",
+            "近况复核",
+            "资料补证",
+            "相关公开记录",
+            "原始清单资料来源",
+          ].includes(label)),
+    );
     const followerSource = sources.find((s) => s.label === "粉丝独立观察来源");
     const profileSource = sources.find((s) => s.url === record.officialUrl);
     const reviewed = profileInfo?.observedAt || profileSource?.observedAt;
@@ -2513,7 +2543,9 @@
     setLink(
       elements.evidenceLink,
       source?.url,
-      "查看收录依据 ↗",
+      source?.label === "资料补证" || source?.label === "相关公开记录"
+        ? "查看补充资料 ↗"
+        : "查看收录依据 ↗",
       "暂无独立收录依据",
     );
     setLink(
@@ -3312,7 +3344,11 @@
     elements.detailPoster.alt = "";
     elements.posterFallback.hidden = false;
     elements.posterInitials.textContent = "—";
-    elements.posterStage.classList.remove("is-poster-art", "is-cover-visual");
+    elements.posterStage.classList.remove(
+      "is-poster-art",
+      "is-cover-visual",
+      "is-avatar-visual",
+    );
     elements.posterLabel.textContent = "暂无匹配团体";
     [
       elements.profileLink,

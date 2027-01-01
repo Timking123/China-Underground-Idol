@@ -866,6 +866,15 @@
       "latitude": 35.06306,
       "aliases": ["临沂"],
       "sourceId": "geonames:1803318"
+    },
+    {
+      "id": "geonames-1787093",
+      "name": "烟台市",
+      "provinceId": "cn-shandong",
+      "longitude": 121.44081,
+      "latitude": 37.47649,
+      "aliases": ["烟台"],
+      "sourceId": "geonames:1787093"
     }
   ],
   "attribution": [

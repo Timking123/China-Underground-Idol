@@ -1,0 +1,32 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:银河Lovely · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378992074133613@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20261227T053000Z
+SUMMARY:【计划举行】绮丽偶像日K.F.C 郑州Vol.12
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · 银河Lovely（未
+ 绑定 → g1067）\n修订说明 · 核对原公告中的团名与团体
+ 档案，补充名单链接。活动时间、地点与公告状态不变
+ 。\n优先核对原文：https://weibo.com/detail/5378992074133613\n中
+ 国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字段
+ 核验：已核实；不改变主档日程状态。\n收录阵容：银河
+ Lovely、Kamizaku、Uomi\n当前城市：郑州；订阅保留曾归属范
+ 围以传达更正。\n特典会 14:40 开始。\n演出公告原文（绮
+ 丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：htt
+ ps://weibo.com/detail/5378992074133613\n资料修订：2026-12-31T23:41:29
+ .988Z；序号 1
+LOCATION:郑州 · 绮丽次元街区舞台 · 郑州市管城回族区大
+ 上海城1楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378992074133613
+END:VEVENT
+END:VCALENDAR

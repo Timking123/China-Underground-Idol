@@ -113,6 +113,24 @@ try {
         ["心象", "g153"],
         ["繪夢青空", "g487"],
         ["绘梦青空", "g487"],
+        ["抹茶核Macha_c0re", "g300"],
+        ["CheckPoint", "g1033"],
+        ["2BAD", "g1167"],
+        ["i-stage星辉旅途", "g1052"],
+        ["YAIX", "g407"],
+        ["g063", "g063"],
+        ["g105", "g105"],
+        ["g213", "g213"],
+        ["g1110", "g1110"],
+        ["g1156", "g1156"],
+        ["g488", "g488"],
+        ["g489", "g489"],
+        ["g490", "g490"],
+        ["g491", "g491"],
+        ["g111", "g111"],
+        ["g396", "g396"],
+        ["g530", "g530"],
+        ["空皇冠", "g532"],
       ]) {
         const g = groups.find((g) => g.id === id);
         await input.fill(query);
@@ -124,19 +142,83 @@ try {
         await input.press("Enter");
         await page.waitForTimeout(200);
         const found = await report();
+        // 检查实际选中的详情图，避免把完整海报误作头像，也避免原图比格子大时被裁掉。
+        if (g.avatar && !g.visual) {
+          const result = await page
+            .locator("#detail-poster")
+            .evaluate(async (image) => {
+              await image.decode();
+              const frame = image
+                .closest(".poster-stage")
+                .getBoundingClientRect();
+              const rect = image.getBoundingClientRect();
+              const label = document
+                .querySelector("#poster-label")
+                .getBoundingClientRect();
+              return {
+                fit: image.ownerDocument.defaultView.getComputedStyle(image)
+                  .objectFit,
+                visible:
+                  rect.width > 0 && rect.height > 0 && image.naturalWidth > 0,
+                inside:
+                  rect.left >= frame.left &&
+                  rect.right <= frame.right &&
+                  rect.top >= frame.top &&
+                  rect.bottom <= label.top &&
+                  label.bottom <= frame.bottom,
+              };
+            });
+          assert.deepEqual(result, {
+            fit: "scale-down",
+            visible: true,
+            inside: true,
+          });
+        }
         console.log(width, id, found);
         assert.equal(found.overflow, false);
         assert.equal(found.selected, id);
         assert.equal(await page.locator("#detail-name").textContent(), g.name);
+        const displayed = await page
+          .locator("#evidence-link")
+          .getAttribute("href");
+        assert.equal(displayed, g.sources[0].url, id);
+        assert.notEqual(displayed, g.officialUrl, id);
+        assert.doesNotMatch(
+          displayed,
+          /^https:\/\/(?:www\.sina\.cn\/media\/|weibo\.com\/(?:u|n)\/)/u,
+        );
+        const kind = g.profileInfo?.styleBasis ?? "unknown";
+        assert.equal(
+          await page.locator("#detail-editorial-style").textContent(),
+          { official: "官方自述", editorial: "编辑分类", unknown: "依据不足" }[
+            kind
+          ],
+          id,
+        );
+        assert.equal(
+          await page.locator("#detail-style").textContent(),
+          kind === "unknown" ? "风格待核" : g.styleLabel,
+          id,
+        );
         assert.ok(
           (
             await page.locator("#detail-activity-region").textContent()
           ).includes(g.activity.city),
         );
-        assert.equal(
-          await page.locator("#detail-followers").textContent(),
-          g.followers?.display || "待核实",
-        );
+        // 易主档案须隔离原号和粉丝值，区别于当前账号仍在、数据待核的普通缺数档。
+        const value = await page.locator("#detail-followers").textContent();
+        if (id === "g105") {
+          assert.equal(g.handle, "原账号用途已变");
+          assert.equal(g.officialUrl, null);
+          assert.equal(g.followers, null);
+          assert.equal(value, "账号已变更");
+          assert.equal(
+            await page.locator("#profile-link").getAttribute("href"),
+            null,
+          );
+        } else {
+          assert.equal(value, g.followers?.display || "待核实");
+        }
         assert.equal(
           await page.locator("#detail-status").textContent(),
           g.status,

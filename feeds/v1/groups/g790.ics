@@ -3,4 +3,39 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:Arena · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-rh1kjf7tz@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20260924T143239Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20260910T103000Z
+SUMMARY:【计划举行】舫Freya Fes 6.0 · 教师节专场
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · ReRa（未绑定 
+ → g049）\n档案关联更正 · EMBEFUSE（未绑定 → g085）\n档
+ 案关联更正 · ANNIHILATE（未绑定 → g076）\n档案关联更正 
+ · Arena组合（未绑定 → g790）\n档案关联更正 · 第六页序
+ （未绑定 → g055）\n档案关联更正 · BubbleLabo（未绑定 →
+  g039）\n档案关联更正 · 心跳序曲Prologue（未绑定 → g048
+ ）\n档案关联更正 · Token（未绑定 → g052）\n档案关联更
+ 正 · RAIJIN（未绑定 → g056）\n修订说明 · 核对原公告中
+ 的团名与团体档案，补充名单链接。活动时间、地点与
+ 公告状态不变。\n优先核对原文：https://weibo.com/4028711630/R
+ h1KjF7tZ\n中国当地时间 UTC+8；部分收录，出发前请核对官
+ 宣。\n字段核验：尚未核实；不改变主档日程状态。\n入
+ 场：18:15\n收录阵容：ReRa、EMBEFUSE、ANNIHILATE、Arena组合、
+ 第六页序、BubbleLabo、心跳序曲Prologue、Token、RAIJIN\n当前
+ 城市：上海；订阅保留曾归属范围以传达更正。\n据9月7
+ 日原预告及其已编辑正文整理；仅列原文明确的9个演出
+ 团体。持教师资格证可无料入场，普通观众票种另列，
+ 不能把活动整体标作免费。结束时间未确认；出发前请
+ 核对最新变更。\n舫Freya教师节专场原预告（舫Freya；观
+ 察于 2026-09-09T07:26:58.540Z）：https://weibo.com/4028711630/Rh1KjF7t
+ Z\n资料修订：2026-12-31T23:41:29.988Z；序号 1
+LOCATION:上海 · 新歌空间 · 上海市长宁区工人文化宫三楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-rh1kjf7tz
+END:VEVENT
 END:VCALENDAR

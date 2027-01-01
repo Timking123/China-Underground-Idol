@@ -1306,6 +1306,30 @@
   object-fit: cover;
 }
 
+/* 头像占独立的一行，完整居中。图注另占一行，低分辨率原件不强制放大。 */
+.poster-stage.is-avatar-visual {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px;
+}
+
+.poster-stage.is-avatar-visual #detail-poster {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  object-fit: scale-down;
+  outline: none;
+}
+
+.poster-stage.is-avatar-visual .poster-label {
+  position: static;
+  grid-area: 2 / 1;
+  justify-self: end;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .poster-fallback {
   display: grid;
   gap: 8px;

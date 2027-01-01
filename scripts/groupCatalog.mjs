@@ -10,7 +10,7 @@ import {
   reviewedDirectory,
 } from "./reviewedGroups.mjs";
 import { safePath } from "./mediaFiles.mjs";
-import { groupRecoveryIndex } from "./groupDetailBuild.mjs";
+import { groupRecoveryIndex, recoverySource } from "./groupDetailBuild.mjs";
 export { groupRecoveryIndex };
 
 /** @typedef {import('../src/catalog/model').GroupCatalog} GroupCatalog */
@@ -119,6 +119,12 @@ function avatar(group, officialUrl) {
   };
 }
 
+// 2027-01-01 逐条复查。旧清单保留当时记录，现行页不再引用跳转门户或指向同名剧集的链接。
+const invalidLegacyReferences = new Map([
+  ["g345", "https://www.sina.cn/news/detail/5323208208425079.html"],
+  ["g379", "https://www.sina.cn/news/detail/5331516628666453.html"],
+]);
+
 function project(group) {
   const review = group.publicReview;
   const style = group.editorialStyle;
@@ -196,6 +202,7 @@ function project(group) {
       ...group.reviewEvidence,
     });
   const add = (label, url, observedAt = null, note = "") => {
+    if (url === invalidLegacyReferences.get(group.id)) return;
     if (url !== null && url !== undefined)
       sources.push({ label, url, observedAt, note });
   };
@@ -218,12 +225,17 @@ function project(group) {
     wiki?.observedAt ?? null,
     wiki?.scopeNote || "社区整理的历史资料，不等同于官方当前公告。",
   );
-  add(
-    "原始清单资料来源",
+  // 账号动态页随时间变化。其他账号的主页不可用作本团的原始证据，独立原帖另行保留。
+  const mediaUid = /^https:\/\/www\.sina\.cn\/media\/(\d+)$/u.exec(
     group.evidenceUrl,
-    null,
-    "资料日期可能是演出或证据日期，不作为本次观察时间。",
-  );
+  )?.[1];
+  if (!mediaUid || officialUrl === "https://weibo.com/u/" + mediaUid)
+    add(
+      "原始清单资料来源",
+      group.evidenceUrl,
+      null,
+      "资料日期可能是演出或证据日期，不作为本次观察时间。",
+    );
   if (nation?.website) add("团体官网", nation.website, nation.observedAt);
   if (nation?.styleUrl) {
     const reference = nationSources.find(
@@ -281,7 +293,7 @@ function project(group) {
   }
   for (const link of review?.links ?? [])
     add(link.label, link.url, null, "补充复核收录的相关公开链接。");
-  return {
+  const record = {
     id: group.id,
     name: group.name,
     handle: group.retiredAccount ? "原账号用途已变" : group.handle,
@@ -330,6 +342,14 @@ function project(group) {
         )
       : sources,
   };
+  // 与单档恢复入口共用首选依据。只移动完整记录，不改动观察日期、说明或其他来源。
+  const preferred = recoverySource(record);
+  const index = record.sources.indexOf(preferred);
+  if (index > 0) {
+    record.sources.splice(index, 1);
+    record.sources.unshift(preferred);
+  }
+  return record;
 }
 
 /** 从正式展示对象白名单投影；固定来源产生固定结果，不访问网络或候选原始响应。

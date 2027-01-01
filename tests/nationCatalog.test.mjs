@@ -472,6 +472,21 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
   );
   assert.equal(model.validateCatalog(catalogPageData(current)).valid, true);
   assert.deepEqual(current, await buildGroupCatalog(root));
+  // 原清单中的一个链接已经跳回门户，另一个误指同名剧集。移除补证后也不应从旧清单回流。
+  for (const [id, invalid] of [
+    ["g345", "https://www.sina.cn/news/detail/5323208208425079.html"],
+    ["g379", "https://www.sina.cn/news/detail/5331516628666453.html"],
+  ]) {
+    const corrected = current.groups.find((g) => g.id === id);
+    assert.ok(
+      corrected.sources.every((s) => s.url !== invalid),
+      id,
+    );
+    assert.ok(
+      corrected.sources.some((s) => s.label === "资料补证"),
+      id,
+    );
+  }
   for (const g of current.groups) {
     const old = byId.get(g.id);
     const row = recordsById.get(g.id);
@@ -487,7 +502,23 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
       row.profileUrl ?? old?.officialUrl ?? null,
       g.id,
     );
-    assert.equal(g.avatar?.src, row.avatarPath ?? old?.avatar?.src, g.id);
+    assert.equal(
+      g.avatar?.src,
+      row.avatarPath ?? (row.accountMove ? undefined : old?.avatar?.src),
+      g.id,
+    );
+    if (row.accountMove) {
+      assert.equal(
+        old.officialUrl,
+        "https://weibo.com/u/" + row.accountMove.fromUid,
+      );
+      assert.equal(
+        g.officialUrl,
+        "https://weibo.com/u/" + row.accountMove.toUid,
+      );
+      assert.equal(g.visual, null, g.id);
+      assert.equal(g.followers, null, g.id);
+    }
     // 字段证据与补录时间分离，不能挪用其他链接或粉丝观察日期。
     for (const [label, url] of [
       ["已复核账号主页", row.profileUrl],
@@ -543,14 +574,16 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
       g.followers?.value,
       newer
         ? observed.followersValue
-        : (row.followers ?? old?.followers?.value),
+        : (row.followers ??
+            (row.accountMove ? undefined : old?.followers?.value)),
       g.id,
     );
     assert.equal(
       g.followers?.observedAt,
       newer
         ? observed.followersObservedAt
-        : (row.capturedAt ?? old?.followers?.observedAt),
+        : (row.capturedAt ??
+            (row.accountMove ? undefined : old?.followers?.observedAt)),
       g.id,
     );
     if (!row.styleUrl) {
@@ -577,5 +610,373 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
       );
     for (const alias of [...(old?.aliases ?? []), ...(row.aliases ?? [])])
       assert.ok([g.name, g.handle, ...g.aliases].includes(alias), g.id);
+  }
+});
+
+// 复用真实的历史主体和冻结修订。新档只在本用例附加，不依赖当期名录是否已签发。
+test("全国同号换代按原档、原告知与独立来源复核，旧观察和粤港澳归属不动", async () => {
+  const raw = await readFile(path.join(root, "data.js"), "utf8");
+  const base = JSON.parse(
+    raw
+      .slice(raw.indexOf("=") + 1)
+      .trim()
+      .replace(/;$/u, ""),
+  ).groups;
+  const previous = await readCurrentReview(root, "regional");
+  const pair = [
+    [
+      "g1067",
+      "g330",
+      "银河Lovely",
+      "@-银河Lovely-",
+      "河南省",
+      "郑州市",
+      "7965852533",
+      "5361249344819099",
+      "yinhe-lovely",
+    ],
+    [
+      "g1156",
+      "g391",
+      "NOISE0",
+      "@NOISE0_official",
+      "吉林省",
+      "长春市",
+      "8411080688",
+      "5362939231734209",
+      "crushfeiyin",
+    ],
+  ].map(([id, previousId, name, handle, province, city, uid, post, page]) => ({
+    op: "new",
+    id,
+    previousId,
+    name,
+    handle,
+    province,
+    city,
+    state: previousId === "g330" ? "active" : "announced",
+    profileUrl: "https://weibo.com/u/" + uid,
+    observedAt: "2026-12-31T22:31:19.158Z",
+    evidence: [
+      {
+        url: "https://m.weibo.cn/2/detail/" + post,
+        note: name + " 的账号公告",
+      },
+      {
+        url: "https://www.sina.cn/media/" + uid,
+        note: handle.slice(1) + " 的现用主页",
+      },
+      {
+        url: "https://idol.schoid.cn/idols/" + page,
+        note: "团体资料列明 " + name + "。",
+      },
+    ],
+  }));
+  const layer = (rows) => ({ ...previous, geography, nation: nation(rows) });
+  const apply = (rows) =>
+    reviewedDirectory(base, layer(rows), "current").groups;
+  const original = reviewedDirectory(base, previous, "current").groups;
+  const current = apply(pair);
+  assert.deepEqual(current.slice(0, original.length), original);
+  assert.deepEqual(
+    reviewedDirectory(base, layer(pair), "archive"),
+    reviewedDirectory(base, previous, "archive"),
+  );
+  assert.deepEqual(
+    eventGroupIds(raw, layer(pair)),
+    current.map((g) => g.id),
+  );
+  const { directoryFollowerUid, overlayCombinedFollowerObservations } =
+    await import("../src/catalog/scopedFollowerObservations.ts");
+  const records = JSON.parse(
+    await readFile(
+      path.join(root, "data/follower-observations.v2.json"),
+      "utf8",
+    ),
+  ).records.filter((r) => pair.some((item) => item.previousId === r.groupId));
+  assert.equal(records.length, 2);
+  const projected = overlayCombinedFollowerObservations(
+    current,
+    undefined,
+    {
+      schemaVersion: "idol-follower-observations-v2",
+      records,
+      updatedAt: records
+        .map((r) => r.followersObservedAt)
+        .sort()
+        .at(-1),
+    },
+    new Date(),
+    "current",
+    base,
+  );
+  for (const row of pair) {
+    const newer = projected.find((g) => g.id === row.id);
+    const owner = projected.find((g) => g.id === row.previousId);
+    assert.equal(owner.retiredAccount, true);
+    assert.equal(owner.profileUrl, null);
+    assert.equal(newer.nationReview.previousId, owner.id);
+    assert.equal(directoryFollowerUid(newer), String(owner.weiboUid));
+    assert.equal(newer.followersValue, undefined);
+    assert.equal(newer.followerObservation, undefined);
+    assert.equal(
+      projected.filter((g) => g.profileUrl === row.profileUrl).length,
+      1,
+    );
+  }
+  const [row, other] = pair;
+  const reject = (...rows) =>
+    assert.throws(() => apply(rows), /团体增量复核失败/u);
+  const implicit = { ...row };
+  delete implicit.previousId;
+  reject(implicit);
+  for (const fields of [
+    { op: undefined },
+    { previousId: null },
+    { previousId: other.previousId },
+    { previousId: "g001", profileUrl: "https://weibo.com/u/6596154111" },
+    { previousId: "g300", profileUrl: "https://weibo.com/u/7968050700" },
+    { previousId: "g169", profileUrl: "https://weibo.com/u/7900435368" },
+    { profileUrl: "https://weibo.com/u/7965852534" },
+    { profileUrl: null, handle: null },
+    { followers: 0, capturedAt: row.observedAt },
+    { name: "其他名义" },
+    { handle: "@other" },
+    { handle: other.handle, profileUrl: other.profileUrl },
+    { evidence: row.evidence.slice(1) },
+    { evidence: [row.evidence[0], row.evidence[2]] },
+    {
+      evidence: [
+        { ...row.evidence[0], url: other.evidence[0].url },
+        ...row.evidence.slice(1),
+      ],
+    },
+    {
+      evidence: [
+        ...row.evidence.slice(0, 2),
+        {
+          ...row.evidence[2],
+          url: "https://weibo.com/detail/5361249344819099?mirror=1",
+        },
+      ],
+    },
+    {
+      evidence: [
+        row.evidence[0],
+        { ...row.evidence[1], observedAt: "2026-09-01T00:00:00.000Z" },
+        row.evidence[2],
+      ],
+    },
+  ])
+    reject({ ...row, ...fields });
+  reject({
+    op: "update",
+    id: row.previousId,
+    previousId: row.previousId,
+    observedAt: row.observedAt,
+    evidence: row.evidence,
+  });
+  assert.throws(
+    () =>
+      apply([
+        row,
+        {
+          ...row,
+          id: "g990099",
+          province: "上海市",
+          city: "上海市",
+          handle: "@second",
+          evidence: [
+            row.evidence[0],
+            { ...row.evidence[1], note: row.name + " @second" },
+            row.evidence[2],
+          ],
+        },
+      ]),
+    /官号重复|换代归属/u,
+  );
+  // 粤港澳层的 g491 已承接 g169。即使再提供同一公告，也不得另起新档占用。
+  assert.throws(
+    () =>
+      apply([
+        {
+          ...row,
+          previousId: "g169",
+          name: "永续心跳",
+          province: "上海市",
+          city: "上海市",
+          handle: "@second",
+          profileUrl: "https://weibo.com/u/7900435368",
+          evidence: [
+            {
+              url: "https://weibo.com/detail/5372157515533975",
+              note: "永续心跳 的账号公告",
+            },
+            {
+              url: "https://www.sina.cn/media/7900435368",
+              note: "永续心跳 @second",
+            },
+            { url: "https://example.org/record", note: "永续心跳 的测试材料" },
+          ],
+        },
+      ]),
+    /换代归属/u,
+  );
+  reject(row, {
+    ...implicit,
+    id: "g990098",
+    name: "另一个团",
+    handle: "@another",
+  });
+  // 就算伪装冻结标记，也不能替代公开补充层的 UID 核准。
+  assert.throws(
+    () =>
+      reviewedDirectory(
+        original,
+        { geography, nation: nation(pair) },
+        "current",
+      ),
+    /换代归属/u,
+  );
+});
+
+// 真实 399 原档只取一项，不依赖本次换号数据是否已并入目录。
+test("同团换号保留稳定编号及历史图，旧号与新号均不可由其他档重复认领", async () => {
+  const raw = await readFile(path.join(root, "data.js"), "utf8");
+  const original = JSON.parse(
+    raw
+      .slice(raw.indexOf("=") + 1)
+      .trim()
+      .replace(/;$/u, ""),
+  ).groups.find((g) => g.id === "g300");
+  const name = "抹茶核Macha_c0re";
+  const profileUrl = "https://weibo.com/u/8373471470";
+  const move = {
+    fromUid: "7968050700",
+    toUid: "8373471470",
+    effectiveDate: "2026-08-11",
+    post: "5330803254102815",
+    confirmationUrl: "https://idol.schoid.cn/idols/macha-core",
+  };
+  const observedAt = "2026-12-31T22:27:36.024Z";
+  const row = {
+    op: "update",
+    id: original.id,
+    name,
+    handle: "@" + name,
+    profileUrl,
+    aliases: [original.name],
+    state: "active",
+    province: "福建省",
+    city: "厦门市",
+    observedAt,
+    accountMove: move,
+    evidence: [
+      {
+        url: profileUrl,
+        note: name + " 新账号。",
+        observedAt: "2026-12-31T21:56:47.857Z",
+      },
+      {
+        url: "https://m.weibo.cn/2/detail/" + move.post,
+        note: "2026-08-11，原档 Mocha c0re抹茶核 更名为抹茶核Macha_c0re，原号由厂牌收回。",
+        observedAt: "2026-12-31T21:58:44.682Z",
+      },
+      {
+        url: move.confirmationUrl,
+        note: name + " 团体页指向 8373471470。",
+        observedAt: "2026-12-31T22:01:25.694Z",
+      },
+      {
+        url: "https://www.sina.cn/news/detail/5380132332112620.html",
+        note: "团方发布了厦门场歌单和演后感谢。",
+        observedAt,
+      },
+    ],
+  };
+  const { dir, save } = await fixture(original);
+  const baseline = await readDisplayMap(dir, "archive");
+  await save([row]);
+  const g = (await buildGroupCatalog(dir)).groups[0];
+  assert.deepEqual(await readDisplayMap(dir, "archive"), baseline);
+  assert.equal(g.officialUrl, profileUrl);
+  assert.equal(g.name, name);
+  assert.equal(g.id, original.id);
+  assert.deepEqual([g.followers, g.avatar, g.visual], [null, null, null]);
+  assert.ok(!g.tags.includes("截止日后无有效存续证据"));
+  assert.ok(!JSON.stringify(g).includes(move.fromUid));
+  for (const q of [name, original.name, original.handle, "抹茶核"]) {
+    const filters = { ...model.defaultCatalogFilters(), q, city: ["厦门市"] };
+    assert.deepEqual(model.filterCatalogGroups([g], filters), [g]);
+    assert.deepEqual(
+      model.filterCatalogGroups([g], { ...filters, regionRole: "founding" }),
+      [],
+    );
+  }
+  const reject = (change, base = original) =>
+    assert.throws(() => project([{ ...row, ...change }], [base]), /复核失败/u);
+  for (const fields of [
+    { op: "new" },
+    { previousId: "g330" },
+    { accountMove: null },
+    { accountMove: { ...move, extra: 1 } },
+    {
+      accountMove: { ...move, fromUid: move.toUid, toUid: move.fromUid },
+      profileUrl: original.profileUrl,
+    },
+    {
+      accountMove: { ...move, toUid: move.fromUid },
+      profileUrl: original.profileUrl,
+    },
+    { accountMove: { ...move, toUid: Number(move.toUid) } },
+    { accountMove: { ...move, effectiveDate: "2026-08-12" } },
+    { accountMove: { ...move, post: "5332257084541885" } },
+    { profileUrl: original.profileUrl },
+    { handle: "@他团" },
+    { aliases: [] },
+    { followers: 0, capturedAt: observedAt },
+    {
+      avatarPath: "assets/avatars/g300-profile.jpg",
+      avatarSourceUrl: original.profileUrl,
+    },
+    {
+      avatarPath: "assets/avatars/g301-profile.jpg",
+      avatarSourceUrl: profileUrl,
+    },
+    { website: original.profileUrl },
+  ])
+    reject(fields);
+  for (const change of [
+    { retiredAccount: true },
+    { directoryOnly: true },
+    { uidConfidence: null },
+    { weiboUid: move.toUid },
+    { fieldEvidence: { profileIdentity: { state: "blocked" } } },
+  ])
+    reject({}, { ...original, ...change });
+  for (const i of [0, 1, 2]) {
+    reject({ evidence: row.evidence.filter((_, j) => i !== j) });
+    const copy = row.evidence.map((e) => ({ ...e }));
+    copy[i].observedAt = "2026-08-10T15:59:59.999Z";
+    reject({ evidence: copy });
+  }
+  const mirror = "https://www.sina.cn/media/" + move.toUid;
+  reject({
+    accountMove: { ...move, confirmationUrl: mirror },
+    evidence: row.evidence.map((e) =>
+      e.url === move.confirmationUrl ? { ...e, url: mirror } : e,
+    ),
+  });
+  const implicit = { ...row };
+  delete implicit.accountMove;
+  assert.throws(() => project([implicit], [original]), /官号/u);
+  assert.throws(() => project([row, row], [original]), /全国编号/u);
+  for (const url of [original.profileUrl, profileUrl]) {
+    const other = { ...fresh, profileUrl: url };
+    for (const pair of [
+      [row, other],
+      [other, row],
+    ])
+      assert.throws(() => project(pair, [original]), /官号重复|换号归属/u);
   }
 });

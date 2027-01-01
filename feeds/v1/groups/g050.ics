@@ -4,6 +4,79 @@ PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:蛋黄派Sizzle · 地偶演出
 BEGIN:VEVENT
+UID:e-weibo-5379294222091119@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20261226T034000Z
+SUMMARY:【计划举行】绮丽偶像日mini Vol.222
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · Candycore糖果盒
+ （未绑定 → g791）\n档案关联更正 · 薄明Hakumei（未绑定 
+ → g932）\n档案关联更正 · 末裔幻想（未绑定 → g082）\n
+ 档案关联更正 · 蛋黄πSizzle（未绑定 → g050）\n档案关联
+ 更正 · KomiPikari（未绑定 → g796）\n档案关联更正 · 拾春
+ 紀Shukiya（未绑定 → g912）\n修订说明 · 核对原公告中的
+ 团名与团体档案，补充名单链接。活动时间、地点与公
+ 告状态不变。\n优先核对原文：https://weibo.com/detail/53792942
+ 22091119\n中国当地时间 UTC+8；部分收录，出发前请核对官
+ 宣。\n字段核验：已核实；不改变主档日程状态。\n入场
+ ：11:25\n收录阵容：Candycore糖果盒、K!ckBoom、NiakoNiako、霓
+ 虹信号NeonEyEs、薄明Hakumei、Misty404、And&、原生体X-EobiontX
+ 、绮幻人形KisMetis、知更Robin、SUEÑO、NiiCORE、末裔幻想、
+ YUNiON、蛋黄πSizzle、璨SannKa、虫信号BugEyEs、KomiPikari、烬
+ 钥LaClef、RAIJIN、EMBEFUSE、SUSURRO、4EYEZ、百色星河、MonoCord
+ 、她蝶效应Psychelles、第六页序、拾春紀Shukiya、MetaMates、
+ Token、ANTINOMY\n当前城市：上海；订阅保留曾归属范围以
+ 传达更正。\n这里列出部分参演阵容。\n演出公告原文（
+ 绮丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：
+ https://weibo.com/detail/5379294222091119\n资料修订：2026-12-31T23:41
+ :29.988Z；序号 1
+LOCATION:上海 · 聚一场8号馆 · 上海市黄浦区南京西路2-68
+ 号新世界城12楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379294222091119
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-5379295133568057@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20261227T030000Z
+SUMMARY:【计划举行】绮丽偶像日mini Vol.223
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · 末裔幻想（未
+ 绑定 → g082）\n档案关联更正 · Starling_椋鸟镜辉（未绑
+ 定 → g800）\n档案关联更正 · 砂糖心跳DokiDoki（未绑定 
+ → g801）\n档案关联更正 · 蛋黄πSizzle（未绑定 → g050）\
+ n档案关联更正 · 啵噗乐园PopinCorn（未绑定 → g933）\n档
+ 案关联更正 · 0n!ine（未绑定 → g036）\n修订说明 · 核对
+ 原公告中的团名与团体档案，补充名单链接。活动时间
+ 、地点与公告状态不变。\n优先核对原文：https://weibo.com/
+ detail/5379295133568057\n中国当地时间 UTC+8；部分收录，出发
+ 前请核对官宣。\n字段核验：已核实；不改变主档日程状
+ 态。\n入场：10:45\n收录阵容：皇冠心Tiara、NiakoNiako、轻
+ 触心弦FuwaFuwa、NULL空值变数、末裔幻想、虫信号BugEyEs、M
+ isty404、And&、MonoCord、星巡Hoshimeguri、BubbleLabo、霓虹信号N
+ eonEyEs、Starling_椋鸟镜辉、SUEÑO、Sparkle、Astoria、StarLight
+ 、StarWinK、凌晨12点、躲猫猫PEEKABOO、砂糖心跳DokiDoki、SIN
+ RETORNO、ANTINOMY、RAIJIN、Kire、SUSURRO、蛋黄πSizzle、烬钥LaCl
+ ef、啵噗乐园PopinCorn、ERROZ、Token、0n!ine、MetaMates、霜降
+ 魔法部、百色星河\n当前城市：上海；订阅保留曾归属范
+ 围以传达更正。\n这里列出部分参演阵容。\n演出公告原
+ 文（绮丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5379295133568057\n资料修订：2026-12-31
+ T23:41:29.988Z；序号 1
+LOCATION:上海 · 聚一场8号馆 · 上海市黄浦区南京西路2-68
+ 号新世界城12楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379295133568057
+END:VEVENT
+BEGIN:VEVENT
 UID:e-weibo-5379725620413475-hall8@idol-events.local
 DTSTAMP:20261225T181052Z
 CREATED:20261225T181052Z
@@ -33,5 +106,37 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379725620413475-ha
  ll8
+END:VEVENT
+BEGIN:VEVENT
+UID:e-weibo-rgpxivagu@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20260924T143239Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20260911T110000Z
+SUMMARY:【计划举行】时季 1st Mini Oneman「似季」
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · 时季SeasonMemorie
+ s（未绑定 → g067）\n档案关联更正 · 蛋黄πSizzle（未绑
+ 定 → g050）\n修订说明 · 核对原公告中的团名与团体档
+ 案，补充名单链接。活动时间、地点与公告状态不变。\n
+ 优先核对原文：https://weibo.com/7931467523/RgPxIvAGu\n中国当地
+ 时间 UTC+8；部分收录，出发前请核对官宣。\n字段核验：
+ 尚未核实；不改变主档日程状态。\n入场：18:30\n收录阵
+ 容：时季SeasonMemories、蛋黄πSizzle\n当前城市：上海；订
+ 阅保留曾归属范围以传达更正。\n日期月日、场地、地址
+ 和入场/开演来自时季原预告；2026年及上海由同期聚合汇
+ 总同场条目交叉核对。21:30为特典开始，不作为演出结束
+ 。普通入场与VIP礼包规则不同。出发前请核对最新变更
+ 。\n时季SeasonMemories Mini Oneman原预告（时季SeasonMemories；
+ 观察于 2026-09-09T07:27:09.426Z）：https://weibo.com/7931467523/RgPxI
+ vAGu\n地下偶像相关揭示板活动汇总（地下偶像相关揭示
+ 板；观察于 2026-09-09T07:17:25.069Z）：https://weibo.com/7716940453
+ /R3Ka7g7s0\n资料修订：2026-12-31T23:41:29.988Z；序号 1
+LOCATION:上海 · 日不落剧场（世界树剧场） · 南京东路800
+ 号第一百货C馆7楼 星空间96号
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-rgpxivagu
 END:VEVENT
 END:VCALENDAR

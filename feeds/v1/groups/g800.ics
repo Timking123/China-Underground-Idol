@@ -3,4 +3,41 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:Starling椋鸟镜辉 · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5379295133568057@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20261227T030000Z
+SUMMARY:【计划举行】绮丽偶像日mini Vol.223
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · 末裔幻想（未
+ 绑定 → g082）\n档案关联更正 · Starling_椋鸟镜辉（未绑
+ 定 → g800）\n档案关联更正 · 砂糖心跳DokiDoki（未绑定 
+ → g801）\n档案关联更正 · 蛋黄πSizzle（未绑定 → g050）\
+ n档案关联更正 · 啵噗乐园PopinCorn（未绑定 → g933）\n档
+ 案关联更正 · 0n!ine（未绑定 → g036）\n修订说明 · 核对
+ 原公告中的团名与团体档案，补充名单链接。活动时间
+ 、地点与公告状态不变。\n优先核对原文：https://weibo.com/
+ detail/5379295133568057\n中国当地时间 UTC+8；部分收录，出发
+ 前请核对官宣。\n字段核验：已核实；不改变主档日程状
+ 态。\n入场：10:45\n收录阵容：皇冠心Tiara、NiakoNiako、轻
+ 触心弦FuwaFuwa、NULL空值变数、末裔幻想、虫信号BugEyEs、M
+ isty404、And&、MonoCord、星巡Hoshimeguri、BubbleLabo、霓虹信号N
+ eonEyEs、Starling_椋鸟镜辉、SUEÑO、Sparkle、Astoria、StarLight
+ 、StarWinK、凌晨12点、躲猫猫PEEKABOO、砂糖心跳DokiDoki、SIN
+ RETORNO、ANTINOMY、RAIJIN、Kire、SUSURRO、蛋黄πSizzle、烬钥LaCl
+ ef、啵噗乐园PopinCorn、ERROZ、Token、0n!ine、MetaMates、霜降
+ 魔法部、百色星河\n当前城市：上海；订阅保留曾归属范
+ 围以传达更正。\n这里列出部分参演阵容。\n演出公告原
+ 文（绮丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z
+ ）：https://weibo.com/detail/5379295133568057\n资料修订：2026-12-31
+ T23:41:29.988Z；序号 1
+LOCATION:上海 · 聚一场8号馆 · 上海市黄浦区南京西路2-68
+ 号新世界城12楼
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379295133568057
+END:VEVENT
 END:VCALENDAR

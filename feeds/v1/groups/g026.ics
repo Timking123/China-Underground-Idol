@@ -3,4 +3,32 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:JADX · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-rgnpriz0w@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20260924T143239Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20260911T113000Z
+SUMMARY:【计划举行】JADX LIVE TOUR 2026「CAMPUS NOISE」北京场
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · JADX（未绑定 
+ → g026）\n修订说明 · 核对原公告中的团名与团体档案，
+ 补充名单链接。活动时间、地点与公告状态不变。\n优先
+ 核对原文：https://weibo.com/8013127107/RgnpRiZ0w\n中国当地时间 
+ UTC+8；部分收录，出发前请核对官宣。\n字段核验：尚未
+ 核实；不改变主档日程状态。\n入场：19:15\n收录阵容：JA
+ DX\n当前城市：北京；订阅保留曾归属范围以传达更正。\
+ n据JADX原发布者的巡演北京场预告整理。无料入场需提前
+ 登记，按当天排队顺序入场；原文注明全程禁止摄影/录
+ 像。结束时刻未确认，未推断其他出演者。出发前请核
+ 对最新变更。\nJADX CAMPUS NOISE北京原预告（JADX_official；观
+ 察于 2026-09-09T07:27:37.476Z）：https://weibo.com/8013127107/RgnpRiZ0
+ w\n资料修订：2026-12-31T23:41:29.988Z；序号 1
+LOCATION:北京 · 门空间TheDoorSpace · 北京市西城区廊房头条2
+ 号院1号楼二层
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-rgnpriz0w
+END:VEVENT
 END:VCALENDAR

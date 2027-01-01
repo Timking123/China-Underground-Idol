@@ -7331,10 +7331,10 @@
     },
     {
       "uid": "e-showstart-308732@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-09-24T14:32:39.940Z",
-      "modifiedAt": "2026-09-24T14:32:39.940Z",
-      "fingerprint": "8d1b2b23be2689973069860d899b6062ee304c43bd4c453945036798f91f3e76",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "f50b4127910458554a39eca075b94cebe60fe638c8447b6822f3642ef0a99d97",
       "snapshot": {
         "event": {
           "province": "北京",
@@ -7347,7 +7347,7 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g1116",
               "name": "SHIRIUSU天狼星"
             }
           ],
@@ -7381,6 +7381,11 @@
           "type": "city",
           "id": "北京",
           "label": "北京"
+        },
+        {
+          "type": "group",
+          "id": "g1116",
+          "label": "SHIRIUSU天狼星"
         }
       ]
     },
@@ -7445,10 +7450,10 @@
     },
     {
       "uid": "e-weibo-5338640013852929@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-09-24T14:32:39.940Z",
-      "modifiedAt": "2026-09-24T14:32:39.940Z",
-      "fingerprint": "01f08f5385f2713c209971f9b096dd138583929d6a0647a436ceadad534fdb07",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "36b47bf2a93933a6426194e0fd2605b84b3b7de0848d034e01ab1bae4fd7adcd",
       "snapshot": {
         "event": {
           "province": "内蒙古",
@@ -7465,7 +7470,7 @@
               "name": "绯色苏打"
             },
             {
-              "groupId": null,
+              "groupId": "g394",
               "name": "MOGUMOGU"
             }
           ],
@@ -7492,7 +7497,7 @@
               "kind": "official"
             }
           ],
-          "notes": "2026-09-09复核MOGUMOGU原预告，补充呼和浩特WHOHOT LIVEHOUSE及地址；日期与OPEN 13:40 / START 14:00和既有绯色苏打预告一致，沿用同一活动ID。MOGUMOGU身份未独立绑定，结束时刻未知。历史预告复核不表示已排除后续取消、延期或阵容变更。",
+          "notes": "2026-09-09复核MOGUMOGU原预告，补充呼和浩特WHOHOT LIVEHOUSE及地址；日期与OPEN 13:40 / START 14:00和既有绯色苏打预告一致，沿用同一活动ID。结束时刻未知。历史预告复核不表示已排除后续取消、延期或阵容变更。",
           "poster": null,
           "id": "e-weibo-5338640013852929",
           "title": "MOGUMOGU生长计划4 · RED²红色的二次方",
@@ -7511,6 +7516,11 @@
           "type": "group",
           "id": "g185",
           "label": "绯色苏打"
+        },
+        {
+          "type": "group",
+          "id": "g394",
+          "label": "MOGUMOGU"
         }
       ]
     },
@@ -8444,10 +8454,10 @@
     },
     {
       "uid": "e-weibo-5378880203653569@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "1679a12a6b8705f7d2046a780576511cbf24e3ce137cc17f1d5e9c0b1fb8792e",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "a134c6ce548ca6b98ebae9e1b0229838855eb6b6dfb8972d5c244c50d417ec2c",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378880203653569",
@@ -8487,11 +8497,11 @@
               "name": "Glitch-Reset"
             },
             {
-              "groupId": null,
+              "groupId": "g974",
               "name": "UNiVER:3E"
             },
             {
-              "groupId": null,
+              "groupId": "g193",
               "name": "NoraNeko"
             },
             {
@@ -8503,7 +8513,7 @@
               "name": "终到站Terminus"
             },
             {
-              "groupId": null,
+              "groupId": "g879",
               "name": "Bounce in2"
             },
             {
@@ -8573,6 +8583,11 @@
         },
         {
           "type": "group",
+          "id": "g193",
+          "label": "NoraNeko"
+        },
+        {
+          "type": "group",
           "id": "g202",
           "label": "Glitch-Reset"
         },
@@ -8600,6 +8615,16 @@
           "type": "group",
           "id": "g477",
           "label": "閃光MEKI"
+        },
+        {
+          "type": "group",
+          "id": "g879",
+          "label": "Bounce in2"
+        },
+        {
+          "type": "group",
+          "id": "g974",
+          "label": "UNiVER:3E"
         }
       ]
     },
@@ -9185,10 +9210,10 @@
     },
     {
       "uid": "e-weibo-5378972967769233@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "66d528e678a41fa6f560ef14c3e99a1f7713e6c00ba667febd80d3039a1589ef",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "2212bce3b00fc142eff022f2666b4be181e599b9f06a777973d9116c79499020",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378972967769233",
@@ -9208,15 +9233,15 @@
               "name": "绝星悖论"
             },
             {
-              "groupId": null,
+              "groupId": "g795",
               "name": "NovaNyx月蚀誓"
             },
             {
-              "groupId": null,
+              "groupId": "g934",
               "name": "Astra"
             },
             {
-              "groupId": null,
+              "groupId": "g792",
               "name": "萌爪咨询室"
             },
             {
@@ -9274,15 +9299,30 @@
           "type": "group",
           "id": "g413",
           "label": "终电爱丽丝"
+        },
+        {
+          "type": "group",
+          "id": "g792",
+          "label": "萌爪咨询室"
+        },
+        {
+          "type": "group",
+          "id": "g795",
+          "label": "NovaNyx月蚀誓"
+        },
+        {
+          "type": "group",
+          "id": "g934",
+          "label": "Astra"
         }
       ]
     },
     {
       "uid": "e-weibo-5378973150217280@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "278154a565a13baa37b6384e54867e3c4408ab7a64a60725acc1cb684a4984f8",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "26c8430f649ee927b86af647635dc615ee5fbad8cf294fcf4caf0da1d01a4e8e",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378973150217280",
@@ -9306,7 +9346,7 @@
               "name": "集体噩梦症候群"
             },
             {
-              "groupId": null,
+              "groupId": "g407",
               "name": "ЯИX"
             },
             {
@@ -9380,6 +9420,11 @@
         },
         {
           "type": "group",
+          "id": "g407",
+          "label": "ЯИX"
+        },
+        {
+          "type": "group",
           "id": "g413",
           "label": "终电爱丽丝"
         },
@@ -9392,10 +9437,10 @@
     },
     {
       "uid": "e-weibo-5378992074133613@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "e83a3184b895754a1e123925758d9ded0aaea81689c1c00039ce3ebeb13b8c0f",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "cd05ba237570aa527f7422a6a09ab5d53a463ca9547ca2e35ddd1ce0b0f72257",
       "snapshot": {
         "event": {
           "id": "e-weibo-5378992074133613",
@@ -9411,7 +9456,7 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g1067",
               "name": "银河Lovely"
             },
             {
@@ -9454,6 +9499,11 @@
           "type": "city",
           "id": "郑州",
           "label": "郑州"
+        },
+        {
+          "type": "group",
+          "id": "g1067",
+          "label": "银河Lovely"
         },
         {
           "type": "group",
@@ -9586,10 +9636,10 @@
     },
     {
       "uid": "e-weibo-5379015961739458@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "4d62da1401ddd6d396e07cd95b9f708d91ae31365199400f6a8e4c73ebe7abe3",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "31560a926bb2faa998e5c90052a1e108024f7b40479a6f8df160ff45ddc8a0f4",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379015961739458",
@@ -9621,11 +9671,11 @@
               "name": "OROCHI"
             },
             {
-              "groupId": null,
+              "groupId": "g916",
               "name": "Oyasumi*zzz"
             },
             {
-              "groupId": null,
+              "groupId": "g975",
               "name": "契约魔女"
             },
             {
@@ -9637,7 +9687,7 @@
               "name": "STEP ONE"
             },
             {
-              "groupId": null,
+              "groupId": "g319",
               "name": "MIX UP! 缤纷派"
             },
             {
@@ -9645,7 +9695,7 @@
               "name": "V-Dream 仮想夢"
             },
             {
-              "groupId": null,
+              "groupId": "g831",
               "name": "为终焉之旅献上微光 Glimmers"
             },
             {
@@ -9737,6 +9787,11 @@
         },
         {
           "type": "group",
+          "id": "g319",
+          "label": "MIX UP! 缤纷派"
+        },
+        {
+          "type": "group",
           "id": "g427",
           "label": "溺夜时分 OBoLeTe"
         },
@@ -9744,15 +9799,30 @@
           "type": "group",
           "id": "g450",
           "label": "STEP ONE"
+        },
+        {
+          "type": "group",
+          "id": "g831",
+          "label": "为终焉之旅献上微光 Glimmers"
+        },
+        {
+          "type": "group",
+          "id": "g916",
+          "label": "Oyasumi*zzz"
+        },
+        {
+          "type": "group",
+          "id": "g975",
+          "label": "契约魔女"
         }
       ]
     },
     {
       "uid": "e-weibo-5379084498505369@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "86e204087136b76d6a4abdc0870755878ba646bc3992d4628fdbf392a678e77d",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "fd76ebbce5b94b1d4e88182a15692c8f35e8bc586c09725287518415c5b2e80a",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379084498505369",
@@ -9776,7 +9846,7 @@
               "name": "SCM-生草莓"
             },
             {
-              "groupId": null,
+              "groupId": "g819",
               "name": "FZI*TWO"
             },
             {
@@ -9792,15 +9862,15 @@
               "name": "永恆劇場_ETERNAL"
             },
             {
-              "groupId": null,
+              "groupId": "g824",
               "name": "嘘月UsoTsuki"
             },
             {
-              "groupId": null,
+              "groupId": "g300",
               "name": "Macha_c0re抹茶核"
             },
             {
-              "groupId": null,
+              "groupId": "g820",
               "name": "NebulaFete"
             }
           ],
@@ -9848,6 +9918,11 @@
         },
         {
           "type": "group",
+          "id": "g300",
+          "label": "Macha_c0re抹茶核"
+        },
+        {
+          "type": "group",
           "id": "g304",
           "label": "JuiceBrew-汽汐果酿"
         },
@@ -9860,15 +9935,30 @@
           "type": "group",
           "id": "g443",
           "label": "炎空HonoSora"
+        },
+        {
+          "type": "group",
+          "id": "g819",
+          "label": "FZI*TWO"
+        },
+        {
+          "type": "group",
+          "id": "g820",
+          "label": "NebulaFete"
+        },
+        {
+          "type": "group",
+          "id": "g824",
+          "label": "嘘月UsoTsuki"
         }
       ]
     },
     {
       "uid": "e-weibo-5379294222091119@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "a4fb8b3181e7805d3c40bafb74a82b36de479436d20188d87e7b0549826eae30",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "4acc8a7dec24d066e441a3546ba662e82bee01a10f69f4670ef11aa66805178a",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379294222091119",
@@ -9884,7 +9974,7 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g791",
               "name": "Candycore糖果盒"
             },
             {
@@ -9900,7 +9990,7 @@
               "name": "霓虹信号NeonEyEs"
             },
             {
-              "groupId": null,
+              "groupId": "g932",
               "name": "薄明Hakumei"
             },
             {
@@ -9932,7 +10022,7 @@
               "name": "NiiCORE"
             },
             {
-              "groupId": null,
+              "groupId": "g082",
               "name": "末裔幻想"
             },
             {
@@ -9940,7 +10030,7 @@
               "name": "YUNiON"
             },
             {
-              "groupId": null,
+              "groupId": "g050",
               "name": "蛋黄πSizzle"
             },
             {
@@ -9952,7 +10042,7 @@
               "name": "虫信号BugEyEs"
             },
             {
-              "groupId": null,
+              "groupId": "g796",
               "name": "KomiPikari"
             },
             {
@@ -9992,7 +10082,7 @@
               "name": "第六页序"
             },
             {
-              "groupId": null,
+              "groupId": "g912",
               "name": "拾春紀Shukiya"
             },
             {
@@ -10062,6 +10152,11 @@
         },
         {
           "type": "group",
+          "id": "g050",
+          "label": "蛋黄πSizzle"
+        },
+        {
+          "type": "group",
           "id": "g052",
           "label": "Token"
         },
@@ -10094,6 +10189,11 @@
           "type": "group",
           "id": "g073",
           "label": "4EYEZ"
+        },
+        {
+          "type": "group",
+          "id": "g082",
+          "label": "末裔幻想"
         },
         {
           "type": "group",
@@ -10164,15 +10264,35 @@
           "type": "group",
           "id": "g473",
           "label": "YUNiON"
+        },
+        {
+          "type": "group",
+          "id": "g791",
+          "label": "Candycore糖果盒"
+        },
+        {
+          "type": "group",
+          "id": "g796",
+          "label": "KomiPikari"
+        },
+        {
+          "type": "group",
+          "id": "g912",
+          "label": "拾春紀Shukiya"
+        },
+        {
+          "type": "group",
+          "id": "g932",
+          "label": "薄明Hakumei"
         }
       ]
     },
     {
       "uid": "e-weibo-5379295133568057@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "2e96bcb3ed9be731bd007fe122a09771c20424d2419b73bb46bc355e82745ed7",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "d74faca1ec71b41d4c5a749602fc032745c93b5944f625f0d45f94d0d4a8ebc3",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379295133568057",
@@ -10204,7 +10324,7 @@
               "name": "NULL空值变数"
             },
             {
-              "groupId": null,
+              "groupId": "g082",
               "name": "末裔幻想"
             },
             {
@@ -10236,7 +10356,7 @@
               "name": "霓虹信号NeonEyEs"
             },
             {
-              "groupId": null,
+              "groupId": "g800",
               "name": "Starling_椋鸟镜辉"
             },
             {
@@ -10268,7 +10388,7 @@
               "name": "躲猫猫PEEKABOO"
             },
             {
-              "groupId": null,
+              "groupId": "g801",
               "name": "砂糖心跳DokiDoki"
             },
             {
@@ -10292,7 +10412,7 @@
               "name": "SUSURRO"
             },
             {
-              "groupId": null,
+              "groupId": "g050",
               "name": "蛋黄πSizzle"
             },
             {
@@ -10300,7 +10420,7 @@
               "name": "烬钥LaClef"
             },
             {
-              "groupId": null,
+              "groupId": "g933",
               "name": "啵噗乐园PopinCorn"
             },
             {
@@ -10312,7 +10432,7 @@
               "name": "Token"
             },
             {
-              "groupId": null,
+              "groupId": "g036",
               "name": "0n!ine"
             },
             {
@@ -10412,6 +10532,11 @@
         },
         {
           "type": "group",
+          "id": "g036",
+          "label": "0n!ine"
+        },
+        {
+          "type": "group",
           "id": "g037",
           "label": "百色星河"
         },
@@ -10419,6 +10544,11 @@
           "type": "group",
           "id": "g039",
           "label": "BubbleLabo"
+        },
+        {
+          "type": "group",
+          "id": "g050",
+          "label": "蛋黄πSizzle"
         },
         {
           "type": "group",
@@ -10454,6 +10584,11 @@
           "type": "group",
           "id": "g074",
           "label": "霜降魔法部"
+        },
+        {
+          "type": "group",
+          "id": "g082",
+          "label": "末裔幻想"
         },
         {
           "type": "group",
@@ -10504,6 +10639,21 @@
           "type": "group",
           "id": "g472",
           "label": "And&"
+        },
+        {
+          "type": "group",
+          "id": "g800",
+          "label": "Starling_椋鸟镜辉"
+        },
+        {
+          "type": "group",
+          "id": "g801",
+          "label": "砂糖心跳DokiDoki"
+        },
+        {
+          "type": "group",
+          "id": "g933",
+          "label": "啵噗乐园PopinCorn"
         }
       ]
     },
@@ -10681,10 +10831,10 @@
     },
     {
       "uid": "e-weibo-5379340789354276@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "703514e91921dc9bf0103bf38703f6a636ff792892a8f5a0827ef33481ab61d5",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "b41ea677c380ae29f14762f16d2477097bbf1fbd8070b3ac462d3c5476e41751",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379340789354276",
@@ -10708,11 +10858,11 @@
               "name": "ChopChop"
             },
             {
-              "groupId": null,
+              "groupId": "g1052",
               "name": "i-stage星辉旅途"
             },
             {
-              "groupId": null,
+              "groupId": "g1040",
               "name": "海岸线少女"
             },
             {
@@ -10755,6 +10905,16 @@
           "type": "city",
           "id": "青岛",
           "label": "青岛"
+        },
+        {
+          "type": "group",
+          "id": "g1040",
+          "label": "海岸线少女"
+        },
+        {
+          "type": "group",
+          "id": "g1052",
+          "label": "i-stage星辉旅途"
         },
         {
           "type": "group",
@@ -11420,10 +11580,10 @@
     },
     {
       "uid": "e-weibo-5379657715157369@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "a045a0eec38f4d5d27682d77c1938700695a20c7d34c7ac1ef81ca8947a53b5f",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "cd2c379c88ad982fa02dfa6b5355b5d40b32e79668feea8ba49baf0e7a5412c3",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379657715157369",
@@ -11447,7 +11607,7 @@
               "name": "湮灭秩序Φ-Order"
             },
             {
-              "groupId": null,
+              "groupId": "g973",
               "name": "RightNow!!"
             },
             {
@@ -11528,6 +11688,11 @@
           "type": "group",
           "id": "g475",
           "label": "雾时信标"
+        },
+        {
+          "type": "group",
+          "id": "g973",
+          "label": "RightNow!!"
         }
       ]
     },
@@ -11597,10 +11762,10 @@
     },
     {
       "uid": "e-weibo-5379704820336698@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "c0d339906c0689b34c9385ecf9f48581b06667c487aef9ec9ae9c1e78e4e0057",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "90457b54e86da14724f238d4ad37a6c940b54db878bd381eedc6bd05eb78ef89",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379704820336698",
@@ -11628,7 +11793,7 @@
               "name": "知更Robin"
             },
             {
-              "groupId": null,
+              "groupId": "g932",
               "name": "薄明Hakumei"
             },
             {
@@ -11759,15 +11924,20 @@
           "type": "group",
           "id": "g473",
           "label": "YUNiON"
+        },
+        {
+          "type": "group",
+          "id": "g932",
+          "label": "薄明Hakumei"
         }
       ]
     },
     {
       "uid": "e-weibo-5379706201309280@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-25T18:10:52.642Z",
-      "fingerprint": "09ec09f598c8893e04743c94882c6394b3ff4c48063d53808a16b382b7d59e82",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "773c8fe96613d0ccc9bb9b5d9d594f3a777a431cd93c6d9ffe600da3310d07f2",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379706201309280",
@@ -11791,7 +11961,7 @@
               "name": "EnjoyLife及时行乐"
             },
             {
-              "groupId": null,
+              "groupId": "g857",
               "name": "LIBER_SIX"
             },
             {
@@ -11845,6 +12015,11 @@
           "type": "group",
           "id": "g340",
           "label": "EnjoyLife及时行乐"
+        },
+        {
+          "type": "group",
+          "id": "g857",
+          "label": "LIBER_SIX"
         }
       ]
     },
@@ -13379,10 +13554,10 @@
     },
     {
       "uid": "e-weibo-rgnpriz0w@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-09-24T14:32:39.940Z",
-      "modifiedAt": "2026-09-24T14:32:39.940Z",
-      "fingerprint": "85aab8876d042f0cee6cae68c30779e68b59c9939124edd45201c97b64918a6b",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "f4b8719e5b32631ba01c81d9f233ec828167de1f0dbf9f6a1d8298783c1e52f4",
       "snapshot": {
         "event": {
           "province": "北京",
@@ -13395,7 +13570,7 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g026",
               "name": "JADX"
             }
           ],
@@ -13422,15 +13597,20 @@
           "type": "city",
           "id": "北京",
           "label": "北京"
+        },
+        {
+          "type": "group",
+          "id": "g026",
+          "label": "JADX"
         }
       ]
     },
     {
       "uid": "e-weibo-rgpxivagu@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-09-24T14:32:39.940Z",
-      "modifiedAt": "2026-09-24T14:32:39.940Z",
-      "fingerprint": "d209680a90df593d9cfda84c27de3af3add8b74608747f3116c710faec83b2d3",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "8d3e5b3a16eee99edef3aa37ba75a4ea02b08354a70bc874c1c4103d4ab14c8e",
       "snapshot": {
         "event": {
           "province": "上海",
@@ -13443,11 +13623,11 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g067",
               "name": "时季SeasonMemories"
             },
             {
-              "groupId": null,
+              "groupId": "g050",
               "name": "蛋黄πSizzle"
             }
           ],
@@ -13467,7 +13647,7 @@
               "kind": "aggregator"
             }
           ],
-          "notes": "日期月日、场地、地址和入场/开演来自时季原预告；2026年及上海由同期聚合汇总同场条目交叉核对。21:30为特典开始，不作为演出结束。普通入场与VIP礼包规则不同；阵容未独立绑定团体档案。出发前请核对最新变更。",
+          "notes": "日期月日、场地、地址和入场/开演来自时季原预告；2026年及上海由同期聚合汇总同场条目交叉核对。21:30为特典开始，不作为演出结束。普通入场与VIP礼包规则不同。出发前请核对最新变更。",
           "poster": null,
           "id": "e-weibo-rgpxivagu",
           "title": "时季 1st Mini Oneman「似季」",
@@ -13481,15 +13661,25 @@
           "type": "city",
           "id": "上海",
           "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g050",
+          "label": "蛋黄πSizzle"
+        },
+        {
+          "type": "group",
+          "id": "g067",
+          "label": "时季SeasonMemories"
         }
       ]
     },
     {
       "uid": "e-weibo-rh1kjf7tz@idol-events.local",
-      "sequence": 0,
+      "sequence": 1,
       "createdAt": "2026-09-24T14:32:39.940Z",
-      "modifiedAt": "2026-09-24T14:32:39.940Z",
-      "fingerprint": "08c2f43856958260acddaa00aa945741b29663222964747a4062316a24f71c57",
+      "modifiedAt": "2026-12-31T23:41:29.988Z",
+      "fingerprint": "93be121be12e74aaf56876a0de33b8678ae0e6699750471a528fd48a6f0cb3cd",
       "snapshot": {
         "event": {
           "province": "上海",
@@ -13502,39 +13692,39 @@
           "status": "scheduled",
           "performers": [
             {
-              "groupId": null,
+              "groupId": "g049",
               "name": "ReRa"
             },
             {
-              "groupId": null,
+              "groupId": "g085",
               "name": "EMBEFUSE"
             },
             {
-              "groupId": null,
+              "groupId": "g076",
               "name": "ANNIHILATE"
             },
             {
-              "groupId": null,
+              "groupId": "g790",
               "name": "Arena组合"
             },
             {
-              "groupId": null,
+              "groupId": "g055",
               "name": "第六页序"
             },
             {
-              "groupId": null,
+              "groupId": "g039",
               "name": "BubbleLabo"
             },
             {
-              "groupId": null,
+              "groupId": "g048",
               "name": "心跳序曲Prologue"
             },
             {
-              "groupId": null,
+              "groupId": "g052",
               "name": "Token"
             },
             {
-              "groupId": null,
+              "groupId": "g056",
               "name": "RAIJIN"
             }
           ],
@@ -13547,7 +13737,7 @@
               "kind": "organizer"
             }
           ],
-          "notes": "据9月7日原预告及其已编辑正文整理；仅列原文明确的9个演出团体，身份尚未逐一绑定。持教师资格证可无料入场，普通观众票种另列，不能把活动整体标作免费。结束时间未确认；出发前请核对最新变更。",
+          "notes": "据9月7日原预告及其已编辑正文整理；仅列原文明确的9个演出团体。持教师资格证可无料入场，普通观众票种另列，不能把活动整体标作免费。结束时间未确认；出发前请核对最新变更。",
           "poster": null,
           "id": "e-weibo-rh1kjf7tz",
           "title": "舫Freya Fes 6.0 · 教师节专场",
@@ -13561,6 +13751,51 @@
           "type": "city",
           "id": "上海",
           "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g039",
+          "label": "BubbleLabo"
+        },
+        {
+          "type": "group",
+          "id": "g048",
+          "label": "心跳序曲Prologue"
+        },
+        {
+          "type": "group",
+          "id": "g049",
+          "label": "ReRa"
+        },
+        {
+          "type": "group",
+          "id": "g052",
+          "label": "Token"
+        },
+        {
+          "type": "group",
+          "id": "g055",
+          "label": "第六页序"
+        },
+        {
+          "type": "group",
+          "id": "g056",
+          "label": "RAIJIN"
+        },
+        {
+          "type": "group",
+          "id": "g076",
+          "label": "ANNIHILATE"
+        },
+        {
+          "type": "group",
+          "id": "g085",
+          "label": "EMBEFUSE"
+        },
+        {
+          "type": "group",
+          "id": "g790",
+          "label": "Arena组合"
         }
       ]
     }

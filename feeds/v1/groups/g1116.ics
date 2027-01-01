@@ -1,0 +1,39 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:SHIRIUSU天狼星 · 地偶演出
+BEGIN:VEVENT
+UID:e-showstart-308732@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20260924T143239Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20260912T043000Z
+DTEND:20260912T085000Z
+SUMMARY:【计划举行】GLORY星际搭车指南 Vol.40
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · SHIRIUSU天狼星
+ （未绑定 → g1116）\n修订说明 · 核对原公告中的团名与
+ 团体档案，补充名单链接。活动时间、地点与公告状态
+ 不变。\n优先核对原文：https://www.showstart.com/event/308732\n
+ 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
+ 段核验：尚未核实；不改变主档日程状态。\n入场：12:25\
+ n收录阵容：SHIRIUSU天狼星\n当前城市：北京；订阅保留曾
+ 归属范围以传达更正。\n据秀动厂牌页和活动详情交叉核
+ 对：厂牌列表明确2026年，详情列OPEN 12:25、START 12:30及票
+ 务时间段结束16:50。仅列艺人栏明确的SHIRIUSU天狼星，指
+ 名票种名称不作为完整阵容。详情上方与主办正文的街
+ 址/楼层写法不同，完整地址留空，请向主办核实。临期
+ 安排与阵容可能调整。\n秀动Glory偶像事务所演出列表（G
+ lory偶像事务所（秀动）；观察于 2026-09-09T07:54:05.166Z）：
+ https://www.showstart.com/event/308732\n秀动Glory偶像事务所演出
+ 列表（Glory偶像事务所（秀动）；观察于 2026-09-09T07:54:02.
+ 475Z）：https://www.showstart.com/host/16689619\n资料修订：2026-12-
+ 31T23:41:29.988Z；序号 1
+LOCATION:北京 · MASK LIVE
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-showstart-308732
+END:VEVENT
+END:VCALENDAR

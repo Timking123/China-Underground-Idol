@@ -6,6 +6,7 @@ import {
   buildGroupCatalog,
   groupRecoveryIndex,
 } from "../scripts/groupCatalog.mjs";
+import { catalogPageData } from "../scripts/prerender.mjs";
 import { releaseBudget, checkReleaseBudget } from "../scripts/packageSite.mjs";
 
 const compiled = await build({
@@ -175,9 +176,47 @@ test("同号内容变化、错代、坏数据、网络中断、超时都只重�
   }
 });
 
+test("旧依据失效时可选明确的补证原帖，拒绝账号主页、易主档案和错域名", () => {
+  const post = "https://m.weibo.cn/2/detail/5347492008039776";
+  const homepage = "https://weibo.com/u/7915736629";
+  const evidence = (url, label = "相关公开记录") => ({
+    url,
+    label,
+    observedAt: "2026-12-31T21:30:00.000Z",
+  });
+  function fallback(sources, extra = {}) {
+    return groupRecoveryIndex({
+      groups: [{ id: "g379", officialUrl: homepage, sources, ...extra }],
+    }).groups.g379.source;
+  }
+  const bad = [
+    evidence(homepage),
+    evidence("https://www.sina.cn/media/7915736629", "资料补证"),
+    evidence("https://www.sina.cn/media/7915736629", "收录依据"),
+    evidence("https://www.sina.cn/media/1234567890", "原始清单资料来源"),
+    evidence("https://space.bilibili.com/123456789", "收录依据"),
+    evidence(post.replace("m.weibo.cn", "m.weibo.cn.example.org")),
+    evidence(post + "?ref=1"),
+    evidence(post, "资料头像来源"),
+  ];
+  assert.equal(fallback(bad), null);
+  assert.deepEqual(fallback([...bad, evidence(post)]), evidence(post));
+  assert.equal(fallback([evidence(post)], { officialUrl: post }), null);
+  assert.equal(fallback([evidence(post)], { handle: "原账号用途已变" }), null);
+  const historical = evidence("https://idol.schoid.cn/idols/yoakemae");
+  assert.deepEqual(fallback([...bad, historical]), historical);
+  assert.deepEqual(fallback([historical, evidence(post)]), evidence(post));
+  const reviewed = evidence(
+    "https://weibo.com/detail/5308924492256939",
+    "近况复核",
+  );
+  assert.deepEqual(fallback([evidence(post), reviewed]), reviewed);
+});
+
 test("真实生成器的每份恢复资料对应同版单团，易主账号只留复核原文", async () => {
   const catalog = await buildGroupCatalog(process.cwd());
   const index = groupRecoveryIndex(catalog);
+  const list = new Map(catalogPageData(catalog).groups.map((g) => [g.id, g]));
   const retired = [];
   for (const group of catalog.groups) {
     const entry = index.groups[group.id];
@@ -190,7 +229,18 @@ test("真实生成器的每份恢复资料对应同版单团，易主账号只�
     assert.equal(entry.name, group.name);
     assert.ok(!Object.hasOwn(entry, "officialUrl"));
     assert.ok(entry.source, group.id);
+    // 首页和列表读完整目录，轻量列表与断网恢复同样应指向独立原文。
+    assert.equal(group.sources[0].url, entry.source.url, group.id);
+    assert.equal(group.sources[0].observedAt, entry.source.observedAt);
+    if (group.profileInfo)
+      assert.deepEqual(list.get(group.id).sources, [group.sources[0]]);
+    assert.doesNotMatch(
+      entry.source.url,
+      /^https:\/\/(?:(?:[^/]+\.)?weibo\.(?:com|cn)\/(?:u|n)\/|space\.bilibili\.com\/)/iu,
+      group.id,
+    );
     assert.notEqual(entry.source.url, group.officialUrl);
+    assert.doesNotMatch(entry.source.url, /^https:\/\/www\.sina\.cn\/media\//u);
     if (group.handle === "原账号用途已变") {
       retired.push(group.id);
       assert.equal(group.officialUrl, null);
@@ -198,6 +248,19 @@ test("真实生成器的每份恢复资料对应同版单团，易主账号只�
     }
   }
   assert.ok(retired.includes("g105"));
+  // 迁号优先给出迁号原文。特别检查旧链接失效、共用账号和同号新团，不借用账号主页。
+  for (const [id, post] of [
+    ["g300", "5330803254102815"],
+    ["g379", "5347492008039776"],
+    ["g1110", "5156203017541184"],
+    ["g1156", "5362936403986973"],
+  ]) {
+    assert.equal(
+      index.groups[id].source.url,
+      "https://m.weibo.cn/2/detail/" + post,
+      id,
+    );
+  }
   // 云梦已由上海团体资料补证。秘境仅有多地场次，不能据场次写入主活动地。
   assert.equal(index.groups.g410.activity.city, "上海市");
   assert.equal(index.groups.g928.activity.province, null);

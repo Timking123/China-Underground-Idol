@@ -5338,6 +5338,1385 @@
           "observedAt": "2026-12-31T16:41:54.401Z"
         }
       ]
+    },
+    {
+      "id": "e-showstart-308732:1:f50b41279104",
+      "eventId": "e-showstart-308732",
+      "title": "GLORY星际搭车指南 Vol.40",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "8d1b2b23be2689973069860d899b6062ee304c43bd4c453945036798f91f3e76",
+      "afterHash": "f50b4127910458554a39eca075b94cebe60fe638c8447b6822f3642ef0a99d97",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "北京",
+          "label": "北京"
+        },
+        {
+          "type": "group",
+          "id": "g1116",
+          "label": "SHIRIUSU天狼星"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"SHIRIUSU天狼星\"}]",
+          "after": "[{\"groupId\":\"g1116\",\"name\":\"SHIRIUSU天狼星\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "秀动Glory偶像事务所演出列表",
+          "url": "https://www.showstart.com/event/308732",
+          "observedAt": "2026-09-09T07:54:05.166Z"
+        },
+        {
+          "label": "秀动Glory偶像事务所演出列表",
+          "url": "https://www.showstart.com/host/16689619",
+          "observedAt": "2026-09-09T07:54:02.475Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5338640013852929:1:36b47bf2a939",
+      "eventId": "e-weibo-5338640013852929",
+      "title": "MOGUMOGU生长计划4 · RED²红色的二次方",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "01f08f5385f2713c209971f9b096dd138583929d6a0647a436ceadad534fdb07",
+      "afterHash": "36b47bf2a93933a6426194e0fd2605b84b3b7de0848d034e01ab1bae4fd7adcd",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "呼和浩特",
+          "label": "呼和浩特"
+        },
+        {
+          "type": "group",
+          "id": "g185",
+          "label": "绯色苏打"
+        },
+        {
+          "type": "group",
+          "id": "g394",
+          "label": "MOGUMOGU"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g185\",\"name\":\"绯色苏打\"},{\"groupId\":null,\"name\":\"MOGUMOGU\"}]",
+          "after": "[{\"groupId\":\"g185\",\"name\":\"绯色苏打\"},{\"groupId\":\"g394\",\"name\":\"MOGUMOGU\"}]"
+        },
+        {
+          "field": "notes",
+          "before": "\"2026-09-09复核MOGUMOGU原预告，补充呼和浩特WHOHOT LIVEHOUSE及地址；日期与OPEN 13:40 / START 14:00和既有绯色苏打预告一致，沿用同一活动ID。MOGUMOGU身份未独立绑定，结束时刻未知。历史预告复核不表示已排除后续取消、延期或阵容变更。\"",
+          "after": "\"2026-09-09复核MOGUMOGU原预告，补充呼和浩特WHOHOT LIVEHOUSE及地址；日期与OPEN 13:40 / START 14:00和既有绯色苏打预告一致，沿用同一活动ID。结束时刻未知。历史预告复核不表示已排除后续取消、延期或阵容变更。\""
+        }
+      ],
+      "sources": [
+        {
+          "label": "绯色苏打 TWOMAN LIVE 官宣",
+          "url": "https://weibo.com/detail/5338640013852929",
+          "observedAt": "2026-09-03T11:46:52.435Z"
+        },
+        {
+          "label": "绯色苏打 8 月 12 日预告（新浪公开页）",
+          "url": "https://www.sina.cn/news/detail/5331060167541520.html",
+          "observedAt": "2026-09-08T08:33:36Z"
+        },
+        {
+          "label": "MOGUMOGU RED²原预告",
+          "url": "https://weibo.com/6579150992/RgdcNn1Bz",
+          "observedAt": "2026-09-09T07:27:48.327Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5378880203653569:1:a134c6ce548c",
+      "eventId": "e-weibo-5378880203653569",
+      "title": "綺麗之花 v9",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "1679a12a6b8705f7d2046a780576511cbf24e3ce137cc17f1d5e9c0b1fb8792e",
+      "afterHash": "a134c6ce548ca6b98ebae9e1b0229838855eb6b6dfb8972d5c244c50d417ec2c",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "北京",
+          "label": "北京"
+        },
+        {
+          "type": "group",
+          "id": "g178",
+          "label": "ReCream"
+        },
+        {
+          "type": "group",
+          "id": "g189",
+          "label": "落日放映厅"
+        },
+        {
+          "type": "group",
+          "id": "g190",
+          "label": "風時計Kazetoke"
+        },
+        {
+          "type": "group",
+          "id": "g191",
+          "label": "ECHO"
+        },
+        {
+          "type": "group",
+          "id": "g193",
+          "label": "NoraNeko"
+        },
+        {
+          "type": "group",
+          "id": "g202",
+          "label": "Glitch-Reset"
+        },
+        {
+          "type": "group",
+          "id": "g207",
+          "label": "终到站Terminus"
+        },
+        {
+          "type": "group",
+          "id": "g421",
+          "label": "呢喃fuwari"
+        },
+        {
+          "type": "group",
+          "id": "g422",
+          "label": "Cherishffon"
+        },
+        {
+          "type": "group",
+          "id": "g423",
+          "label": "Dream-Reset"
+        },
+        {
+          "type": "group",
+          "id": "g477",
+          "label": "閃光MEKI"
+        },
+        {
+          "type": "group",
+          "id": "g879",
+          "label": "Bounce in2"
+        },
+        {
+          "type": "group",
+          "id": "g974",
+          "label": "UNiVER:3E"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g423\",\"name\":\"Dream-Reset\"},{\"groupId\":\"g422\",\"name\":\"Cherishffon\"},{\"groupId\":\"g191\",\"name\":\"ECHO\"},{\"groupId\":\"g421\",\"name\":\"呢喃fuwari\"},{\"groupId\":\"g178\",\"name\":\"ReCream\"},{\"groupId\":\"g202\",\"name\":\"Glitch-Reset\"},{\"groupId\":null,\"name\":\"UNiVER:3E\"},{\"groupId\":null,\"name\":\"NoraNeko\"},{\"groupId\":\"g190\",\"name\":\"風時計Kazetoke\"},{\"groupId\":\"g207\",\"name\":\"终到站Terminus\"},{\"groupId\":null,\"name\":\"Bounce in2\"},{\"groupId\":\"g477\",\"name\":\"閃光MEKI\"},{\"groupId\":\"g189\",\"name\":\"落日放映厅\"},{\"groupId\":null,\"name\":\"初雪\"}]",
+          "after": "[{\"groupId\":\"g423\",\"name\":\"Dream-Reset\"},{\"groupId\":\"g422\",\"name\":\"Cherishffon\"},{\"groupId\":\"g191\",\"name\":\"ECHO\"},{\"groupId\":\"g421\",\"name\":\"呢喃fuwari\"},{\"groupId\":\"g178\",\"name\":\"ReCream\"},{\"groupId\":\"g202\",\"name\":\"Glitch-Reset\"},{\"groupId\":\"g974\",\"name\":\"UNiVER:3E\"},{\"groupId\":\"g193\",\"name\":\"NoraNeko\"},{\"groupId\":\"g190\",\"name\":\"風時計Kazetoke\"},{\"groupId\":\"g207\",\"name\":\"终到站Terminus\"},{\"groupId\":\"g879\",\"name\":\"Bounce in2\"},{\"groupId\":\"g477\",\"name\":\"閃光MEKI\"},{\"groupId\":\"g189\",\"name\":\"落日放映厅\"},{\"groupId\":null,\"name\":\"初雪\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5378880203653569",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5378972967769233:1:2212bce3b00f",
+      "eventId": "e-weibo-5378972967769233",
+      "title": "绮丽偶像日 mini Vol.226",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "66d528e678a41fa6f560ef14c3e99a1f7713e6c00ba667febd80d3039a1589ef",
+      "afterHash": "2212bce3b00fc142eff022f2666b4be181e599b9f06a777973d9116c79499020",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "上海",
+          "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g080",
+          "label": "绝星悖论"
+        },
+        {
+          "type": "group",
+          "id": "g109",
+          "label": "Aunova"
+        },
+        {
+          "type": "group",
+          "id": "g413",
+          "label": "终电爱丽丝"
+        },
+        {
+          "type": "group",
+          "id": "g792",
+          "label": "萌爪咨询室"
+        },
+        {
+          "type": "group",
+          "id": "g795",
+          "label": "NovaNyx月蚀誓"
+        },
+        {
+          "type": "group",
+          "id": "g934",
+          "label": "Astra"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g080\",\"name\":\"绝星悖论\"},{\"groupId\":null,\"name\":\"NovaNyx月蚀誓\"},{\"groupId\":null,\"name\":\"Astra\"},{\"groupId\":null,\"name\":\"萌爪咨询室\"},{\"groupId\":\"g413\",\"name\":\"终电爱丽丝\"},{\"groupId\":\"g109\",\"name\":\"Aunova\"}]",
+          "after": "[{\"groupId\":\"g080\",\"name\":\"绝星悖论\"},{\"groupId\":\"g795\",\"name\":\"NovaNyx月蚀誓\"},{\"groupId\":\"g934\",\"name\":\"Astra\"},{\"groupId\":\"g792\",\"name\":\"萌爪咨询室\"},{\"groupId\":\"g413\",\"name\":\"终电爱丽丝\"},{\"groupId\":\"g109\",\"name\":\"Aunova\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5378972967769233",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5378973150217280:1:26c8430f649e",
+      "eventId": "e-weibo-5378973150217280",
+      "title": "绮丽偶像日 mini Vol.227",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "278154a565a13baa37b6384e54867e3c4408ab7a64a60725acc1cb684a4984f8",
+      "afterHash": "26c8430f649ee927b86af647635dc615ee5fbad8cf294fcf4caf0da1d01a4e8e",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "上海",
+          "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g083",
+          "label": "Prince"
+        },
+        {
+          "type": "group",
+          "id": "g093",
+          "label": "坠入流星之前"
+        },
+        {
+          "type": "group",
+          "id": "g098",
+          "label": "糖霜进化论"
+        },
+        {
+          "type": "group",
+          "id": "g099",
+          "label": "集体噩梦症候群"
+        },
+        {
+          "type": "group",
+          "id": "g407",
+          "label": "ЯИX"
+        },
+        {
+          "type": "group",
+          "id": "g413",
+          "label": "终电爱丽丝"
+        },
+        {
+          "type": "group",
+          "id": "g416",
+          "label": "瞳频TriOculus"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g098\",\"name\":\"糖霜进化论\"},{\"groupId\":\"g099\",\"name\":\"集体噩梦症候群\"},{\"groupId\":null,\"name\":\"ЯИX\"},{\"groupId\":\"g413\",\"name\":\"终电爱丽丝\"},{\"groupId\":\"g083\",\"name\":\"Prince\"},{\"groupId\":\"g416\",\"name\":\"瞳频TriOculus\"},{\"groupId\":\"g093\",\"name\":\"坠入流星之前\"}]",
+          "after": "[{\"groupId\":\"g098\",\"name\":\"糖霜进化论\"},{\"groupId\":\"g099\",\"name\":\"集体噩梦症候群\"},{\"groupId\":\"g407\",\"name\":\"ЯИX\"},{\"groupId\":\"g413\",\"name\":\"终电爱丽丝\"},{\"groupId\":\"g083\",\"name\":\"Prince\"},{\"groupId\":\"g416\",\"name\":\"瞳频TriOculus\"},{\"groupId\":\"g093\",\"name\":\"坠入流星之前\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5378973150217280",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5378992074133613:1:cd05ba237570",
+      "eventId": "e-weibo-5378992074133613",
+      "title": "绮丽偶像日K.F.C 郑州Vol.12",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "e83a3184b895754a1e123925758d9ded0aaea81689c1c00039ce3ebeb13b8c0f",
+      "afterHash": "cd05ba237570aa527f7422a6a09ab5d53a463ca9547ca2e35ddd1ce0b0f72257",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "郑州",
+          "label": "郑州"
+        },
+        {
+          "type": "group",
+          "id": "g1067",
+          "label": "银河Lovely"
+        },
+        {
+          "type": "group",
+          "id": "g337",
+          "label": "Kamizaku"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"银河Lovely\"},{\"groupId\":\"g337\",\"name\":\"Kamizaku\"},{\"groupId\":null,\"name\":\"Uomi\"}]",
+          "after": "[{\"groupId\":\"g1067\",\"name\":\"银河Lovely\"},{\"groupId\":\"g337\",\"name\":\"Kamizaku\"},{\"groupId\":null,\"name\":\"Uomi\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5378992074133613",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379015961739458:1:31560a926bb2",
+      "eventId": "e-weibo-5379015961739458",
+      "title": "合群·跨年饺子大会",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "4d62da1401ddd6d396e07cd95b9f708d91ae31365199400f6a8e4c73ebe7abe3",
+      "afterHash": "31560a926bb2faa998e5c90052a1e108024f7b40479a6f8df160ff45ddc8a0f4",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "天津",
+          "label": "天津"
+        },
+        {
+          "type": "group",
+          "id": "g205",
+          "label": "蝉鸣骤雨之后"
+        },
+        {
+          "type": "group",
+          "id": "g208",
+          "label": "末日倒计时"
+        },
+        {
+          "type": "group",
+          "id": "g211",
+          "label": "Hatsutori"
+        },
+        {
+          "type": "group",
+          "id": "g314",
+          "label": "忍者刀 NinjaBlade"
+        },
+        {
+          "type": "group",
+          "id": "g315",
+          "label": "V-Dream 仮想夢"
+        },
+        {
+          "type": "group",
+          "id": "g318",
+          "label": "OROCHI"
+        },
+        {
+          "type": "group",
+          "id": "g319",
+          "label": "MIX UP! 缤纷派"
+        },
+        {
+          "type": "group",
+          "id": "g427",
+          "label": "溺夜时分 OBoLeTe"
+        },
+        {
+          "type": "group",
+          "id": "g450",
+          "label": "STEP ONE"
+        },
+        {
+          "type": "group",
+          "id": "g831",
+          "label": "为终焉之旅献上微光 Glimmers"
+        },
+        {
+          "type": "group",
+          "id": "g916",
+          "label": "Oyasumi*zzz"
+        },
+        {
+          "type": "group",
+          "id": "g975",
+          "label": "契约魔女"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"kayo_kilig\"},{\"groupId\":null,\"name\":\"失重100%\"},{\"groupId\":null,\"name\":\"Tasumi_粟米\"},{\"groupId\":\"g318\",\"name\":\"OROCHI\"},{\"groupId\":null,\"name\":\"Oyasumi*zzz\"},{\"groupId\":null,\"name\":\"契约魔女\"},{\"groupId\":null,\"name\":\"Nanami_init\"},{\"groupId\":\"g450\",\"name\":\"STEP ONE\"},{\"groupId\":null,\"name\":\"MIX UP! 缤纷派\"},{\"groupId\":\"g315\",\"name\":\"V-Dream 仮想夢\"},{\"groupId\":null,\"name\":\"为终焉之旅献上微光 Glimmers\"},{\"groupId\":\"g208\",\"name\":\"末日倒计时\"},{\"groupId\":\"g427\",\"name\":\"溺夜时分 OBoLeTe\"},{\"groupId\":\"g205\",\"name\":\"蝉鸣骤雨之后\"},{\"groupId\":\"g211\",\"name\":\"Hatsutori\"},{\"groupId\":null,\"name\":\"Rimiri_TypeC\"},{\"groupId\":\"g314\",\"name\":\"忍者刀 NinjaBlade\"}]",
+          "after": "[{\"groupId\":null,\"name\":\"kayo_kilig\"},{\"groupId\":null,\"name\":\"失重100%\"},{\"groupId\":null,\"name\":\"Tasumi_粟米\"},{\"groupId\":\"g318\",\"name\":\"OROCHI\"},{\"groupId\":\"g916\",\"name\":\"Oyasumi*zzz\"},{\"groupId\":\"g975\",\"name\":\"契约魔女\"},{\"groupId\":null,\"name\":\"Nanami_init\"},{\"groupId\":\"g450\",\"name\":\"STEP ONE\"},{\"groupId\":\"g319\",\"name\":\"MIX UP! 缤纷派\"},{\"groupId\":\"g315\",\"name\":\"V-Dream 仮想夢\"},{\"groupId\":\"g831\",\"name\":\"为终焉之旅献上微光 Glimmers\"},{\"groupId\":\"g208\",\"name\":\"末日倒计时\"},{\"groupId\":\"g427\",\"name\":\"溺夜时分 OBoLeTe\"},{\"groupId\":\"g205\",\"name\":\"蝉鸣骤雨之后\"},{\"groupId\":\"g211\",\"name\":\"Hatsutori\"},{\"groupId\":null,\"name\":\"Rimiri_TypeC\"},{\"groupId\":\"g314\",\"name\":\"忍者刀 NinjaBlade\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · FlyAstra飞星_official",
+          "url": "https://weibo.com/detail/5379015961739458",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379084498505369:1:fd76ebbce5b9",
+      "eventId": "e-weibo-5379084498505369",
+      "title": "7.in XIAMEN Vol.11.0 晴天生日SP",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "86e204087136b76d6a4abdc0870755878ba646bc3992d4628fdbf392a678e77d",
+      "afterHash": "fd76ebbce5b94b1d4e88182a15692c8f35e8bc586c09725287518415c5b2e80a",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "厦门",
+          "label": "厦门"
+        },
+        {
+          "type": "group",
+          "id": "g298",
+          "label": "TSDD-土笋冻冻"
+        },
+        {
+          "type": "group",
+          "id": "g299",
+          "label": "SCM-生草莓"
+        },
+        {
+          "type": "group",
+          "id": "g300",
+          "label": "Macha_c0re抹茶核"
+        },
+        {
+          "type": "group",
+          "id": "g304",
+          "label": "JuiceBrew-汽汐果酿"
+        },
+        {
+          "type": "group",
+          "id": "g306",
+          "label": "永恆劇場_ETERNAL"
+        },
+        {
+          "type": "group",
+          "id": "g443",
+          "label": "炎空HonoSora"
+        },
+        {
+          "type": "group",
+          "id": "g819",
+          "label": "FZI*TWO"
+        },
+        {
+          "type": "group",
+          "id": "g820",
+          "label": "NebulaFete"
+        },
+        {
+          "type": "group",
+          "id": "g824",
+          "label": "嘘月UsoTsuki"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g298\",\"name\":\"TSDD-土笋冻冻\"},{\"groupId\":\"g299\",\"name\":\"SCM-生草莓\"},{\"groupId\":null,\"name\":\"FZI*TWO\"},{\"groupId\":\"g443\",\"name\":\"炎空HonoSora\"},{\"groupId\":\"g304\",\"name\":\"JuiceBrew-汽汐果酿\"},{\"groupId\":\"g306\",\"name\":\"永恆劇場_ETERNAL\"},{\"groupId\":null,\"name\":\"嘘月UsoTsuki\"},{\"groupId\":null,\"name\":\"Macha_c0re抹茶核\"},{\"groupId\":null,\"name\":\"NebulaFete\"}]",
+          "after": "[{\"groupId\":\"g298\",\"name\":\"TSDD-土笋冻冻\"},{\"groupId\":\"g299\",\"name\":\"SCM-生草莓\"},{\"groupId\":\"g819\",\"name\":\"FZI*TWO\"},{\"groupId\":\"g443\",\"name\":\"炎空HonoSora\"},{\"groupId\":\"g304\",\"name\":\"JuiceBrew-汽汐果酿\"},{\"groupId\":\"g306\",\"name\":\"永恆劇場_ETERNAL\"},{\"groupId\":\"g824\",\"name\":\"嘘月UsoTsuki\"},{\"groupId\":\"g300\",\"name\":\"Macha_c0re抹茶核\"},{\"groupId\":\"g820\",\"name\":\"NebulaFete\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 七韵IdolProductions",
+          "url": "https://weibo.com/detail/5379084498505369",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379294222091119:1:4acc8a7dec24",
+      "eventId": "e-weibo-5379294222091119",
+      "title": "绮丽偶像日mini Vol.222",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "a4fb8b3181e7805d3c40bafb74a82b36de479436d20188d87e7b0549826eae30",
+      "afterHash": "4acc8a7dec24d066e441a3546ba662e82bee01a10f69f4670ef11aa66805178a",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "上海",
+          "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g013",
+          "label": "SUSURRO"
+        },
+        {
+          "type": "group",
+          "id": "g014",
+          "label": "SUEÑO"
+        },
+        {
+          "type": "group",
+          "id": "g035",
+          "label": "MetaMates"
+        },
+        {
+          "type": "group",
+          "id": "g037",
+          "label": "百色星河"
+        },
+        {
+          "type": "group",
+          "id": "g050",
+          "label": "蛋黄πSizzle"
+        },
+        {
+          "type": "group",
+          "id": "g052",
+          "label": "Token"
+        },
+        {
+          "type": "group",
+          "id": "g054",
+          "label": "她蝶效应Psychelles"
+        },
+        {
+          "type": "group",
+          "id": "g055",
+          "label": "第六页序"
+        },
+        {
+          "type": "group",
+          "id": "g056",
+          "label": "RAIJIN"
+        },
+        {
+          "type": "group",
+          "id": "g070",
+          "label": "霓虹信号NeonEyEs"
+        },
+        {
+          "type": "group",
+          "id": "g071",
+          "label": "虫信号BugEyEs"
+        },
+        {
+          "type": "group",
+          "id": "g073",
+          "label": "4EYEZ"
+        },
+        {
+          "type": "group",
+          "id": "g082",
+          "label": "末裔幻想"
+        },
+        {
+          "type": "group",
+          "id": "g085",
+          "label": "EMBEFUSE"
+        },
+        {
+          "type": "group",
+          "id": "g090",
+          "label": "原生体X-EobiontX"
+        },
+        {
+          "type": "group",
+          "id": "g107",
+          "label": "璨SannKa"
+        },
+        {
+          "type": "group",
+          "id": "g149",
+          "label": "绮幻人形KisMetis"
+        },
+        {
+          "type": "group",
+          "id": "g401",
+          "label": "知更Robin"
+        },
+        {
+          "type": "group",
+          "id": "g403",
+          "label": "MonoCord"
+        },
+        {
+          "type": "group",
+          "id": "g404",
+          "label": "ANTINOMY"
+        },
+        {
+          "type": "group",
+          "id": "g406",
+          "label": "烬钥LaClef"
+        },
+        {
+          "type": "group",
+          "id": "g409",
+          "label": "NiakoNiako"
+        },
+        {
+          "type": "group",
+          "id": "g425",
+          "label": "NiiCORE"
+        },
+        {
+          "type": "group",
+          "id": "g469",
+          "label": "K!ckBoom"
+        },
+        {
+          "type": "group",
+          "id": "g470",
+          "label": "Misty404"
+        },
+        {
+          "type": "group",
+          "id": "g472",
+          "label": "And&"
+        },
+        {
+          "type": "group",
+          "id": "g473",
+          "label": "YUNiON"
+        },
+        {
+          "type": "group",
+          "id": "g791",
+          "label": "Candycore糖果盒"
+        },
+        {
+          "type": "group",
+          "id": "g796",
+          "label": "KomiPikari"
+        },
+        {
+          "type": "group",
+          "id": "g912",
+          "label": "拾春紀Shukiya"
+        },
+        {
+          "type": "group",
+          "id": "g932",
+          "label": "薄明Hakumei"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"Candycore糖果盒\"},{\"groupId\":\"g469\",\"name\":\"K!ckBoom\"},{\"groupId\":\"g409\",\"name\":\"NiakoNiako\"},{\"groupId\":\"g070\",\"name\":\"霓虹信号NeonEyEs\"},{\"groupId\":null,\"name\":\"薄明Hakumei\"},{\"groupId\":\"g470\",\"name\":\"Misty404\"},{\"groupId\":\"g472\",\"name\":\"And&\"},{\"groupId\":\"g090\",\"name\":\"原生体X-EobiontX\"},{\"groupId\":\"g149\",\"name\":\"绮幻人形KisMetis\"},{\"groupId\":\"g401\",\"name\":\"知更Robin\"},{\"groupId\":\"g014\",\"name\":\"SUEÑO\"},{\"groupId\":\"g425\",\"name\":\"NiiCORE\"},{\"groupId\":null,\"name\":\"末裔幻想\"},{\"groupId\":\"g473\",\"name\":\"YUNiON\"},{\"groupId\":null,\"name\":\"蛋黄πSizzle\"},{\"groupId\":\"g107\",\"name\":\"璨SannKa\"},{\"groupId\":\"g071\",\"name\":\"虫信号BugEyEs\"},{\"groupId\":null,\"name\":\"KomiPikari\"},{\"groupId\":\"g406\",\"name\":\"烬钥LaClef\"},{\"groupId\":\"g056\",\"name\":\"RAIJIN\"},{\"groupId\":\"g085\",\"name\":\"EMBEFUSE\"},{\"groupId\":\"g013\",\"name\":\"SUSURRO\"},{\"groupId\":\"g073\",\"name\":\"4EYEZ\"},{\"groupId\":\"g037\",\"name\":\"百色星河\"},{\"groupId\":\"g403\",\"name\":\"MonoCord\"},{\"groupId\":\"g054\",\"name\":\"她蝶效应Psychelles\"},{\"groupId\":\"g055\",\"name\":\"第六页序\"},{\"groupId\":null,\"name\":\"拾春紀Shukiya\"},{\"groupId\":\"g035\",\"name\":\"MetaMates\"},{\"groupId\":\"g052\",\"name\":\"Token\"},{\"groupId\":\"g404\",\"name\":\"ANTINOMY\"}]",
+          "after": "[{\"groupId\":\"g791\",\"name\":\"Candycore糖果盒\"},{\"groupId\":\"g469\",\"name\":\"K!ckBoom\"},{\"groupId\":\"g409\",\"name\":\"NiakoNiako\"},{\"groupId\":\"g070\",\"name\":\"霓虹信号NeonEyEs\"},{\"groupId\":\"g932\",\"name\":\"薄明Hakumei\"},{\"groupId\":\"g470\",\"name\":\"Misty404\"},{\"groupId\":\"g472\",\"name\":\"And&\"},{\"groupId\":\"g090\",\"name\":\"原生体X-EobiontX\"},{\"groupId\":\"g149\",\"name\":\"绮幻人形KisMetis\"},{\"groupId\":\"g401\",\"name\":\"知更Robin\"},{\"groupId\":\"g014\",\"name\":\"SUEÑO\"},{\"groupId\":\"g425\",\"name\":\"NiiCORE\"},{\"groupId\":\"g082\",\"name\":\"末裔幻想\"},{\"groupId\":\"g473\",\"name\":\"YUNiON\"},{\"groupId\":\"g050\",\"name\":\"蛋黄πSizzle\"},{\"groupId\":\"g107\",\"name\":\"璨SannKa\"},{\"groupId\":\"g071\",\"name\":\"虫信号BugEyEs\"},{\"groupId\":\"g796\",\"name\":\"KomiPikari\"},{\"groupId\":\"g406\",\"name\":\"烬钥LaClef\"},{\"groupId\":\"g056\",\"name\":\"RAIJIN\"},{\"groupId\":\"g085\",\"name\":\"EMBEFUSE\"},{\"groupId\":\"g013\",\"name\":\"SUSURRO\"},{\"groupId\":\"g073\",\"name\":\"4EYEZ\"},{\"groupId\":\"g037\",\"name\":\"百色星河\"},{\"groupId\":\"g403\",\"name\":\"MonoCord\"},{\"groupId\":\"g054\",\"name\":\"她蝶效应Psychelles\"},{\"groupId\":\"g055\",\"name\":\"第六页序\"},{\"groupId\":\"g912\",\"name\":\"拾春紀Shukiya\"},{\"groupId\":\"g035\",\"name\":\"MetaMates\"},{\"groupId\":\"g052\",\"name\":\"Token\"},{\"groupId\":\"g404\",\"name\":\"ANTINOMY\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5379294222091119",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379295133568057:1:d74faca1ec71",
+      "eventId": "e-weibo-5379295133568057",
+      "title": "绮丽偶像日mini Vol.223",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "2e96bcb3ed9be731bd007fe122a09771c20424d2419b73bb46bc355e82745ed7",
+      "afterHash": "d74faca1ec71b41d4c5a749602fc032745c93b5944f625f0d45f94d0d4a8ebc3",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "上海",
+          "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g005",
+          "label": "StarWinK"
+        },
+        {
+          "type": "group",
+          "id": "g006",
+          "label": "StarLight"
+        },
+        {
+          "type": "group",
+          "id": "g008",
+          "label": "Sparkle"
+        },
+        {
+          "type": "group",
+          "id": "g010",
+          "label": "Astoria"
+        },
+        {
+          "type": "group",
+          "id": "g011",
+          "label": "凌晨12点"
+        },
+        {
+          "type": "group",
+          "id": "g013",
+          "label": "SUSURRO"
+        },
+        {
+          "type": "group",
+          "id": "g014",
+          "label": "SUEÑO"
+        },
+        {
+          "type": "group",
+          "id": "g032",
+          "label": "SINRETORNO"
+        },
+        {
+          "type": "group",
+          "id": "g034",
+          "label": "Kire"
+        },
+        {
+          "type": "group",
+          "id": "g035",
+          "label": "MetaMates"
+        },
+        {
+          "type": "group",
+          "id": "g036",
+          "label": "0n!ine"
+        },
+        {
+          "type": "group",
+          "id": "g037",
+          "label": "百色星河"
+        },
+        {
+          "type": "group",
+          "id": "g039",
+          "label": "BubbleLabo"
+        },
+        {
+          "type": "group",
+          "id": "g050",
+          "label": "蛋黄πSizzle"
+        },
+        {
+          "type": "group",
+          "id": "g052",
+          "label": "Token"
+        },
+        {
+          "type": "group",
+          "id": "g056",
+          "label": "RAIJIN"
+        },
+        {
+          "type": "group",
+          "id": "g058",
+          "label": "NULL空值变数"
+        },
+        {
+          "type": "group",
+          "id": "g065",
+          "label": "轻触心弦FuwaFuwa"
+        },
+        {
+          "type": "group",
+          "id": "g070",
+          "label": "霓虹信号NeonEyEs"
+        },
+        {
+          "type": "group",
+          "id": "g071",
+          "label": "虫信号BugEyEs"
+        },
+        {
+          "type": "group",
+          "id": "g074",
+          "label": "霜降魔法部"
+        },
+        {
+          "type": "group",
+          "id": "g082",
+          "label": "末裔幻想"
+        },
+        {
+          "type": "group",
+          "id": "g088",
+          "label": "ERROZ"
+        },
+        {
+          "type": "group",
+          "id": "g110",
+          "label": "星巡Hoshimeguri"
+        },
+        {
+          "type": "group",
+          "id": "g248",
+          "label": "躲猫猫PEEKABOO"
+        },
+        {
+          "type": "group",
+          "id": "g403",
+          "label": "MonoCord"
+        },
+        {
+          "type": "group",
+          "id": "g404",
+          "label": "ANTINOMY"
+        },
+        {
+          "type": "group",
+          "id": "g406",
+          "label": "烬钥LaClef"
+        },
+        {
+          "type": "group",
+          "id": "g409",
+          "label": "NiakoNiako"
+        },
+        {
+          "type": "group",
+          "id": "g415",
+          "label": "皇冠心Tiara"
+        },
+        {
+          "type": "group",
+          "id": "g470",
+          "label": "Misty404"
+        },
+        {
+          "type": "group",
+          "id": "g472",
+          "label": "And&"
+        },
+        {
+          "type": "group",
+          "id": "g800",
+          "label": "Starling_椋鸟镜辉"
+        },
+        {
+          "type": "group",
+          "id": "g801",
+          "label": "砂糖心跳DokiDoki"
+        },
+        {
+          "type": "group",
+          "id": "g933",
+          "label": "啵噗乐园PopinCorn"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g415\",\"name\":\"皇冠心Tiara\"},{\"groupId\":\"g409\",\"name\":\"NiakoNiako\"},{\"groupId\":\"g065\",\"name\":\"轻触心弦FuwaFuwa\"},{\"groupId\":\"g058\",\"name\":\"NULL空值变数\"},{\"groupId\":null,\"name\":\"末裔幻想\"},{\"groupId\":\"g071\",\"name\":\"虫信号BugEyEs\"},{\"groupId\":\"g470\",\"name\":\"Misty404\"},{\"groupId\":\"g472\",\"name\":\"And&\"},{\"groupId\":\"g403\",\"name\":\"MonoCord\"},{\"groupId\":\"g110\",\"name\":\"星巡Hoshimeguri\"},{\"groupId\":\"g039\",\"name\":\"BubbleLabo\"},{\"groupId\":\"g070\",\"name\":\"霓虹信号NeonEyEs\"},{\"groupId\":null,\"name\":\"Starling_椋鸟镜辉\"},{\"groupId\":\"g014\",\"name\":\"SUEÑO\"},{\"groupId\":\"g008\",\"name\":\"Sparkle\"},{\"groupId\":\"g010\",\"name\":\"Astoria\"},{\"groupId\":\"g006\",\"name\":\"StarLight\"},{\"groupId\":\"g005\",\"name\":\"StarWinK\"},{\"groupId\":\"g011\",\"name\":\"凌晨12点\"},{\"groupId\":\"g248\",\"name\":\"躲猫猫PEEKABOO\"},{\"groupId\":null,\"name\":\"砂糖心跳DokiDoki\"},{\"groupId\":\"g032\",\"name\":\"SINRETORNO\"},{\"groupId\":\"g404\",\"name\":\"ANTINOMY\"},{\"groupId\":\"g056\",\"name\":\"RAIJIN\"},{\"groupId\":\"g034\",\"name\":\"Kire\"},{\"groupId\":\"g013\",\"name\":\"SUSURRO\"},{\"groupId\":null,\"name\":\"蛋黄πSizzle\"},{\"groupId\":\"g406\",\"name\":\"烬钥LaClef\"},{\"groupId\":null,\"name\":\"啵噗乐园PopinCorn\"},{\"groupId\":\"g088\",\"name\":\"ERROZ\"},{\"groupId\":\"g052\",\"name\":\"Token\"},{\"groupId\":null,\"name\":\"0n!ine\"},{\"groupId\":\"g035\",\"name\":\"MetaMates\"},{\"groupId\":\"g074\",\"name\":\"霜降魔法部\"},{\"groupId\":\"g037\",\"name\":\"百色星河\"}]",
+          "after": "[{\"groupId\":\"g415\",\"name\":\"皇冠心Tiara\"},{\"groupId\":\"g409\",\"name\":\"NiakoNiako\"},{\"groupId\":\"g065\",\"name\":\"轻触心弦FuwaFuwa\"},{\"groupId\":\"g058\",\"name\":\"NULL空值变数\"},{\"groupId\":\"g082\",\"name\":\"末裔幻想\"},{\"groupId\":\"g071\",\"name\":\"虫信号BugEyEs\"},{\"groupId\":\"g470\",\"name\":\"Misty404\"},{\"groupId\":\"g472\",\"name\":\"And&\"},{\"groupId\":\"g403\",\"name\":\"MonoCord\"},{\"groupId\":\"g110\",\"name\":\"星巡Hoshimeguri\"},{\"groupId\":\"g039\",\"name\":\"BubbleLabo\"},{\"groupId\":\"g070\",\"name\":\"霓虹信号NeonEyEs\"},{\"groupId\":\"g800\",\"name\":\"Starling_椋鸟镜辉\"},{\"groupId\":\"g014\",\"name\":\"SUEÑO\"},{\"groupId\":\"g008\",\"name\":\"Sparkle\"},{\"groupId\":\"g010\",\"name\":\"Astoria\"},{\"groupId\":\"g006\",\"name\":\"StarLight\"},{\"groupId\":\"g005\",\"name\":\"StarWinK\"},{\"groupId\":\"g011\",\"name\":\"凌晨12点\"},{\"groupId\":\"g248\",\"name\":\"躲猫猫PEEKABOO\"},{\"groupId\":\"g801\",\"name\":\"砂糖心跳DokiDoki\"},{\"groupId\":\"g032\",\"name\":\"SINRETORNO\"},{\"groupId\":\"g404\",\"name\":\"ANTINOMY\"},{\"groupId\":\"g056\",\"name\":\"RAIJIN\"},{\"groupId\":\"g034\",\"name\":\"Kire\"},{\"groupId\":\"g013\",\"name\":\"SUSURRO\"},{\"groupId\":\"g050\",\"name\":\"蛋黄πSizzle\"},{\"groupId\":\"g406\",\"name\":\"烬钥LaClef\"},{\"groupId\":\"g933\",\"name\":\"啵噗乐园PopinCorn\"},{\"groupId\":\"g088\",\"name\":\"ERROZ\"},{\"groupId\":\"g052\",\"name\":\"Token\"},{\"groupId\":\"g036\",\"name\":\"0n!ine\"},{\"groupId\":\"g035\",\"name\":\"MetaMates\"},{\"groupId\":\"g074\",\"name\":\"霜降魔法部\"},{\"groupId\":\"g037\",\"name\":\"百色星河\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5379295133568057",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379340789354276:1:b41ea677c380",
+      "eventId": "e-weibo-5379340789354276",
+      "title": "Estrellas熠期一会 Live Vol.61",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "703514e91921dc9bf0103bf38703f6a636ff792892a8f5a0827ef33481ab61d5",
+      "afterHash": "b41ea677c380ae29f14762f16d2477097bbf1fbd8070b3ac462d3c5476e41751",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "青岛",
+          "label": "青岛"
+        },
+        {
+          "type": "group",
+          "id": "g1040",
+          "label": "海岸线少女"
+        },
+        {
+          "type": "group",
+          "id": "g1052",
+          "label": "i-stage星辉旅途"
+        },
+        {
+          "type": "group",
+          "id": "g322",
+          "label": "Ekiru"
+        },
+        {
+          "type": "group",
+          "id": "g324",
+          "label": "間奏15秒"
+        },
+        {
+          "type": "group",
+          "id": "g478",
+          "label": "PRIMA 共鸣体"
+        },
+        {
+          "type": "group",
+          "id": "g479",
+          "label": "ChopChop"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g478\",\"name\":\"PRIMA 共鸣体\"},{\"groupId\":\"g479\",\"name\":\"ChopChop\"},{\"groupId\":null,\"name\":\"i-stage星辉旅途\"},{\"groupId\":null,\"name\":\"海岸线少女\"},{\"groupId\":\"g324\",\"name\":\"間奏15秒\"},{\"groupId\":\"g322\",\"name\":\"Ekiru\"}]",
+          "after": "[{\"groupId\":\"g478\",\"name\":\"PRIMA 共鸣体\"},{\"groupId\":\"g479\",\"name\":\"ChopChop\"},{\"groupId\":\"g1052\",\"name\":\"i-stage星辉旅途\"},{\"groupId\":\"g1040\",\"name\":\"海岸线少女\"},{\"groupId\":\"g324\",\"name\":\"間奏15秒\"},{\"groupId\":\"g322\",\"name\":\"Ekiru\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · Estrellas熠期一会_official",
+          "url": "https://weibo.com/detail/5379340789354276",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379657715157369:1:cd2c379c88ad",
+      "eventId": "e-weibo-5379657715157369",
+      "title": "星尘引力场 Vol.1",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "a045a0eec38f4d5d27682d77c1938700695a20c7d34c7ac1ef81ca8947a53b5f",
+      "afterHash": "cd2c379c88ad982fa02dfa6b5355b5d40b32e79668feea8ba49baf0e7a5412c3",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "北京",
+          "label": "北京"
+        },
+        {
+          "type": "group",
+          "id": "g186",
+          "label": "真夜中ELF"
+        },
+        {
+          "type": "group",
+          "id": "g212",
+          "label": "不可解原子"
+        },
+        {
+          "type": "group",
+          "id": "g313",
+          "label": "湮灭秩序Φ-Order"
+        },
+        {
+          "type": "group",
+          "id": "g420",
+          "label": "DustStar"
+        },
+        {
+          "type": "group",
+          "id": "g426",
+          "label": "今日晴"
+        },
+        {
+          "type": "group",
+          "id": "g475",
+          "label": "雾时信标"
+        },
+        {
+          "type": "group",
+          "id": "g973",
+          "label": "RightNow!!"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g212\",\"name\":\"不可解原子\"},{\"groupId\":\"g313\",\"name\":\"湮灭秩序Φ-Order\"},{\"groupId\":null,\"name\":\"RightNow!!\"},{\"groupId\":\"g420\",\"name\":\"DustStar\"},{\"groupId\":\"g186\",\"name\":\"真夜中ELF\"},{\"groupId\":\"g426\",\"name\":\"今日晴\"},{\"groupId\":\"g475\",\"name\":\"雾时信标\"}]",
+          "after": "[{\"groupId\":\"g212\",\"name\":\"不可解原子\"},{\"groupId\":\"g313\",\"name\":\"湮灭秩序Φ-Order\"},{\"groupId\":\"g973\",\"name\":\"RightNow!!\"},{\"groupId\":\"g420\",\"name\":\"DustStar\"},{\"groupId\":\"g186\",\"name\":\"真夜中ELF\"},{\"groupId\":\"g426\",\"name\":\"今日晴\"},{\"groupId\":\"g475\",\"name\":\"雾时信标\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · Stardust星尘_Official",
+          "url": "https://weibo.com/detail/5379657715157369",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379704820336698:1:90457b54e86d",
+      "eventId": "e-weibo-5379704820336698",
+      "title": "绮丽偶像日 mini Vol.228",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "c0d339906c0689b34c9385ecf9f48581b06667c487aef9ec9ae9c1e78e4e0057",
+      "afterHash": "90457b54e86da14724f238d4ad37a6c940b54db878bd381eedc6bd05eb78ef89",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "上海",
+          "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g034",
+          "label": "Kire"
+        },
+        {
+          "type": "group",
+          "id": "g047",
+          "label": "SAKASAMA"
+        },
+        {
+          "type": "group",
+          "id": "g055",
+          "label": "第六页序"
+        },
+        {
+          "type": "group",
+          "id": "g056",
+          "label": "RAIJIN"
+        },
+        {
+          "type": "group",
+          "id": "g071",
+          "label": "虫信号BugEyEs"
+        },
+        {
+          "type": "group",
+          "id": "g101",
+          "label": "PunkySweety朋克甜心"
+        },
+        {
+          "type": "group",
+          "id": "g401",
+          "label": "知更Robin"
+        },
+        {
+          "type": "group",
+          "id": "g409",
+          "label": "NiakoNiako"
+        },
+        {
+          "type": "group",
+          "id": "g415",
+          "label": "皇冠心Tiara"
+        },
+        {
+          "type": "group",
+          "id": "g416",
+          "label": "瞳频TriOculus"
+        },
+        {
+          "type": "group",
+          "id": "g470",
+          "label": "Misty404"
+        },
+        {
+          "type": "group",
+          "id": "g473",
+          "label": "YUNiON"
+        },
+        {
+          "type": "group",
+          "id": "g932",
+          "label": "薄明Hakumei"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g415\",\"name\":\"皇冠心Tiara\"},{\"groupId\":\"g101\",\"name\":\"PunkySweety朋克甜心\"},{\"groupId\":\"g401\",\"name\":\"知更Robin\"},{\"groupId\":null,\"name\":\"薄明Hakumei\"},{\"groupId\":\"g071\",\"name\":\"虫信号BugEyEs\"},{\"groupId\":\"g416\",\"name\":\"瞳频TriOculus\"},{\"groupId\":\"g047\",\"name\":\"SAKASAMA\"},{\"groupId\":\"g056\",\"name\":\"RAIJIN\"},{\"groupId\":\"g470\",\"name\":\"Misty404\"},{\"groupId\":\"g055\",\"name\":\"第六页序\"},{\"groupId\":\"g473\",\"name\":\"YUNiON\"},{\"groupId\":\"g034\",\"name\":\"Kire\"},{\"groupId\":\"g409\",\"name\":\"NiakoNiako\"}]",
+          "after": "[{\"groupId\":\"g415\",\"name\":\"皇冠心Tiara\"},{\"groupId\":\"g101\",\"name\":\"PunkySweety朋克甜心\"},{\"groupId\":\"g401\",\"name\":\"知更Robin\"},{\"groupId\":\"g932\",\"name\":\"薄明Hakumei\"},{\"groupId\":\"g071\",\"name\":\"虫信号BugEyEs\"},{\"groupId\":\"g416\",\"name\":\"瞳频TriOculus\"},{\"groupId\":\"g047\",\"name\":\"SAKASAMA\"},{\"groupId\":\"g056\",\"name\":\"RAIJIN\"},{\"groupId\":\"g470\",\"name\":\"Misty404\"},{\"groupId\":\"g055\",\"name\":\"第六页序\"},{\"groupId\":\"g473\",\"name\":\"YUNiON\"},{\"groupId\":\"g034\",\"name\":\"Kire\"},{\"groupId\":\"g409\",\"name\":\"NiakoNiako\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5379704820336698",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-5379706201309280:1:773c8fe96613",
+      "eventId": "e-weibo-5379706201309280",
+      "title": "绮丽偶像日 K.F.C 郑州 Vol.13",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "09ec09f598c8893e04743c94882c6394b3ff4c48063d53808a16b382b7d59e82",
+      "afterHash": "773c8fe96613d0ccc9bb9b5d9d594f3a777a431cd93c6d9ffe600da3310d07f2",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "郑州",
+          "label": "郑州"
+        },
+        {
+          "type": "group",
+          "id": "g334",
+          "label": "Mewtel"
+        },
+        {
+          "type": "group",
+          "id": "g337",
+          "label": "Kamizaku"
+        },
+        {
+          "type": "group",
+          "id": "g340",
+          "label": "EnjoyLife及时行乐"
+        },
+        {
+          "type": "group",
+          "id": "g857",
+          "label": "LIBER_SIX"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":\"g337\",\"name\":\"Kamizaku\"},{\"groupId\":\"g340\",\"name\":\"EnjoyLife及时行乐\"},{\"groupId\":null,\"name\":\"LIBER_SIX\"},{\"groupId\":\"g334\",\"name\":\"Mewtel\"}]",
+          "after": "[{\"groupId\":\"g337\",\"name\":\"Kamizaku\"},{\"groupId\":\"g340\",\"name\":\"EnjoyLife及时行乐\"},{\"groupId\":\"g857\",\"name\":\"LIBER_SIX\"},{\"groupId\":\"g334\",\"name\":\"Mewtel\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · 绮丽偶像日KileFestivalCity",
+          "url": "https://weibo.com/detail/5379706201309280",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-rgnpriz0w:1:f4b8719e5b32",
+      "eventId": "e-weibo-rgnpriz0w",
+      "title": "JADX LIVE TOUR 2026「CAMPUS NOISE」北京场",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "85aab8876d042f0cee6cae68c30779e68b59c9939124edd45201c97b64918a6b",
+      "afterHash": "f4b8719e5b32631ba01c81d9f233ec828167de1f0dbf9f6a1d8298783c1e52f4",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "北京",
+          "label": "北京"
+        },
+        {
+          "type": "group",
+          "id": "g026",
+          "label": "JADX"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"JADX\"}]",
+          "after": "[{\"groupId\":\"g026\",\"name\":\"JADX\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "JADX CAMPUS NOISE北京原预告",
+          "url": "https://weibo.com/8013127107/RgnpRiZ0w",
+          "observedAt": "2026-09-09T07:27:37.476Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-rgpxivagu:1:8d3e5b3a16ee",
+      "eventId": "e-weibo-rgpxivagu",
+      "title": "时季 1st Mini Oneman「似季」",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "d209680a90df593d9cfda84c27de3af3add8b74608747f3116c710faec83b2d3",
+      "afterHash": "8d3e5b3a16eee99edef3aa37ba75a4ea02b08354a70bc874c1c4103d4ab14c8e",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "上海",
+          "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g050",
+          "label": "蛋黄πSizzle"
+        },
+        {
+          "type": "group",
+          "id": "g067",
+          "label": "时季SeasonMemories"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"时季SeasonMemories\"},{\"groupId\":null,\"name\":\"蛋黄πSizzle\"}]",
+          "after": "[{\"groupId\":\"g067\",\"name\":\"时季SeasonMemories\"},{\"groupId\":\"g050\",\"name\":\"蛋黄πSizzle\"}]"
+        },
+        {
+          "field": "notes",
+          "before": "\"日期月日、场地、地址和入场/开演来自时季原预告；2026年及上海由同期聚合汇总同场条目交叉核对。21:30为特典开始，不作为演出结束。普通入场与VIP礼包规则不同；阵容未独立绑定团体档案。出发前请核对最新变更。\"",
+          "after": "\"日期月日、场地、地址和入场/开演来自时季原预告；2026年及上海由同期聚合汇总同场条目交叉核对。21:30为特典开始，不作为演出结束。普通入场与VIP礼包规则不同。出发前请核对最新变更。\""
+        }
+      ],
+      "sources": [
+        {
+          "label": "时季SeasonMemories Mini Oneman原预告",
+          "url": "https://weibo.com/7931467523/RgPxIvAGu",
+          "observedAt": "2026-09-09T07:27:09.426Z"
+        },
+        {
+          "label": "地下偶像相关揭示板活动汇总",
+          "url": "https://weibo.com/7716940453/R3Ka7g7s0",
+          "observedAt": "2026-09-09T07:17:25.069Z"
+        }
+      ]
+    },
+    {
+      "id": "e-weibo-rh1kjf7tz:1:93be121be12e",
+      "eventId": "e-weibo-rh1kjf7tz",
+      "title": "舫Freya Fes 6.0 · 教师节专场",
+      "kind": "changed",
+      "recordedAt": "2026-12-31T23:41:29.988Z",
+      "sequence": 1,
+      "reason": "核对原公告中的团名与团体档案，补充名单链接。活动时间、地点与公告状态不变。",
+      "beforeHash": "08c2f43856958260acddaa00aa945741b29663222964747a4062316a24f71c57",
+      "afterHash": "93be121be12e74aaf56876a0de33b8678ae0e6699750471a528fd48a6f0cb3cd",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "上海",
+          "label": "上海"
+        },
+        {
+          "type": "group",
+          "id": "g039",
+          "label": "BubbleLabo"
+        },
+        {
+          "type": "group",
+          "id": "g048",
+          "label": "心跳序曲Prologue"
+        },
+        {
+          "type": "group",
+          "id": "g049",
+          "label": "ReRa"
+        },
+        {
+          "type": "group",
+          "id": "g052",
+          "label": "Token"
+        },
+        {
+          "type": "group",
+          "id": "g055",
+          "label": "第六页序"
+        },
+        {
+          "type": "group",
+          "id": "g056",
+          "label": "RAIJIN"
+        },
+        {
+          "type": "group",
+          "id": "g076",
+          "label": "ANNIHILATE"
+        },
+        {
+          "type": "group",
+          "id": "g085",
+          "label": "EMBEFUSE"
+        },
+        {
+          "type": "group",
+          "id": "g790",
+          "label": "Arena组合"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"ReRa\"},{\"groupId\":null,\"name\":\"EMBEFUSE\"},{\"groupId\":null,\"name\":\"ANNIHILATE\"},{\"groupId\":null,\"name\":\"Arena组合\"},{\"groupId\":null,\"name\":\"第六页序\"},{\"groupId\":null,\"name\":\"BubbleLabo\"},{\"groupId\":null,\"name\":\"心跳序曲Prologue\"},{\"groupId\":null,\"name\":\"Token\"},{\"groupId\":null,\"name\":\"RAIJIN\"}]",
+          "after": "[{\"groupId\":\"g049\",\"name\":\"ReRa\"},{\"groupId\":\"g085\",\"name\":\"EMBEFUSE\"},{\"groupId\":\"g076\",\"name\":\"ANNIHILATE\"},{\"groupId\":\"g790\",\"name\":\"Arena组合\"},{\"groupId\":\"g055\",\"name\":\"第六页序\"},{\"groupId\":\"g039\",\"name\":\"BubbleLabo\"},{\"groupId\":\"g048\",\"name\":\"心跳序曲Prologue\"},{\"groupId\":\"g052\",\"name\":\"Token\"},{\"groupId\":\"g056\",\"name\":\"RAIJIN\"}]"
+        },
+        {
+          "field": "notes",
+          "before": "\"据9月7日原预告及其已编辑正文整理；仅列原文明确的9个演出团体，身份尚未逐一绑定。持教师资格证可无料入场，普通观众票种另列，不能把活动整体标作免费。结束时间未确认；出发前请核对最新变更。\"",
+          "after": "\"据9月7日原预告及其已编辑正文整理；仅列原文明确的9个演出团体。持教师资格证可无料入场，普通观众票种另列，不能把活动整体标作免费。结束时间未确认；出发前请核对最新变更。\""
+        }
+      ],
+      "sources": [
+        {
+          "label": "舫Freya教师节专场原预告",
+          "url": "https://weibo.com/4028711630/Rh1KjF7tZ",
+          "observedAt": "2026-09-09T07:26:58.540Z"
+        }
+      ]
     }
   ]
 }

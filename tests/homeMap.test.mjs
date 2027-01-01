@@ -435,6 +435,32 @@ test("单团口径仅按两种账号状态排除，地域、存续、风格和�
   assert.equal(standalone.data.bands.length, 0);
   assert.equal(standalone.buildRegionCatalog("any").length, 0);
 });
+test("自述中的未知和不明不是风格占位语，完整待核词仍回到未定区", () => {
+  const labels = [
+    "自我与未知的可能性（团体概念）",
+    "正体不明的世界（舞台概念）",
+    "风格未知",
+    "风格暂未判定（猜测）",
+    "音乐风格 待核实",
+    "unknown",
+  ];
+  const rows = labels.map((styleLabel, index) =>
+    sample(index + 1, {
+      styleLabel,
+      profileInfo: {
+        styleBasis: "official",
+        styleUrl: "https://example.org/post",
+      },
+    }),
+  );
+  const map = openMap(records(rows));
+  assert.deepEqual(
+    Array.from(map.data.groups, (g) => g.style.basis),
+    ["official", "official", "unknown", "unknown", "unknown", "unknown"],
+  );
+  assert.equal(map.data.groups[0].style.label, labels[0]);
+});
+
 test("风格依据优先取正式名录，未知、无依据、轴外与官宣编辑各自归类", () => {
   const profileInfo = {
     styleBasis: "official",

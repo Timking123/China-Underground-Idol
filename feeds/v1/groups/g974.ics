@@ -3,4 +3,34 @@ VERSION:2.0
 PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:UNiVER:3E · 地偶演出
+BEGIN:VEVENT
+UID:e-weibo-5378880203653569@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20261227T031000Z
+SUMMARY:【计划举行】綺麗之花 v9
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · UNiVER:3E（未绑
+ 定 → g974）\n档案关联更正 · NoraNeko（未绑定 → g193）\n
+ 档案关联更正 · Bounce in2（未绑定 → g879）\n修订说明 · 
+ 核对原公告中的团名与团体档案，补充名单链接。活动
+ 时间、地点与公告状态不变。\n优先核对原文：https://weib
+ o.com/detail/5378880203653569\n中国当地时间 UTC+8；部分收录，
+ 出发前请核对官宣。\n字段核验：已核实；不改变主档日
+ 程状态。\n入场：11:00\n收录阵容：Dream-Reset、Cherishffon、E
+ CHO、呢喃fuwari、ReCream、Glitch-Reset、UNiVER:3E、NoraNeko、風
+ 時計Kazetoke、终到站Terminus、Bounce in2、閃光MEKI、落日放
+ 映厅、初雪\n当前城市：北京；订阅保留曾归属范围以传
+ 达更正。\n这里列出部分参演阵容。\n演出公告原文（绮
+ 丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：htt
+ ps://weibo.com/detail/5378880203653569\n资料修订：2026-12-31T23:41:29
+ .988Z；序号 1
+LOCATION:北京 · Mask Stage · 朝阳区霄云路35号东信商业广场
+ 一层
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378880203653569
+END:VEVENT
 END:VCALENDAR

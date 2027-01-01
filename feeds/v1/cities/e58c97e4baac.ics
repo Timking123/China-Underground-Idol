@@ -585,14 +585,18 @@ URL:https://chikaidol.cn/events.html?period=all#e-board-fe390212961e5d2b2ed
 END:VEVENT
 BEGIN:VEVENT
 UID:e-showstart-308732@idol-events.local
-DTSTAMP:20260924T143239Z
+DTSTAMP:20261231T234129Z
 CREATED:20260924T143239Z
-LAST-MODIFIED:20260924T143239Z
-SEQUENCE:0
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
 DTSTART:20260912T043000Z
 DTEND:20260912T085000Z
 SUMMARY:【计划举行】GLORY星际搭车指南 Vol.40
 DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · SHIRIUSU天狼星
+ （未绑定 → g1116）\n修订说明 · 核对原公告中的团名与
+ 团体档案，补充名单链接。活动时间、地点与公告状态
+ 不变。\n优先核对原文：https://www.showstart.com/event/308732\n
  中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
  段核验：尚未核实；不改变主档日程状态。\n入场：12:25\
  n收录阵容：SHIRIUSU天狼星\n当前城市：北京；订阅保留曾
@@ -605,8 +609,8 @@ DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
  lory偶像事务所（秀动）；观察于 2026-09-09T07:54:05.166Z）：
  https://www.showstart.com/event/308732\n秀动Glory偶像事务所演出
  列表（Glory偶像事务所（秀动）；观察于 2026-09-09T07:54:02.
- 475Z）：https://www.showstart.com/host/16689619\n资料修订：2026-09-
- 24T14:32:39.940Z；序号 0
+ 475Z）：https://www.showstart.com/host/16689619\n资料修订：2026-12-
+ 31T23:41:29.988Z；序号 1
 LOCATION:北京 · MASK LIVE
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
@@ -699,22 +703,28 @@ URL:https://chikaidol.cn/events.html?period=all#e-weibo-5339115526292485
 END:VEVENT
 BEGIN:VEVENT
 UID:e-weibo-5378880203653569@idol-events.local
-DTSTAMP:20261225T181052Z
+DTSTAMP:20261231T234129Z
 CREATED:20261225T181052Z
-LAST-MODIFIED:20261225T181052Z
-SEQUENCE:0
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
 DTSTART:20261227T031000Z
 SUMMARY:【计划举行】綺麗之花 v9
 DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
- 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
- 段核验：已核实；不改变主档日程状态。\n入场：11:00\n
- 收录阵容：Dream-Reset、Cherishffon、ECHO、呢喃fuwari、ReCream
- 、Glitch-Reset、UNiVER:3E、NoraNeko、風時計Kazetoke、终到站Term
- inus、Bounce in2、閃光MEKI、落日放映厅、初雪\n当前城市：
- 北京；订阅保留曾归属范围以传达更正。\n这里列出部分
- 参演阵容。\n演出公告原文（绮丽偶像日KileFestivalCity；
- 观察于 2026-12-25T16:31:15.974Z）：https://weibo.com/detail/537888020
- 3653569\n资料修订：2026-12-25T18:10:52.642Z；序号 0
+ 重要变化 · 第 1 次修订\n档案关联更正 · UNiVER:3E（未绑
+ 定 → g974）\n档案关联更正 · NoraNeko（未绑定 → g193）\n
+ 档案关联更正 · Bounce in2（未绑定 → g879）\n修订说明 · 
+ 核对原公告中的团名与团体档案，补充名单链接。活动
+ 时间、地点与公告状态不变。\n优先核对原文：https://weib
+ o.com/detail/5378880203653569\n中国当地时间 UTC+8；部分收录，
+ 出发前请核对官宣。\n字段核验：已核实；不改变主档日
+ 程状态。\n入场：11:00\n收录阵容：Dream-Reset、Cherishffon、E
+ CHO、呢喃fuwari、ReCream、Glitch-Reset、UNiVER:3E、NoraNeko、風
+ 時計Kazetoke、终到站Terminus、Bounce in2、閃光MEKI、落日放
+ 映厅、初雪\n当前城市：北京；订阅保留曾归属范围以传
+ 达更正。\n这里列出部分参演阵容。\n演出公告原文（绮
+ 丽偶像日KileFestivalCity；观察于 2026-12-25T16:31:15.974Z）：htt
+ ps://weibo.com/detail/5378880203653569\n资料修订：2026-12-31T23:41:29
+ .988Z；序号 1
 LOCATION:北京 · Mask Stage · 朝阳区霄云路35号东信商业广场
  一层
 STATUS:CONFIRMED
@@ -723,22 +733,26 @@ URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378880203653569
 END:VEVENT
 BEGIN:VEVENT
 UID:e-weibo-5379657715157369@idol-events.local
-DTSTAMP:20261225T181052Z
+DTSTAMP:20261231T234129Z
 CREATED:20261225T181052Z
-LAST-MODIFIED:20261225T181052Z
-SEQUENCE:0
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
 DTSTART:20261227T044000Z
 SUMMARY:【计划举行】星尘引力场 Vol.1
 DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
- 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
- 段核验：已核实；不改变主档日程状态。\n入场：12:30\n
- 收录阵容：不可解原子、湮灭秩序Φ-Order、RightNow!!、DustS
- tar、真夜中ELF、今日晴、雾时信标\n当前城市：北京；订
- 阅保留曾归属范围以传达更正。\nVIP 12:00 入场，普通观
- 众 12:30 入场。两轮演出分别在 12:40 和 15:50 开始。\n演出
- 公告原文（Stardust星尘_Official；观察于 2026-12-25T16:31:15.974
- Z）：https://weibo.com/detail/5379657715157369\n资料修订：2026-12-2
- 5T18:10:52.642Z；序号 0
+ 重要变化 · 第 1 次修订\n档案关联更正 · RightNow!!（未绑
+ 定 → g973）\n修订说明 · 核对原公告中的团名与团体档
+ 案，补充名单链接。活动时间、地点与公告状态不变。\n
+ 优先核对原文：https://weibo.com/detail/5379657715157369\n中国当
+ 地时间 UTC+8；部分收录，出发前请核对官宣。\n字段核验
+ ：已核实；不改变主档日程状态。\n入场：12:30\n收录阵
+ 容：不可解原子、湮灭秩序Φ-Order、RightNow!!、DustStar、真
+ 夜中ELF、今日晴、雾时信标\n当前城市：北京；订阅保留
+ 曾归属范围以传达更正。\nVIP 12:00 入场，普通观众 12:30 
+ 入场。两轮演出分别在 12:40 和 15:50 开始。\n演出公告原
+ 文（Stardust星尘_Official；观察于 2026-12-25T16:31:15.974Z）：ht
+ tps://weibo.com/detail/5379657715157369\n资料修订：2026-12-31T23:41:2
+ 9.988Z；序号 1
 LOCATION:北京 · 梓驿Space · 东城区银河SOHO D座1层外围50216
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
@@ -771,23 +785,26 @@ URL:https://chikaidol.cn/events.html?period=all#e-weibo-5379725763282858
 END:VEVENT
 BEGIN:VEVENT
 UID:e-weibo-rgnpriz0w@idol-events.local
-DTSTAMP:20260924T143239Z
+DTSTAMP:20261231T234129Z
 CREATED:20260924T143239Z
-LAST-MODIFIED:20260924T143239Z
-SEQUENCE:0
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
 DTSTART:20260911T113000Z
 SUMMARY:【计划举行】JADX LIVE TOUR 2026「CAMPUS NOISE」北京场
 DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
- 中国当地时间 UTC+8；部分收录，出发前请核对官宣。\n字
- 段核验：尚未核实；不改变主档日程状态。\n入场：19:15\
- n收录阵容：JADX\n当前城市：北京；订阅保留曾归属范围
- 以传达更正。\n据JADX原发布者的巡演北京场预告整理。
- 无料入场需提前登记，按当天排队顺序入场；原文注明
- 全程禁止摄影/录像。结束时刻未确认，未推断其他出演
- 者。出发前请核对最新变更。\nJADX CAMPUS NOISE北京原预告
- （JADX_official；观察于 2026-09-09T07:27:37.476Z）：https://weibo.c
- om/8013127107/RgnpRiZ0w\n资料修订：2026-09-24T14:32:39.940Z；序号 
- 0
+ 重要变化 · 第 1 次修订\n档案关联更正 · JADX（未绑定 
+ → g026）\n修订说明 · 核对原公告中的团名与团体档案，
+ 补充名单链接。活动时间、地点与公告状态不变。\n优先
+ 核对原文：https://weibo.com/8013127107/RgnpRiZ0w\n中国当地时间 
+ UTC+8；部分收录，出发前请核对官宣。\n字段核验：尚未
+ 核实；不改变主档日程状态。\n入场：19:15\n收录阵容：JA
+ DX\n当前城市：北京；订阅保留曾归属范围以传达更正。\
+ n据JADX原发布者的巡演北京场预告整理。无料入场需提前
+ 登记，按当天排队顺序入场；原文注明全程禁止摄影/录
+ 像。结束时刻未确认，未推断其他出演者。出发前请核
+ 对最新变更。\nJADX CAMPUS NOISE北京原预告（JADX_official；观
+ 察于 2026-09-09T07:27:37.476Z）：https://weibo.com/8013127107/RgnpRiZ0
+ w\n资料修订：2026-12-31T23:41:29.988Z；序号 1
 LOCATION:北京 · 门空间TheDoorSpace · 北京市西城区廊房头条2
  号院1号楼二层
 STATUS:CONFIRMED

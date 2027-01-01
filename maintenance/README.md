@@ -111,7 +111,11 @@ journalctl -u idol-maintenance@weekly.service --since '32 days ago' --no-pager
 
 人工执行 `systemctl start idol-maintenance@daily.service` 同样经过锁与周期幂等检查。团体月更只能在已授权排期和费用门内执行。不要删除 attempt、收费账本、应用计划或通知回执来“重试”；先核对外部账单、公开文件前像及已有回执。
 
-只读价格登录、HTTP、超时或暂不可用故障，负责人先暂停并持锁复核原失败回执、已签收账目及实际请求。确认后仅为该槽配置 root 管理的 /etc/china-underground-idol/maintenance-retry-weekly-YYYY-MM-DD.json，四个字段为 schemaVersion 取 idol-maintenance-price-retry-v1、runId 取原 weekly-YYYY-MM-DD、code 取原失败码、receiptSha256 取原 receipt.json 的字节 SHA-256。没有业务计划和请求的过期槽凭此记录关闭，保留文件供后续预检。当前槽重新评估，已有计划仅按原账续未查部分。核账异常、价差、业务调用超时及不明实扣不能用此方式恢复。暂停检查拒绝非法月配置，合法零额度仅关闭收费。
+只读价格登录、HTTP、超时或暂不可用故障，负责人先暂停并持锁复核原失败回执、已签收账目及实际请求。月度重试仅限原月。确认后仅为该槽配置 root 管理的 `/etc/china-underground-idol/maintenance-retry-weekly-YYYY-MM-DD.json`，四个字段为 schemaVersion 取 `idol-maintenance-price-retry-v1`、runId 取原 weekly-YYYY-MM-DD、code 取原失败码、receiptSha256 取原 receipt.json 的字节 SHA-256。当前槽重新评估，已有计划仅按原账续未查部分。核账异常、价差、业务调用超时及不明实扣不能用此方式恢复。暂停检查拒绝非法月配置，合法零额度仅关闭收费。
+
+已过期的月度首次空槽保留原失败回执和待查依据。仅当核清旧批零付费请求、零实扣且无计划、恢复或应用残件，才可按 `maintenanceControl.ts` 的 `idol-maintenance-monthly-rollover-v1` 十项字段，在独立的 `/etc/china-underground-idol/maintenance-rollover-weekly-YYYY-MM-01.json` 留存 root 管理的双摘要复核证明，禁止重复键。适用范围限下述原月首日种子缺失及前述四类只读价目故障。价目读取可在原月最后一天开始、次月首日结束。旧月重试许可不得代替跨月证明，已完成恢复的旧月按有效完成回执处理。新月按实际身份、近期观察、实时价目和余额独立排队，不重放旧批。
+
+还原归档时保留原价目文件及历史观察的内容与修改时间。若恢复导致旧时间戳漂移，即使内容相同也继续停发。先在暂停、持锁状态按可信备份和原始记录重新核证，还原可追溯的原始元数据并复验。无可靠依据时保留待审，禁止手工回拨时间或用新证明绕过检查。
 
 已有 `incomplete_weekly_response` 失败时，升级后的团体服务可追加与原 attempt、receipt 字节 SHA 绑定的恢复请求；核账、应用与发布准备通过后追加完成回执，原始失败记录不变。恢复档案位于 `state/weekly-recoveries`。后续预检与健康检查读取有效回执，并继续核验真实应用档案；恢复请求本身不代表完成。跨月恢复的公开记录按实际观察周归槽，旧缓存和缺失账号的旧值、观察时间保持不变。
 

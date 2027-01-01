@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { isTimestamp } from "../src/sourceCapture.ts";
 
 export const MAINTENANCE_CONTROL =
   "/etc/china-underground-idol/maintenance-control.json";
@@ -39,10 +40,14 @@ function rootBytes(filename: string, maxBytes = 1024): Buffer {
 }
 
 function rootRecord(filename: string): Record<string, unknown> {
-  return JSON.parse(rootBytes(filename).toString("utf8")) as Record<
-    string,
-    unknown
-  >;
+  const raw = rootBytes(filename).toString("utf8");
+  const value = JSON.parse(raw) as Record<string, unknown>;
+  // 这些控制记录均为单层对象。只数 JSON 字符串外的字段分隔符，
+  // 再与解码后的键数比对，拒绝同名或转义同名键被最后一个值覆盖。
+  const fields = raw.match(/"(?:[^"\\]|\\.)*"|:/gu)?.filter((s) => s === ":");
+  if (fields?.length !== Object.keys(value).length)
+    throw new Error("control_duplicate_key");
+  return value;
 }
 
 /** 独立人工实查交接只读。缺失与合法空清单不同，内容随月计划冻结。 */
@@ -207,6 +212,52 @@ export function approvedUnstartedRetry(
       value.receiptSha256 === receiptSha256 &&
       value.priceUnchanged === true &&
       value.zeroCharge === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** 只证明原月没有付费动作。不能作为旧批的重试许可，也不替代新月预算。 */
+export function approvedMonthlyRollover(
+  runId: string,
+  code: unknown,
+  attemptSha256: string,
+  receiptSha256: string,
+  finishedAt: string,
+  now: Date,
+) {
+  if (
+    !/^weekly-\d{4}-(?:0[1-9]|1[0-2])-01$/u.test(runId) ||
+    !(code === "weekly_runtime_failed" || isPriceReadFailure(code)) ||
+    ![attemptSha256, receiptSha256].every((hash) =>
+      /^[a-f0-9]{64}$/u.test(hash),
+    )
+  )
+    return false;
+  try {
+    const value = rootRecord(
+      "/etc/china-underground-idol/maintenance-rollover-" + runId + ".json",
+    );
+    return (
+      Object.keys(value).sort().join(",") ===
+        "actualChargedCredits,attemptSha256,cause,code,paidRequests,receiptSha256,reviewedAt,reviewedBy,runId,schemaVersion" &&
+      value.schemaVersion === "idol-maintenance-monthly-rollover-v1" &&
+      value.runId === runId &&
+      value.code === code &&
+      value.cause ===
+        (code === "weekly_runtime_failed"
+          ? "legacy_seed_enoent"
+          : "price_read_failed") &&
+      value.attemptSha256 === attemptSha256 &&
+      value.receiptSha256 === receiptSha256 &&
+      value.paidRequests === 0 &&
+      value.actualChargedCredits === 0 &&
+      typeof value.reviewedBy === "string" &&
+      /^[\p{L}\p{N}][\p{L}\p{N}_.-]{0,63}$/u.test(value.reviewedBy) &&
+      isTimestamp(value.reviewedAt) &&
+      Date.parse(value.reviewedAt) >= Date.parse(finishedAt) &&
+      Date.parse(value.reviewedAt) <= now.getTime()
     );
   } catch {
     return false;

@@ -22,7 +22,14 @@ export async function exercise(root, mode, site) {
   const approval = resolve(root, "approval.json");
   const price = resolve(stage, "private/provider-price/current.json");
   const original = Date;
-  const clock = "2027-01-01T02:35:00+08:00";
+  const rollover = mode.startsWith("rollover-");
+  const selected = rollover ? "weekly-2027-02-01" : runId;
+  const active = rollover ? "scheduled-2027-02-01" : slot;
+  const clock = rollover
+    ? mode === "rollover-early"
+      ? "2027-02-01T01:59:59+08:00"
+      : "2027-02-01T08:35:00+08:00"
+    : "2027-01-01T02:35:00+08:00";
   globalThis.Date = class extends original {
     constructor(...args) {
       super(...(args.length ? args : [clock]));
@@ -49,12 +56,15 @@ export async function exercise(root, mode, site) {
       assert.ok(filename.startsWith(prefix));
       const name = filename.slice(prefix.length);
       if (name === "maintenance-retry-" + runId + ".json") return this.approval;
+      if (name === "maintenance-rollover-" + (this.reviewId ?? runId) + ".json")
+        return this.rollover;
       assert.ok(paths[name]);
       return Buffer.from(JSON.stringify(paths[name]));
     },
     approval: await readFile(approval),
+    rollover: rollover ? await readFile(resolve(root, "rollover.json")) : null,
     async prepare(options) {
-      assert.equal(options.runId, runId);
+      assert.equal(options.runId, selected);
       assert.equal(options.stageRoot.replace(/[\\/]$/u, ""), stage);
       if (options.inspectOnly) {
         if (mode === "git") throw new Error("publication_command_failed_git");
@@ -80,26 +90,42 @@ export async function exercise(root, mode, site) {
     async run(options) {
       assert.equal(options.resumeSlot, undefined);
       assert.equal(options.expectedHead, head);
-      assert.equal(options.expectedSlot, slot);
+      assert.equal(options.expectedSlot, active);
       assert.equal(options.budgetCredits, "auto");
-      assert.equal(
-        (await recovery.assertWeeklyRunRecovery(state, runId, digest)).cause,
-        "legacy_seed_enoent",
-      );
+      if (rollover) {
+        assert.equal(
+          (await recovery.readWeeklyRunReceipt(state, runId)).status,
+          "blocked",
+        );
+        await assert.rejects(readFile(resolve(signed, "request.json")), {
+          code: "ENOENT",
+        });
+      } else
+        assert.equal(
+          (await recovery.assertWeeklyRunRecovery(state, runId, digest)).cause,
+          "legacy_seed_enoent",
+        );
       console.log(options.live ? "LIVE_ONCE" : "DRY_FIRST");
       if (mode === "second") throw new Error("weekly_runtime_failed");
       if (!options.live)
         return {
-          slotId: slot,
+          slotId: active,
           status: "ready",
           requests: 0,
           pendingBatches: 1,
         };
       await mkdir(
-        resolve(stage, "private/weekly-runtime/runs/weekly-plans", slot),
+        resolve(stage, "private/weekly-runtime/runs/weekly-plans", active),
+      );
+      await mkdir(
+        resolve(
+          stage,
+          "private/weekly-runtime/runs/weekly-collections",
+          active,
+        ),
       );
       return {
-        slotId: slot,
+        slotId: active,
         status: "complete",
         requests: 1,
         pendingBatches: 0,
@@ -112,10 +138,21 @@ export async function exercise(root, mode, site) {
     },
     async price() {
       console.log("PRICE_ONCE");
-      await writeFile(
-        price,
-        JSON.stringify({ observedAt: new Date().toISOString() }),
-      );
+      if (mode === "rollover-failure")
+        throw new Error("weekly_price_login_required");
+      const bytes = JSON.stringify({
+        schemaVersion: "idol-weekly-provider-price-v1",
+        observedAt: new Date().toISOString(),
+      });
+      await writeFile(price, bytes);
+      if (rollover)
+        await writeFile(
+          resolve(
+            price,
+            "../observations/11111111-1111-1111-1111-111111111111.json",
+          ),
+          bytes,
+        );
     },
     async apply() {
       const destination = resolve(stage, "private/weekly-application-v2");
@@ -125,7 +162,7 @@ export async function exercise(root, mode, site) {
       const after = await readFile(resolve(root, "output"));
       await writeFile(output, after);
       return {
-        slotId: slot,
+        slotId: active,
         status: "complete",
         changed: true,
         publicWrites: 1,
@@ -250,7 +287,7 @@ export async function exercise(root, mode, site) {
     globalThis.fixture.approval = raw;
     await assert.rejects(
       select(new Date("2027-02-01T02:30:00+08:00")),
-      /unstarted_original_invalid/,
+      /monthly_rollover_unverified/,
     );
     await assert.rejects(
       recovery.requestWeeklyRunRecovery(state, runId, digest),
@@ -276,7 +313,32 @@ export async function exercise(root, mode, site) {
     console.log("GUARDS_OK");
     return;
   }
-  process.argv[2] = "health";
+  if (mode === "rollover-matrix") {
+    console.log(
+      "ROLLOVER_MATRIX " + JSON.stringify(await rolloverMatrix(stage, state)),
+    );
+    return;
+  }
+  if (mode === "rollover-following") {
+    const { selectWeeklyRunId, assertWeeklyApplicationReady } =
+      await import("../server/weeklyPreflight.ts");
+    for (const date of ["2027-03-01", "2028-01-01"]) {
+      const now = new Date(date + "T02:00:00+08:00");
+      assert.equal(
+        await selectWeeklyRunId(state, now, stage),
+        "weekly-" + date,
+      );
+      await assertWeeklyApplicationReady(stage, state, now);
+    }
+    console.log("ROLLOVER_FOLLOWING_OK");
+    return;
+  }
+  if (mode === "rollover-guards") {
+    await rolloverGuards(stage, state, selected);
+    console.log("ROLLOVER_GUARDS_OK");
+    return;
+  }
+  process.argv[2] = mode === "rollover-service" ? "weekly" : "health";
   return import("../server/runner.ts");
 }
 
@@ -410,4 +472,256 @@ async function exerciseGuards(root, select, request) {
     { code: "ENOENT" },
   );
   assert.equal(await select(), runId);
+}
+
+async function rolloverGuards(stage, state, selected) {
+  const { selectWeeklyRunId, assertWeeklyApplicationReady } =
+    await import("../server/weeklyPreflight.ts");
+  const { sha256, encode } = await import("../src/sourceCapture.ts");
+  const select = (now = new Date()) => selectWeeklyRunId(state, now, stage);
+  const check = () => assertWeeklyApplicationReady(stage, state);
+  const fixture = globalThis.fixture;
+  const review = JSON.parse(fixture.rollover);
+  const bind = (changes) => {
+    fixture.rollover = Buffer.from(encode({ ...review, ...changes }));
+  };
+  assert.equal(await select(), selected);
+  await check();
+  for (const date of ["2027-03-01", "2028-01-01"]) {
+    const now = new Date(date + "T02:00:00+08:00");
+    assert.equal(await select(now), "weekly-" + date);
+    await assertWeeklyApplicationReady(stage, state, now);
+  }
+  for (const changes of [
+    { schemaVersion: "idol-maintenance-unstarted-retry-v1" },
+    { runId: selected },
+    { code: "weekly_price_timeout" },
+    { cause: "other" },
+    { attemptSha256: "0".repeat(64) },
+    { receiptSha256: "0".repeat(64) },
+    { paidRequests: 1 },
+    { paidRequests: null },
+    { paidRequests: "0" },
+    { actualChargedCredits: 1 },
+    { actualChargedCredits: null },
+    { actualChargedCredits: undefined },
+    { reviewedBy: " " },
+    { extra: true },
+    { reviewedAt: "2027-01-01T02:00:03+08:00" },
+    { reviewedAt: "2027-02-01T08:35:01+08:00" },
+  ]) {
+    bind(changes);
+    await assert.rejects(select(), /monthly_rollover_unverified/);
+  }
+  await assert.rejects(check(), /monthly_rollover_unverified/);
+  fixture.rollover = fixture.approval;
+  await assert.rejects(select(), /monthly_rollover_unverified/);
+  bind({});
+  const earlier = resolve(state, "runs/weekly-2026-09-11");
+  await mkdir(earlier);
+  await assert.rejects(select(), /prior_weekly_server_run_incomplete/);
+  await rmdir(earlier);
+  const runs = resolve(stage, "private/weekly-runtime/runs");
+  for (const kind of [
+    "plans",
+    "collections",
+    "attempts",
+    "responses",
+    "receipts",
+    "reconciliations",
+  ]) {
+    const key =
+      slot +
+      (["plans", "collections"].includes(kind) ? "" : "-" + "a".repeat(16));
+    const target = resolve(runs, "weekly-" + kind, key);
+    await mkdir(target);
+    await assert.rejects(select(), /orphan_business_intent/);
+    await rmdir(target);
+  }
+  const path = resolve(state, "runs", runId, "receipt.json");
+  const before = await readFile(path);
+  const price = encode({ ...JSON.parse(before), code: "weekly_price_timeout" });
+  await writeFile(path, price);
+  const sameMonth = fixture.approval;
+  fixture.approval = Buffer.from(
+    encode({
+      schemaVersion: "idol-maintenance-price-retry-v1",
+      runId,
+      code: "weekly_price_timeout",
+      receiptSha256: sha256(price),
+    }),
+  );
+  const { requestWeeklyRunRecovery } =
+    await import("../server/weeklyRunRecovery.ts");
+  await assert.rejects(
+    requestWeeklyRunRecovery(state, runId, sha256(price)),
+    /monthly_price_retry_expired/,
+  );
+  fixture.approval = sameMonth;
+  await assert.rejects(select(), /monthly_rollover_unverified/);
+  bind({
+    code: "weekly_price_timeout",
+    cause: "price_read_failed",
+    receiptSha256: sha256(price),
+  });
+  assert.equal(await select(), selected);
+  await check();
+  const altered = encode({
+    ...JSON.parse(before),
+    monthly: { actualChargedCredits: 0 },
+  });
+  await writeFile(path, altered);
+  bind({ receiptSha256: sha256(altered) });
+  await assert.rejects(select(), /unstarted_original_invalid/);
+  await writeFile(path, before);
+  bind({});
+  const recovery = resolve(state, "weekly-recoveries", runId);
+  await mkdir(recovery, { recursive: true });
+  await assert.rejects(select(), /unstarted_pending/);
+  const request = resolve(recovery, "request.json");
+  await writeFile(
+    request,
+    encode({
+      schemaVersion: "idol-weekly-run-recovery-request-v1",
+      runId,
+      originalAttemptSha256: review.attemptSha256,
+      originalReceiptSha256: review.receiptSha256,
+      requestedAt: "2027-01-01T02:15:00+08:00",
+      cause: "legacy_seed_enoent",
+    }),
+  );
+  await assert.rejects(select(), /already_requested/);
+  await assert.rejects(check(), /already_requested/);
+  await unlink(request);
+  await rmdir(recovery);
+  assert.equal(await select(), selected);
+}
+
+async function rolloverMatrix(stage, state) {
+  const { selectWeeklyRunId, assertWeeklyApplicationReady } =
+    await import("../server/weeklyPreflight.ts");
+  const { sha256, encode } = await import("../src/sourceCapture.ts");
+  const f = globalThis.fixture;
+  const raw = f.rollover;
+  const review = JSON.parse(raw);
+  const outcomes = {};
+  async function inspect(key, now = new Date()) {
+    const results = [];
+    for (const call of [
+      () => selectWeeklyRunId(state, now, stage),
+      () => assertWeeklyApplicationReady(stage, state, now),
+    ]) {
+      try {
+        results.push((await call()) ?? "ready");
+      } catch (err) {
+        results.push(err.message);
+      }
+    }
+    outcomes[key] = results;
+  }
+  for (const name of [
+    "paidRequests",
+    "actualChargedCredits",
+    "\\u0070aidRequests",
+    "actual\\u0043hargedCredits",
+  ]) {
+    f.rollover = Buffer.from(
+      '{"' + name + '":1,' + raw.toString("utf8").slice(1),
+    );
+    await inspect(name);
+  }
+  f.rollover = raw;
+  const march = new Date("2027-03-01T02:00:00+08:00");
+  const orphan = resolve(state, "weekly-recoveries/weekly-2027-02-01");
+  await mkdir(orphan, { recursive: true });
+  await writeFile(resolve(orphan, "request.json"), "{}");
+  await inspect("orphanRecovery", march);
+  await unlink(resolve(orphan, "request.json"));
+  await rmdir(orphan);
+  const runs = resolve(stage, "private/weekly-runtime/runs");
+  const feb = "scheduled-2027-02-01";
+  const plan = resolve(runs, "weekly-plans", feb);
+  const collection = resolve(runs, "weekly-collections", feb);
+  await mkdir(plan);
+  await inspect("unclosedFebruary", march);
+  await mkdir(collection);
+  await inspect("noFebruaryServer", march);
+  await rename(resolve(state, "runs"), resolve(state, "saved-runs"));
+  await inspect("missingRuns", march);
+  await rename(resolve(state, "saved-runs"), resolve(state, "runs"));
+  await rmdir(plan);
+  await rmdir(collection);
+  const application = resolve(stage, "private/weekly-application-v2/runs");
+  for (const kind of ["weekly-application-plans", "weekly-applications"]) {
+    const target = resolve(application, kind, slot);
+    await mkdir(target, { recursive: true });
+    await inspect(kind);
+    await rmdir(target);
+    await rmdir(resolve(application, kind));
+  }
+  await rmdir(application);
+  await rmdir(resolve(application, ".."));
+  const current = resolve(stage, "private/provider-price/current.json");
+  const savedPrice = sha256(await readFile(current));
+  await utimes(current, new Date(), new Date());
+  await inspect("restoredPrice");
+  assert.equal(sha256(await readFile(current)), savedPrice);
+  const old = new Date("2026-09-15T00:00:00Z");
+  await utimes(current, old, old);
+  const original = resolve(state, "runs", runId);
+  const beforeAttempt = await readFile(resolve(original, "attempt.json"));
+  const beforeReceipt = await readFile(resolve(original, "receipt.json"));
+  for (const [month, next] of [
+    ["2027-01", "2027-02"],
+    ["2027-12", "2028-01"],
+  ]) {
+    const id = "weekly-" + month + "-01";
+    const folder = resolve(state, "runs", id);
+    if (id !== runId) await rename(original, folder);
+    f.reviewId = id;
+    const attempt = encode({
+      ...JSON.parse(beforeAttempt),
+      runId: id,
+      startedAt: month + "-31T23:59:50+08:00",
+    });
+    await writeFile(resolve(folder, "attempt.json"), attempt);
+    for (const code of [
+      "weekly_price_login_required",
+      "weekly_price_timeout",
+      "weekly_price_source_http_failure",
+      "weekly_price_unavailable",
+      "weekly_runtime_failed",
+      "weekly_price_billing_changed",
+    ]) {
+      const receipt = encode({
+        ...JSON.parse(beforeReceipt),
+        runId: id,
+        code,
+        finishedAt: next + "-01T00:00:08+08:00",
+      });
+      await writeFile(resolve(folder, "receipt.json"), receipt);
+      f.rollover = Buffer.from(
+        encode({
+          ...review,
+          runId: id,
+          attemptSha256: sha256(attempt),
+          receiptSha256: sha256(receipt),
+          code,
+          cause:
+            code === "weekly_runtime_failed"
+              ? "legacy_seed_enoent"
+              : "price_read_failed",
+          reviewedAt: next + "-01T00:10:00+08:00",
+        }),
+      );
+      await inspect(next + ":" + code, new Date(next + "-01T02:00:00+08:00"));
+    }
+    if (id !== runId) await rename(folder, original);
+  }
+  await writeFile(resolve(original, "attempt.json"), beforeAttempt);
+  await writeFile(resolve(original, "receipt.json"), beforeReceipt);
+  f.reviewId = runId;
+  f.rollover = raw;
+  await inspect("noFurtherTask", march);
+  return outcomes;
 }

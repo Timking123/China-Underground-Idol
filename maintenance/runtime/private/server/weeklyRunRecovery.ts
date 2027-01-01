@@ -8,7 +8,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { encode, isTimestamp, sha256 } from "../src/sourceCapture.ts";
 import { requireState } from "../src/sourceRegistry.ts";
 import { regularPath, writeOnce } from "./state.ts";
-import { profileMonth, shanghaiDay } from "./schedule.ts";
+import { MONTHLY_FROM, profileMonth, shanghaiDay } from "./schedule.ts";
 
 export interface WeeklyRunRecoveryRequest {
   schemaVersion: "idol-weekly-run-recovery-request-v1";
@@ -144,9 +144,12 @@ function unstartedOriginal(
   attempt: Record<string, unknown>,
   original: Record<string, unknown>,
   requestedAt: Date,
+  priceFailure = false,
 ) {
   const started = new Date(String(attempt.startedAt));
   const month = profileMonth(requestedAt);
+  const finished = new Date(String(original.finishedAt));
+  const boundary = Date.parse(month.closesAt);
   requireState(
     exactKeys(attempt, ["schemaVersion", "runId", "kind", "startedAt"]) &&
       exactKeys(original, [
@@ -159,7 +162,9 @@ function unstartedOriginal(
         "notices",
       ]) &&
       original.status === "blocked" &&
-      original.code === "weekly_runtime_failed" &&
+      (priceFailure
+        ? isPriceReadFailure(original.code)
+        : original.code === "weekly_runtime_failed") &&
       Array.isArray(original.notificationFailures) &&
       original.notificationFailures.length === 0 &&
       Array.isArray(original.notices) &&
@@ -167,8 +172,13 @@ function unstartedOriginal(
       month.due &&
       "weekly-" + month.date === runId &&
       profileMonth(started).due &&
-      shanghaiDay(started) === month.date &&
-      shanghaiDay(new Date(String(original.finishedAt))) === month.date,
+      (priceFailure
+        ? // 价目读取可在月末发起并于次月首日返回。付款与授权仍按原启动月核验。
+          profileMonth(finished).date === month.date ||
+          (shanghaiDay(started) === shanghaiDay(new Date(boundary - 1)) &&
+            shanghaiDay(finished) === shanghaiDay(new Date(boundary)))
+        : shanghaiDay(started) === month.date &&
+          shanghaiDay(finished) === month.date),
     "weekly_unstarted_original_invalid",
   );
 }
@@ -344,6 +354,46 @@ export async function approvedUnstartedOriginal(
   return { attempt: state.attempt, original: state.original };
 }
 
+/** 跨月只读核证，不签收恢复请求，也不将旧失败转为完成。 */
+export async function reviewedMonthlyOriginal(
+  stateRoot: string,
+  runId: string,
+  now: Date,
+) {
+  const state = await inspect(stateRoot, runId, now);
+  requireState(
+    state.attempt && state.original && !state.request,
+    "weekly_unstarted_already_requested",
+  );
+  const { attempt, original } = state;
+  const code = original.value.code;
+  const started = new Date(String(attempt.value.startedAt));
+  requireState(
+    runId < "weekly-" + profileMonth(now).date,
+    "monthly_rollover_not_elapsed",
+  );
+  unstartedOriginal(
+    runId,
+    attempt.value,
+    original.value,
+    started,
+    isPriceReadFailure(code),
+  );
+  const { approvedMonthlyRollover } = await import("./maintenanceControl.ts");
+  requireState(
+    approvedMonthlyRollover(
+      runId,
+      code,
+      attempt.sha256,
+      original.sha256,
+      String(original.value.finishedAt),
+      now,
+    ),
+    "monthly_rollover_unverified",
+  );
+  return { attempt, original };
+}
+
 async function eligible(
   stateRoot: string,
   runId: string,
@@ -396,6 +446,15 @@ export async function requestWeeklyRunRecovery(
     new Date(),
     unstarted,
   );
+  // 即使价目重试批准仍留在原处，跨月也不再为它签发旧月恢复请求。
+  if (
+    runId >= "weekly-" + MONTHLY_FROM &&
+    isPriceReadFailure(state.original.value.code)
+  )
+    requireState(
+      runId === "weekly-" + profileMonth(new Date()).date,
+      "monthly_price_retry_expired",
+    );
   if (state.original.value.code === "weekly_runtime_failed") {
     requireState(
       unstarted && !state.request,

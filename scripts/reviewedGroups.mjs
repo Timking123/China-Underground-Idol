@@ -138,13 +138,25 @@ export function reviewedDirectory(groups, review, mode, now = new Date()) {
     "current",
     now,
   );
-  const updated = applyNation(base.groups, nation, geography, now);
+  const updated = applyNation(
+    base.groups,
+    nation,
+    geography,
+    now,
+    previous.revisions ?? [],
+  );
   if (mode !== "archive") return { ...base, groups: updated };
 
   // 新档不进历史坐标系，既有档案仅同步有来源的状态，不覆盖历史资料和观察值。
   const changes = new Map(base.changes.map((item) => [item.id, item]));
   for (const group of updated) {
-    if (group.directoryOnly || !group.nationReview?.state) continue;
+    // 历史图仍对应旧账号，不能把新号的活动状态标到旧号上。
+    if (
+      group.directoryOnly ||
+      group.nationReview?.accountMove ||
+      !group.nationReview?.state
+    )
+      continue;
     const { id, status, isActive } = group;
     changes.set(id, {
       ...changes.get(id),
@@ -645,6 +657,8 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
 const nationFields = new Set([
   "op",
   "id",
+  "previousId",
+  "accountMove",
   "name",
   "aliases",
   "province",
@@ -798,7 +812,9 @@ function evidencePage({ url }) {
   const { hostname, pathname } = new URL(url);
   const host = hostname.replace(/^www\./u, "");
   const page = decodeURIComponent(pathname).replace(/\/+$/u, "");
-  const post = /^(?:\/news)?\/(?:detail|status)\/(\d+)(?:\.html)?$/u.exec(page);
+  const post = /^\/(?:(?:news|2)\/)?(?:detail|status)\/(\d+)(?:\.html)?$/u.exec(
+    page,
+  );
   if (post && /^(?:m\.)?(?:weibo\.(?:cn|com)|sina\.cn)$/u.test(host))
     return "weibo/" + post[1];
   const account = /^\/(?:u|media)\/(\d+)$/u.exec(page);
@@ -861,7 +877,7 @@ function nationActivity(row, old, regions, evidence) {
   };
 }
 
-function nationAccount(row, old, accounts, handles) {
+function nationAccount(row, old, accounts, handles, previousId) {
   const { id, profileUrl, handle, followers, capturedAt, observedAt } = row;
   const url = old && officialProfile(old);
   const patch = {};
@@ -882,7 +898,9 @@ function nationAccount(row, old, accounts, handles) {
     const key = normalizeIdentity(profileUrl);
     const tag = normalizeIdentity(handle);
     check(
-      (!accounts.has(key) || accounts.get(key) === id) &&
+      (!accounts.has(key) ||
+        accounts.get(key) === id ||
+        (previousId && accounts.get(key) === previousId)) &&
         (!handles.has(tag) || handles.get(tag) === id),
       id + " 官号重复",
     );
@@ -947,7 +965,183 @@ const normalizeIdentity = (v) => v.normalize("NFKC").toLowerCase();
 const identityName = (name) =>
   normalizeIdentity(name).replace(/[\s\p{P}]+/gu, "");
 
-function applyNation(groups, nation, geography, now) {
+function registeredProfiles(group) {
+  return [
+    group.weiboUid && "https://weibo.com/u/" + group.weiboUid,
+    group.profileUrl,
+    officialProfile(group),
+  ]
+    .filter(Boolean)
+    .map(normalizeIdentity);
+}
+
+// 换代只转移当前主页的归属。原始账号变更公告、现名主页和独立介绍均须可追溯。
+// 身份与证据内容先由编辑核对，不能由相似团名或相同 UID 自动认领。
+function checkedPredecessor(row, old, groups, revisions, evidence) {
+  if (!Object.hasOwn(row, "previousId")) return;
+  const { previousId, profileUrl, name } = row;
+  const prior = groups.find((g) => g.id === previousId);
+  const change = revisions.find((r) => r.id === previousId);
+  check(
+    !old &&
+      row.op === "new" &&
+      change?.state === "accountChanged" &&
+      prior?.retiredAccount === true &&
+      !prior.directoryOnly &&
+      !prior.isActive &&
+      prior.profileUrl === null &&
+      prior.status === states.get("accountChanged")[0] &&
+      String(prior.weiboUid) === change.uid &&
+      profileUrl === "https://weibo.com/u/" + change.uid &&
+      row.followers == null &&
+      row.capturedAt == null &&
+      !groups.some(
+        (g) =>
+          g.id !== previousId && registeredProfiles(g).includes(profileUrl),
+      ),
+    row.id + " 换代归属",
+  );
+  const label = text(name) && identityName(name);
+  const handle = text(row.handle) && identityName(row.handle);
+  check(
+    label &&
+      handle &&
+      label !== identityName(prior.name) &&
+      identityName(change.note).includes(label) &&
+      evidence.some(
+        (e) =>
+          evidencePage(e) === "weibo/" + change.post &&
+          identityName(e.note).includes(label),
+      ) &&
+      evidence.some(
+        (e) =>
+          evidencePage(e) === "weibo-account/" + change.uid &&
+          e.observedAt >= change.observedAt &&
+          identityName(e.note).includes(label) &&
+          identityName(e.note).includes(handle),
+      ) &&
+      evidence.some(
+        (e) =>
+          !/(?:^|\.)(?:weibo\.(?:com|cn)|sina\.(?:com\.)?cn|t\.cn)$/u.test(
+            new URL(e.url).hostname.replace(/\.$/u, ""),
+          ) && identityName(e.note).includes(label),
+      ),
+    row.id + " 换代依据",
+  );
+  return previousId;
+}
+
+// 同团改号只更新当前档案。旧号仍在占用表，不能由其他团接手，也不能继承其采集资格。
+// 账号、公告日期和独立团页由编辑逐项核实。这里核对已签认的字段与可追溯的证据。
+function currentIdentity(row, old, groups, accounts) {
+  if (!Object.hasOwn(row, "accountMove")) return old;
+  const { id, accountMove: move, profileUrl, name, handle, evidence } = row;
+  check(
+    keys(move, [
+      "fromUid",
+      "toUid",
+      "effectiveDate",
+      "post",
+      "confirmationUrl",
+    ]),
+    id + " 换号字段",
+  );
+  const { fromUid, toUid, effectiveDate, post, confirmationUrl } = move;
+  const original = "https://weibo.com/u/" + fromUid;
+  check(
+    row.op === "update" &&
+      !Object.hasOwn(row, "previousId") &&
+      old &&
+      !old.directoryOnly &&
+      !old.retiredAccount &&
+      !old.publicReview?.profile &&
+      old.uidConfidence === "high" &&
+      old.fieldEvidence?.profileIdentity?.state !== "blocked" &&
+      [fromUid, toUid].every(
+        (v) => typeof v === "string" && /^[1-9]\d{5,19}$/u.test(v),
+      ) &&
+      String(old.weiboUid) === fromUid &&
+      old.profileUrl === original &&
+      officialProfile(old) === original &&
+      fromUid !== toUid &&
+      profileUrl === "https://weibo.com/u/" + toUid &&
+      accounts.get(original) === id &&
+      !accounts.has(profileUrl) &&
+      !groups.some(
+        (g) => g.id !== id && registeredProfiles(g).includes(original),
+      ) &&
+      !old.rejectedIdentityCandidates?.some(
+        (item) => String(item.uid) === toUid,
+      ) &&
+      row.followers == null &&
+      row.capturedAt == null,
+    id + " 换号归属",
+  );
+  const label = text(name) && identityName(name);
+  const prior = identityName(old.name);
+  const start = effectiveDate + "T00:00:00.000Z";
+  const verified = (e) =>
+    time(e.observedAt) &&
+    Date.parse(e.observedAt) >= Date.parse(start) - 8 * 3600000 &&
+    identityName(e.note).includes(label);
+  check(
+    label &&
+      text(handle) &&
+      identityName(handle) === label &&
+      (label === prior ||
+        row.aliases?.some((a) => identityName(a) === prior)) &&
+      typeof effectiveDate === "string" &&
+      time(start) &&
+      typeof post === "string" &&
+      /^[1-9]\d{14,19}$/u.test(post) &&
+      evidence.some((e) => e.url === profileUrl && verified(e)) &&
+      evidence.some(
+        (e) =>
+          evidencePage(e) === "weibo/" + post &&
+          verified(e) &&
+          e.note.includes(effectiveDate) &&
+          identityName(e.note).includes(prior),
+      ) &&
+      evidence.some(
+        (e) =>
+          e.url === confirmationUrl &&
+          verified(e) &&
+          !/(?:^|\.)(?:weibo\.(?:com|cn)|sina\.(?:com\.)?cn|t\.cn)$/u.test(
+            new URL(e.url).hostname.replace(/\.$/u, ""),
+          ) &&
+          e.note.match(/\d+/gu)?.includes(toUid),
+      ) &&
+      ![...evidence.map((e) => e.url), row.website].some(
+        (url) => url && evidencePage({ url }) === "weibo-account/" + fromUid,
+      ) &&
+      (!row.avatarPath ||
+        (row.avatarPath === "assets/avatars/" + id + "-profile.jpg" &&
+          ![
+            old.weiboAvatarPath,
+            old.avatarPath,
+            old.preferredVisual?.assetPath,
+          ].includes(row.avatarPath) &&
+          evidence.some(
+            (e) =>
+              e.url === row.avatarSourceUrl &&
+              verified(e) &&
+              evidencePage(e) === "weibo-account/" + toUid,
+          ))),
+    id + " 换号依据",
+  );
+  // 白名单保留团级资料。旧号的粉丝、头像、候选、证据快照及高置信身份只留在历史层。
+  return {
+    id,
+    weiboUid: toUid,
+    followersValue: null,
+    followersKnown: false,
+    editorialStyle: old.editorialStyle,
+    wiki: old.wiki,
+    evidenceUrl: old.evidenceUrl,
+  };
+}
+
+function applyNation(groups, nation, geography, now, revisions) {
   check(
     keys(nation, ["schemaVersion", "records"]) &&
       nation.schemaVersion === "nation-reviewed-v1" &&
@@ -966,12 +1160,7 @@ function applyNation(groups, nation, geography, now) {
     if (!names.has(name)) names.set(name, new Set());
     names.get(name).add(g.regionPlacement?.activity?.province ?? null);
     if (g.handle) handles.set(normalizeIdentity(g.handle), g.id);
-    for (const url of [
-      g.weiboUid && "https://weibo.com/u/" + g.weiboUid,
-      g.profileUrl,
-      officialProfile(g),
-    ])
-      if (url) accounts.set(normalizeIdentity(url), g.id);
+    for (const key of registeredProfiles(g)) accounts.set(key, g.id);
   }
   for (const row of nation.records) {
     check(
@@ -1006,7 +1195,23 @@ function applyNation(groups, nation, geography, now) {
     const evidence = nationEvidence(row, now);
     const nationReview = nationFieldsForProfile(row, evidence);
     const activity = nationActivity(row, old, regions, evidence);
-    const account = nationAccount(row, old, accounts, handles);
+    const previousId = checkedPredecessor(
+      row,
+      old,
+      groups,
+      revisions,
+      evidence,
+    );
+    if (previousId) nationReview.previousId = previousId;
+    const identity = currentIdentity(row, old, groups, accounts);
+    if (row.accountMove) {
+      nationReview.accountMove = { ...row.accountMove };
+      if (states.get(state)?.[1])
+        activity.secondaryTags = activity.secondaryTags.filter(
+          (tag) => tag !== "截止日后无有效存续证据",
+        );
+    }
+    const account = nationAccount(row, identity, accounts, handles, previousId);
     const name = row.name === undefined ? old?.name : row.name;
     check(
       text(name) &&
@@ -1040,7 +1245,7 @@ function applyNation(groups, nation, geography, now) {
     )
       priorLabels.add(old.handle);
     index.set(id, {
-      ...(old ?? {
+      ...(identity ?? {
         id,
         directoryOnly: true,
         editorialStyle: { epistemicStatus: "uncertain" },

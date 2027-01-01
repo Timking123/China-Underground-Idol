@@ -4,6 +4,33 @@ PRODID:-//China Underground Idol//Subscriptions v1//ZH-CN
 CALSCALE:GREGORIAN
 X-WR-CALNAME:YAIX · 地偶演出
 BEGIN:VEVENT
+UID:e-weibo-5378973150217280@idol-events.local
+DTSTAMP:20261231T234129Z
+CREATED:20261225T181052Z
+LAST-MODIFIED:20261231T234129Z
+SEQUENCE:1
+DTSTART:20261227T093000Z
+SUMMARY:【计划举行】绮丽偶像日 mini Vol.227
+DESCRIPTION:状态：计划举行。日期经过不等于实际举办。\n
+ 重要变化 · 第 1 次修订\n档案关联更正 · ЯИX（未绑定 
+ → g407）\n修订说明 · 核对原公告中的团名与团体档案，
+ 补充名单链接。活动时间、地点与公告状态不变。\n优先
+ 核对原文：https://weibo.com/detail/5378973150217280\n中国当地时
+ 间 UTC+8；部分收录，出发前请核对官宣。\n字段核验：已
+ 核实；不改变主档日程状态。\n入场：17:15\n收录阵容：
+ 糖霜进化论、集体噩梦症候群、ЯИX、终电爱丽丝、Prince
+ 、瞳频TriOculus、坠入流星之前\n当前城市：上海；订阅保
+ 留曾归属范围以传达更正。\n这里列出部分参演阵容。\n
+ 演出公告原文（绮丽偶像日KileFestivalCity；观察于 2026-12-2
+ 5T16:31:15.974Z）：https://weibo.com/detail/5378973150217280\n资料修
+ 订：2026-12-31T23:41:29.988Z；序号 1
+LOCATION:上海 · 聚一场5号馆 · 长宁区长宁路823号又又中心
+ B1楼104
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://chikaidol.cn/events.html?period=all#e-weibo-5378973150217280
+END:VEVENT
+BEGIN:VEVENT
 UID:e-weibo-5379725620413475-hall5@idol-events.local
 DTSTAMP:20261225T181052Z
 CREATED:20261225T181052Z

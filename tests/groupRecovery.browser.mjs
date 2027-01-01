@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import {
   buildGroupCatalog,
+  readDisplayMap,
   writeGroupRecovery,
 } from "../scripts/groupCatalog.mjs";
 import { createPreviewServer } from "../scripts/preview.mjs";
@@ -20,6 +21,7 @@ const { chromium } = await import(
     : "playwright"
 );
 const catalog = await buildGroupCatalog(root);
+const archive = await readDisplayMap(root, "archive");
 const cloud = catalog.groups.find((group) => group.id === "g410");
 assert.ok(cloud);
 const activityCity = cloud.activity.city || "城市待核实";
@@ -57,7 +59,7 @@ const candidate = await build({
     }),
     __DIRECTORY_ONLY__: JSON.stringify(
       catalog.groups
-        .filter((g) => g.sources[0]?.label === "收录依据")
+        .filter((g) => !archive.groups.some((a) => a.id === g.id))
         .map((g) => g.id),
     ),
     __IMAGE_INDEX__: JSON.stringify(
