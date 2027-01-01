@@ -6717,6 +6717,103 @@
           "observedAt": "2026-09-09T07:26:58.540Z"
         }
       ]
+    },
+    {
+      "id": "e-weibo-5379015961739458:2:db2ca77e1d7d",
+      "eventId": "e-weibo-5379015961739458",
+      "title": "合群·跨年饺子大会",
+      "kind": "changed",
+      "recordedAt": "2027-01-01T02:18:42.260Z",
+      "sequence": 2,
+      "reason": "据主办阵容补充「失重100%」的团体档案链接。场次仍按预告记录。",
+      "beforeHash": "31560a926bb2faa998e5c90052a1e108024f7b40479a6f8df160ff45ddc8a0f4",
+      "afterHash": "db2ca77e1d7de76395844fd248acdefb04a0a2c70b1c55a3203854155304516a",
+      "scopes": [
+        {
+          "type": "city",
+          "id": "天津",
+          "label": "天津"
+        },
+        {
+          "type": "group",
+          "id": "g1177",
+          "label": "失重100%"
+        },
+        {
+          "type": "group",
+          "id": "g205",
+          "label": "蝉鸣骤雨之后"
+        },
+        {
+          "type": "group",
+          "id": "g208",
+          "label": "末日倒计时"
+        },
+        {
+          "type": "group",
+          "id": "g211",
+          "label": "Hatsutori"
+        },
+        {
+          "type": "group",
+          "id": "g314",
+          "label": "忍者刀 NinjaBlade"
+        },
+        {
+          "type": "group",
+          "id": "g315",
+          "label": "V-Dream 仮想夢"
+        },
+        {
+          "type": "group",
+          "id": "g318",
+          "label": "OROCHI"
+        },
+        {
+          "type": "group",
+          "id": "g319",
+          "label": "MIX UP! 缤纷派"
+        },
+        {
+          "type": "group",
+          "id": "g427",
+          "label": "溺夜时分 OBoLeTe"
+        },
+        {
+          "type": "group",
+          "id": "g450",
+          "label": "STEP ONE"
+        },
+        {
+          "type": "group",
+          "id": "g831",
+          "label": "为终焉之旅献上微光 Glimmers"
+        },
+        {
+          "type": "group",
+          "id": "g916",
+          "label": "Oyasumi*zzz"
+        },
+        {
+          "type": "group",
+          "id": "g975",
+          "label": "契约魔女"
+        }
+      ],
+      "changes": [
+        {
+          "field": "performers",
+          "before": "[{\"groupId\":null,\"name\":\"kayo_kilig\"},{\"groupId\":null,\"name\":\"失重100%\"},{\"groupId\":null,\"name\":\"Tasumi_粟米\"},{\"groupId\":\"g318\",\"name\":\"OROCHI\"},{\"groupId\":\"g916\",\"name\":\"Oyasumi*zzz\"},{\"groupId\":\"g975\",\"name\":\"契约魔女\"},{\"groupId\":null,\"name\":\"Nanami_init\"},{\"groupId\":\"g450\",\"name\":\"STEP ONE\"},{\"groupId\":\"g319\",\"name\":\"MIX UP! 缤纷派\"},{\"groupId\":\"g315\",\"name\":\"V-Dream 仮想夢\"},{\"groupId\":\"g831\",\"name\":\"为终焉之旅献上微光 Glimmers\"},{\"groupId\":\"g208\",\"name\":\"末日倒计时\"},{\"groupId\":\"g427\",\"name\":\"溺夜时分 OBoLeTe\"},{\"groupId\":\"g205\",\"name\":\"蝉鸣骤雨之后\"},{\"groupId\":\"g211\",\"name\":\"Hatsutori\"},{\"groupId\":null,\"name\":\"Rimiri_TypeC\"},{\"groupId\":\"g314\",\"name\":\"忍者刀 NinjaBlade\"}]",
+          "after": "[{\"groupId\":null,\"name\":\"kayo_kilig\"},{\"groupId\":\"g1177\",\"name\":\"失重100%\"},{\"groupId\":null,\"name\":\"Tasumi_粟米\"},{\"groupId\":\"g318\",\"name\":\"OROCHI\"},{\"groupId\":\"g916\",\"name\":\"Oyasumi*zzz\"},{\"groupId\":\"g975\",\"name\":\"契约魔女\"},{\"groupId\":null,\"name\":\"Nanami_init\"},{\"groupId\":\"g450\",\"name\":\"STEP ONE\"},{\"groupId\":\"g319\",\"name\":\"MIX UP! 缤纷派\"},{\"groupId\":\"g315\",\"name\":\"V-Dream 仮想夢\"},{\"groupId\":\"g831\",\"name\":\"为终焉之旅献上微光 Glimmers\"},{\"groupId\":\"g208\",\"name\":\"末日倒计时\"},{\"groupId\":\"g427\",\"name\":\"溺夜时分 OBoLeTe\"},{\"groupId\":\"g205\",\"name\":\"蝉鸣骤雨之后\"},{\"groupId\":\"g211\",\"name\":\"Hatsutori\"},{\"groupId\":null,\"name\":\"Rimiri_TypeC\"},{\"groupId\":\"g314\",\"name\":\"忍者刀 NinjaBlade\"}]"
+        }
+      ],
+      "sources": [
+        {
+          "label": "演出公告原文 · FlyAstra飞星_official",
+          "url": "https://weibo.com/detail/5379015961739458",
+          "observedAt": "2026-12-25T16:31:15.974Z"
+        }
+      ]
     }
   ]
 }

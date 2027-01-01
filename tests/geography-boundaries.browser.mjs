@@ -60,25 +60,41 @@ try {
     await nearby.locator("#geography-result-summary").textContent(),
     /最大缩放/u,
   );
-  assert.equal(await nearby.locator("#geography-cities button").count(), 2);
+  // 组合地区提供逐城按钮。进入单城后，所选地区与人数显示在筛选器和统计栏。
+  const clusterCities = nearby.locator("#geography-cities button");
+  const selectedCity = nearby.locator("#geography-city option:checked");
+  const cityCount = nearby.locator("#geography-count");
+  const names = nearby.locator(".geography-group-name");
+  const assertCluster = async () => {
+    assert.deepEqual(new URL(nearby.url()).searchParams.getAll("city"), [
+      "深圳",
+      "香港",
+    ]);
+    assert.equal(await clusterCities.count(), 2);
+    assert.deepEqual(await clusterCities.allTextContents(), [
+      "深圳市 · 1",
+      "香港 · 1",
+    ]);
+    assert.equal(await cityCount.textContent(), "2 支");
+    assert.deepEqual(await names.allTextContents(), [
+      "边界测试深圳团",
+      "边界测试香港团",
+    ]);
+  };
+  await assertCluster();
   await nearby
     .locator("#geography-cities")
-    .getByRole("button", { name: /深圳/u })
+    .getByRole("button", { name: "深圳市 · 1", exact: true })
     .click();
-  assert.equal(new URL(nearby.url()).searchParams.has("province"), false);
-  assert.deepEqual(
-    await nearby.locator(".geography-group-name").allTextContents(),
-    ["边界测试深圳团"],
-  );
-  assert.equal(
-    await nearby
-      .locator("#geography-cities")
-      .getByRole("button", { name: /深圳/u })
-      .textContent(),
-    "深圳市 1",
-  );
+  const cityQuery = new URL(nearby.url()).searchParams;
+  assert.equal(cityQuery.has("province"), false);
+  assert.deepEqual(cityQuery.getAll("city"), ["深圳"]);
+  assert.equal(await selectedCity.textContent(), "深圳市");
+  assert.equal(await cityCount.textContent(), "本地 1 支 · 跨城 0 支");
+  assert.deepEqual(await names.allTextContents(), ["边界测试深圳团"]);
   await nearby.goBack();
-  assert.equal(await nearby.locator("#geography-cities button").count(), 2);
+  await clusterCities.first().waitFor();
+  await assertCluster();
   results.push(
     "32倍仍同簇的深圳/香港有逐城入口，名单与URL/后退一致，不移动真实坐标",
   );

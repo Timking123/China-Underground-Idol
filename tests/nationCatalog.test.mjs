@@ -447,11 +447,242 @@ test("本次未判定保留历史分类与来源，未知占位不得升级为�
   );
 });
 
+test("旧成员号继续拒绝，已采纳的同团官号须由团方与独立团页再次印证", async () => {
+  const uid = "9052165462";
+  const profileUrl = "https://weibo.com/u/" + uid;
+  const denied = "654321";
+  const sourceUrl = "https://www.sina.cn/media/" + denied;
+  const current = "https://www.sina.cn/media/" + uid;
+  const adopted = {
+    ...old,
+    id: "g205",
+    profileUrl,
+    weiboUid: uid,
+    uidSource: "editorial_profile_supplement",
+    uidConfidence: "high",
+    editorialProfileSupplement: {
+      state: "accepted_candidate",
+      uid,
+      profileUrl,
+      appliedFields: ["identity"],
+      observedAt: old.profileObservedAt,
+    },
+    editorialStyle: { ...old.editorialStyle, sourceUrl },
+    fieldEvidence: {
+      profileIdentity: {
+        state: "blocked",
+        sourceType: "sina_public_misidentified_member_profile",
+        sourceUrl,
+      },
+    },
+    rejectedIdentityCandidates: [{ uid: denied }],
+  };
+  const references = [
+    { url: current, note: "团方自介", observedAt: stamp },
+    {
+      url: "https://idol.schoid.cn/idols/chanming-zhouyu-zhihou",
+      note: "已复核的独立团页",
+      observedAt: stamp,
+    },
+  ];
+  const row = {
+    op: "update",
+    id: adopted.id,
+    handle: old.handle,
+    profileUrl,
+    observedAt: stamp,
+    evidence: references,
+    styleBasis: "official",
+    styleLabel: "王道系",
+    styleNote: "团方自介",
+    styleUrl: current,
+  };
+  const { dir, save } = await fixture(adopted);
+  assert.equal((await buildGroupCatalog(dir)).groups[0].officialUrl, null);
+  await save([row]);
+  const [group] = (await buildGroupCatalog(dir)).groups;
+  assert.equal(group.officialUrl, profileUrl);
+  assert.equal(group.followers.value, old.followersValue);
+  assert.equal(group.followers.observedAt, old.profileObservedAt);
+  assert.ok(!group.sources.some((item) => item.url === sourceUrl));
+  assert.equal(group.profileInfo.styleUrl, current);
+  assert.equal(
+    (await readDisplayMap(dir, "archive")).groups[0].fieldEvidence
+      .profileIdentity.state,
+    "blocked",
+  );
+  for (const changes of [
+    { handle: "@other" },
+    { profileUrl: "https://weibo.com/u/" + denied },
+    { evidence: references.slice(0, 1) },
+    { evidence: [...references, { url: sourceUrl, note: "错号" }] },
+    {
+      evidence: [
+        { ...references[0], observedAt: old.profileObservedAt },
+        references[1],
+      ],
+    },
+  ])
+    assert.throws(() => project([{ ...row, ...changes }], [adopted]), /官号/u);
+  for (const wrong of [
+    { ...references[1], url: "https://idol.schoid.cn/idols/kaikinomad" },
+    { ...references[1], observedAt: "2025-09-01T00:00:00.000Z" },
+    { ...references[1], observedAt: old.profileObservedAt },
+    { url: references[1].url, note: references[1].note },
+  ])
+    assert.throws(
+      () => project([{ ...row, evidence: [references[0], wrong] }], [adopted]),
+      /官号/u,
+    );
+  assert.throws(
+    () => project([{ ...row, id: "g001" }], [{ ...adopted, id: "g001" }]),
+    /官号/u,
+  );
+  const alternate = "https://weibo.com/u/123456";
+  const other = "https://www.sina.cn/media/123456";
+  assert.throws(
+    () =>
+      project(
+        [
+          {
+            ...row,
+            profileUrl: alternate,
+            styleUrl: other,
+            evidence: [{ ...references[0], url: other }, references[1]],
+          },
+        ],
+        [
+          {
+            ...adopted,
+            weiboUid: "123456",
+            profileUrl: alternate,
+            editorialProfileSupplement: {
+              ...adopted.editorialProfileSupplement,
+              uid: "123456",
+              profileUrl: alternate,
+            },
+          },
+        ],
+      ),
+    /官号/u,
+  );
+  for (const changes of [
+    { uidSource: "other" },
+    { uidConfidence: "low" },
+    { rejectedIdentityCandidates: [{ uid: denied }, { uid }] },
+    {
+      editorialProfileSupplement: {
+        ...adopted.editorialProfileSupplement,
+        state: "pending",
+      },
+    },
+    {
+      editorialProfileSupplement: {
+        ...adopted.editorialProfileSupplement,
+        uid: denied,
+      },
+    },
+    {
+      editorialProfileSupplement: {
+        ...adopted.editorialProfileSupplement,
+        appliedFields: ["avatar"],
+      },
+    },
+  ])
+    assert.throws(() => project([row], [{ ...adopted, ...changes }]), /官号/u);
+});
+
+// 独立核对冻结输入的账号地址，不能凭正文、别名或演出日期认定已读。
+function sameProfile(url, profile) {
+  if (!profile) return false;
+  if (url === profile) return true;
+  const uid = /^https:\/\/weibo\.com\/u\/(\d+)$/u.exec(profile)?.[1];
+  return !!uid && url === "https://www.sina.cn/media/" + uid;
+}
+
+test("账号主页区分目录转引、未注明时间的链接和同号实读，并保留旧观察", async () => {
+  const { dir, save } = await fixture();
+  const when = "2026-09-01T08:00:00.000Z";
+  const profileUrl = "https://weibo.com/u/55118899";
+  const mirror = {
+    url: "https://www.sina.cn/media/55118899",
+    note: "同号公开账号",
+    observedAt: when,
+  };
+  const source = { url: profileUrl, note: "团体资料所列官方账号。" };
+  const other = { ...mirror, url: "https://www.sina.cn/media/11111111" };
+  const direct = { ...source, observedAt: stamp };
+  for (const [links, expected] of [
+    [[], null],
+    [[other], null],
+    [[source], null],
+    [[source, mirror], when],
+    [[mirror, direct], stamp],
+  ]) {
+    await save([
+      patch,
+      {
+        ...fresh,
+        profileUrl,
+        handle: "@sample",
+        evidence: [...evidence, ...links],
+      },
+    ]);
+    const catalog = await buildGroupCatalog(dir);
+    const [prior, added] = catalog.groups;
+    assert.equal(
+      prior.sources.find((s) => s.label === "已收录账号主页").observedAt,
+      old.profileObservedAt,
+    );
+    const fields = added.sources.filter((s) => s.label.endsWith("账号主页"));
+    assert.equal(fields.length, 1);
+    assert.equal(fields[0].url, profileUrl);
+    assert.equal(fields[0].observedAt, expected);
+    assert.equal(
+      fields[0].label,
+      expected ? "已复核账号主页" : "已收录账号主页",
+    );
+    if (links.includes(source))
+      assert.equal(
+        added.sources.find((s) => s.note === source.note).observedAt,
+        null,
+      );
+    if (!expected) {
+      const html = renderGroup(
+        added,
+        catalog,
+        { events: [] },
+        { images: {} },
+        "https://example.org/",
+      );
+      assert.match(html, /已收录账号主页/u);
+      assert.doesNotMatch(html, /已复核账号主页/u);
+    }
+  }
+});
+
 // 原区域层按独立金标回归，全国层按真实记录逐项核对，保留目录顺序和未变更对象。
 test("正式目录逐条保留区域基线且只应用已列出的全国补证", async () => {
   const previous = await buildGroupCatalog(root, { through: "regional" });
   const current = await buildGroupCatalog(root);
-  const records = (await readCurrentReview(root))?.nation?.records ?? [];
+  const layers = await readCurrentReview(root);
+  const records = layers?.nation?.records ?? [];
+  // 直接用区域原件核对，不能由前后两次同一构造器互证。
+  for (const row of layers?.regional?.newGroups ?? []) {
+    if (!row.profileUrl) continue;
+    const group = previous.groups.find((g) => g.id === row.id);
+    const field = group.sources.filter((s) => s.label.endsWith("账号主页"));
+    assert.equal(field.length, 1, row.id);
+    assert.equal(field[0].url, row.profileUrl, row.id);
+    assert.equal(
+      field[0].observedAt,
+      row.capturedAt ??
+        (row.evidence.some((e) => sameProfile(e.url, row.profileUrl))
+          ? layers.regional.reviewedAt
+          : null),
+      row.id,
+    );
+  }
   const observations = JSON.parse(
     await readFile(
       path.join(root, "data/follower-observations.v2.json"),
@@ -487,6 +718,83 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
       id,
     );
   }
+  // 旧档的误归属仍可回溯，只从真实在线目录、轻量详情和资料来源中排除。
+  for (const id of [
+    "g053",
+    "g072",
+    "g078",
+    "g084",
+    "g134",
+    "g135",
+    "g136",
+    "g164",
+    "g165",
+    "g168",
+    "g171",
+    "g172",
+    "g176",
+    "g196",
+    "g197",
+    "g205",
+    "g238",
+    "g241",
+    "g252",
+    "g287",
+    "g306",
+    "g337",
+    "g341",
+    "g361",
+    "g364",
+    "g369",
+    "g372",
+  ]) {
+    const original = byId.get(id);
+    const row = current.groups.find((item) => item.id === id);
+    const stale = original.sources.find(
+      (item) => item.label === "编辑风格参考",
+    );
+    assert.ok(stale, id);
+    assert.ok(
+      row.sources.every((item) => item.url !== stale.url),
+      id,
+    );
+    assert.notEqual(row.profileInfo.styleUrl, stale.url, id);
+    if (id === "g205") {
+      assert.equal(original.officialUrl, null);
+      assert.equal(row.officialUrl, row.avatar.sourceUrl);
+      assert.ok(row.officialUrl.endsWith("/9052165462"));
+      assert.equal(row.profileInfo.styleBasis, "official");
+    }
+  }
+  // 所属方与团体分开，核实后的所属方材料仍可按其身份查阅。
+  for (const id of ["g229", "g302"]) {
+    const source = byId
+      .get(id)
+      .sources.find((item) => item.label === "编辑风格参考");
+    const row = current.groups.find((item) => item.id === id);
+    assert.ok(source, id);
+    assert.ok(
+      row.sources.some(
+        (item) => item.url === source.url && item.label === "资料补证",
+      ),
+      id,
+    );
+    assert.ok(
+      !row.sources.some(
+        (item) => item.url === source.url && item.label === "旧档风格参考",
+      ),
+      id,
+    );
+    assert.notEqual(row.officialUrl, source.url, id);
+  }
+  const cafe = current.groups.find((item) => item.id === "g135");
+  assert.equal(cafe.styleLabel, "移动咖啡店（团体概念）");
+  assert.equal(cafe.profileInfo.styleBasis, "editorial");
+  assert.match(cafe.styleNote, /音乐风格待核/u);
+  const hk = current.groups.find((item) => item.id === "g600");
+  assert.equal(hk.profileInfo.styleBasis, "editorial");
+  assert.equal(hk.profileInfo.styleUrl, "https://sukikyoku-hk-idol.web.app/");
+  assert.match(hk.styleNote, /1819677286.*6769319023/u);
   for (const g of current.groups) {
     const old = byId.get(g.id);
     const row = recordsById.get(g.id);
@@ -520,24 +828,45 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
       assert.equal(g.followers, null, g.id);
     }
     // 字段证据与补录时间分离，不能挪用其他链接或粉丝观察日期。
-    for (const [label, url] of [
-      ["已复核账号主页", row.profileUrl],
-      ["资料头像来源", row.avatarSourceUrl],
-    ]) {
-      if (!url) continue;
-      const field = g.sources.filter((s) => s.label === label && s.url === url);
-      assert.equal(field.length, 1, g.id + label);
-      const source = row.evidence.find((e) => e.url === url);
-      const id =
-        label === "已复核账号主页" &&
-        /^https:\/\/weibo\.com\/u\/(\d+)$/u.exec(url)?.[1];
-      const mirror = id
-        ? row.evidence.find((e) => e.url === "https://www.sina.cn/media/" + id)
-        : null;
+    const account = g.sources.filter((s) => s.label.endsWith("账号主页"));
+    assert.equal(account.length, g.officialUrl ? 1 : 0, g.id);
+    if (g.officialUrl) {
+      const previousProfile = old?.sources.find(
+        (s) => s.url === g.officialUrl && s.label.endsWith("账号主页"),
+      );
+      const direct =
+        row.evidence.find((e) => e.url === g.officialUrl && e.observedAt) ??
+        row.evidence.find(
+          (e) => sameProfile(e.url, g.officialUrl) && e.observedAt,
+        );
+      const verified =
+        (row.profileUrl && direct) ||
+        previousProfile?.label === "已复核账号主页";
+      assert.equal(
+        account[0].label,
+        verified ? "已复核账号主页" : "已收录账号主页",
+        g.id,
+      );
+      assert.equal(account[0].url, g.officialUrl, g.id);
+      assert.equal(
+        account[0].observedAt,
+        (row.profileUrl ? direct?.observedAt : undefined) ??
+          previousProfile?.observedAt ??
+          direct?.observedAt ??
+          null,
+        g.id,
+      );
+    }
+    if (row.avatarSourceUrl) {
+      const field = g.sources.filter(
+        (s) => s.label === "资料头像来源" && s.url === row.avatarSourceUrl,
+      );
+      assert.equal(field.length, 1, g.id + "资料头像来源");
+      const source = row.evidence.find((e) => e.url === row.avatarSourceUrl);
       assert.equal(
         field[0].observedAt,
-        source?.observedAt ?? mirror?.observedAt ?? row.observedAt,
-        g.id + label,
+        source?.observedAt ?? row.observedAt,
+        g.id + "资料头像来源",
       );
     }
     assert.equal(
@@ -604,7 +933,9 @@ test("正式目录逐条保留区域基线且只应用已列出的全国补证",
           (s) =>
             s.url === e.url &&
             s.note === e.note &&
-            s.observedAt === (e.observedAt ?? row.observedAt),
+            s.observedAt ===
+              (e.observedAt ??
+                (sameProfile(e.url, g.officialUrl) ? null : row.observedAt)),
         ),
         g.id,
       );
@@ -665,6 +996,10 @@ test("全国同号换代按原档、原告知与独立来源复核，旧观察�
       {
         url: "https://www.sina.cn/media/" + uid,
         note: handle.slice(1) + " 的现用主页",
+        observedAt:
+          id === "g1067"
+            ? "2026-12-31T21:36:56.231Z"
+            : "2026-12-31T21:37:26.658Z",
       },
       {
         url: "https://idol.schoid.cn/idols/" + page,
@@ -676,6 +1011,18 @@ test("全国同号换代按原档、原告知与独立来源复核，旧观察�
   const apply = (rows) =>
     reviewedDirectory(base, layer(rows), "current").groups;
   const original = reviewedDirectory(base, previous, "current").groups;
+  // 公告和整行资料比账号变更新，仍不能替代对现用主页的独立观察。
+  for (const item of pair) {
+    const undated = {
+      ...item,
+      evidence: item.evidence.map((source) => ({ ...source })),
+    };
+    delete undated.evidence[1].observedAt;
+    assert.throws(
+      () => apply([undated]),
+      (error) => error.message.includes(item.id + " 换代依据"),
+    );
+  }
   const current = apply(pair);
   assert.deepEqual(current.slice(0, original.length), original);
   assert.deepEqual(

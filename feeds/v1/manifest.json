@@ -2348,6 +2348,20 @@
     },
     {
       "type": "group",
+      "id": "g1168",
+      "label": "Kis2Me",
+      "path": "feeds/v1/groups/g1168.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1169",
+      "label": "Aicho",
+      "path": "feeds/v1/groups/g1169.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
       "id": "g117",
       "label": "弥漫星雲",
       "path": "feeds/v1/groups/g117.ics",
@@ -2355,9 +2369,93 @@
     },
     {
       "type": "group",
+      "id": "g1170",
+      "label": "Alight",
+      "path": "feeds/v1/groups/g1170.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1171",
+      "label": "EROS",
+      "path": "feeds/v1/groups/g1171.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1172",
+      "label": "Shadowist",
+      "path": "feeds/v1/groups/g1172.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1173",
+      "label": "坠星CoMETic",
+      "path": "feeds/v1/groups/g1173.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1174",
+      "label": "DevilZ",
+      "path": "feeds/v1/groups/g1174.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1175",
+      "label": "SWOOP-M",
+      "path": "feeds/v1/groups/g1175.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1176",
+      "label": "绒绒甜品店",
+      "path": "feeds/v1/groups/g1176.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1177",
+      "label": "失重百分百",
+      "path": "feeds/v1/groups/g1177.ics",
+      "eventCount": 1
+    },
+    {
+      "type": "group",
+      "id": "g1178",
+      "label": "风暴眼",
+      "path": "feeds/v1/groups/g1178.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1179",
+      "label": "Merry Memory",
+      "path": "feeds/v1/groups/g1179.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
       "id": "g118",
       "label": "银烁花火",
       "path": "feeds/v1/groups/g118.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1180",
+      "label": "VERIMATE",
+      "path": "feeds/v1/groups/g1180.ics",
+      "eventCount": 0
+    },
+    {
+      "type": "group",
+      "id": "g1181",
+      "label": "Pure-Chord",
+      "path": "feeds/v1/groups/g1181.ics",
       "eventCount": 0
     },
     {

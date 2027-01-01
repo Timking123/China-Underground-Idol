@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { readFollowerObservations } from "./followerObservations.mjs";
 import {
   officialProfile,
+  profileEvidenceTime,
   readCurrentReview,
   reviewedDirectory,
 } from "./reviewedGroups.mjs";
@@ -125,11 +126,53 @@ const invalidLegacyReferences = new Map([
   ["g379", "https://www.sina.cn/news/detail/5331516628666453.html"],
 ]);
 
+// 以档号和旧链接同时比对。全国页排除误归属及重复的旧引用，所属方的可核材料另按身份注明。
+const unrelatedLegacyStyles = new Map([
+  ["g053", "https://www.sina.cn/media/1699954981"],
+  ["g072", "https://www.sina.cn/media/3607145657"],
+  ["g078", "https://www.sina.cn/media/2061171801"],
+  ["g084", "https://www.sina.cn/media/3884582747"],
+  ["g134", "https://www.sina.cn/media/7647631815"],
+  ["g135", "https://www.sina.cn/media/8413017733"],
+  ["g136", "https://www.sina.cn/media/7945888606"],
+  ["g164", "https://www.sina.cn/media/7364564222"],
+  ["g165", "https://www.sina.cn/media/7879504592"],
+  ["g168", "https://www.sina.cn/media/3829607799"],
+  ["g171", "https://www.sina.cn/media/7741274902"],
+  ["g172", "https://www.sina.cn/media/8314782269"],
+  ["g176", "https://www.sina.cn/media/7909696897"],
+  ["g196", "https://www.sina.cn/media/7565519940"],
+  ["g197", "https://www.sina.cn/media/7237515788"],
+  ["g229", "https://www.sina.cn/media/8269012059"],
+  ["g238", "https://www.sina.cn/media/1816368353"],
+  ["g241", "https://www.sina.cn/media/7855890341"],
+  ["g252", "https://www.sina.cn/media/5334948653"],
+  ["g287", "https://www.sina.cn/media/8467648608"],
+  ["g302", "https://www.sina.cn/media/7876864012"],
+  ["g306", "https://www.sina.cn/media/5369073846"],
+  ["g337", "https://www.sina.cn/media/6305690954"],
+  ["g341", "https://www.sina.cn/media/7400583937"],
+  ["g361", "https://www.sina.cn/media/7897193485"],
+  ["g364", "https://www.sina.cn/media/7340216795"],
+  ["g369", "https://www.sina.cn/media/7897193485"],
+  ["g372", "https://www.sina.cn/media/5083045606"],
+]);
+
 function project(group) {
   const review = group.publicReview;
   const style = group.editorialStyle;
   const officialUrl = officialProfile(group);
   const nation = group.nationReview;
+  const identity = group.fieldEvidence?.profileIdentity;
+  const memberSource =
+    identity?.state === "blocked" &&
+    identity.sourceType === "sina_public_misidentified_member_profile" &&
+    identity.sourceUrl === style?.sourceUrl;
+  const legacyStyleUrl =
+    nation &&
+    (memberSource || unrelatedLegacyStyles.get(group.id) === style?.sourceUrl)
+      ? undefined
+      : style?.sourceUrl;
   const wiki = review?.wiki ?? group.wiki;
   const wikiUrl = wiki?.state === "exact_page" ? (wiki.pageUrl ?? null) : null;
   const selected =
@@ -170,7 +213,7 @@ function project(group) {
         styleNote,
         styleUrl:
           nation.styleUrl ??
-          (basis === "editorial" ? (style?.sourceUrl ?? "") : ""),
+          (basis === "editorial" ? (legacyStyleUrl ?? "") : ""),
         observedAt: nation.observedAt,
         website: nation.website ?? "",
       }
@@ -206,18 +249,24 @@ function project(group) {
     if (url !== null && url !== undefined)
       sources.push({ label, url, observedAt, note });
   };
+  const profileAt =
+    group.nationProfileAt ??
+    (group.verifiedGroupProfile
+      ? profileEvidenceTime(group.regionalEvidence, officialUrl)
+      : review?.profile?.observedAt) ??
+    group.profileObservedAt ??
+    profileEvidenceTime(nation?.evidence, officialUrl);
   add(
     group.nationProfileAt || group.verifiedGroupProfile || review?.profile
       ? "已复核账号主页"
       : "已收录账号主页",
     officialUrl,
-    group.nationProfileAt ??
-      (group.verifiedGroupProfile
-        ? group.regionalEvidence[0].observedAt
-        : (review?.profile?.observedAt ?? group.profileObservedAt ?? null)),
+    profileAt,
     review?.profile
       ? "账号范围与原组合的关系请参见补充复核说明。"
-      : "资料时点的已收录主页；当前账号及团体状态仍以最新来源为准。",
+      : profileAt
+        ? "资料时点的已收录主页；当前账号及团体状态仍以最新来源为准。"
+        : "已收录账号链接，暂无该主页的独立查阅时间。",
   );
   add(
     wiki?.label || "社区 Wiki 团体资料",
@@ -250,7 +299,7 @@ function project(group) {
   }
   add(
     nation?.styleLabel ? "旧档风格参考" : "编辑风格参考",
-    style?.sourceUrl,
+    legacyStyleUrl,
     null,
     legacyStyleNote,
   );

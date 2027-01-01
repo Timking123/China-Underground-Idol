@@ -1,6 +1,6 @@
 {
   "schemaVersion": "idol-events-v1",
-  "updatedAt": "2026-12-31T23:40:52.794Z",
+  "updatedAt": "2027-01-01T00:52:19.029Z",
   "coverage": "partial",
   "events": [
     {
@@ -5417,7 +5417,7 @@
           "name": "kayo_kilig"
         },
         {
-          "groupId": null,
+          "groupId": "g1177",
           "name": "失重100%"
         },
         {

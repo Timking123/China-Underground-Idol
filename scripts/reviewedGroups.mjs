@@ -632,7 +632,8 @@ function applyRegional(groups, changes, regional, baselineAt, now, mode) {
       handle: handle ?? "团体官号待核",
       profileUrl,
       ...patch,
-      profileObservedAt: capturedAt ?? regional.reviewedAt,
+      profileObservedAt:
+        capturedAt ?? profileEvidenceTime(patch.regionalEvidence, profileUrl),
       followersValue: followers,
       followersDisplay: followers === null ? null : String(followers),
       regionPlacement: { activity: { province, city } },
@@ -719,7 +720,9 @@ export function officialProfile(group) {
   );
 }
 
-function nationEvidence(row, now) {
+function nationEvidence(row, now, old) {
+  const url = row.profileUrl ?? (old && officialProfile(old));
+  const profile = evidenceLink(url) ? evidencePage({ url }) : null;
   const { id, observedAt, evidence } = row;
   check(
     time(observedAt) &&
@@ -742,7 +745,13 @@ function nationEvidence(row, now) {
       id + " 来源",
     );
     links.add(record.url);
-    return { ...record, observedAt: record.observedAt ?? observedAt };
+    // 目录或演出信息的整批时间不能当作该账号的读取时间。
+    return {
+      ...record,
+      observedAt:
+        record.observedAt ??
+        (profile && evidencePage(record) === profile ? null : observedAt),
+    };
   });
 }
 
@@ -827,6 +836,18 @@ function evidencePage({ url }) {
   return host + page;
 }
 
+// 精确主页优先，同账号规范化链接次之。无逐条观察时刻时只保留链接。
+export function profileEvidenceTime(evidence, url) {
+  if (!url || !evidence?.length) return null;
+  const page = evidencePage({ url });
+  return (
+    evidence.find((e) => e.url === url && e.observedAt)?.observedAt ??
+    evidence.find((e) => e.observedAt && evidencePage(e) === page)
+      ?.observedAt ??
+    null
+  );
+}
+
 function nationActivity(row, old, regions, evidence) {
   const prior = old?.regionPlacement?.activity;
   const { id, alsoIn } = row;
@@ -877,15 +898,82 @@ function nationActivity(row, old, regions, evidence) {
   };
 }
 
+// 旧档误收成员号时，原拒绝仍然生效。只有另经编辑采纳的同一团号，
+// 且本期同时复核该主页和独立团页，才恢复已核准的链接。保留原 UID 和观察链。
+const confirmedProfileEvidence = new Map([
+  [
+    "g205",
+    {
+      uid: "9052165462",
+      page: "https://idol.schoid.cn/idols/chanming-zhouyu-zhihou",
+    },
+  ],
+]);
+// 以档号、团号与审定过的团页为一组核对。两次查阅均须晚于采用候选账号的时点，
+// 不能用资料总时间补齐缺失的单项查阅时间。
+function reconfirmedGroupProfile(row, old) {
+  const confirmed = confirmedProfileEvidence.get(row.id);
+  const identity = old?.fieldEvidence?.profileIdentity;
+  const supplement = old?.editorialProfileSupplement;
+  const rejected = old?.rejectedIdentityCandidates;
+  const uid = String(old?.weiboUid ?? "");
+  const homepage = "https://weibo.com/u/" + uid;
+  const excluded = /^https:\/\/www\.sina\.cn\/media\/([1-9]\d{5,19})$/u.exec(
+    identity?.sourceUrl ?? "",
+  )?.[1];
+  return (
+    row.op === "update" &&
+    !old?.directoryOnly &&
+    !old?.retiredAccount &&
+    old?.id === row.id &&
+    confirmed?.uid === uid &&
+    identity?.state === "blocked" &&
+    identity.sourceType === "sina_public_misidentified_member_profile" &&
+    excluded !== undefined &&
+    excluded !== uid &&
+    Array.isArray(rejected) &&
+    rejected.some((claim) => String(claim.uid) === excluded) &&
+    rejected.every((claim) => String(claim.uid) !== uid) &&
+    old.uidSource === "editorial_profile_supplement" &&
+    old.uidConfidence === "high" &&
+    /^[1-9]\d{5,19}$/u.test(uid) &&
+    old.profileUrl === homepage &&
+    supplement?.state === "accepted_candidate" &&
+    time(supplement.observedAt) &&
+    String(supplement.uid) === uid &&
+    supplement.profileUrl === homepage &&
+    Array.isArray(supplement.appliedFields) &&
+    supplement.appliedFields.includes("identity") &&
+    row.profileUrl === homepage &&
+    row.handle === old.handle &&
+    (row.name === undefined || row.name === old.name) &&
+    row.evidence.some(
+      (e) =>
+        e.url === "https://www.sina.cn/media/" + uid &&
+        time(e.observedAt) &&
+        Date.parse(e.observedAt) > Date.parse(supplement.observedAt),
+    ) &&
+    row.evidence.some(
+      (e) =>
+        e.url === confirmed.page &&
+        time(e.observedAt) &&
+        Date.parse(e.observedAt) > Date.parse(supplement.observedAt),
+    ) &&
+    !row.evidence.some((e) => evidencePage(e) === "weibo-account/" + excluded)
+  );
+}
+
 function nationAccount(row, old, accounts, handles, previousId) {
   const { id, profileUrl, handle, followers, capturedAt, observedAt } = row;
   const url = old && officialProfile(old);
   const patch = {};
   if (profileUrl != null || handle != null) {
+    const confirmed = !url && reconfirmedGroupProfile(row, old);
     check(
       !old?.retiredAccount &&
         (!old ||
           url ||
+          confirmed ||
           old.fieldEvidence?.profileIdentity?.state !== "blocked") &&
         (!url || url === profileUrl) &&
         text(handle) &&
@@ -906,17 +994,13 @@ function nationAccount(row, old, accounts, handles, previousId) {
     );
     accounts.set(key, id);
     handles.set(tag, id);
+    if (confirmed) patch.verifiedGroupProfile = profileUrl;
     Object.assign(patch, {
       profileUrl,
       handle,
       handleKey: handle.slice(1),
       // 补充团体定位不代表重新打开过账号主页。
-      nationProfileAt:
-        row.evidence.find((e) => e.url === profileUrl)?.observedAt ??
-        row.evidence.find(
-          (e) => evidencePage(e) === evidencePage({ url: profileUrl }),
-        )?.observedAt ??
-        observedAt,
+      nationProfileAt: profileEvidenceTime(row.evidence, profileUrl),
     });
   } else {
     check(
@@ -1192,7 +1276,7 @@ function applyNation(groups, nation, geography, now, revisions) {
         new Set(aliases.map(normalizeIdentity)).size === aliases.length,
       id + " 别名",
     );
-    const evidence = nationEvidence(row, now);
+    const evidence = nationEvidence(row, now, old);
     const nationReview = nationFieldsForProfile(row, evidence);
     const activity = nationActivity(row, old, regions, evidence);
     const previousId = checkedPredecessor(

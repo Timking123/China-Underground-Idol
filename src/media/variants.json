@@ -637,6 +637,17 @@
       }
     ]
   },
+  "assets/avatars/g1073-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/f063971db0d6badbd746-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
   "assets/avatars/g1074-profile.jpg": {
     "width": 50,
     "height": 50,
@@ -1033,6 +1044,17 @@
       }
     ]
   },
+  "assets/avatars/g1158-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/9f8486fd3effd31b98c2-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
   "assets/avatars/g116-profile.jpg": {
     "width": 180,
     "height": 180,
@@ -1061,6 +1083,83 @@
     "variants": [
       {
         "src": "assets/media-optimized/d4f871769a5eacc8db20-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g1168-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/8c309d1471dd0d8ae2e2-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g1169-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/0401605e69cbf54d6eb8-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g1170-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/fbcf474ae99dc74a8c9b-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g1171-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/e7881e32f989bfab32f0-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g1172-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/61160537cdd1b89a9036-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g1173-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/243981dc33401bd67846-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g1175-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/8cd3937f8c89e6b9288a-160.webp",
         "width": 160,
         "height": 160
       }
@@ -4713,6 +4812,17 @@
     "variants": [
       {
         "src": "assets/media-optimized/530f4a4989d0995f1021-160.webp",
+        "width": 160,
+        "height": 160
+      }
+    ]
+  },
+  "assets/avatars/g928-profile.jpg": {
+    "width": 180,
+    "height": 180,
+    "variants": [
+      {
+        "src": "assets/media-optimized/0e00c676e046f02a82a5-160.webp",
         "width": 160,
         "height": 160
       }

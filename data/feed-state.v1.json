@@ -9636,10 +9636,10 @@
     },
     {
       "uid": "e-weibo-5379015961739458@idol-events.local",
-      "sequence": 1,
+      "sequence": 2,
       "createdAt": "2026-12-25T18:10:52.642Z",
-      "modifiedAt": "2026-12-31T23:41:29.988Z",
-      "fingerprint": "31560a926bb2faa998e5c90052a1e108024f7b40479a6f8df160ff45ddc8a0f4",
+      "modifiedAt": "2027-01-01T02:18:42.260Z",
+      "fingerprint": "db2ca77e1d7de76395844fd248acdefb04a0a2c70b1c55a3203854155304516a",
       "snapshot": {
         "event": {
           "id": "e-weibo-5379015961739458",
@@ -9659,7 +9659,7 @@
               "name": "kayo_kilig"
             },
             {
-              "groupId": null,
+              "groupId": "g1177",
               "name": "失重100%"
             },
             {
@@ -9754,6 +9754,11 @@
           "type": "city",
           "id": "天津",
           "label": "天津"
+        },
+        {
+          "type": "group",
+          "id": "g1177",
+          "label": "失重100%"
         },
         {
           "type": "group",
